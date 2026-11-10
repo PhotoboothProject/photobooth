@@ -99,18 +99,19 @@ try {
                             $remoteStorage->write($storageFolder . '/thumbs/' . $file, $thumb);
                         }
                     } catch (Throwable $error) {
+                        $detail = RemoteStorageService::describeException($error);
                         $logger->error('Remote storage job failed', [
                             'operation' => $entry['operation'],
                             'file' => $file,
-                            'error' => $error->getMessage(),
+                            'error' => $detail,
                         ]);
                         if ($remoteStorage->isConnectionFailure($error)) {
-                            $queue->releaseClaim($entry, $error->getMessage());
+                            $queue->releaseClaim($entry, $detail);
                             $queue->pause();
                             $response['paused'] = true;
                             break;
                         }
-                        $queue->markFailed($entry, $error->getMessage());
+                        $queue->markFailed($entry, $detail);
                         continue;
                     }
 
