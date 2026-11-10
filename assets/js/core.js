@@ -1297,7 +1297,7 @@ const photoBooth = (function () {
         text.innerHTML = qrHelpText;
         body.appendChild(text);
 
-        if (config.ftp.enabled && config.ftp.useForQr) {
+        if (config.ftp.enabled && config.ftp.url.trim()) {
             const uploadStatus = document.createElement('p');
             uploadStatus.setAttribute('role', 'status');
             body.appendChild(uploadStatus);
@@ -1433,7 +1433,7 @@ const photoBooth = (function () {
                 }
 
                 let qrStatus;
-                if (config.ftp.enabled && config.ftp.useForQr && api.remoteUploadFiles.includes(filename)) {
+                if (config.ftp.enabled && config.ftp.url.trim() && api.remoteUploadFiles.includes(filename)) {
                     qrStatus = document.createElement('span');
                     qrStatus.id = 'qrUploadStatus';
                     qrStatus.classList.add('stage-code__status');

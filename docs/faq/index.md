@@ -360,37 +360,57 @@ and enter/adjust the @chromium-browser entries as followed (adjust the value _19
 
 ## How does the connection to the FTP server work?
 
-The connection to the FTP server needs 4 distinct properties.
+Pictures (and their thumbnails) can be uploaded to a remote server via FTP or SFTP. Uploads run in the background, so a slow connection does not block the photobooth.
 
--   `baseURL` which is the url where all requests will be made
--   `port` for ssl connection (the default value is 21)
--   `username` the username of the user authorized to interact to the FTP server
+**Connection**
+
+-   `type` FTP or SFTP
+-   `host` the host name or IP address of the server (e.g. `ftp.example.com`), without protocol and path
+-   `port` the port of the server (21 for FTP, 22 for SFTP by default)
+-   `username` the username of the user authorized to interact with the server
 -   `password` the password of the user
 
-With these four variables you can test the connection to the FTP server to check if everything is alright.
+The _Test connection_ button uses the values currently entered in the form (even if not saved yet) and shows the folder the files will be uploaded to and an example QR code link.
 
-The next variables are for the place where you want the pictures to be stored:
+**Where the files are stored**
 
--   `baseFolder` is the folder of your website (if you have multiple websites living on the server with this property you can choose on which of these the file should be stored)
--   `folder` the folder dedicated to the upload of the files
--   `title` if you are doing an event you can set the title of the event to create another folder (the system will slugify the string)
+-   `title` the title of the event. It is shown on the gallery webpage and replaces the `%title%` placeholder below
+-   `path` the full path of the remote folder, starting from the root of the FTP account, e.g. `www.example.com/photobooth/%title%`
 
-Photobooth queues the processed photos and thumbnails for this destination. The kiosk displays the local result immediately and checks for queued work on startup and every 30 seconds while open. A connection outage pauses attempts. Uploads resume when the destination is reachable again, including on a local network without Internet access. Individual file and gallery setup errors can be retried in **Admin → Debug → Remote storage queue**. If you change the host, account, or destination folders, restore the original settings to process the old jobs. Chroma captures hidden by `keying.show_all` stay local.
+The path is used exactly as written. The only placeholder is `%title%`, which is replaced by the title in lowercase with dashes (`My Event` becomes `my-event`): change the title for every event to get a separate folder per event. Pictures are uploaded to `<path>/images`, thumbnails to `<path>/thumbs`. Missing folders are created.
 
-If you have a website, you can use the following variables to generate the qr codes that will point to the photos uploaded to the ftp server
+Photobooth queues processed photos and thumbnails for this destination. The kiosk displays the local result immediately and checks for queued work on startup and every 30 seconds while open. Uploads resume when the destination is reachable again, including on a local network without Internet access. Use **Admin → Debug → Remote storage queue** to retry individual file and gallery setup errors. If the host, account, or upload path changes, restore the original settings to process the old jobs. Chroma captures hidden by `keying.show_all` stay local.
 
--   `useForQr` to enable this functionality
--   `website` must be reachable by the device scanning the QR code. It can be a local network address. The image becomes available there once the upload completes.
--   `urlTemplate` starting from the previous set of variables, you have to define the template which will be used to generate the qrcode link (each variable should be written whit '%' before e.g. %website/%folder/%date)
+**QR code**
 
-Last but not least you can upload a php file on the `title` folder on the FTP server to create an online gallery which is updated with every new picture (and collage) taken.
-The variable to manage this feature are the following:
+-   `url` is the address of the remote folder, e.g. `https://example.com/photobooth/%title%`. It can be a local network address reachable by the device scanning the QR code. The image becomes available there after the upload. Leave this field empty to link to Photobooth.
+-   `qr_link` what is appended to `url` to build the link of a single photo, `%file%` is replaced by the filename:
+    -   `/images/%file%` (default) links the image file directly
+    -   `/?photo=%file%` opens the photo inside the gallery webpage, where it can be downloaded or shared and the visitor can go back to the gallery
+    -   empty links to the gallery
+
+With the examples above and the title `My Event`, a picture is uploaded to `/www.example.com/photobooth/my-event/images/<file>` and its QR code points to `https://example.com/photobooth/my-event/images/<file>`.
+
+**Online gallery**
+
+You can upload a php file to the remote folder to create an online gallery which is updated with every new picture (and collage) taken:
 
 -   `create_webpage` to enable this functionality
--   `template_location` which is the location of the index.php file, which is formatted with the title of the current event and uploaded to the FTP server
+-   `template_location` the location of the index.php file uploaded as gallery (use your own file for a custom gallery)
 -   `template_config_location` optionally points to a PHP file that returns an array of overrides for the generated gallery configuration. The default location is `private/template/config.inc.php`.
 
 Deleting a photo or collage from the local gallery cancels its pending uploads. With `delete` enabled, Photobooth queues cleanup for photos that may already have reached remote storage. Admin reset has its own behavior.
+
+**Upgrading from an older version**
+
+The settings have been simplified and are not migrated automatically, please enter them again:
+
+| Old setting                            | New setting                                                         |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| `baseURL`                              | `host`                                                              |
+| `baseFolder` + `folder` + title folder | `path`, e.g. `<baseFolder>/<folder>/%title%`                        |
+| `website` + `urlTemplate`              | `url`, e.g. `<website>/<folder>/%title%`                            |
+| `useForQr`                             | removed, the QR code uses the remote server as soon as `url` is set |
 
 ---
 

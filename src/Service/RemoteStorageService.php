@@ -34,9 +34,9 @@ class RemoteStorageService
     protected NamedLogger $logger;
     protected Filesystem $filesystem;
 
-    public function __construct(private readonly bool $queueWorker = false)
+    public function __construct(?array $config = null, private readonly bool $queueWorker = false)
     {
-        $this->config = ConfigurationService::getInstance()->getConfiguration()['ftp'];
+        $this->config = $config ?? ConfigurationService::getInstance()->getConfiguration()['ftp'];
         $this->logger = LoggerService::getInstance()->getLogger('remotestorage');
         $this->filesystem = new Filesystem($this->getAdapter($this->config));
     }
@@ -101,31 +101,60 @@ class RemoteStorageService
         $this->write($this->getStorageFolder() . '/index.php', $template);
     }
 
-    public function getWebpageUri(): string
+    /**
+     * Whether a public URL is configured, i.e. QR codes should point to the
+     * remote storage instead of the local Photobooth.
+     */
+    public function hasPublicUrl(): bool
     {
-        $template = (string) $this->config['urlTemplate'];
-        $template = str_replace('%website%', $this->config['website'], $template);
-        $template = str_replace('%folder%', $this->config['folder'], $template);
-        $template = str_replace('%title%', SlugUtility::create($this->config['title']), $template);
-
-        return $template;
+        return (bool) $this->config['enabled'] && trim((string) $this->config['url']) !== '';
     }
 
+    /**
+     * Public URL of the storage folder (the remote gallery), without trailing slash.
+     */
+    public function getWebpageUri(): string
+    {
+        return rtrim($this->replacePlaceholders(trim((string) $this->config['url'])), '/');
+    }
+
+    /**
+     * Public link to a single uploaded photo, as encoded in the QR code:
+     * the gallery URL followed by the "qr_link" setting, where %file% is
+     * replaced by the filename. An empty "qr_link" links to the gallery.
+     */
+    public function getPhotoUrl(string $filename): string
+    {
+        $link = trim((string) $this->config['qr_link']);
+
+        return $this->getWebpageUri() . str_replace('%file%', rawurlencode($filename), $link);
+    }
+
+    /**
+     * Folder on the remote server the files are uploaded to, relative to
+     * the server root. Written exactly as configured in "path"; only the
+     * %title% placeholder is replaced (by the slug of the title).
+     */
     public function getStorageFolder(): string
     {
-        $storageFolder = SlugUtility::create($this->config['folder']) . '/' . SlugUtility::create($this->config['title']);
+        $path = str_replace('\\', '/', $this->replacePlaceholders((string) $this->config['path']));
+        $segments = array_filter(array_map('trim', explode('/', $path)), fn (string $segment): bool => $segment !== '');
 
-        return $storageFolder;
+        return implode('/', $segments);
+    }
+
+    protected function replacePlaceholders(string $value): string
+    {
+        return str_replace('%title%', SlugUtility::create((string) $this->config['title']), $value);
     }
 
     public function getDestinationId(): string
     {
         return hash('sha256', json_encode([
             $this->config['type']->value,
-            strtolower((string) $this->config['baseURL']),
+            strtolower((string) $this->config['host']),
             $this->config['port'],
             (string) $this->config['username'],
-            '/' . $this->config['baseFolder'],
             $this->getStorageFolder(),
         ], JSON_THROW_ON_ERROR));
     }
@@ -220,8 +249,8 @@ class RemoteStorageService
     {
         return new FtpAdapter(
             FtpConnectionOptions::fromArray([
-                'host' => $config['baseURL'],
-                'root' => '/' . $config['baseFolder'],
+                'host' => $config['host'],
+                'root' => '/',
                 'username' => $config['username'],
                 'password' => $config['password'],
                 'port' => $config['port'],
@@ -233,12 +262,12 @@ class RemoteStorageService
     {
         return new SftpAdapter(
             SftpConnectionProvider::fromArray([
-                'host' => $config['baseURL'],
+                'host' => $config['host'],
                 'username' => $config['username'],
                 'password' => $config['password'],
                 'port' => $config['port'],
             ] + ($this->queueWorker ? ['timeout' => self::QUEUE_TIMEOUT_SECONDS, 'maxTries' => 0] : [])),
-            '/' . $config['baseFolder'],
+            '/',
             PortableVisibilityConverter::fromArray([
                 'file' => [
                     'public' => 0664,
