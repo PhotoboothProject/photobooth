@@ -11,7 +11,7 @@ use Photobooth\Service\JsonDatabaseManagerService;
 use Photobooth\Service\ImageMetadataCacheService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\RemoteStorageService;
-use Photobooth\Service\GoogleDriveService;
+use Photobooth\Service\RcloneService;
 
 header('Content-Type: application/json');
 
@@ -19,7 +19,7 @@ $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
 
 $remoteStorage = RemoteStorageService::getInstance();
-$googleDrive = GoogleDriveService::getInstance();
+$rclone = RcloneService::getInstance();
 
 try {
     if (empty($_POST['file'])) {
@@ -91,10 +91,10 @@ foreach ($filesToDelete as $fileName) {
         $remoteStorage->delete($remoteStorage->getStorageFolder() . '/thumbs/' . $fileName);
     }
 
-    if ($config['google_drive']['enabled'] && $config['google_drive']['delete']) {
+    if ($config['rclone']['enabled'] && $config['rclone']['delete']) {
         $basename = pathinfo($fileName, PATHINFO_FILENAME);
-        $googleDrive->delete($basename . '.jpg');
-        $googleDrive->delete($basename . '.mp4');
+        $rclone->delete($basename . '.jpg');
+        $rclone->delete($basename . '.mp4');
     }
 }
 

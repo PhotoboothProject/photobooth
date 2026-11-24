@@ -19,7 +19,7 @@ if ($filename) {
         echo 'Invalid filename.';
         exit();
     }
-    if ($config['google_drive']['enabled']) {
+    if ($config['rclone']['enabled']) {
         $jsonDatabase = JsonDatabaseManagerService::getInstance();
         $fileUrls = $jsonDatabase->getEntryFromDB(strtolower(pathinfo($filename, PATHINFO_FILENAME)));
         $linktype = (isset($_GET['link']) && in_array($_GET['link'], DatabaseUtility::VALID_LINKS)) ? $_GET['link'] : 'image';

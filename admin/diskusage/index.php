@@ -30,6 +30,7 @@ include PathUtility::getAbsolutePath('admin/helper/index.php');
 
 $folders = [
     FolderEnum::IMAGES->absolute(),
+    FolderEnum::VIDEOS->absolute(),
     FolderEnum::KEYING->absolute(),
     FolderEnum::PRINT->absolute(),
     FolderEnum::QR->absolute(),

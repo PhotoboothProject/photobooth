@@ -5,11 +5,11 @@ namespace Photobooth\Configuration\Section;
 use Symfony\Component\Config\Definition\Builder\NodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 
-final class GoogleDriveConfiguration
+final class RcloneConfiguration
 {
     public static function getNode(): NodeDefinition
     {
-        return (new TreeBuilder('google_drive'))->getRootNode()->addDefaultsIfNotSet()
+        return (new TreeBuilder('rclone'))->getRootNode()->addDefaultsIfNotSet()
             ->ignoreExtraKeys()
             ->children()
                 ->booleanNode('enabled')->defaultValue(false)->end()

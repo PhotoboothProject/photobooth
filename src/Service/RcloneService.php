@@ -5,7 +5,7 @@ namespace Photobooth\Service;
 use Photobooth\Logger\NamedLogger;
 use Photobooth\Utility\PathUtility;
 
-class GoogleDriveService
+class RcloneService
 {
     protected array $config;
     protected NamedLogger $logger;
@@ -13,7 +13,7 @@ class GoogleDriveService
 
     public function __construct()
     {
-        $this->config = ConfigurationService::getInstance()->getConfiguration()['google_drive'];
+        $this->config = ConfigurationService::getInstance()->getConfiguration()['rclone'];
         $this->logger = LoggerService::getInstance()->getLogger('main');
     }
 
@@ -61,11 +61,23 @@ class GoogleDriveService
         return $output[0];
     }
 
-    public function delete(string $fileName): void
+    public function delete(?string $fileName = null): void
     {
-        $this->logger->debug('Deleting: ' . $fileName);
-        if ($this->fileExists($fileName)) {
-            $this->executeCmd('delete', $fileName);
+        if(is_null($fileName)) {
+            if($this->config['enabled'] && $this->config['delete']) {
+                $this->logger->debug('Deleting folder: ' . $this->config['baseFolder']);
+                $this->executeCmd('delete');
+            }
+            else {
+                $this->logger->debug('Rclone delete not enabled');
+            }
+
+        }
+        else {
+            $this->logger->debug('Deleting: ' . $fileName);
+            if ($this->fileExists($fileName)) {
+                $this->executeCmd('delete', $fileName);
+            }
         }
     }
 

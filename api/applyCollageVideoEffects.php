@@ -8,7 +8,7 @@ use Photobooth\Image;
 use Photobooth\Collage;
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Service\JsonDatabaseManagerService;
-use Photobooth\Service\GoogleDriveService;
+use Photobooth\Service\RcloneService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Utility\ImageUtility;
 use Photobooth\Utility\PathUtility;
@@ -22,7 +22,7 @@ $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
 
 $jsonDatabase = JsonDatabaseManagerService::getInstance();
-$googleDrive = GoogleDriveService::getInstance();
+$rclone = RcloneService::getInstance();
 
 $processor = null;
 
@@ -66,12 +66,14 @@ $vars['srcVideos'][] = $vars['fileName'];
 
 try {
     $vars['tmpFile'] = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $vars['fileName'];
+    $vars['collageImgFile'] = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $vars['fileName'];
+    $config['collage']['cntdwn_time'] = $_POST['cntdwn_time'];
     $baseName = strtolower(pathinfo($vars['fileName'], PATHINFO_FILENAME));
 
     $vars['collageSrcVideoPaths'] = Collage::getCollageVideoFiles($config['collage'], $vars['tmpFile']);
-
-    $vars['resultFile'] = FolderEnum::VIDEOS->absolute() . DIRECTORY_SEPARATOR . $baseName . ".mp4";
-    [$cmd, $tmpFiles] = Collage::createCollageVideo($config, $vars['collageSrcVideoPaths'], $vars['resultFile']);
+    $vars['resultFileName'] = $baseName . ".mp4";
+    $vars['resultFile'] = FolderEnum::VIDEOS->absolute() . DIRECTORY_SEPARATOR . $vars['resultFileName'];
+    [$cmd, $tmpFiles] = Collage::createCollageVideo($config, $vars['collageSrcVideoPaths'], $vars['resultFile'], $vars['collageImgFile']);
     if (is_null($cmd)) {
         throw new \Exception('Error creating collage video.');
     }
@@ -92,11 +94,10 @@ try {
         }
 
 
-        // Store image on google drive and store url in database
-        if ($config['google_drive']['enabled']) {
-            $logger->debug('Upload to google drive: ' . $vars['resultFile']);
-            $baseName = strtolower(pathinfo($vars['resultFile'], PATHINFO_FILENAME));
-            $videoLink = $googleDrive->write($vars['resultFile']);
+        // Store image on remote drive and store url in database
+        if ($config['rclone']['enabled']) {
+            $logger->debug('Upload to rclone folder: ' . $vars['resultFile']);
+            $videoLink = $rclone->write($vars['resultFile']);
             if ($config['database']['enabled']) {
                 $logger->debug(sprintf('Add to db %s : %s', $baseName, $videoLink));
                 $jsonDatabase->appendVideoUrlToDB($baseName, $videoLink);
@@ -120,7 +121,7 @@ try {
 }
 
 $data = [
-    'file' => $vars['fileName'],
+    'file' => $vars['resultFileName'],
     'images' => $vars['srcVideos'],
 ];
 $logger->debug('Video collage effects applied', $data);

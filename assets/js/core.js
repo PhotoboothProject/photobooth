@@ -127,6 +127,7 @@ const photoBooth = (function () {
         loaderMessage.removeClass('stage-message--error');
         resultPage.removeAttr('style data-img');
         resultPage.removeClass('stage--active');
+        resultPage.find('.stage-inner').removeAttr('id');
         gallery.removeClass('gallery--open');
         gallery.find('.gallery__inner').hide();
         previewVideo.hide();
@@ -1066,47 +1067,6 @@ const photoBooth = (function () {
             preloadImage.src = tempImageUrl;
         }
 
-        // Create collage video if enabled
-        if (config.collage.video_enabled) {
-            photoboothTools
-                .ajaxWithCsrf({
-                    method: 'POST',
-                    url: environment.publicFolders.api + '/applyCollageVideoEffects.php',
-                    data: {
-                        file: result.file,
-                        style: api.photoStyle,
-                        collageLayout: api.collageLayout,
-                        collageLimit: api.collageLimit
-                    }
-                })
-                .done((data) => {
-                    try {
-                        photoboothTools.console.log(api.photoStyle + ' video processed', data);
-                        endTime = new Date().getTime();
-                        totalTime = endTime - startTime;
-                        photoboothTools.console.logDev(
-                            'Processing video ' + api.photoStyle + ' took ' + totalTime + 'ms'
-                        );
-                        photoboothTools.console.logDev('Videos:', data.images);
-
-                        if (data.error) {
-                            api.errorPic(data);
-                        }
-                    } catch (error) {
-                        photoboothTools.console.log('processCollageVideo.success: unexpected error:', error);
-                        api.errorPic({ error: error.message || 'Unexpected error processing collage video' });
-                    }
-                })
-                .fail((jqXHR) => {
-                    if (photoboothTools.isCsrfErrorResponse(jqXHR)) {
-                        photoboothTools.handleCsrfMismatch(
-                            environment.publicFolders.api + '/applyCollageVideoEffects.php'
-                        );
-                        return;
-                    }
-                });
-        }
-
         photoboothTools
             .ajaxWithCsrf({
                 method: 'POST',
@@ -1140,11 +1100,69 @@ const photoBooth = (function () {
                     } else if (api.photoStyle === PhotoStyle.CHROMA) {
                         api.renderChroma(data.file);
                     } else {
-                        api.renderPic(data.file, data.images);
+                        // Create collage video if enabled
+                        if (api.photoStyle === PhotoStyle.COLLAGE && config.collage.video_enabled) {
+                            photoboothTools
+                                .ajaxWithCsrf({
+                                    method: 'POST',
+                                    url: environment.publicFolders.api + '/applyCollageVideoEffects.php',
+                                    data: {
+                                        file: data.file,
+                                        style: api.photoStyle,
+                                        collageLayout: api.collageLayout,
+                                        collageLimit: api.collageLimit,
+                                        cntdwn_time: config.collage.cntdwn_time
+                                    }
+                                })
+                                .done((videoData) => {
+                                    try {
+                                        photoboothTools.console.log(api.photoStyle + ' video processed', videoData);
+                                        endTime = new Date().getTime();
+                                        totalTime = endTime - startTime;
+                                        photoboothTools.console.logDev(
+                                            'Processing video ' + api.photoStyle + ' took ' + totalTime + 'ms'
+                                        );
+
+                                        if (videoData.error) {
+                                            api.errorPic(videoData);
+                                        }
+                                        api.renderPic(data.file, data.images);
+                                        const stageContainer = resultPage.find('.stage-inner');
+                                        stageContainer.attr('id', 'resultVideo');
+                                        const video = document.createElement('video');
+                                        video.setAttribute('muted', 'true');
+                                        video.setAttribute('autoplay', 'true');
+                                        const source = document.createElement('source');
+                                        source.setAttribute(
+                                            'src',
+                                            environment.publicFolders.videos + '/' + videoData.file
+                                        );
+                                        source.setAttribute('type', 'video/mp4');
+                                        video.append(source);
+                                        stageContainer.append(video);
+                                    } catch (error) {
+                                        photoboothTools.console.log(
+                                            'processCollageVideo.success: unexpected error:',
+                                            error
+                                        );
+                                        api.errorPic({ error: error.message || 'Unexpected error processing' });
+                                    }
+                                })
+                                .fail((jqXHR) => {
+                                    if (photoboothTools.isCsrfErrorResponse(jqXHR)) {
+                                        photoboothTools.handleCsrfMismatch(
+                                            environment.publicFolders.api + '/applyCollageVideoEffects.php'
+                                        );
+                                        return;
+                                    }
+                                });
+                        } else {
+                            api.renderPic(data.file, data.images);
+                        }
                     }
                 } catch (error) {
                     photoboothTools.console.log('processPic.success: unexpected error:', error);
-                    api.errorPic({ error: error.message || 'Unexpected error processing picture' });
+                    api.errorPic({ error: error.message || 'Unexpected error processing' });
                 }
             })
             .fail((jqXHR, textStatus) => {
@@ -1483,7 +1501,7 @@ const photoBooth = (function () {
                 qrResultImage.alt = 'QR-Code';
                 qrResultImage.classList.add('stage-code__image');
                 qrWrapper.append(qrResultImage);
-                if (config.collage.video_enabled && config.google_drive.enabled) {
+                if (config.collage.video_enabled && config.rclone.enabled) {
                     const qrVideoWrapper = document.createElement('div');
                     qrVideoWrapper.id = 'resultQRVideo';
                     qrVideoWrapper.setAttribute('class', 'stage-code right');

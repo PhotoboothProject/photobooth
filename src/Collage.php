@@ -802,13 +802,12 @@ class Collage
         return [$collageSrcImagePaths, $srcImages];
     }
 
-    public static function createCollageVideo(array $config, array $srcPaths, string $destPath): array
+    public static function createCollageVideo(array $config, array $srcPaths, string $destPath, string $collageImgPath): array
     {
         $logger = $logger ?? LoggerService::getInstance()->getLogger('main');
 
-        if ($c === null) {
-            $c = CollageConfigFactory::fromConfig($config);
-        }
+        $c = CollageConfigFactory::fromConfig($config);
+        
         self::reset();
         $imageHandler = new Image();
         $imageHandler->jpegQuality = 100;
@@ -883,6 +882,8 @@ class Collage
         $tmpPath = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR;
         $tmpFiles = [];
 
+        $hasCollageImage = file_exists($collageImgPath);
+
         $c->collageBackground = Helper::getPrefixedFile($c->collageBackground, $c->collageLayout);
         if (!empty($c->collageBackground)) {
             $backgroundImage = $imageHandler->createFromImage($c->collageBackground);
@@ -914,6 +915,11 @@ class Collage
             $tmpFiles[] = $srcPaths[$srcIndex];
         }
 
+        // Add collage image
+        if($hasCollageImage) {
+            $inputs[] = "-loop 1 -t 2 -i " . escapeshellarg($collageImgPath);
+        }
+
         $pictureOptions = [];
         if (isset($layoutConfigArray)) {
             foreach ($layoutConfigArray as $layoutConfig) {
@@ -941,7 +947,7 @@ class Collage
         $lastOutput = "vid0"; // Set background as first overlay
         $lastOptionIndex = count($pictureOptions) - 1;
         foreach ($pictureOptions as $i => $singlePictureOptions) {
-            if($i === $lastOptionIndex) {
+            if($i === $lastOptionIndex && !$hasCollageImage) {
                 $lastOutput = "END";
             }
             [$inputArgs[], $overlayArgs[]] = self::getVideoOptionArgs(
@@ -954,6 +960,11 @@ class Collage
                 $lastOutput
             );
             $lastOutput = "";
+        }
+
+        if($hasCollageImage) {
+            $inputArgs[] = "[" . count($inputs) - 1 . ":v] scale=" . self::$collageWidth . "x" . self::$collageHeight . " [collage];";
+            $overlayArgs[] = "[tmp" . $lastOptionIndex + 1 . "][collage] xfade=transition=fade:duration=0.2:offset=" . $config['collage']['cntdwn_time'] - 1;
         }
 
         $collageCommand = "ffmpeg " . implode(" ", $inputs) . " -filter_complex '" . implode(" ", $inputArgs) . " " . implode(" ", $overlayArgs) . "' -c:v libx264 -an -pix_fmt yuv420p " . escapeshellarg($destPath);

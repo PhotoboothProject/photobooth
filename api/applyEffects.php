@@ -14,7 +14,7 @@ use Photobooth\Service\DatabaseManagerService;
 use Photobooth\Service\JsonDatabaseManagerService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\RemoteStorageService;
-use Photobooth\Service\GoogleDriveService;
+use Photobooth\Service\RcloneService;
 use Photobooth\Utility\ImageUtility;
 use Photobooth\Utility\PathUtility;
 
@@ -28,7 +28,7 @@ $logger->debug(basename($_SERVER['PHP_SELF']));
 $database = DatabaseManagerService::getInstance();
 $jsonDatabase = JsonDatabaseManagerService::getInstance();
 $remoteStorage = RemoteStorageService::getInstance();
-$googleDrive = GoogleDriveService::getInstance();
+$rclone = RcloneService::getInstance();
 
 $processor = null;
 
@@ -349,11 +349,11 @@ try {
             }
         }
 
-        // Store image on google drive and store url in database
-        if ($config['google_drive']['enabled']) {
-            $logger->debug('Upload to google drive: ' . $vars['resultFile']);
+        // Store image on remote drive and store url in database
+        if ($config['rclone']['enabled']) {
+            $logger->debug('Upload to remote drive: ' . $vars['resultFile']);
             $baseName = strtolower(pathinfo($vars['resultFile'], PATHINFO_FILENAME));
-            $imageLink = $googleDrive->write($vars['resultFile']);
+            $imageLink = $rclone->write($vars['resultFile']);
             if ($config['database']['enabled']) {
                 $logger->debug(sprintf('Add to db %s : %s', $baseName, $imageLink));
                 $jsonDatabase->appendImageUrlToDB($baseName, $imageLink);

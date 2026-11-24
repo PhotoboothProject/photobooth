@@ -2817,26 +2817,26 @@ return [
             'value' => $config['ftp']['delete'],
         ],
     ],
-    'google_drive' => [
+    'rclone' => [
         'view' => 'advanced',
         'enabled' => [
             'view' => 'basic',
             'type' => 'checkbox',
-            'name' => 'google_drive[enabled]',
-            'value' => $config['google_drive']['enabled'],
+            'name' => 'rclone[enabled]',
+            'value' => $config['rclone']['enabled'],
         ],
         'baseFolder' => [
             'view' => 'advanced',
             'type' => 'input',
             'placeholder' => 'mysite',
-            'name' => 'google_drive[baseFolder]',
-            'value' => $config['google_drive']['baseFolder'],
+            'name' => 'rclone[baseFolder]',
+            'value' => $config['rclone']['baseFolder'],
         ],
         'delete' => [
             'view' => 'advanced',
             'type' => 'checkbox',
-            'name' => 'google_drive[delete]',
-            'value' => $config['google_drive']['delete'],
+            'name' => 'rclone[delete]',
+            'value' => $config['rclone']['delete'],
         ],
     ],
     'authentication' => [
