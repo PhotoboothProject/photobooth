@@ -42,6 +42,10 @@ $assetService = AssetService::getInstance();
                 color-scheme: dark;
                 background: #000000;
             }
+            body {
+                color-scheme: light;
+                color: #000000;
+            }
         }
     </style>
 </head>
