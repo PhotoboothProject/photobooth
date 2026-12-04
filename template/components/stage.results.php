@@ -26,7 +26,7 @@ if ($config['ui']['result_buttons']) {
         }
     }
 
-    if ($config['qr']['enabled']) {
+    if ($config['event']['enabled'] != 'custom' && $config['qr']['enabled']) {
         echo ComponentUtility::renderButton('qr', $config['icons']['qr'], 'qrbtn');
     }
     if ($config['gallery']['enabled']) {

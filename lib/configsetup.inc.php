@@ -431,10 +431,15 @@ return [
         ],
         'event_enabled' => [
             'view' => 'basic',
-            'type' => 'checkbox',
+            'type' => 'select',
             'name' => 'event[enabled]',
             'data-theme-field' => 'true',
             'value' => $config['event']['enabled'],
+            'options' => [
+                'off' => 'Off',
+                'enabled' => 'Enabled',
+                'custom' => 'Custom',
+            ]
         ],
         'event_textLeft' => [
             'view' => 'basic',

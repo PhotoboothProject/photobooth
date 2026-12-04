@@ -12,11 +12,11 @@ $startpageTextPosition = StartpageTextPosition::resolve(
 <div class="stage stage--start rotarygroup" data-stage="start">
     <?php include PathUtility::getAbsolutePath('template/components/start.logo.php'); ?>
     <div class="stage-inner">
-        <?php if ($config['event']['enabled'] || $config['start_screen']['title_visible'] || $config['start_screen']['subtitle_visible']): ?>
+        <?php if ($config['event']['enabled'] === 'enabled' || $config['start_screen']['title_visible'] || $config['start_screen']['subtitle_visible']): ?>
             <div class="stage-start__text stage-start__text--<?= $startpageTextPosition ?>">
                 <div class="names<?= ($config['ui']['decore_lines']) ? ' names--decoration' : '' ?>">
                     <div class="names-inner">
-                        <?php if ($config['event']['enabled']): ?>
+                        <?php if ($config['event']['enabled'] === 'enabled'): ?>
                             <h1 class="event-text">
                                 <?= $config['event']['textLeft'] ?>
                                 <i class="fa <?= $config['event']['symbol'] ?>" aria-hidden="true"></i>

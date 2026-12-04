@@ -12,7 +12,12 @@ final class EventConfiguration
         return (new TreeBuilder('event'))->getRootNode()->addDefaultsIfNotSet()
             ->ignoreExtraKeys()
             ->children()
-                ->booleanNode('enabled')->defaultValue(false)->end()
+                ->enumNode('enabled')
+                    ->values([
+                        'off', 'enabled', 'custom'
+                    ])
+                ->defaultValue('off')
+                ->end()
                 ->scalarNode('textRight')->defaultValue('')->end()
                 ->scalarNode('textLeft')->defaultValue('')->end()
                 ->enumNode('symbol')

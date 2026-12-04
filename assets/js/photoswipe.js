@@ -208,22 +208,30 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                                     qrCaption.textContent = qrShortText;
                                     qrWrapper.append(qrCaption);
                                 }
+
                                 if (config.collage.video_enabled) {
+                                    if (document.getElementById('pswpQRVideo')) {
+                                        document.getElementById('pswpQRVideo').remove();
+                                    }
+                                    const qrVideoWrapper = document.createElement('div');
+                                    qrWrapper.id = 'pswpQRVideo';
+                                    qrVideoWrapper.setAttribute('class', 'pswp-qrcode right right--center');
+
                                     const qrVideo = document.createElement('img');
                                     qrVideo.src =
                                         environment.publicFolders.api +
                                         '/qrcode.php?filename=' +
                                         pswp.currSlide.data.src.split('\\').pop().split('/').pop().split('.').shift() +
-                                        '.mp4';
+                                        '&link=video';
                                     qrVideo.alt = 'QR-Code';
                                     qrVideo.classList.add('pswp-qrcode__image');
-                                    qrWrapper.append(qrVideo);
+                                    qrVideoWrapper.append(qrVideo);
 
                                     const qrVideoShortText = config.qr.video_short_text;
                                     const qrVideoCaption = document.createElement('p');
                                     qrVideoCaption.classList.add('pswp-qrcode__caption');
                                     qrVideoCaption.textContent = qrVideoShortText;
-                                    qrWrapper.append(qrVideoCaption);
+                                    qrVideoWrapper.append(qrVideoCaption);
                                 }
                             });
                         }

@@ -38,7 +38,7 @@ $startScreenTitle = trim((string) ($config['start_screen']['title'] ?? ''));
 $viewerFallbackTitle = $startScreenTitle !== '' ? $startScreenTitle : $appTitle;
 $pageTitle = $appTitle . ' - ' . $languageService->translate('viewer_photo_title');
 $downloadLabel = $languageService->translate('download');
-$eventTitleLines = $config['event']['enabled']
+$eventTitleLines = $config['event']['enabled'] === 'true'
     ? array_values(array_filter([
         $config['event']['textLeft'] ?? '',
         $config['event']['textRight'] ?? '',

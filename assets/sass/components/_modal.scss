@@ -77,6 +77,10 @@
   }
 }
 
+.modal--custom {
+  background: transparent;
+}
+
 .modal-buttonbar {
   display: flex;
   background: color-mix(in srgb, var(--modal-button-background), var(--modal-button-color) 40%);

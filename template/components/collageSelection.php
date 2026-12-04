@@ -135,7 +135,7 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
 
     // Start SVG with dynamic viewBox
     $svg = sprintf(
-        '<svg class="collageSelector__preview" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">',
+        '<svg class="collageSelector__preview' . ($width > $height ? "--full" : ""). '" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">',
         (int)round($viewBoxWidth),
         (int)round($viewBoxHeight)
     );
@@ -206,16 +206,17 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
     return $svg;
 }
 
-function renderCollageOptionsFromConfig(array $collageConfig): string
+function renderCollageOptionsFromConfig(array $collageConfig, string $eventEnabled): string
 {
     $languageService = LanguageService::getInstance();
+    $eventCustom = $eventEnabled === 'custom';
 
     $html = '<div id="collageSelector">';
-    $html .= '<div class="modal hidden" id="collageSelectorModal" aria-hidden="true" role="dialog" aria-labelledby="collageSelectorTitle">';
+    $html .= '<div class="modal' . ($eventCustom ? " modal--custom" : "hidden") . '" id="collageSelectorModal" aria-hidden="true" role="dialog" aria-labelledby="collageSelectorTitle">';
     $html .= '<div class="modal-inner">';
     $html .= '<div class="modal-body">';
     $html .= '<h3 id="collageSelectorTitle">' . $languageService->translate('selectCollageLayout') . '</h3>';
-    $html .= '<div class="collageSelector__options">';
+    $html .= '<div class="collageSelector__options' . ($eventCustom ? " collageSelector__options--custom" : "") . '">';
 
     // Get orientation from config (landscape or portrait)
     $orientation = $collageConfig['orientation'] ?? 'landscape';
@@ -257,7 +258,7 @@ function renderCollageOptionsFromConfig(array $collageConfig): string
 
     $html .= '</div>'; // .collageSelector__options
     $html .= '</div>'; // .modal-body
-    $html .= '<div class="modal-buttonbar">';
+    $html .= '<div class="modal-buttonbar' . ($eventCustom ? " hidden" : "") . '">';
     $html .= '<button type="button" class="modal-button" id="collageSelectorClose" data-modal-close>';
     $html .= '<span class="modal-button--icon"><i class="fa fa-times"></i></span>';
     $html .= '<span class="modal-button--label">' . $languageService->translate('close') . '</span>';
@@ -270,4 +271,4 @@ function renderCollageOptionsFromConfig(array $collageConfig): string
     return $html;
 }
 
-echo renderCollageOptionsFromConfig($config['collage']);
+echo renderCollageOptionsFromConfig($config['collage'], $config['event']['enabled']);

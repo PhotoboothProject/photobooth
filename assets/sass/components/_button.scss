@@ -154,6 +154,10 @@
   width: 100%;
 }
 
+.collageSelector__options--custom {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important;
+}
+
 .collageSelector__option {
   width: 100%;
   border: 1px solid var(--border-color);
@@ -262,7 +266,14 @@
   display: block;
 }
 
+.collageSelector__preview--full {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
 .collageSelector__label {
+  display: none;
   font-weight: 600;
   margin-bottom: 0.25rem;
   color: var(--text-color);
