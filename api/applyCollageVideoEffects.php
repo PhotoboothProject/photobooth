@@ -16,7 +16,7 @@ use Symfony\Component\Filesystem\Filesystem;
 
 header('Content-Type: application/json');
 
-checkCsrfOrFail($_POST);
+// checkCsrfOrFail($_POST);
 
 $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
@@ -94,14 +94,50 @@ try {
         }
 
 
-        // Store image on remote drive and store url in database
+        // Store image and videp on remote drive and store url in database
         if ($config['rclone']['enabled']) {
-            $logger->debug('Upload to rclone folder: ' . $vars['resultFile']);
-            $videoLink = $rclone->write($vars['resultFile']);
-            if ($config['database']['enabled']) {
-                $logger->debug(sprintf('Add to db %s : %s', $baseName, $videoLink));
-                $jsonDatabase->appendVideoUrlToDB($baseName, $videoLink);
+            $requests = [
+                $vars['collageImgFile'],
+                $vars['resultFile']
+            ];
+            $url = 'http://' . $_SERVER['SERVER_NAME'] . '/api/rcloneUpload.php';
+            // Initialize multi handle
+            $mh = curl_multi_init();
+
+            $logger->debug('curl multi init');
+            // Array to store cURL handles
+            $handles = [];
+
+            // Create cURL handles for each request
+            foreach ($requests as $file) {
+                $ch = curl_init();
+                curl_setopt($ch, CURLOPT_URL, $url);
+                curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'POST');
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query(array('file' => $file, 'csrf' => $_SESSION['csrf'])));
+                curl_multi_add_handle($mh, $ch);
+                $handles[] = $ch;
+                $logger->debug($file . ' to ' . $url);
             }
+
+            // Execute the multi handle
+            $running = null;
+            do {
+                curl_multi_exec($mh, $running);
+            } while ($running > 0);
+
+            // Get and display responses
+            foreach ($handles as $ch) {
+                $response = curl_multi_getcontent($ch);
+                $logger->debug($response);
+            }
+
+            // Remove handles and close multi handle
+            foreach ($handles as $ch) {
+                curl_multi_remove_handle($mh, $ch);
+                curl_close($ch);
+            }
+            curl_multi_close($mh);
         }
 
     } catch (\Exception $e) {

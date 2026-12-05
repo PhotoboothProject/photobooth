@@ -350,7 +350,7 @@ try {
         }
 
         // Store image on remote drive and store url in database
-        if ($config['rclone']['enabled']) {
+        if ($config['rclone']['enabled'] && !$vars['isCollage']) {
             $logger->debug('Upload to remote drive: ' . $vars['resultFile']);
             $baseName = strtolower(pathinfo($vars['resultFile'], PATHINFO_FILENAME));
             $imageLink = $rclone->write($vars['resultFile']);
