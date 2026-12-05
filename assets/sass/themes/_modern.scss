@@ -19,9 +19,13 @@
 
   .stage--result {
     button[data-command='homebtn'] {
-      position: fixed;
-      top: 2rem;
-      left: 2rem;
+      position: relative;
+      width: 8rem;
+      height: 8rem;
+      font-size: 1rem;
+      .button--icon {
+        font-size: 2rem;
+      }
     }
   }
 }
