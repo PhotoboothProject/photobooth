@@ -73,6 +73,12 @@ const photoboothWirelessShare = (function () {
             quickshareEnabled: quickshareEnabled,
             airdropEnabled: airdropEnabled,
             showGuideVideo: boolSetting(raw, 'show_guide_video', true),
+            bleCompress:
+                raw.ble_compress === true
+                    ? 'always'
+                    : raw.ble_compress === false
+                      ? 'off'
+                      : strSetting(raw, 'ble_compress', 'off'),
             buttonLabel: strSetting(raw, 'button_label', ''),
             quickshareVideo: strSetting(raw, 'quickshare_video', 'private/videos/wireless-share/quickshare.mp4'),
             airdropVideo: strSetting(raw, 'airdrop_video', 'private/videos/wireless-share/airdrop.mp4'),
@@ -218,7 +224,8 @@ const photoboothWirelessShare = (function () {
         daemonState: null,
         airdropScanPending: false,
         showGuide: true,
-        videoFailed: {}
+        videoFailed: {},
+        bleFallbackAttemptedGen: -1
     };
 
     function logDev(msg, err) {
@@ -561,6 +568,30 @@ const photoboothWirelessShare = (function () {
                         });
                 }
             }
+            if (
+                uiState.platform === 'android' &&
+                wsSettings.bleCompress === 'on_demand' &&
+                st.transfer &&
+                st.transfer.file === uiState.filename &&
+                st.transfer.protocol === 'quickshare' &&
+                !st.transfer.active &&
+                (st.transfer.status === 'cancelled' || st.transfer.status === 'error') &&
+                Number(st.transfer.ack_bytes || 0) === 0 &&
+                Number(st.transfer.total_bytes || 0) > 1048576 &&
+                st.transfer.generation !== uiState.bleFallbackAttemptedGen &&
+                st.transfer.target_id
+            ) {
+                uiState.bleFallbackAttemptedGen = st.transfer.generation;
+                uiState.clearedGen = st.transfer.generation;
+                callApi('send', 'POST', {
+                    file: uiState.filename,
+                    endpoint_id: st.transfer.target_id,
+                    ble_fallback: true
+                }).catch((err) => {
+                    uiState.actionError = err.message || 'Send failed';
+                    renderModal();
+                });
+            }
             renderModal();
         } catch (err) {
             uiState.pollError = err.message || T.serviceOffline;
@@ -571,6 +602,7 @@ const photoboothWirelessShare = (function () {
     async function sendToDevice(proto, targetId, targetName) {
         uiState.actionError = '';
         uiState.clearedGen = -1;
+        uiState.bleFallbackAttemptedGen = -1;
         try {
             if (proto === 'airdrop') {
                 await callApi('airdrop_send', 'POST', {

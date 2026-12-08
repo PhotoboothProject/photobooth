@@ -193,7 +193,16 @@ final class WirelessShareService
             $decoded['file'] = $base;
         }
 
-        if ($action === 'send' && !empty($wsConfig['ble_compress'])) {
+        $rawCompress = $wsConfig['ble_compress'] ?? 'off';
+        $bleCompressMode = is_bool($rawCompress)
+            ? ($rawCompress ? 'always' : 'off')
+            : (string) $rawCompress;
+        $isBleFallback = !empty($decoded['ble_fallback']);
+        unset($decoded['ble_fallback']);
+
+        $shouldCompress = $bleCompressMode === 'always' || ($bleCompressMode === 'on_demand' && $isBleFallback);
+
+        if ($action === 'send' && $shouldCompress) {
             $sourcePath = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $base;
             if (is_file($sourcePath)) {
                 $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . self::BLE_CACHE_DIR_NAME;

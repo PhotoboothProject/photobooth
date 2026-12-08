@@ -2406,8 +2406,14 @@ return [
         ],
         'wireless_share_ble_compress' => [
             'view' => 'basic',
-            'type' => 'checkbox',
+            'type' => 'select',
             'name' => 'wireless_share[ble_compress]',
+            'placeholder' => $defaultConfig['wireless_share']['ble_compress'],
+            'options' => [
+                'off' => 'Off (full quality)',
+                'on_demand' => 'On demand (compress on Wi-Fi failure)',
+                'always' => 'Always (<= 950 KB via Bluetooth)',
+            ],
             'value' => $config['wireless_share']['ble_compress'],
         ],
         'wireless_share_device_name' => [

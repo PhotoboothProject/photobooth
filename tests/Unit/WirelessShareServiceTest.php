@@ -34,7 +34,7 @@ final class WirelessShareServiceTest extends TestCase
         $this->assertSame('http://127.0.0.1:8788', $ws['daemon_url']);
         $this->assertSame('private/videos/wireless-share/quickshare.mp4', $ws['quickshare_video']);
         $this->assertSame('private/videos/wireless-share/airdrop.mp4', $ws['airdrop_video']);
-        $this->assertFalse($ws['ble_compress']);
+        $this->assertSame('off', $ws['ble_compress']);
         $this->assertCount(26, $ws);
     }
 
