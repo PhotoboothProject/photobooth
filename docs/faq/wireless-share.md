@@ -33,5 +33,6 @@ curl -s http://127.0.0.1:8788/api/health
 ## Troubleshooting
 
 - **"Wireless share service is not running":** Verify the systemd service is active (`sudo systemctl status photobooth-share.service`) and listening on `127.0.0.1:8788`.
+- **AirDrop Polkit error over SSH / `systemd` (`io.github.t4t5.Owly.acquire`):** Install `/etc/polkit-1/rules.d/50-owly-photobooth.rules` allowing `action.id.indexOf("io.github.t4t5.Owly.") === 0` for your daemon user (`scripts/install.sh` creates this automatically).
 - **AirDrop without BLE hardware:** Uncheck **Prefer Bluetooth LE (Quick Share & AirDrop)** in Admin settings so `owly` runs with `--no-ble` (note: guests with iPhones in Samsung/manual discovery mode may need to trigger visibility/Rescan manually).
 - **Guide video does not play:** Ensure your `.mp4` files use H.264 (`yuv420p`) encoding and check the relative path under `private/videos/wireless-share/`.
