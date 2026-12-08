@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals initPhotoSwipeFromDOM initRemoteBuzzerFromDOM processChromaImage remoteBuzzerClient rotaryController globalGalleryHandle photoboothTools photoboothPreview virtualKeyboard csrf */
+/* globals initPhotoSwipeFromDOM initRemoteBuzzerFromDOM processChromaImage remoteBuzzerClient rotaryController globalGalleryHandle photoboothTools photoboothPreview photoboothWirelessShare virtualKeyboard csrf */
 
 /* global createScreensaver */
 const photoBooth = (function () {
@@ -1316,6 +1316,16 @@ const photoBooth = (function () {
             .on('click', (event) => {
                 event.preventDefault();
                 api.showQrCode(filename);
+            });
+
+        resultPage
+            .find('[data-command="wirelesssharebtn"]')
+            .off('click')
+            .on('click', (event) => {
+                event.preventDefault();
+                if (typeof photoboothWirelessShare !== 'undefined') {
+                    photoboothWirelessShare.open(filename);
+                }
             });
 
         resultPage

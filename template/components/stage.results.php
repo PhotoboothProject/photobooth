@@ -29,6 +29,18 @@ if ($config['ui']['result_buttons']) {
     if ($config['qr']['enabled']) {
         echo ComponentUtility::renderButton('qr', $config['icons']['qr'], 'qrbtn');
     }
+    if (
+        ($config['wireless_share']['enabled'] ?? false)
+        && ($config['wireless_share']['from_result'] ?? true)
+        && (($config['wireless_share']['quickshare_enabled'] ?? true) || ($config['wireless_share']['airdrop_enabled'] ?? true))
+    ) {
+        $wsBtnLabel = trim((string) ($config['wireless_share']['button_label'] ?? ''));
+        echo ComponentUtility::renderButton(
+            $wsBtnLabel !== '' ? $wsBtnLabel : 'wireless_share_btn',
+            $config['icons']['wireless_share'],
+            'wirelesssharebtn'
+        );
+    }
     if ($config['gallery']['enabled']) {
         echo ComponentUtility::renderButton('gallery', $config['icons']['gallery'], 'gallerybtn');
     }

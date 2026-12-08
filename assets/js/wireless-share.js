@@ -1,0 +1,1164 @@
+/* eslint n/no-unsupported-features/node-builtins: "off" */
+/* globals photoboothTools csrf */
+
+// eslint-disable-next-line no-unused-vars
+const photoboothWirelessShare = (function () {
+    'use strict';
+
+    const ANDROID_ICON_SVG =
+        '<svg class="ws-platform-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+        '<path d="M17.523 15.3414c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993.0001.5511-.4482.9997-.9993.9997m-11.046 0c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993 0 .5511-.4482.9997-.9993.9997m11.4045-6.02l1.9973-3.4592a.416.416 0 00-.1521-.5676.416.416 0 00-.5676.1521l-2.0223 3.503C15.5902 8.2439 13.8533 7.8508 12 7.8508s-3.5902.3931-5.1367 1.0989L4.841 5.4467a.4161.4161 0 00-.5677-.1521.4157.4157 0 00-.1521.5676l1.9973 3.4592C2.6889 11.1867.3432 14.6589 0 18.761h24c-.3435-4.1021-2.6892-7.5743-6.1185-9.4396"/>' +
+        '</svg>';
+
+    const APPLE_ICON_SVG =
+        '<svg class="ws-platform-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+        '<path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.68-.83 1.14-1.99 1.01-3.15-.98.04-2.17.65-2.87 1.48-.63.72-1.18 1.9-1.03 3.02 1.1.08 2.21-.56 2.89-1.35z"/>' +
+        '</svg>';
+
+    const DEFAULT_TEXTS = {
+        modalTitle: 'Send Photo Wirelessly',
+        selectPrompt: 'Which phone do you have?',
+        androidTitle: 'Android',
+        androidSub: 'Quick Share',
+        iphoneTitle: 'iPhone',
+        iphoneSub: 'AirDrop',
+        androidHint: 'Open <b>Quick Share</b> on your phone and set visibility to <b>Everyone</b>.',
+        iphoneHint: 'On iPhone, open <b>Settings -> General -> AirDrop</b> and choose <b>Everyone for 10 Minutes</b>.',
+        scanning: 'Searching for nearby phones...',
+        idle: 'Scan paused',
+        showGuide: 'Guide',
+        hideGuide: 'Hide video',
+        guideCaption: 'Video guide',
+        back: 'Back',
+        rescan: 'Rescan',
+        noAndroid:
+            'No Android phones found yet.<br>Open <strong>Quick Share</strong> on your phone and set it to <strong>Everyone</strong>.',
+        noIphone:
+            'No iPhones found yet.<br>Tap <strong>Rescan</strong> while AirDrop is set to <strong>Everyone</strong>.',
+        send: 'Send',
+        connecting: 'Connecting...',
+        waitingAccept: 'Tap Accept on your phone',
+        sending: 'Sending photo...',
+        finished: 'Photo sent!',
+        rejected: 'Declined on phone',
+        cancelled: 'Transfer cancelled',
+        failed: 'Transfer failed',
+        pinLabel: 'Verify PIN on phone',
+        cancel: 'Cancel',
+        sendAnother: 'Send to another phone',
+        done: 'Done',
+        close: 'Close',
+        serviceOffline: 'Wireless share daemon is not reachable.'
+    };
+
+    function boolSetting(obj, key, fallback) {
+        if (!obj || !Object.prototype.hasOwnProperty.call(obj, key)) {
+            return fallback;
+        }
+        return Boolean(obj[key]);
+    }
+
+    function strSetting(obj, key, fallback) {
+        if (!obj || !Object.prototype.hasOwnProperty.call(obj, key)) {
+            return fallback;
+        }
+        return typeof obj[key] === 'string' ? obj[key].trim() : fallback;
+    }
+
+    function readWsSettings() {
+        const raw =
+            typeof config !== 'undefined' &&
+            config &&
+            config.wireless_share &&
+            typeof config.wireless_share === 'object'
+                ? config.wireless_share
+                : {};
+        const quickshareEnabled = boolSetting(raw, 'quickshare_enabled', true);
+        const airdropEnabled = boolSetting(raw, 'airdrop_enabled', true);
+        const enabled = boolSetting(raw, 'enabled', false) && (quickshareEnabled || airdropEnabled);
+        return {
+            enabled: enabled,
+            fromResult: boolSetting(raw, 'from_result', true),
+            fromGallery: boolSetting(raw, 'from_gallery', true),
+            quickshareEnabled: quickshareEnabled,
+            airdropEnabled: airdropEnabled,
+            showGuideVideo: boolSetting(raw, 'show_guide_video', true),
+            buttonLabel: strSetting(raw, 'button_label', ''),
+            quickshareVideo: strSetting(raw, 'quickshare_video', 'private/videos/wireless-share/quickshare.mp4'),
+            airdropVideo: strSetting(raw, 'airdrop_video', 'private/videos/wireless-share/airdrop.mp4'),
+            texts: {
+                modalTitle: strSetting(raw, 'modal_title', ''),
+                selectPrompt: strSetting(raw, 'select_prompt', ''),
+                androidHint: strSetting(raw, 'android_hint', ''),
+                iphoneHint: strSetting(raw, 'iphone_hint', ''),
+                guideCaption: strSetting(raw, 'guide_caption', ''),
+                androidTitle: strSetting(raw, 'android_title', ''),
+                androidSub: strSetting(raw, 'android_sub', ''),
+                iphoneTitle: strSetting(raw, 'iphone_title', ''),
+                iphoneSub: strSetting(raw, 'iphone_sub', ''),
+                noAndroidText: strSetting(raw, 'no_android_text', ''),
+                noIphoneText: strSetting(raw, 'no_iphone_text', ''),
+                waitingAcceptText: strSetting(raw, 'waiting_accept_text', ''),
+                finishedText: strSetting(raw, 'finished_text', '')
+            }
+        };
+    }
+
+    const wsSettings = readWsSettings();
+    const singlePlatform =
+        wsSettings.quickshareEnabled && !wsSettings.airdropEnabled
+            ? 'android'
+            : !wsSettings.quickshareEnabled && wsSettings.airdropEnabled
+              ? 'iphone'
+              : null;
+
+    function escHtml(str) {
+        return String(str === null || str === undefined ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function tr(key, fallback) {
+        if (typeof photoboothTools !== 'undefined' && photoboothTools && photoboothTools.translations) {
+            const val = photoboothTools.translations['wireless_share:' + key];
+            if (typeof val === 'string' && val.trim() !== '') {
+                return val;
+            }
+        }
+        return fallback;
+    }
+
+    function formatCustomHtml(customStr, defaultHtml) {
+        if (!customStr) {
+            return defaultHtml;
+        }
+        return escHtml(customStr).replace(/\r?\n/g, '<br>');
+    }
+
+    function buildTextTable() {
+        const ct = wsSettings.texts;
+        const table = {
+            modalTitle: tr('ui_modal_title', DEFAULT_TEXTS.modalTitle),
+            selectPrompt: tr('ui_select_prompt', DEFAULT_TEXTS.selectPrompt),
+            androidTitle: tr('ui_android_title', DEFAULT_TEXTS.androidTitle),
+            androidSub: tr('ui_android_sub', DEFAULT_TEXTS.androidSub),
+            iphoneTitle: tr('ui_iphone_title', DEFAULT_TEXTS.iphoneTitle),
+            iphoneSub: tr('ui_iphone_sub', DEFAULT_TEXTS.iphoneSub),
+            androidHint: tr('ui_android_hint', DEFAULT_TEXTS.androidHint),
+            iphoneHint: tr('ui_iphone_hint', DEFAULT_TEXTS.iphoneHint),
+            scanning: tr('ui_scanning', DEFAULT_TEXTS.scanning),
+            idle: tr('ui_idle', DEFAULT_TEXTS.idle),
+            showGuide: tr('ui_show_guide', DEFAULT_TEXTS.showGuide),
+            hideGuide: tr('ui_hide_guide', DEFAULT_TEXTS.hideGuide),
+            guideCaption: tr('ui_guide_caption', DEFAULT_TEXTS.guideCaption),
+            back: tr('ui_back', DEFAULT_TEXTS.back),
+            rescan: tr('ui_rescan', DEFAULT_TEXTS.rescan),
+            noAndroid: tr('ui_no_android', DEFAULT_TEXTS.noAndroid),
+            noIphone: tr('ui_no_iphone', DEFAULT_TEXTS.noIphone),
+            send: tr('ui_send', DEFAULT_TEXTS.send),
+            connecting: tr('ui_connecting', DEFAULT_TEXTS.connecting),
+            waitingAccept: tr('ui_waiting_accept', DEFAULT_TEXTS.waitingAccept),
+            sending: tr('ui_sending', DEFAULT_TEXTS.sending),
+            finished: tr('ui_finished', DEFAULT_TEXTS.finished),
+            rejected: tr('ui_rejected', DEFAULT_TEXTS.rejected),
+            cancelled: tr('ui_cancelled', DEFAULT_TEXTS.cancelled),
+            failed: tr('ui_failed', DEFAULT_TEXTS.failed),
+            pinLabel: tr('ui_pin_label', DEFAULT_TEXTS.pinLabel),
+            cancel: tr('ui_cancel', DEFAULT_TEXTS.cancel),
+            sendAnother: tr('ui_send_another', DEFAULT_TEXTS.sendAnother),
+            done: tr('ui_done', DEFAULT_TEXTS.done),
+            close: tr('ui_close', DEFAULT_TEXTS.close),
+            serviceOffline: tr('ui_service_offline', DEFAULT_TEXTS.serviceOffline)
+        };
+
+        if (ct.modalTitle) {
+            table.modalTitle = ct.modalTitle;
+        }
+        if (ct.selectPrompt) {
+            table.selectPrompt = ct.selectPrompt;
+        }
+        if (ct.guideCaption) {
+            table.guideCaption = ct.guideCaption;
+        }
+        if (ct.androidTitle) {
+            table.androidTitle = ct.androidTitle;
+        }
+        if (ct.androidSub) {
+            table.androidSub = ct.androidSub;
+        }
+        if (ct.iphoneTitle) {
+            table.iphoneTitle = ct.iphoneTitle;
+        }
+        if (ct.iphoneSub) {
+            table.iphoneSub = ct.iphoneSub;
+        }
+        if (ct.waitingAcceptText) {
+            table.waitingAccept = ct.waitingAcceptText;
+        }
+        if (ct.finishedText) {
+            table.finished = ct.finishedText;
+        }
+        table.androidHint = formatCustomHtml(ct.androidHint, table.androidHint);
+        table.iphoneHint = formatCustomHtml(ct.iphoneHint, table.iphoneHint);
+        table.noAndroid = formatCustomHtml(ct.noAndroidText, table.noAndroid);
+        table.noIphone = formatCustomHtml(ct.noIphoneText, table.noIphone);
+
+        return table;
+    }
+
+    let T = buildTextTable();
+
+    const uiState = {
+        open: false,
+        filename: '',
+        platform: null,
+        pollTimer: null,
+        keepAliveCounter: 0,
+        lastOpenAt: 0,
+        lastAutoStartAt: 0,
+        clearedGen: -1,
+        lastRenderKey: '',
+        pollError: '',
+        actionError: '',
+        cachedCsrf: null,
+        csrfFetched: false,
+        daemonState: null,
+        airdropScanPending: false,
+        showGuide: true,
+        videoFailed: {}
+    };
+
+    function logDev(msg, err) {
+        if (typeof photoboothTools !== 'undefined' && photoboothTools && photoboothTools.console) {
+            photoboothTools.console.logDev(msg, err ? err.message || String(err) : '');
+        }
+    }
+
+    function getPublicFolders() {
+        const isGallerySubdir = window.location.pathname.indexOf('/gallery') !== -1;
+        const prefix = isGallerySubdir ? '../' : '';
+        if (typeof environment !== 'undefined' && environment && environment.publicFolders) {
+            return {
+                api: (environment.publicFolders.api || prefix + 'api').replace(/\/+$/, ''),
+                thumbs: (environment.publicFolders.thumbs || prefix + 'data/thumbs').replace(/\/+$/, ''),
+                images: (environment.publicFolders.images || prefix + 'data/images').replace(/\/+$/, '')
+            };
+        }
+        return {
+            api: prefix + 'api',
+            thumbs: prefix + 'data/thumbs',
+            images: prefix + 'data/images'
+        };
+    }
+
+    function getBasePrefix() {
+        if (
+            typeof environment !== 'undefined' &&
+            environment &&
+            typeof environment.baseUrl === 'string' &&
+            environment.baseUrl !== ''
+        ) {
+            return environment.baseUrl.replace(/\/+$/, '') + '/';
+        }
+        return window.location.pathname.indexOf('/gallery') !== -1 ? '../' : '';
+    }
+
+    function resolveGuideVideoUrl(platform) {
+        const rawPath = platform === 'iphone' ? wsSettings.airdropVideo : wsSettings.quickshareVideo;
+        if (!rawPath) {
+            return '';
+        }
+        if (/^(https?:)?\/\//i.test(rawPath) || rawPath.charAt(0) === '/') {
+            return rawPath;
+        }
+        return getBasePrefix() + rawPath.replace(/^\.?\//, '');
+    }
+
+    function hasGuideVideo(platform) {
+        return Boolean(
+            wsSettings.showGuideVideo && platform && !uiState.videoFailed[platform] && resolveGuideVideoUrl(platform)
+        );
+    }
+
+    function apiUrl(action, extraQuery) {
+        const folders = getPublicFolders();
+        return folders.api + '/wirelessShare.php?action=' + encodeURIComponent(action) + (extraQuery || '');
+    }
+
+    async function ensureCsrfToken() {
+        if (typeof csrf !== 'undefined' && csrf && csrf.key && csrf.token) {
+            return csrf;
+        }
+        if (uiState.csrfFetched) {
+            return uiState.cachedCsrf;
+        }
+        uiState.csrfFetched = true;
+        try {
+            const folders = getPublicFolders();
+            const res = await fetch(folders.api + '/csrf.php', {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (data && data.key && data.token) {
+                    uiState.cachedCsrf = data;
+                    return data;
+                }
+            }
+        } catch (err) {
+            logDev('csrf fetch skipped', err);
+        }
+        return null;
+    }
+
+    async function callApi(action, method, payload, extraQuery) {
+        const headers = { Accept: 'application/json' };
+        const init = {
+            method: method || 'GET',
+            credentials: 'same-origin',
+            headers: headers
+        };
+        if ((method || 'GET').toUpperCase() === 'POST') {
+            const bodyObj = Object.assign({}, payload || {});
+            const tokenObj = await ensureCsrfToken();
+            if (tokenObj && tokenObj.key && tokenObj.token) {
+                bodyObj[tokenObj.key] = tokenObj.token;
+                headers['X-CSRF-Token'] = tokenObj.token;
+            }
+            headers['Content-Type'] = 'application/json';
+            init.body = JSON.stringify(bodyObj);
+        }
+        const res = await fetch(apiUrl(action, extraQuery), init);
+        const text = await res.text();
+        let data;
+        try {
+            data = JSON.parse(text);
+        } catch (parseErr) {
+            throw new Error('Invalid server response (' + res.status + '): ' + (parseErr.message || 'parse error'), {
+                cause: parseErr
+            });
+        }
+        if (!res.ok || data.ok === false) {
+            throw new Error(data.error || 'Request failed (' + res.status + ')');
+        }
+        return data;
+    }
+
+    function formatBytes(n) {
+        if (!n || n <= 0) {
+            return '0 KB';
+        }
+        if (n < 1024 * 1024) {
+            return Math.round(n / 1024) + ' KB';
+        }
+        return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function deviceIconClass(type) {
+        if (type === 'tablet') {
+            return 'fa fa-tablet';
+        }
+        if (type === 'laptop') {
+            return 'fa fa-laptop';
+        }
+        return 'fa fa-mobile';
+    }
+
+    function ensureModalDom() {
+        let backdrop = document.getElementById('ws-modal-backdrop');
+        if (backdrop) {
+            return backdrop;
+        }
+
+        backdrop = document.createElement('div');
+        backdrop.id = 'ws-modal-backdrop';
+        backdrop.className = 'modal rotarygroup';
+        backdrop.dataset.type = 'wireless-share';
+        backdrop.innerHTML =
+            '<div class="modal-inner ws-modal-inner" role="dialog" aria-modal="true">' +
+            '<div class="modal-body ws-modal-body">' +
+            '<div class="ws-header">' +
+            '<img class="ws-thumb" id="ws-thumb" alt="">' +
+            '<div class="ws-title-wrap">' +
+            '<h3 class="ws-title" id="ws-modal-title">' +
+            escHtml(T.modalTitle) +
+            '</h3>' +
+            '<div class="ws-subtitle" id="ws-filename-label"></div>' +
+            '</div>' +
+            '</div>' +
+            '<div class="ws-stage-layout" id="ws-stage-layout">' +
+            '<div class="ws-guide-pane" id="ws-guide-pane" hidden>' +
+            '<div class="ws-guide-frame">' +
+            '<video id="ws-guide-video" class="ws-guide-video" autoplay loop muted playsinline preload="auto"></video>' +
+            '</div>' +
+            '<div class="ws-guide-caption" id="ws-guide-caption"></div>' +
+            '</div>' +
+            '<div class="ws-body" id="ws-body"></div>' +
+            '</div>' +
+            '</div>' +
+            '<div class="modal-buttonbar" id="ws-buttonbar"></div>' +
+            '</div>';
+
+        const videoEl = backdrop.querySelector('#ws-guide-video');
+        if (videoEl) {
+            videoEl.muted = true;
+            videoEl.defaultMuted = true;
+            videoEl.addEventListener('error', () => {
+                if (uiState.platform) {
+                    uiState.videoFailed[uiState.platform] = true;
+                    renderModal();
+                }
+            });
+        }
+
+        backdrop.addEventListener('click', (ev) => {
+            if (ev.target === backdrop) {
+                const tr = uiState.daemonState && uiState.daemonState.transfer;
+                if (!tr || !tr.active) {
+                    closeModal();
+                }
+            }
+        });
+
+        document.body.appendChild(backdrop);
+        return backdrop;
+    }
+
+    function openModal(filename) {
+        if (!wsSettings.enabled || !filename) {
+            return;
+        }
+        const now = Date.now();
+        if (now - uiState.lastOpenAt < 350) {
+            return;
+        }
+        uiState.lastOpenAt = now;
+        T = buildTextTable();
+
+        uiState.open = true;
+        uiState.filename = filename;
+        uiState.platform = singlePlatform;
+        uiState.showGuide = wsSettings.showGuideVideo && window.innerWidth >= 560;
+        uiState.lastRenderKey = '';
+        uiState.pollError = '';
+        uiState.actionError = '';
+        uiState.lastAutoStartAt = now;
+
+        const backdrop = ensureModalDom();
+        const titleEl = backdrop.querySelector('#ws-modal-title');
+        if (titleEl) {
+            titleEl.textContent = T.modalTitle;
+        }
+        const folders = getPublicFolders();
+        const thumbEl = backdrop.querySelector('#ws-thumb');
+        if (thumbEl) {
+            thumbEl.src = folders.thumbs + '/' + encodeURIComponent(filename);
+            thumbEl.onerror = () => {
+                thumbEl.onerror = null;
+                thumbEl.src = folders.images + '/' + encodeURIComponent(filename);
+            };
+        }
+        const nameEl = backdrop.querySelector('#ws-filename-label');
+        if (nameEl) {
+            nameEl.textContent = filename;
+        }
+        backdrop.style.display = 'flex';
+
+        if (singlePlatform) {
+            selectPlatform(singlePlatform);
+        } else {
+            renderModal();
+        }
+        startPolling();
+    }
+
+    function closeModal() {
+        uiState.open = false;
+        stopPolling();
+        syncGuideVideo(false);
+        const backdrop = document.getElementById('ws-modal-backdrop');
+        if (backdrop) {
+            backdrop.style.display = 'none';
+        }
+        const tr = uiState.daemonState && uiState.daemonState.transfer;
+        if (!tr || !tr.active) {
+            callApi('discovery_stop', 'POST', {}).catch((err) => {
+                logDev('discovery_stop ignored', err);
+            });
+        }
+    }
+
+    function selectPlatform(platform) {
+        uiState.platform = platform;
+        uiState.actionError = '';
+        uiState.lastRenderKey = '';
+        renderModal();
+
+        if (platform === 'android') {
+            uiState.lastAutoStartAt = Date.now();
+            callApi('discovery_start', 'POST', {})
+                .then(() => {
+                    uiState.actionError = '';
+                    return pollOnce();
+                })
+                .catch((err) => {
+                    uiState.actionError = err.message || T.serviceOffline;
+                    renderModal();
+                });
+        } else if (platform === 'iphone') {
+            callApi('discovery_stop', 'POST', {}).catch((err) => {
+                logDev('discovery_stop ignored', err);
+            });
+            triggerAirDropScan(false);
+        }
+    }
+
+    function goBackToSelect() {
+        uiState.platform = null;
+        uiState.actionError = '';
+        uiState.lastRenderKey = '';
+        renderModal();
+        const tr = uiState.daemonState && uiState.daemonState.transfer;
+        if (!tr || !tr.active) {
+            callApi('discovery_stop', 'POST', {}).catch((err) => {
+                logDev('discovery_stop ignored', err);
+            });
+        }
+    }
+
+    function startPolling() {
+        stopPolling();
+        pollOnce();
+        uiState.pollTimer = window.setInterval(pollOnce, 500);
+    }
+
+    function stopPolling() {
+        if (uiState.pollTimer !== null) {
+            window.clearInterval(uiState.pollTimer);
+            uiState.pollTimer = null;
+        }
+    }
+
+    async function pollOnce() {
+        if (!uiState.open) {
+            return;
+        }
+        try {
+            const st = await callApi('state', 'GET');
+            uiState.daemonState = st;
+            uiState.pollError = '';
+            if (st.transfer && st.transfer.active) {
+                uiState.keepAliveCounter += 1;
+                if (uiState.keepAliveCounter % 8 === 0) {
+                    document.dispatchEvent(new Event('mousemove'));
+                }
+            } else if (uiState.platform === 'android' && st.discovering === false) {
+                const now = Date.now();
+                if (now - uiState.lastAutoStartAt >= 3000) {
+                    uiState.lastAutoStartAt = now;
+                    callApi('discovery_start', 'POST', {})
+                        .then(() => {
+                            uiState.actionError = '';
+                        })
+                        .catch((err) => {
+                            uiState.actionError = err.message || T.serviceOffline;
+                            renderModal();
+                        });
+                }
+            }
+            renderModal();
+        } catch (err) {
+            uiState.pollError = err.message || T.serviceOffline;
+            renderModal();
+        }
+    }
+
+    async function sendToDevice(proto, targetId, targetName) {
+        uiState.actionError = '';
+        uiState.clearedGen = -1;
+        try {
+            if (proto === 'airdrop') {
+                await callApi('airdrop_send', 'POST', {
+                    file: uiState.filename,
+                    to: targetId,
+                    name: targetName
+                });
+            } else {
+                await callApi('send', 'POST', {
+                    file: uiState.filename,
+                    endpoint_id: targetId
+                });
+            }
+            await pollOnce();
+        } catch (err) {
+            uiState.actionError = err.message || 'Send failed';
+            renderModal();
+        }
+    }
+
+    async function triggerAirDropScan(silent) {
+        if (uiState.airdropScanPending) {
+            return;
+        }
+        uiState.airdropScanPending = true;
+        if (!silent) {
+            uiState.actionError = '';
+            renderModal();
+        }
+        try {
+            const ad = await callApi('airdrop_scan', 'POST', {});
+            if (!uiState.daemonState) {
+                uiState.daemonState = {};
+            }
+            uiState.daemonState.airdrop = ad;
+        } catch (err) {
+            if (!silent) {
+                uiState.actionError = err.message || 'AirDrop scan failed';
+            }
+        } finally {
+            uiState.airdropScanPending = false;
+            renderModal();
+        }
+    }
+
+    async function resetTransferView() {
+        const tr = uiState.daemonState && uiState.daemonState.transfer;
+        if (tr && typeof tr.generation === 'number') {
+            uiState.clearedGen = tr.generation;
+        }
+        uiState.platform = singlePlatform;
+        uiState.actionError = '';
+        uiState.lastRenderKey = '';
+        try {
+            await callApi('transfer_clear', 'POST', {});
+            if (singlePlatform) {
+                selectPlatform(singlePlatform);
+                await pollOnce();
+            } else {
+                await callApi('discovery_stop', 'POST', {}).catch((err) => {
+                    logDev('discovery_stop ignored', err);
+                });
+                await pollOnce();
+            }
+        } catch (err) {
+            logDev('resetTransferView failed', err);
+            renderModal();
+        }
+    }
+
+    function computeRenderKey(ds, tr, showTransfer) {
+        const errText = uiState.pollError || uiState.actionError;
+        if (showTransfer && tr) {
+            return [
+                'tx',
+                tr.generation,
+                tr.active,
+                tr.status,
+                tr.pin || '',
+                tr.ack_bytes || 0,
+                tr.total_bytes || 0,
+                tr.error || '',
+                errText
+            ].join('|');
+        }
+        if (!uiState.platform) {
+            return 'select|' + errText;
+        }
+        const canToggleGuide = hasGuideVideo(uiState.platform) ? 1 : 0;
+        const guideKey = canToggleGuide && uiState.showGuide ? 1 : 0;
+        if (!ds) {
+            return (
+                'nods|' +
+                uiState.platform +
+                '|' +
+                guideKey +
+                '|' +
+                canToggleGuide +
+                '|' +
+                errText +
+                '|' +
+                uiState.airdropScanPending
+            );
+        }
+        if (uiState.platform === 'android') {
+            const eps = (ds.endpoints || []).map((e) => e.id + ':' + e.name).join(',');
+            return ['android', ds.discovering ? 1 : 0, guideKey, canToggleGuide, eps, errText].join('|');
+        }
+        const ad = ds.airdrop || {};
+        const devs = (ad.devices || []).map((d) => d.id + ':' + d.name).join(',');
+        return [
+            'iphone',
+            ad.available ? 1 : 0,
+            uiState.airdropScanPending || ad.scanning ? 1 : 0,
+            guideKey,
+            canToggleGuide,
+            ad.message || '',
+            devs,
+            errText
+        ].join('|');
+    }
+
+    function syncGuideVideo(showTransfer) {
+        const backdrop = document.getElementById('ws-modal-backdrop');
+        if (!backdrop) {
+            return;
+        }
+        const inner = backdrop.querySelector('.ws-modal-inner');
+        const layout = backdrop.querySelector('#ws-stage-layout');
+        const pane = backdrop.querySelector('#ws-guide-pane');
+        const videoEl = backdrop.querySelector('#ws-guide-video');
+        const captionEl = backdrop.querySelector('#ws-guide-caption');
+        if (!pane || !videoEl) {
+            return;
+        }
+
+        const platform = uiState.platform;
+        const targetSrc = resolveGuideVideoUrl(platform);
+        const shouldShow = Boolean(
+            uiState.open && !showTransfer && hasGuideVideo(platform) && uiState.showGuide && targetSrc
+        );
+
+        if (inner) {
+            inner.classList.toggle('has-guide', shouldShow);
+        }
+        if (layout) {
+            layout.classList.toggle('has-guide', shouldShow);
+        }
+        pane.hidden = !shouldShow;
+
+        if (!shouldShow) {
+            if (!videoEl.paused) {
+                videoEl.pause();
+            }
+            return;
+        }
+
+        if (videoEl.getAttribute('data-ws-src') !== targetSrc) {
+            videoEl.setAttribute('data-ws-src', targetSrc);
+            videoEl.src = targetSrc;
+            videoEl.load();
+        }
+        if (captionEl) {
+            captionEl.textContent = T.guideCaption;
+        }
+        const playPromise = videoEl.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch((err) => {
+                logDev('video autoplay deferred', err);
+            });
+        }
+    }
+
+    function modalButtonMarkup(id, iconClass, label, disabled) {
+        return (
+            '<button type="button" class="modal-button rotaryfocus" id="' +
+            escHtml(id) +
+            '"' +
+            (disabled ? ' disabled' : '') +
+            '>' +
+            '<span class="modal-button--icon"><i class="' +
+            escHtml(iconClass) +
+            '"></i></span>' +
+            '<span class="modal-button--label">' +
+            escHtml(label) +
+            '</span>' +
+            '</button>'
+        );
+    }
+
+    function renderButtonBar(ds, tr, showTransfer) {
+        if (showTransfer && tr) {
+            if (tr.active) {
+                return modalButtonMarkup('ws-cancel-btn', 'fa fa-times', T.cancel, false);
+            }
+            return (
+                modalButtonMarkup('ws-another-btn', 'fa fa-share-alt', T.sendAnother, false) +
+                modalButtonMarkup('ws-done-btn', 'fa fa-check', T.done, false)
+            );
+        }
+        if (!uiState.platform) {
+            return modalButtonMarkup('ws-close-btn', 'fa fa-times', T.close, false);
+        }
+        const scanningAd =
+            uiState.platform === 'iphone' &&
+            (uiState.airdropScanPending || Boolean(ds && ds.airdrop && ds.airdrop.scanning));
+        return (
+            (singlePlatform ? '' : modalButtonMarkup('ws-back-btn', 'fa fa-arrow-left', T.back, false)) +
+            modalButtonMarkup('ws-rescan-btn', 'fa fa-sync', T.rescan, scanningAd) +
+            modalButtonMarkup('ws-close-btn', 'fa fa-times', T.close, false)
+        );
+    }
+
+    function renderPlatformSelect() {
+        return (
+            '<div class="ws-select-prompt">' +
+            escHtml(T.selectPrompt) +
+            '</div>' +
+            '<div class="ws-platform-grid">' +
+            '<button type="button" class="ws-platform-card" data-ws-pick-platform="android">' +
+            '<span class="ws-platform-icon">' +
+            ANDROID_ICON_SVG +
+            '</span>' +
+            '<span class="ws-platform-title">' +
+            escHtml(T.androidTitle) +
+            '</span>' +
+            '<span class="ws-platform-sub">' +
+            escHtml(T.androidSub) +
+            '</span>' +
+            '</button>' +
+            '<button type="button" class="ws-platform-card" data-ws-pick-platform="iphone">' +
+            '<span class="ws-platform-icon">' +
+            APPLE_ICON_SVG +
+            '</span>' +
+            '<span class="ws-platform-title">' +
+            escHtml(T.iphoneTitle) +
+            '</span>' +
+            '<span class="ws-platform-sub">' +
+            escHtml(T.iphoneSub) +
+            '</span>' +
+            '</button>' +
+            '</div>'
+        );
+    }
+
+    function renderToolbar(scanning, platform) {
+        const canToggle = hasGuideVideo(platform);
+        let out =
+            '<div class="ws-toolbar">' +
+            '<div class="ws-scan-indicator">' +
+            '<span class="ws-pulse-dot ' +
+            (scanning ? '' : 'is-idle') +
+            '"></span>' +
+            '<span>' +
+            escHtml(scanning ? T.scanning : T.idle) +
+            '</span>' +
+            '</div>';
+        if (canToggle) {
+            out +=
+                '<button type="button" class="ws-guide-toggle" id="ws-guide-toggle">' +
+                '<i class="fa fa-play-circle"></i> ' +
+                escHtml(uiState.showGuide ? T.hideGuide : T.showGuide) +
+                '</button>';
+        }
+        out += '</div>';
+        return out;
+    }
+
+    function renderAndroidList(ds) {
+        const scanning = Boolean(ds && ds.discovering);
+        const devices = ((ds && ds.endpoints) || []).slice().sort((a, b) =>
+            String(a.name || '')
+                .toLowerCase()
+                .localeCompare(String(b.name || '').toLowerCase())
+        );
+
+        let out = '<div class="ws-hint-banner"><p class="ws-hint-text">' + T.androidHint + '</p></div>';
+        out += renderToolbar(scanning, 'android');
+
+        if (devices.length === 0) {
+            out += '<div class="ws-empty">' + T.noAndroid + '</div>';
+        } else {
+            out += '<div class="ws-device-list">';
+            devices.forEach((ep) => {
+                const name = ep.name || 'Android';
+                out +=
+                    '<button type="button" class="ws-device-card" ' +
+                    'data-ws-proto="quickshare" ' +
+                    'data-ws-target-id="' +
+                    escHtml(ep.id) +
+                    '" ' +
+                    'data-ws-target-name="' +
+                    escHtml(name) +
+                    '">' +
+                    '<span class="ws-device-icon"><i class="' +
+                    deviceIconClass(ep.device_type) +
+                    '"></i></span>' +
+                    '<span class="ws-device-meta">' +
+                    '<div class="ws-device-name">' +
+                    escHtml(name) +
+                    '</div>' +
+                    '</span>' +
+                    '<span class="ws-send-cta">' +
+                    escHtml(T.send) +
+                    '</span>' +
+                    '</button>';
+            });
+            out += '</div>';
+        }
+        return out;
+    }
+
+    function renderIphoneList(ds) {
+        const ad = (ds && ds.airdrop) || {};
+        const scanning = uiState.airdropScanPending || Boolean(ad.scanning);
+        const devices = (ad.devices || []).slice().sort((a, b) =>
+            String(a.name || '')
+                .toLowerCase()
+                .localeCompare(String(b.name || '').toLowerCase())
+        );
+
+        let out = '<div class="ws-hint-banner"><p class="ws-hint-text">' + T.iphoneHint + '</p></div>';
+        out += renderToolbar(scanning, 'iphone');
+
+        if (ad.message && ad.available === false) {
+            out += '<div class="ws-empty">' + escHtml(ad.message) + '</div>';
+            return out;
+        }
+
+        if (devices.length === 0) {
+            out +=
+                '<div class="ws-empty">' + (ad.message ? escHtml(ad.message) + '<br><br>' : '') + T.noIphone + '</div>';
+        } else {
+            out += '<div class="ws-device-list">';
+            devices.forEach((dev) => {
+                const name = dev.name || 'iPhone';
+                out +=
+                    '<button type="button" class="ws-device-card" ' +
+                    'data-ws-proto="airdrop" ' +
+                    'data-ws-target-id="' +
+                    escHtml(dev.id) +
+                    '" ' +
+                    'data-ws-target-name="' +
+                    escHtml(name) +
+                    '">' +
+                    '<span class="ws-device-icon"><i class="fa fa-mobile"></i></span>' +
+                    '<span class="ws-device-meta">' +
+                    '<div class="ws-device-name">' +
+                    escHtml(name) +
+                    '</div>' +
+                    '</span>' +
+                    '<span class="ws-send-cta">' +
+                    escHtml(T.send) +
+                    '</span>' +
+                    '</button>';
+            });
+            out += '</div>';
+        }
+        return out;
+    }
+
+    function renderTransferBox(tr) {
+        let iconHtml = '';
+        let statusLabel = T.connecting;
+        if (tr.status === 'waiting_accept') {
+            statusLabel = T.waitingAccept;
+        } else if (tr.status === 'sending') {
+            statusLabel = T.sending;
+        } else if (tr.status === 'finished') {
+            iconHtml = '<div class="ws-badge-ok"><i class="fa fa-check-circle"></i></div>';
+            statusLabel = T.finished;
+        } else if (tr.status === 'rejected') {
+            iconHtml = '<div class="ws-badge-err"><i class="fa fa-times-circle"></i></div>';
+            statusLabel = T.rejected;
+        } else if (tr.status === 'cancelled') {
+            iconHtml = '<div class="ws-badge-err"><i class="fa fa-ban"></i></div>';
+            statusLabel = T.cancelled;
+        } else if (tr.status === 'error') {
+            iconHtml = '<div class="ws-badge-err"><i class="fa fa-exclamation-circle"></i></div>';
+            statusLabel = tr.error || T.failed;
+        }
+
+        let pct = 0;
+        if (tr.status === 'finished') {
+            pct = 100;
+        } else if (tr.total_bytes > 0) {
+            pct = Math.min(100, Math.round((tr.ack_bytes / tr.total_bytes) * 100));
+        }
+
+        let out = '<div class="ws-transfer-box">';
+        out += iconHtml;
+        out += '<div class="ws-transfer-target">' + escHtml(tr.target_name || 'Device') + '</div>';
+        out += '<div class="ws-transfer-status">' + escHtml(statusLabel) + '</div>';
+
+        if (tr.pin && (tr.active || tr.status === 'connecting' || tr.status === 'waiting_accept')) {
+            out +=
+                '<div class="ws-pin-box">' +
+                '<div class="ws-pin-label">' +
+                escHtml(T.pinLabel) +
+                '</div>' +
+                '<div class="ws-pin-code">' +
+                escHtml(tr.pin) +
+                '</div>' +
+                '</div>';
+        }
+
+        if (tr.active || tr.status === 'finished') {
+            out +=
+                '<div class="ws-progress-track"><div class="ws-progress-fill' +
+                (tr.status === 'finished' ? ' is-finished' : '') +
+                '" style="width:' +
+                pct +
+                '%"></div></div>';
+            if (tr.total_bytes > 0) {
+                out +=
+                    '<div class="ws-progress-caption">' +
+                    formatBytes(tr.status === 'finished' ? tr.total_bytes : tr.ack_bytes) +
+                    ' / ' +
+                    formatBytes(tr.total_bytes) +
+                    ' (' +
+                    pct +
+                    '%)' +
+                    '</div>';
+            }
+        }
+
+        out += '</div>';
+        return out;
+    }
+
+    function bindBodyEvents(body) {
+        const guideToggleBtn = body.querySelector('#ws-guide-toggle');
+        if (guideToggleBtn) {
+            guideToggleBtn.addEventListener('click', () => {
+                uiState.showGuide = !uiState.showGuide;
+                renderModal();
+            });
+        }
+
+        body.querySelectorAll('[data-ws-pick-platform]').forEach((card) => {
+            card.addEventListener('click', () => {
+                selectPlatform(card.getAttribute('data-ws-pick-platform'));
+            });
+        });
+
+        body.querySelectorAll('.ws-device-card').forEach((card) => {
+            card.addEventListener('click', () => {
+                sendToDevice(
+                    card.getAttribute('data-ws-proto'),
+                    card.getAttribute('data-ws-target-id'),
+                    card.getAttribute('data-ws-target-name')
+                );
+            });
+        });
+    }
+
+    function bindFooterEvents(buttonbar) {
+        const backBtn = buttonbar.querySelector('#ws-back-btn');
+        if (backBtn) {
+            backBtn.addEventListener('click', () => {
+                goBackToSelect();
+            });
+        }
+
+        const rescanBtn = buttonbar.querySelector('#ws-rescan-btn');
+        if (rescanBtn) {
+            rescanBtn.addEventListener('click', () => {
+                uiState.actionError = '';
+                if (uiState.platform === 'iphone') {
+                    triggerAirDropScan(false);
+                } else {
+                    uiState.lastAutoStartAt = Date.now();
+                    callApi('discovery_start', 'POST', { force: true })
+                        .then(() => pollOnce())
+                        .catch((err) => {
+                            uiState.actionError = err.message || 'Scan failed';
+                            renderModal();
+                        });
+                }
+            });
+        }
+
+        const closeBtn = buttonbar.querySelector('#ws-close-btn');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', () => {
+                closeModal();
+            });
+        }
+
+        const cancelBtn = buttonbar.querySelector('#ws-cancel-btn');
+        if (cancelBtn) {
+            cancelBtn.addEventListener('click', () => {
+                callApi('cancel', 'POST', {})
+                    .then(() => pollOnce())
+                    .catch((err) => {
+                        logDev('cancel failed', err);
+                    });
+            });
+        }
+
+        const anotherBtn = buttonbar.querySelector('#ws-another-btn');
+        if (anotherBtn) {
+            anotherBtn.addEventListener('click', () => {
+                resetTransferView();
+            });
+        }
+
+        const doneBtn = buttonbar.querySelector('#ws-done-btn');
+        if (doneBtn) {
+            doneBtn.addEventListener('click', () => {
+                closeModal();
+            });
+        }
+    }
+
+    function renderModal() {
+        const backdrop = document.getElementById('ws-modal-backdrop');
+        if (!backdrop || !uiState.open) {
+            return;
+        }
+
+        const body = backdrop.querySelector('#ws-body');
+        const buttonbar = backdrop.querySelector('#ws-buttonbar');
+        const ds = uiState.daemonState;
+        const tr = ds && ds.transfer;
+        const showTransfer = Boolean(
+            tr &&
+            tr.status &&
+            tr.status !== 'idle' &&
+            tr.generation !== uiState.clearedGen &&
+            (tr.active || tr.file === uiState.filename)
+        );
+
+        const renderKey = computeRenderKey(ds, tr, showTransfer);
+        if (renderKey === uiState.lastRenderKey) {
+            return;
+        }
+        uiState.lastRenderKey = renderKey;
+        syncGuideVideo(showTransfer);
+
+        const errText = uiState.pollError || uiState.actionError;
+        let html = '';
+        if (errText) {
+            html +=
+                '<div class="ws-alert-err"><i class="fa fa-exclamation-triangle"></i> ' + escHtml(errText) + '</div>';
+        }
+
+        if (showTransfer) {
+            html += renderTransferBox(tr);
+        } else if (!uiState.platform) {
+            html += renderPlatformSelect();
+        } else if (uiState.platform === 'android') {
+            html += renderAndroidList(ds);
+        } else {
+            html += renderIphoneList(ds);
+        }
+
+        if (body) {
+            body.innerHTML = html;
+            bindBodyEvents(body);
+        }
+        if (buttonbar) {
+            buttonbar.innerHTML = renderButtonBar(ds, tr, showTransfer);
+            bindFooterEvents(buttonbar);
+        }
+    }
+
+    document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && uiState.open) {
+            const tr = uiState.daemonState && uiState.daemonState.transfer;
+            if (!tr || !tr.active) {
+                closeModal();
+            }
+        }
+    });
+
+    return {
+        open: openModal,
+        close: closeModal
+    };
+})();

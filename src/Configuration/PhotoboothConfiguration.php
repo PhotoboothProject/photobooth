@@ -47,6 +47,7 @@ use Photobooth\Configuration\Section\ThemeConfiguration;
 use Photobooth\Configuration\Section\UiConfiguration;
 use Photobooth\Configuration\Section\VideoConfiguration;
 use Photobooth\Configuration\Section\WebserverConfiguration;
+use Photobooth\Configuration\Section\WirelessShareConfiguration;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 
@@ -100,6 +101,7 @@ class PhotoboothConfiguration implements ConfigurationInterface
                 ->append(SlideshowConfiguration::getNode())
                 ->append(TextOnPrintConfiguration::getNode())
                 ->append(QrConfiguration::getNode())
+                ->append(WirelessShareConfiguration::getNode())
                 ->append(ChromaCaptureConfiguration::getNode())
                 ->append(PrintConfiguration::getNode())
                 ->append(CommandsConfiguration::getNode())

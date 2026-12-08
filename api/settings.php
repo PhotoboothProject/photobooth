@@ -46,6 +46,12 @@ if (!empty($config['screensaver']['image_source']) && $config['screensaver']['mo
 if (!empty($config['screensaver']['video_source'])) {
     $config['screensaver']['video_source'] = PathUtility::getPublicPath($config['screensaver']['video_source']);
 }
+if (!empty($config['wireless_share']['quickshare_video'])) {
+    $config['wireless_share']['quickshare_video'] = PathUtility::getPublicPath($config['wireless_share']['quickshare_video']);
+}
+if (!empty($config['wireless_share']['airdrop_video'])) {
+    $config['wireless_share']['airdrop_video'] = PathUtility::getPublicPath($config['wireless_share']['airdrop_video']);
+}
 if (!empty($config['screensaver']['text_font'])) {
     $config['screensaver']['text_font'] = PathUtility::getPublicPath($config['screensaver']['text_font']);
 }

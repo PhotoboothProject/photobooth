@@ -1,0 +1,512 @@
+/* Native Photobooth-themed Wireless Share (Quick Share + AirDrop) styles */
+
+#ws-modal-backdrop {
+  font-family: var(--font-family-default, 'Dosis', system-ui, sans-serif);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#ws-modal-backdrop *,
+#ws-modal-backdrop *::before,
+#ws-modal-backdrop *::after {
+  box-sizing: border-box;
+}
+
+#ws-modal-backdrop .ws-modal-inner {
+  width: min(680px, calc(100dvw - var(--modal-spacing, 1.5rem) * 2));
+  max-width: min(680px, calc(100dvw - var(--modal-spacing, 1.5rem) * 2));
+  min-width: min(520px, calc(100dvw - var(--modal-spacing, 1.5rem) * 2));
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  transition:
+    max-width 0.18s ease,
+    width 0.18s ease;
+}
+
+#ws-modal-backdrop .ws-modal-inner.has-guide {
+  width: min(780px, calc(100dvw - var(--modal-spacing, 1.5rem) * 2));
+  max-width: min(780px, calc(100dvw - var(--modal-spacing, 1.5rem) * 2));
+}
+
+[data-ui-theme='classic_rounded'] #ws-modal-backdrop .ws-modal-inner,
+[data-ui-theme='modern'] #ws-modal-backdrop .ws-modal-inner,
+[data-ui-theme='modern_squared'] #ws-modal-backdrop .ws-modal-inner,
+[data-ui-button='classic_rounded'] #ws-modal-backdrop .ws-modal-inner {
+  border-radius: 0.75rem;
+}
+
+#ws-modal-backdrop .ws-modal-body {
+  overflow-y: auto;
+  text-align: left;
+  padding: 1.5rem;
+}
+
+#ws-modal-backdrop .ws-header {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 1rem;
+}
+
+#ws-modal-backdrop .ws-modal-body .ws-thumb {
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  object-fit: cover;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+
+#ws-modal-backdrop .ws-title-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+#ws-modal-backdrop .ws-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--modal-color, #313131);
+}
+
+#ws-modal-backdrop .ws-subtitle {
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  opacity: 0.65;
+  color: var(--modal-color, #313131);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#ws-modal-backdrop .ws-stage-layout {
+  display: block;
+}
+
+#ws-modal-backdrop .ws-stage-layout.has-guide {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 600px) {
+  #ws-modal-backdrop .ws-stage-layout.has-guide {
+    grid-template-columns: 1fr;
+  }
+
+  #ws-modal-backdrop .ws-guide-pane {
+    max-width: 210px;
+    margin: 0 auto;
+  }
+}
+
+#ws-modal-backdrop .ws-guide-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+#ws-modal-backdrop .ws-guide-pane[hidden] {
+  display: none;
+}
+
+#ws-modal-backdrop .ws-guide-frame {
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: 360px;
+  border-radius: 1.05rem;
+  padding: 5px;
+  background: #1a1f29;
+  border: 2px solid color-mix(in srgb, var(--modal-color, #313131) 22%, transparent);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+#ws-modal-backdrop .ws-guide-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 0.78rem;
+  background: #0b0f17;
+}
+
+#ws-modal-backdrop .ws-guide-caption {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--modal-color, #313131) 65%, transparent);
+  text-align: center;
+}
+
+#ws-modal-backdrop .ws-guide-toggle {
+  min-height: 34px;
+  padding: 0.3rem 0.75rem;
+  border-radius: 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--modal-color, #313131) 18%, transparent);
+  background: color-mix(in srgb, var(--modal-color, #313131) 5%, var(--modal-background, #ffffff));
+  color: var(--modal-color, #313131);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+#ws-modal-backdrop .ws-guide-toggle:hover,
+#ws-modal-backdrop .ws-guide-toggle:active {
+  border-color: var(--primary-color, #1b6ca8);
+  background: color-mix(in srgb, var(--primary-color, #1b6ca8) 10%, var(--modal-background, #ffffff));
+}
+
+#ws-modal-backdrop .ws-select-prompt {
+  font-size: 1rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--modal-color, #313131) 80%, transparent);
+  margin-bottom: 0.85rem;
+  text-align: center;
+}
+
+#ws-modal-backdrop .ws-platform-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem;
+}
+
+@media (max-width: 420px) {
+  #ws-modal-backdrop .ws-platform-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+#ws-modal-backdrop .ws-platform-card {
+  padding: 1.4rem 1rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.14));
+  background: var(--modal-background, #ffffff);
+  color: var(--modal-color, #313131);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  text-align: center;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+[data-ui-button='classic_rounded'] #ws-modal-backdrop .ws-platform-card,
+[data-ui-theme='classic_rounded'] #ws-modal-backdrop .ws-platform-card,
+[data-ui-theme='modern'] #ws-modal-backdrop .ws-platform-card,
+[data-ui-theme='modern_squared'] #ws-modal-backdrop .ws-platform-card {
+  border-radius: 0.75rem;
+}
+
+#ws-modal-backdrop .ws-platform-card:hover,
+#ws-modal-backdrop .ws-platform-card:focus-visible {
+  border-color: var(--primary-color, #1b6ca8);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color, #1b6ca8) 25%, transparent);
+  outline: none;
+}
+
+#ws-modal-backdrop .ws-platform-card:active {
+  transform: scale(0.985);
+}
+
+#ws-modal-backdrop .ws-platform-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary-color, #1b6ca8) 12%, var(--modal-background, #ffffff));
+  color: var(--primary-color, #1b6ca8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.2rem;
+}
+
+#ws-modal-backdrop .ws-platform-svg {
+  width: 34px;
+  height: 34px;
+  display: block;
+}
+
+#ws-modal-backdrop .ws-platform-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--modal-color, #313131);
+}
+
+#ws-modal-backdrop .ws-platform-sub {
+  font-size: 0.85rem;
+  color: color-mix(in srgb, var(--modal-color, #313131) 65%, transparent);
+}
+
+#ws-modal-backdrop .ws-hint-banner {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--primary-color, #1b6ca8) 10%, var(--modal-background, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--primary-color, #1b6ca8) 28%, transparent);
+  margin-bottom: 0.85rem;
+}
+
+#ws-modal-backdrop .ws-hint-text {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: var(--modal-color, #313131);
+}
+
+#ws-modal-backdrop .ws-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+  flex-wrap: wrap;
+}
+
+#ws-modal-backdrop .ws-scan-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--modal-color, #313131) 70%, transparent);
+}
+
+#ws-modal-backdrop .ws-pulse-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--success-color, #198754);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--success-color, #198754) 65%, transparent);
+  animation: ws-pulse 1.5s infinite;
+}
+
+#ws-modal-backdrop .ws-pulse-dot.is-idle {
+  background: color-mix(in srgb, var(--modal-color, #313131) 35%, transparent);
+  animation: none;
+}
+
+@keyframes ws-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success-color, #198754) 65%, transparent);
+  }
+
+  70% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+#ws-modal-backdrop .ws-device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+#ws-modal-backdrop .ws-device-card {
+  width: 100%;
+  min-height: 68px;
+  padding: 0.8rem 1rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--border-color, rgba(0, 0, 0, 0.14));
+  background: var(--modal-background, #ffffff);
+  color: var(--modal-color, #313131);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+[data-ui-button='classic_rounded'] #ws-modal-backdrop .ws-device-card,
+[data-ui-theme='classic_rounded'] #ws-modal-backdrop .ws-device-card,
+[data-ui-theme='modern'] #ws-modal-backdrop .ws-device-card,
+[data-ui-theme='modern_squared'] #ws-modal-backdrop .ws-device-card {
+  border-radius: 0.75rem;
+}
+
+#ws-modal-backdrop .ws-device-card:hover,
+#ws-modal-backdrop .ws-device-card:focus-visible {
+  border-color: var(--primary-color, #1b6ca8);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color, #1b6ca8) 25%, transparent);
+  outline: none;
+}
+
+#ws-modal-backdrop .ws-device-card:active {
+  transform: scale(0.99);
+}
+
+#ws-modal-backdrop .ws-device-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--primary-color, #1b6ca8) 14%, var(--modal-background, #ffffff));
+  color: var(--primary-color, #1b6ca8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+#ws-modal-backdrop .ws-device-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+#ws-modal-backdrop .ws-device-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--modal-color, #313131);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#ws-modal-backdrop .ws-send-cta {
+  padding: 0.55rem 1.05rem;
+  border-radius: 0.45rem;
+  background: var(--primary-color, #1b6ca8);
+  color: var(--button-font-color, #ffffff);
+  font-size: 0.92rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+#ws-modal-backdrop .ws-empty {
+  padding: 1.65rem 1rem;
+  text-align: center;
+  border-radius: 0.55rem;
+  border: 1px dashed color-mix(in srgb, var(--modal-color, #313131) 25%, transparent);
+  background: color-mix(in srgb, var(--modal-color, #313131) 3%, var(--modal-background, #ffffff));
+  color: color-mix(in srgb, var(--modal-color, #313131) 75%, transparent);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+#ws-modal-backdrop .ws-empty strong {
+  color: var(--modal-color, #313131);
+}
+
+#ws-modal-backdrop .ws-transfer-box {
+  padding: 1.25rem 1rem;
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--modal-color, #313131) 4%, var(--modal-background, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--modal-color, #313131) 12%, transparent);
+  text-align: center;
+}
+
+#ws-modal-backdrop .ws-transfer-target {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--modal-color, #313131);
+  margin-bottom: 0.3rem;
+}
+
+#ws-modal-backdrop .ws-transfer-status {
+  font-size: 0.98rem;
+  color: color-mix(in srgb, var(--modal-color, #313131) 80%, transparent);
+  margin-bottom: 0.85rem;
+}
+
+#ws-modal-backdrop .ws-pin-box {
+  margin: 0.85rem auto;
+  padding: 0.85rem 1.2rem;
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--primary-color, #1b6ca8) 10%, var(--modal-background, #ffffff));
+  border: 2px solid color-mix(in srgb, var(--primary-color, #1b6ca8) 45%, transparent);
+  max-width: 290px;
+}
+
+#ws-modal-backdrop .ws-pin-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: var(--modal-color, #313131);
+  opacity: 0.72;
+  margin-bottom: 0.25rem;
+}
+
+#ws-modal-backdrop .ws-pin-code {
+  font-size: 2.75rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  color: var(--primary-color, #1b6ca8);
+  line-height: 1.1;
+}
+
+#ws-modal-backdrop .ws-progress-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--modal-color, #313131) 12%, transparent);
+  overflow: hidden;
+  margin: 0.85rem 0 0.45rem;
+}
+
+#ws-modal-backdrop .ws-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--primary-color, #1b6ca8);
+  transition:
+    width 0.2s ease,
+    background 0.2s ease;
+}
+
+#ws-modal-backdrop .ws-progress-fill.is-finished {
+  background: var(--success-color, #198754);
+}
+
+#ws-modal-backdrop .ws-progress-caption {
+  font-size: 0.85rem;
+  color: color-mix(in srgb, var(--modal-color, #313131) 70%, transparent);
+}
+
+#ws-modal-backdrop .ws-badge-ok {
+  color: var(--success-color, #198754);
+  font-size: 2.5rem;
+  margin-bottom: 0.4rem;
+}
+
+#ws-modal-backdrop .ws-badge-err {
+  color: var(--error-color, #dc3545);
+  font-size: 2.4rem;
+  margin-bottom: 0.4rem;
+}
+
+#ws-modal-backdrop .ws-alert-err {
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--error-color, #dc3545) 12%, var(--modal-background, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--error-color, #dc3545) 40%, transparent);
+  color: var(--error-color, #dc3545);
+  font-size: 0.88rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+  text-align: left;
+}

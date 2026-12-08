@@ -1,5 +1,5 @@
 /* exported initPhotoSwipeFromDOM */
-/* globals photoBooth photoboothTools rotaryController remoteBuzzerClient csrf */
+/* globals photoBooth photoboothTools photoboothWirelessShare rotaryController remoteBuzzerClient csrf */
 
 // eslint-disable-next-line no-unused-vars
 let globalGalleryHandle;
@@ -72,7 +72,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
 
         gallery.on('uiRegister', function () {
             // counter - 5, zoom button - 10, info - 15, close - 20.
-            const orderNumber = [7, 8, 9, 11, 12, 13, 14];
+            const orderNumber = [7, 8, 9, 11, 12, 13, 14, 16];
 
             if (config.print.from_gallery && config.print.limit > 0) {
                 gallery.pswp.ui.registerElement({
@@ -215,6 +215,33 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     onClick: (event, el, pswp) => {
                         const image = pswp.currSlide.data.src.split('\\').pop().split('/').pop();
                         photoBooth.showQrCode(image);
+                    }
+                });
+            }
+
+            if (
+                config.wireless_share &&
+                config.wireless_share.enabled &&
+                config.wireless_share.from_gallery &&
+                (config.wireless_share.quickshare_enabled || config.wireless_share.airdrop_enabled)
+            ) {
+                const wsLabel =
+                    typeof config.wireless_share.button_label === 'string' &&
+                    config.wireless_share.button_label.trim() !== ''
+                        ? config.wireless_share.button_label.trim()
+                        : 'wireless_share';
+                gallery.pswp.ui.registerElement({
+                    name: 'wirelessshare',
+                    ariaLabel: wsLabel,
+                    order: orderNumber.shift(),
+                    isButton: true,
+                    html: '<i class="' + config.icons.wireless_share + '"></i>',
+
+                    onClick: (event, el, pswp) => {
+                        const image = pswp.currSlide.data.src.split('\\').pop().split('/').pop();
+                        if (typeof photoboothWirelessShare !== 'undefined') {
+                            photoboothWirelessShare.open(image);
+                        }
                     }
                 });
             }

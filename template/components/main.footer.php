@@ -17,3 +17,7 @@ if ($photoswipe) {
     echo '<script src="' . $assetService->getUrl('node_modules/photoswipe/dist/umd/photoswipe-lightbox.umd.min.js') . '"></script>';
     echo '<script src="' . $assetService->getUrl('resources/js/photoswipe.js') . '"></script>';
 }
+
+if (!empty($config['wireless_share']['enabled']) && (!empty($config['wireless_share']['quickshare_enabled']) || !empty($config['wireless_share']['airdrop_enabled']))) {
+    echo '<script src="' . $assetService->getUrl('resources/js/wireless-share.js') . '"></script>';
+}
