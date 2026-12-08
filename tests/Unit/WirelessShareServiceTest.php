@@ -34,7 +34,8 @@ final class WirelessShareServiceTest extends TestCase
         $this->assertSame('http://127.0.0.1:8788', $ws['daemon_url']);
         $this->assertSame('private/videos/wireless-share/quickshare.mp4', $ws['quickshare_video']);
         $this->assertSame('private/videos/wireless-share/airdrop.mp4', $ws['airdrop_video']);
-        $this->assertCount(25, $ws);
+        $this->assertFalse($ws['ble_compress']);
+        $this->assertCount(26, $ws);
     }
 
     public function testGetDaemonBaseUrl(): void
@@ -103,5 +104,41 @@ final class WirelessShareServiceTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         WirelessShareService::preparePayload('send', ['file' => '../evil.jpg'], $wsConfig);
+    }
+
+    public function testCompressImageForBleSkipsSmallFilesAndShrinksLargeOnes(): void
+    {
+        $tmpDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ws-test-' . bin2hex(random_bytes(4));
+        mkdir($tmpDir, 0755, true);
+        $smallSrc = $tmpDir . DIRECTORY_SEPARATOR . 'small.jpg';
+        $smallDst = $tmpDir . DIRECTORY_SEPARATOR . 'small_out.jpg';
+        file_put_contents($smallSrc, 'small-data');
+        $this->assertFalse(WirelessShareService::compressImageForBle($smallSrc, $smallDst, 1024));
+        $this->assertFileDoesNotExist($smallDst);
+
+        if (function_exists('imagecreatetruecolor')) {
+            $largeSrc = $tmpDir . DIRECTORY_SEPARATOR . 'large.png';
+            $largeDst = $tmpDir . DIRECTORY_SEPARATOR . 'large_out.jpg';
+            $im = imagecreatetruecolor(800, 600);
+            if ($im !== false) {
+                for ($y = 0; $y < 600; $y += 4) {
+                    for ($x = 0; $x < 800; $x += 4) {
+                        $col = imagecolorallocate($im, ($x * 7) % 256, ($y * 11) % 256, (($x + $y) * 5) % 256);
+                        if ($col !== false) {
+                            imagefilledrectangle($im, $x, $y, $x + 3, $y + 3, $col);
+                        }
+                    }
+                }
+                imagepng($im, $largeSrc, 0);
+                unset($im);
+                $ok = WirelessShareService::compressImageForBle($largeSrc, $largeDst, 120000);
+                $this->assertTrue($ok);
+                $this->assertFileExists($largeDst);
+                $this->assertLessThanOrEqual(120000, (int) filesize($largeDst));
+            }
+        }
+
+        array_map('unlink', glob($tmpDir . DIRECTORY_SEPARATOR . '*') ?: []);
+        rmdir($tmpDir);
     }
 }

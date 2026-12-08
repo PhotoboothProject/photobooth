@@ -2404,6 +2404,12 @@ return [
             'name' => 'wireless_share[prefer_ble]',
             'value' => $config['wireless_share']['prefer_ble'],
         ],
+        'wireless_share_ble_compress' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'wireless_share[ble_compress]',
+            'value' => $config['wireless_share']['ble_compress'],
+        ],
         'wireless_share_device_name' => [
             'view' => 'basic',
             'type' => 'input',

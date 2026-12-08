@@ -19,6 +19,7 @@ final class WirelessShareConfiguration
                 ->booleanNode('airdrop_enabled')->defaultTrue()->end()
                 ->booleanNode('show_guide_video')->defaultTrue()->end()
                 ->booleanNode('prefer_ble')->defaultTrue()->end()
+                ->booleanNode('ble_compress')->defaultFalse()->end()
                 ->scalarNode('device_name')->defaultValue('Photobooth')->end()
                 ->scalarNode('button_label')->defaultValue('')->end()
                 ->scalarNode('daemon_url')->defaultValue('http://127.0.0.1:8788')->end()

@@ -3,10 +3,13 @@
 namespace Photobooth\Service;
 
 use InvalidArgumentException;
+use Photobooth\Enum\FolderEnum;
 
 final class WirelessShareService
 {
     public const DEFAULT_DAEMON_URL = 'http://127.0.0.1:8788';
+    public const BLE_CACHE_DIR_NAME = 'photobooth-ws-cache';
+    public const BLE_MAX_BYTES = 950000;
 
     /** @var array<string, array{0: 'GET'|'POST', 1: string, 2: int}> */
     public const ROUTES = [
@@ -79,6 +82,74 @@ final class WirelessShareService
         return $trimmed !== '' ? $trimmed : 'Photobooth';
     }
 
+    public static function compressImageForBle(string $sourcePath, string $destPath, int $maxBytes = self::BLE_MAX_BYTES): bool
+    {
+        if (!is_file($sourcePath)) {
+            return false;
+        }
+
+        $origSize = filesize($sourcePath);
+        if ($origSize !== false && $origSize <= $maxBytes) {
+            return false;
+        }
+
+        $raw = file_get_contents($sourcePath);
+        if ($raw === false) {
+            return false;
+        }
+
+        $srcImg = @imagecreatefromstring($raw);
+        if ($srcImg === false) {
+            return false;
+        }
+
+        $origW = imagesx($srcImg);
+        $origH = imagesy($srcImg);
+        if ($origW <= 0 || $origH <= 0) {
+            imagedestroy($srcImg);
+            return false;
+        }
+
+        $written = false;
+        foreach ([1600, 1280, 1024, 800] as $maxEdge) {
+            $scale = min(1.0, $maxEdge / max($origW, $origH));
+            $targetW = max(1, (int) round($origW * $scale));
+            $targetH = max(1, (int) round($origH * $scale));
+
+            if ($scale < 1.0) {
+                $workImg = imagescale($srcImg, $targetW, $targetH);
+                if ($workImg === false) {
+                    continue;
+                }
+            } else {
+                $workImg = $srcImg;
+            }
+
+            foreach ([82, 72, 62, 52, 42] as $quality) {
+                if (@imagejpeg($workImg, $destPath, $quality)) {
+                    clearstatcache(true, $destPath);
+                    $newSize = filesize($destPath);
+                    if ($newSize !== false && $newSize <= $maxBytes) {
+                        @chmod($destPath, 0644);
+                        $written = true;
+                        break;
+                    }
+                }
+            }
+
+            if ($workImg !== $srcImg) {
+                imagedestroy($workImg);
+            }
+
+            if ($written) {
+                break;
+            }
+        }
+
+        imagedestroy($srcImg);
+        return $written;
+    }
+
     /**
      * @param array<string, mixed> $wsConfig
      */
@@ -120,6 +191,21 @@ final class WirelessShareService
                 throw new InvalidArgumentException('Invalid filename');
             }
             $decoded['file'] = $base;
+        }
+
+        if ($action === 'send' && !empty($wsConfig['ble_compress'])) {
+            $sourcePath = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $base;
+            if (is_file($sourcePath)) {
+                $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . self::BLE_CACHE_DIR_NAME;
+                if (!is_dir($cacheDir)) {
+                    @mkdir($cacheDir, 0755, true);
+                    @chmod($cacheDir, 0755);
+                }
+                $cachePath = $cacheDir . DIRECTORY_SEPARATOR . $base;
+                if (self::compressImageForBle($sourcePath, $cachePath)) {
+                    $decoded['use_ble_cache'] = true;
+                }
+            }
         }
 
         $deviceName = self::sanitizeDeviceName((string) ($wsConfig['device_name'] ?? ''));
