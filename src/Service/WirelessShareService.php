@@ -18,7 +18,7 @@ final class WirelessShareService
         'mode'            => ['POST', '/api/mode',            5],
         'send'            => ['POST', '/api/send',            10],
         'cancel'          => ['POST', '/api/cancel',          5],
-        'airdrop_scan'    => ['POST', '/api/airdrop/scan',    15],
+        'airdrop_scan'    => ['POST', '/api/airdrop/scan',    25],
         'airdrop_send'    => ['POST', '/api/airdrop/send',    10],
     ];
 
