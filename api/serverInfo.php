@@ -123,6 +123,22 @@ function getRemoteStorageQueueHtml(): string
     }
     $html .= '<p class="center">' . htmlspecialchars(implode(' | ', $countParts), ENT_QUOTES) . '</p>' . "\r\n";
 
+    // The queue is only drained after a capture: after a reboot or a network
+    // outage the backlog stays put until the next photo. The debug panel
+    // (debugpanel.js) handles this button: it resets failed entries and
+    // triggers api/remoteStorageUpload.php.
+    $unfinished = (int) ($counts[RemoteStorageQueueService::STATUS_PENDING] ?? 0)
+        + (int) ($counts[RemoteStorageQueueService::STATUS_UPLOADING] ?? 0)
+        + (int) ($counts[RemoteStorageQueueService::STATUS_FAILED] ?? 0);
+    if ($unfinished > 0) {
+        $html .= '<div style="text-align: center; margin: 0 0 1rem; white-space: normal; font-family: inherit;">'
+            . '<button type="button" data-remote-queue-action="restart" title="Reset failed uploads and process the pending ones now"'
+            . ' style="padding: 0.5rem 1.25rem; border-radius: 0.5rem; border: 0; cursor: pointer; font-weight: bold;'
+            . ' color: #fff; background-color: var(--brand-1, #1B3FAA);">Restart upload</button>'
+            . '<div data-remote-queue-status style="margin-top: 0.5rem;"></div>'
+            . '</div>';
+    }
+
     if (empty($entries)) {
         return $html . '<p class="center">Queue is empty. Note: successful uploads are removed from the queue after 24 hours, see the remote storage log for the full history.</p>';
     }
@@ -137,26 +153,31 @@ function getRemoteStorageQueueHtml(): string
         RemoteStorageQueueService::STATUS_FAILED => '#b42318',
     ];
 
-    $html .= '<table style="width:90%; margin-left: auto; margin-right: auto;">' . "\r\n";
-    $html .= '    <thead><tr>';
-    foreach (['File', 'Status', 'Attempts', 'Error', 'Queued at', 'Uploaded at'] as $column) {
-        $html .= '<th>' . $column . '</th>';
+    // The debug panel wraps the content in <pre class="break-all whitespace-pre-wrap">:
+    // reset word breaking and white space for the table, otherwise every cell is
+    // broken character by character and the long error text takes all the width.
+    $cell = 'padding: 0.25rem 0.75rem; border-bottom: 1px solid #e5e7eb; vertical-align: top;';
+    $fixed = $cell . ' white-space: nowrap;';
+    $html .= '<table style="width: 100%; border-collapse: collapse; word-break: normal; white-space: normal;">';
+    $html .= '<thead><tr>';
+    foreach (['File' => 'left', 'Status' => 'center', 'Attempts' => 'center', 'Queued at' => 'center', 'Uploaded at' => 'center', 'Error' => 'left'] as $column => $align) {
+        $html .= '<th style="' . $fixed . ' text-align: ' . $align . ';">' . $column . '</th>';
     }
-    $html .= '</tr></thead>' . "\r\n";
-    $html .= '    <tbody>' . "\r\n";
+    $html .= '</tr></thead>';
+    $html .= '<tbody>';
     foreach ($entries as $entry) {
         $status = (string) ($entry['status'] ?? 'unknown');
         $color = $statusColors[$status] ?? '#6b7280';
-        $html .= '        <tr>';
-        $html .= '<td>' . htmlspecialchars((string) ($entry['file'] ?? ''), ENT_QUOTES) . '</td>';
-        $html .= '<td class="center"><span style="color:' . $color . '; font-weight: bold;">' . htmlspecialchars($status, ENT_QUOTES) . '</span></td>';
-        $html .= '<td class="center">' . (int) ($entry['attempts'] ?? 0) . '</td>';
-        $html .= '<td>' . htmlspecialchars((string) ($entry['error'] ?? ''), ENT_QUOTES) . '</td>';
-        $html .= '<td class="center">' . formatQueueTimestamp($entry['enqueuedAt'] ?? null) . '</td>';
-        $html .= '<td class="center">' . formatQueueTimestamp($entry['uploadedAt'] ?? null) . '</td>';
-        $html .= '</tr>' . "\r\n";
+        $html .= '<tr>';
+        $html .= '<td style="' . $fixed . '">' . htmlspecialchars((string) ($entry['file'] ?? ''), ENT_QUOTES) . '</td>';
+        $html .= '<td style="' . $fixed . ' text-align: center;"><span style="color:' . $color . '; font-weight: bold;">' . htmlspecialchars($status, ENT_QUOTES) . '</span></td>';
+        $html .= '<td style="' . $fixed . ' text-align: center;">' . (int) ($entry['attempts'] ?? 0) . '</td>';
+        $html .= '<td style="' . $fixed . ' text-align: center;">' . formatQueueTimestamp($entry['enqueuedAt'] ?? null) . '</td>';
+        $html .= '<td style="' . $fixed . ' text-align: center;">' . formatQueueTimestamp($entry['uploadedAt'] ?? null) . '</td>';
+        $html .= '<td style="' . $cell . ' width: 100%;">' . formatQueueError((string) ($entry['error'] ?? '')) . '</td>';
+        $html .= '</tr>';
     }
-    $html .= '    </tbody>' . "\r\n";
+    $html .= '</tbody>';
     $html .= '</table>' . "\r\n";
 
     return $html;
@@ -173,6 +194,39 @@ function formatProcessCommand(string $command, int $pid): string
     $preview = htmlspecialchars(mb_strcut($command, 0, $maxLength, 'UTF-8'));
     return '<details data-process-id="' . $pid . '"><summary style="cursor: pointer;">' . $preview . '...</summary>'
         . '<div style="margin-top: 0.25rem; font-size: 0.85em; color: #6b7280;">' . $escapedCommand . '</div>'
+        . '</details>';
+}
+
+/**
+ * Show the root cause of an upload error on one line and keep the full
+ * message (which repeats the remote path and the whole exception chain)
+ * in a collapsible block, so it does not take over the queue table.
+ */
+function formatQueueError(string $error): string
+{
+    $error = trim($error);
+    if ($error === '') {
+        return '';
+    }
+
+    // Exception chains are joined with " <- ": the last part is the root cause,
+    // and its text after the last ": " is usually the short reason.
+    $parts = explode(' <- ', $error);
+    $cause = trim((string) end($parts));
+    $position = strrpos($cause, ': ');
+    if ($position !== false && strlen($cause) - $position > 12) {
+        $cause = substr($cause, $position + 2);
+    }
+    if (strlen($cause) > 90) {
+        $cause = substr($cause, 0, 87) . '...';
+    }
+
+    if ($cause === $error) {
+        return htmlspecialchars($error, ENT_QUOTES);
+    }
+
+    return '<details><summary style="cursor: pointer;">' . htmlspecialchars($cause, ENT_QUOTES) . '</summary>'
+        . '<div style="margin-top: 0.25rem; font-size: 0.85em; word-break: break-all; color: #6b7280;">' . htmlspecialchars($error, ENT_QUOTES) . '</div>'
         . '</details>';
 }
 
