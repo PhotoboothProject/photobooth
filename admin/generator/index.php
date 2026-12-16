@@ -45,7 +45,7 @@ if (isset($_POST['new-configuration'])) {
     if ($fp) {
         fwrite($fp, $newConfiguration);
         fclose($fp);
-        if ($config['collage']['layout'] === 'collage.json') {
+        if (Collage::usesEditorLayout($config['collage']['layout'], $config['collage']['orientation'])) {
             $collageJson = json_decode($newConfiguration);
             $startPreloaded = true;
             $arrayCollageJson = (array) $collageJson;
