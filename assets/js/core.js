@@ -1506,6 +1506,7 @@ const photoBooth = (function () {
         }
 
         gallery.addClass('gallery--open');
+        photoboothTools.refreshGalleryPrintCount();
 
         setTimeout(() => {
             gallery.find('.gallery__inner').show();
@@ -1696,6 +1697,9 @@ const photoBooth = (function () {
                 if (data.success) {
                     photoboothTools.overlay.showSuccess(photoboothTools.getTranslation('success'));
                     $(this).addClass('hidden');
+                    if (gallery.hasClass('gallery--open')) {
+                        photoboothTools.refreshGalleryPrintCount();
+                    }
                 } else {
                     photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
                 }

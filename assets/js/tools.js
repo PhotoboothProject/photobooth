@@ -570,6 +570,41 @@ const photoboothTools = (function () {
         }, to);
     };
 
+    let galleryPrintCountRevision = 0;
+
+    function renderGalleryPrintCount(counter, count, locked) {
+        counter.find('.gallery-print-count-value').text(count ?? '—');
+        counter
+            .add('.pswp__button--print')
+            .toggleClass('error', locked === true)
+            .toggleClass('warning', locked === null);
+    }
+
+    api.refreshGalleryPrintCount = function () {
+        const counter = $('#gallery-print-count');
+        if (!counter.length) {
+            return;
+        }
+
+        const revision = ++galleryPrintCountRevision;
+        $.ajax({
+            method: 'GET',
+            url: environment.publicFolders.api + '/printDB.php',
+            cache: false,
+            data: api.addCsrfToPayload({ action: 'getPrintCount' }),
+            success: (data) => {
+                if (revision === galleryPrintCountRevision) {
+                    renderGalleryPrintCount(counter, data.count, data.locked);
+                }
+            },
+            error: () => {
+                if (revision === galleryPrintCountRevision) {
+                    renderGalleryPrintCount(counter, null, null);
+                }
+            }
+        });
+    };
+
     api.printImage = function (imageSrc, copies, cb) {
         if (api.isVideoFile(imageSrc)) {
             api.console.log('ERROR: An error occurred: attempt to print non printable file.');
@@ -593,6 +628,12 @@ const photoboothTools = (function () {
                 },
                 success: (data) => {
                     api.console.log('Picture processed: ', data);
+
+                    const counter = $('#gallery-print-count');
+                    if (counter.length && (data.status === 'ok' || data.status === 'locking')) {
+                        galleryPrintCountRevision++;
+                        renderGalleryPrintCount(counter, data.count, data.status === 'locking');
+                    }
 
                     if (data.status == 'locking') {
                         api.overlay.showWarning(

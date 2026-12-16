@@ -1,5 +1,5 @@
 /* exported initPhotoSwipeFromDOM */
-/* globals photoBooth photoboothTools rotaryController remoteBuzzerClient csrf */
+/* globals photoBooth photoboothTools rotaryController remoteBuzzerClient */
 
 // eslint-disable-next-line no-unused-vars
 let globalGalleryHandle;
@@ -74,37 +74,6 @@ function initPhotoSwipeFromDOM(gallerySelector) {
             // counter - 5, zoom button - 10, info - 15, close - 20.
             const orderNumber = [7, 8, 9, 11, 12, 13, 14];
 
-            if (config.print.from_gallery && config.print.limit > 0) {
-                gallery.pswp.ui.registerElement({
-                    name: 'print-counter',
-                    order: 4,
-                    // eslint-disable-next-line no-unused-vars
-                    onInit: (el, pswp) => {
-                        $.ajax({
-                            method: 'GET',
-                            url: 'api/printDB.php',
-                            data: {
-                                action: 'getPrintCount',
-                                [csrf.key]: csrf.token
-                            },
-                            success: (data) => {
-                                el.innerText = photoboothTools.getTranslation('printed') + ' ' + data.count;
-                                if (data.locked) {
-                                    $('.pswp__print-counter').addClass('error');
-                                    $('.pswp__button--print').addClass('error');
-                                }
-                            },
-                            // eslint-disable-next-line no-unused-vars
-                            error: (jqXHR, textStatus) => {
-                                $('.pswp__print-counter').addClass('warning');
-                                el.innerText = photoboothTools.getTranslation('printed') + ' unknown';
-                                $('.pswp__button--print').addClass('warning');
-                            }
-                        });
-                    }
-                });
-            }
-
             if (config.pswp.caption) {
                 gallery.pswp.ui.registerElement({
                     name: 'custom-caption',
@@ -147,6 +116,12 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     order: orderNumber.shift(),
                     isButton: true,
                     html: '<i class="' + config.icons.print + '"></i>',
+                    onInit: (el) => {
+                        const counter = $('#gallery-print-count');
+                        $(el)
+                            .toggleClass('error', counter.hasClass('error'))
+                            .toggleClass('warning', counter.hasClass('warning'));
+                    },
 
                     onClick: async (event, el, pswp) => {
                         event.preventDefault();

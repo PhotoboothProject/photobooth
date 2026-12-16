@@ -18,6 +18,11 @@ $standaloneReturnUrl = $standaloneReturnUrl ?? null;
                 <?= ComponentUtility::renderButton('close', $config['icons']['close'], 'gallery__close') ?>
                 <?= ComponentUtility::renderButton('reload', $config['icons']['refresh'], 'gallery__refresh', true, ['class' => 'hidden']) ?>
             <?php endif; ?>
+            <?php if ($config['print']['from_gallery'] && $config['print']['limit'] > 0): ?>
+                <span id="gallery-print-count" role="status">
+                    <?= htmlspecialchars($languageService->translate('printed')) ?> <span class="gallery-print-count-value">…</span>
+                </span>
+            <?php endif; ?>
         </div>
     </div>
     <div class="gallery-body">
