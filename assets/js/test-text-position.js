@@ -48,16 +48,14 @@ function cancelPreview() {
     previewRequest?.abort();
 }
 
-function setPreviewBusy(busy, center = false) {
+function setPreviewBusy(busy) {
     if (busy) {
         positionImage.setAttribute('aria-busy', 'true');
     } else {
         positionImage.removeAttribute('aria-busy');
     }
-    if (previewLoading) {
-        previewLoading.hidden = !busy;
-    }
-    saveButton.disabled = busy && (Boolean(previewLoading) || center);
+    previewLoading.hidden = !busy;
+    saveButton.disabled = busy;
 }
 
 async function updatePreview(center = '') {
@@ -71,7 +69,7 @@ async function updatePreview(center = '') {
     const request = new AbortController();
     previewRequest = request;
     previewStatus.textContent = '';
-    setPreviewBusy(true, Boolean(center));
+    setPreviewBusy(true);
 
     try {
         const data = new window.FormData(positionForm);
@@ -187,11 +185,9 @@ positionForm.addEventListener('submit', (event) => {
         return;
     }
     cancelPreview();
-    if (previewLoading) {
-        saving = true;
-        previewLoading.querySelector('span').textContent = previewLoading.dataset.saving;
-        setPreviewBusy(true);
-    }
+    saving = true;
+    previewLoading.querySelector('span').textContent = previewLoading.dataset.saving;
+    setPreviewBusy(true);
 });
 window.addEventListener('pageshow', (event) => {
     if (event.persisted && saving) {
