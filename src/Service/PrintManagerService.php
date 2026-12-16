@@ -4,6 +4,8 @@ namespace Photobooth\Service;
 
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Environment;
+use Photobooth\Utility\AdminKeypad;
+use Photobooth\Utility\PathUtility;
 
 class PrintManagerService
 {
@@ -139,6 +141,48 @@ class PrintManagerService
             throw new \Exception('Failed to unlock printing.');
         } catch (\Exception $e) {
             return false;
+        }
+    }
+
+    public function unlockPrintWithPin(string $userPin, ?string $rentalPin, ?string $adminPin): bool
+    {
+        if (($rentalPin ?? '') === '') {
+            return $this->unlockPrint();
+        }
+        if (!preg_match('/\A[0-9]{4}\z/', $userPin)) {
+            throw new \DomainException('print_unlock_pin_invalid', 403);
+        }
+
+        $attemptsFile = @fopen(PathUtility::getAbsolutePath('var/run/print_unlock_attempts.json'), 'c+');
+        if ($attemptsFile === false) {
+            throw new \RuntimeException('Cannot open print unlock attempts.');
+        }
+
+        try {
+            if (!flock($attemptsFile, LOCK_EX)) {
+                throw new \RuntimeException('Cannot lock print unlock attempts.');
+            }
+
+            $now = time();
+            $attempts = json_decode((string)stream_get_contents($attemptsFile), true);
+            if (!is_array($attempts) || $now >= ($attempts['expires'] ?? 0)) {
+                $attempts = ['count' => 0, 'expires' => $now + 300];
+            }
+            if ($attempts['count'] >= 10) {
+                throw new \DomainException('print_unlock_pin_throttled', 429);
+            }
+            if (AdminKeypad::isValidPin($userPin, $rentalPin) || AdminKeypad::isValidPin($userPin, $adminPin)) {
+                return $this->unlockPrint();
+            }
+
+            $attempts['count']++;
+            $encoded = json_encode($attempts, JSON_THROW_ON_ERROR);
+            if (!rewind($attemptsFile) || !ftruncate($attemptsFile, 0) || fwrite($attemptsFile, $encoded) !== strlen($encoded) || !fflush($attemptsFile)) {
+                throw new \RuntimeException('Cannot save print unlock attempts.');
+            }
+            throw new \DomainException('print_unlock_pin_invalid', 403);
+        } finally {
+            fclose($attemptsFile);
         }
     }
 

@@ -56,6 +56,109 @@
   gap: 1px;
 }
 
+.print-pin-dialog {
+  --dialog-padding: clamp(0.875rem, 4vw, 2rem);
+  --dialog-button-padding-x: clamp(0.5rem, 2.5vw, 1rem);
+  --print-pin-key-size: clamp(2.5rem, 12vw, 3.25rem);
+
+  label {
+    display: block;
+    margin-bottom: 0.75rem;
+  }
+
+  #print-unlock-cost-notice {
+    max-width: 20rem;
+    margin: 1rem auto 0;
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  &--keypad .form-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .print-pin-indicators {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+
+    span {
+      display: grid;
+      place-items: center;
+      width: 2.25rem;
+      height: 2.75rem;
+      border: 1px solid #e5e7eb;
+      border-radius: 0.25rem;
+      background: #f9fafb;
+
+      &.active {
+        border-color: var(--primary-color);
+      }
+
+      &::after {
+        content: '';
+        width: 0.625rem;
+        height: 0.625rem;
+        border-radius: 50%;
+        background: #9ca3af;
+      }
+
+      &.filled::after {
+        background: var(--primary-color);
+      }
+
+      &.active::after {
+        border: 2px solid var(--primary-color);
+        background: transparent;
+      }
+    }
+  }
+
+  #virtual-keyboard {
+    gap: 0.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+
+    .keyboard-row {
+      display: grid;
+      grid-template-columns: repeat(3, var(--print-pin-key-size));
+      gap: 0.5rem;
+    }
+
+    .keyboard-row .keyboard-button {
+      width: var(--print-pin-key-size);
+      height: var(--print-pin-key-size);
+      margin: 0;
+      padding: 0;
+      border: 1px solid #e5e7eb;
+      border-radius: 50%;
+      background: #fff;
+      color: #6b7280;
+      font-weight: 700;
+
+      &.focused,
+      &:hover,
+      &:focus-visible {
+        border-color: var(--primary-color);
+        color: var(--primary-color);
+      }
+
+      &.backspace {
+        min-width: 0;
+        border-color: transparent;
+        background: transparent;
+        color: #6b7280;
+      }
+    }
+  }
+}
+
 .dialog-button {
   flex-grow: 1;
   display: inline-flex;

@@ -16,7 +16,8 @@ final class CollageTest extends TestCase
     public function testEditorOwnershipFollowsTheLayoutFileActuallyUsed(): void
     {
         $previousRoot = PathUtility::$rootPathCache;
-        $root = sys_get_temp_dir() . '/photobooth-layouts-' . bin2hex(random_bytes(6));
+        $temp = sys_get_temp_dir();
+        $root = (realpath($temp) ?: $temp) . '/photobooth-layouts-' . bin2hex(random_bytes(6));
         mkdir($root . '/private/collage/layouts/portrait', 0700, true);
         mkdir($root . '/private/collage/layouts/landscape', 0700, true);
         PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
@@ -41,7 +42,8 @@ final class CollageTest extends TestCase
     public function testPreviewRendersBothCopiesAndLeavesSourceFilesUntouched(): void
     {
         $previousRoot = PathUtility::$rootPathCache;
-        $root = sys_get_temp_dir() . '/photobooth-preview-' . bin2hex(random_bytes(6));
+        $temp = sys_get_temp_dir();
+        $root = (realpath($temp) ?: $temp) . '/photobooth-preview-' . bin2hex(random_bytes(6));
         mkdir($root . '/private/collage/layouts', 0700, true);
         mkdir($root . '/private/fonts', 0700);
         copy(__DIR__ . '/../../resources/fonts/GreatVibes-Regular.ttf', $root . '/private/fonts/GreatVibes-Regular.ttf');

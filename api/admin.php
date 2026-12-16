@@ -33,10 +33,17 @@ $configurationService = ConfigurationService::getInstance();
 $defaultConfig = $configurationService->getDefaultConfiguration();
 
 $data = ArrayUtility::replaceBooleanValues($_POST);
-if (is_string($_POST['print']['printer'] ?? null)) {
-    $data['print']['printer'] = $_POST['print']['printer'];
+foreach (['printer', 'unlock_notice'] as $field) {
+    if (is_string($_POST['print'][$field] ?? null)) {
+        $data['print'][$field] = $_POST['print'][$field];
+    }
 }
 $action = $data['type'] ?? null;
+
+if ($action === 'unlockPrint') {
+    echo json_encode(['success' => PrintManagerService::getInstance()->unlockPrint()]);
+    exit();
+}
 
 // Reset
 if ($action === 'reset') {

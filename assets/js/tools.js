@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals remoteBuzzerClient csrf */
+/* globals remoteBuzzerClient csrf virtualKeyboard */
 const photoboothTools = (function () {
     // vars
     const notificationTimeout = config.ui.notification_timeout * 1000,
@@ -512,6 +512,109 @@ const photoboothTools = (function () {
         });
     };
 
+    api.askPrintUnlockPin = (notice) => {
+        return new Promise((resolve) => {
+            const dialog = document.createElement('dialog');
+            dialog.classList.add('dialog', 'rotarygroup', 'print-pin-dialog');
+            dialog.setAttribute('aria-labelledby', 'print-unlock-pin-label');
+
+            const form = document.createElement('form');
+            form.method = 'dialog';
+            form.autocomplete = 'off';
+            const field = document.createElement('div');
+            field.className = 'dialog-message';
+            const label = document.createElement('label');
+            label.id = 'print-unlock-pin-label';
+            label.htmlFor = 'print-unlock-pin';
+            label.textContent = api.getTranslation('print_unlock_pin_prompt');
+            const input = document.createElement('input');
+            input.id = label.htmlFor;
+            input.className = 'form-input';
+            input.type = 'password';
+            input.inputMode = 'numeric';
+            input.autocomplete = 'off';
+            input.setAttribute('data-1p-ignore', '');
+            input.pattern = '[0-9]{4}';
+            input.maxLength = 4;
+            input.required = true;
+            input.autofocus = true;
+
+            const keypad = document.createElement('div');
+            keypad.id = 'print-unlock-keypad';
+            const indicators = document.createElement('div');
+            indicators.className = 'print-pin-indicators';
+            indicators.setAttribute('aria-hidden', 'true');
+            for (let i = 0; i < input.maxLength; i++) {
+                indicators.append(document.createElement('span'));
+            }
+            const updateIndicators = () => {
+                Array.from(indicators.children).forEach((indicator, i) => {
+                    indicator.classList.toggle('filled', i < input.value.length);
+                    indicator.classList.toggle('active', i === input.value.length);
+                });
+            };
+            input.addEventListener('input', updateIndicators);
+            keypad.addEventListener('click', updateIndicators);
+            updateIndicators();
+            keypad.append(indicators);
+            field.append(label, input, keypad);
+            if (notice) {
+                const costNotice = document.createElement('p');
+                costNotice.id = 'print-unlock-cost-notice';
+                costNotice.textContent = notice;
+                field.append(costNotice);
+                dialog.setAttribute('aria-describedby', costNotice.id);
+            }
+
+            const buttonbar = document.createElement('div');
+            buttonbar.className = 'dialog-buttonbar';
+            const unlock = api.button.create('reset_lock', 'fa fa-check', 'default', 'dialog-');
+            unlock.value = 'unlock';
+            const cancel = api.button.create('cancel', 'fa fa-times', 'default', 'dialog-');
+            cancel.formNoValidate = true;
+            buttonbar.append(unlock, cancel);
+            form.append(field, buttonbar);
+            dialog.append(form);
+
+            const viewport = window.visualViewport;
+            const keyboard = navigator.virtualKeyboard;
+            const startHeight = viewport?.height;
+            const startWidth = viewport?.width;
+            const startScale = viewport?.scale;
+            const listeners = new AbortController();
+            const updateKeypad = () => {
+                const viewportShrank =
+                    navigator.maxTouchPoints > 0 &&
+                    viewport &&
+                    viewport.width === startWidth &&
+                    viewport.scale === startScale &&
+                    startHeight - viewport.height >= 100;
+                const nativeKeyboardVisible = keyboard?.boundingRect.height > 0 || viewportShrank;
+                keypad.hidden = nativeKeyboardVisible;
+                dialog.classList.toggle('print-pin-dialog--keypad', !keypad.hidden);
+            };
+            viewport?.addEventListener('resize', updateKeypad, { signal: listeners.signal });
+            keyboard?.addEventListener('geometrychange', updateKeypad, { signal: listeners.signal });
+            dialog.addEventListener('close', () => {
+                listeners.abort();
+                const pin = dialog.returnValue === 'unlock' ? input.value : null;
+                dialog.remove();
+                resolve(pin);
+            });
+            document.body.append(dialog);
+            virtualKeyboard.initialize('numeric', '#print-unlock-pin', '#print-unlock-keypad');
+            keypad.querySelectorAll('button').forEach((button) => button.classList.add('rotaryfocus'));
+            const backspace = keypad.querySelector('.backspace');
+            const chevron = document.createElement('i');
+            chevron.className = 'fa fa-chevron-left';
+            chevron.setAttribute('aria-hidden', 'true');
+            backspace.replaceChildren(chevron);
+            backspace.setAttribute('aria-label', api.getTranslation('delete'));
+            dialog.showModal();
+            updateKeypad();
+        });
+    };
+
     api.reloadPage = function () {
         const url = new URL(window.location.href);
         url.searchParams.set('refresh', '1');
@@ -570,6 +673,48 @@ const photoboothTools = (function () {
         }, to);
     };
 
+    let galleryPrintCountRevision = 0;
+    let pendingGalleryPrintCountRevision = null;
+
+    function renderGalleryPrintCount(counter, count, locked) {
+        counter.find('.gallery-print-count-value').text(count ?? '—');
+        counter
+            .add('.pswp__button--print')
+            .toggleClass('error', locked === true)
+            .toggleClass('warning', locked === null);
+    }
+
+    api.refreshGalleryPrintCount = function () {
+        const counter = $('#gallery-print-count');
+        if (!counter.length || pendingGalleryPrintCountRevision === galleryPrintCountRevision) {
+            return;
+        }
+
+        const revision = ++galleryPrintCountRevision;
+        pendingGalleryPrintCountRevision = revision;
+        $.ajax({
+            method: 'GET',
+            url: environment.publicFolders.api + '/printDB.php',
+            cache: false,
+            data: api.addCsrfToPayload({ action: 'getPrintCount' }),
+            success: (data) => {
+                if (revision === galleryPrintCountRevision) {
+                    renderGalleryPrintCount(counter, data.count, data.locked);
+                }
+            },
+            error: () => {
+                if (revision === galleryPrintCountRevision) {
+                    renderGalleryPrintCount(counter, null, null);
+                }
+            },
+            complete: () => {
+                if (pendingGalleryPrintCountRevision === revision) {
+                    pendingGalleryPrintCountRevision = null;
+                }
+            }
+        });
+    };
+
     api.printImage = function (imageSrc, copies, cb) {
         if (api.isVideoFile(imageSrc)) {
             api.console.log('ERROR: An error occurred: attempt to print non printable file.');
@@ -593,6 +738,13 @@ const photoboothTools = (function () {
                 },
                 success: (data) => {
                     api.console.log('Picture processed: ', data);
+
+                    const counter = $('#gallery-print-count');
+                    const locked = data.status === 'locking' || data.locked === true;
+                    if (counter.length && (data.status === 'ok' || locked)) {
+                        galleryPrintCountRevision++;
+                        renderGalleryPrintCount(counter, data.count, locked);
+                    }
 
                     if (data.status == 'locking') {
                         api.overlay.showWarning(
@@ -628,6 +780,30 @@ const photoboothTools = (function () {
             });
         }
     };
+
+    // Enter and Escape can close a dialog before their keyup reaches the page shortcuts.
+    const keysPressedInDialog = new Set();
+    document.addEventListener(
+        'keydown',
+        (event) => {
+            const key = event.code || event.key;
+            if (document.querySelector('dialog[open]')) {
+                keysPressedInDialog.add(key);
+            } else if (!event.repeat) {
+                keysPressedInDialog.delete(key);
+            }
+        },
+        true
+    );
+    document.addEventListener(
+        'keyup',
+        (event) => {
+            if (keysPressedInDialog.delete(event.code || event.key) || document.querySelector('dialog[open]')) {
+                event.stopImmediatePropagation();
+            }
+        },
+        true
+    );
 
     $(document).on('keyup', function (ev) {
         if (config.reload.key && parseInt(config.reload.key, 10) === ev.keyCode) {

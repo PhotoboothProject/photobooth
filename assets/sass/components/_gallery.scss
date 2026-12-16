@@ -40,6 +40,17 @@
     padding: 2rem;
     background: var(--gallery-bar-background);
     color: var(--gallery-bar-color);
+
+    &:has(#gallery-print-count) {
+      padding-bottom: 0.125rem;
+    }
+  }
+
+  &-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
   }
 
   &-body {
@@ -57,6 +68,21 @@
       font-weight: var(--gallery-title-weight, 400);
       font-style: var(--gallery-title-style, normal);
     }
+  }
+}
+
+#gallery-print-count {
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.25;
+  white-space: nowrap;
+
+  &.warning {
+    color: orange;
+  }
+
+  &.error {
+    color: var(--error-color);
   }
 }
 

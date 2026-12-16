@@ -1,21 +1,49 @@
 <?php
 
+/** @var array $config */
+
 require_once '../lib/boot.php';
 
 use Photobooth\Service\PrintManagerService;
 
 header('Content-Type: application/json');
 
-$action = $_GET['action'];
+$action = $_POST['action'] ?? $_GET['action'] ?? null;
 
 // Validate action
 $validActions = ['getPrintCount', 'unlockPrint'];
-if (!in_array($action, $validActions)) {
+if (!in_array($action, $validActions, true)) {
     $LogData = [
         'error' => 'Invalid action.',
     ];
     http_response_code(400);
     die(json_encode($LogData));
+}
+
+if ($action === 'unlockPrint') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        header('Allow: POST');
+        http_response_code(405);
+        die(json_encode(['error' => 'Method not allowed.']));
+    }
+
+    checkCsrfOrFail($_POST);
+    $userPin = $_POST['pin'] ?? '';
+    try {
+        $success = PrintManagerService::getInstance()->unlockPrintWithPin(
+            is_string($userPin) ? $userPin : '',
+            $config['login']['rental_pin'],
+            $config['login']['pin']
+        );
+        echo json_encode(['success' => $success, 'action' => $action]);
+    } catch (\DomainException $e) {
+        http_response_code($e->getCode());
+        echo json_encode(['error' => $e->getMessage()]);
+    } catch (\Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Internal server error.']);
+    }
+    exit();
 }
 
 $csrfKey = 'csrf';
@@ -46,26 +74,10 @@ if (($_SESSION['printdb']['count'] ?? 0) >= $rateLimitMax) {
 $printManager = PrintManagerService::getInstance();
 
 try {
-    // Perform action
-    switch ($action) {
-        case 'getPrintCount':
-            $count = $printManager->getPrintCountFromCounter();
-            $locked = $printManager->isPrintLocked();
-
-            $LogData = [
-                'count' => $count,
-                'locked' => $locked,
-            ];
-            break;
-
-        case 'unlockPrint':
-            $unlock = $printManager->unlockPrint();
-
-            $LogData = [
-                'success' => $unlock,
-            ];
-            break;
-    }
+    $LogData = [
+        'count' => $printManager->getPrintCountFromCounter(),
+        'locked' => $printManager->isPrintLocked(),
+    ];
     $_SESSION['printdb']['count'] = ($_SESSION['printdb']['count'] ?? 0) + 1;
 } catch (\Exception $e) {
     $LogData = [

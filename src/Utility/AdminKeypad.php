@@ -22,7 +22,7 @@ class AdminKeypad
     /**
      * Validate user PIN against stored (plain or hashed) value.
      */
-    protected static function isValidPin(string $userPin, ?string $storedPin): bool
+    public static function isValidPin(string $userPin, ?string $storedPin): bool
     {
         if ($storedPin === null || $storedPin === '') {
             return false;

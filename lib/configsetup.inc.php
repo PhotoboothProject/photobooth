@@ -2050,6 +2050,13 @@ return [
             'name' => 'button[show_printUnlock]',
             'value' => $config['button']['show_printUnlock'],
         ],
+        'print_unlock_notice' => [
+            'view' => 'expert',
+            'type' => 'input',
+            'name' => 'print[unlock_notice]',
+            'placeholder' => htmlspecialchars($languageService->translate('print_unlock_cost_notice')),
+            'value' => htmlspecialchars($config['print']['unlock_notice']),
+        ],
         'print_locking_msg' => [
             'view' => 'expert',
             'type' => 'input',

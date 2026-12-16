@@ -49,6 +49,8 @@ try {
 
     $printManager = PrintManagerService::getInstance();
     if ($printManager->isPrintLocked()) {
+        $data['locked'] = true;
+        $data['count'] = $printManager->getPrintCountFromCounter();
         throw new \Exception($config['print']['limit_msg']);
     }
 
@@ -87,7 +89,7 @@ try {
     $_SESSION['print']['count'] = ($_SESSION['print']['count'] ?? 0) + 1;
 } catch (\Exception $e) {
     // Handle the exception
-    $data = [
+    $data += [
         'status' => 'error',
         'error' => $e->getMessage(),
     ];
