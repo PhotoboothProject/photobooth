@@ -24,6 +24,6 @@ From the project root run:
 
 ## Start screen QR code
 
-In **Admin → General**, enable the QR code and enter the full URL that guests should open. The card overlays the start screen. Choose a corner clear of the logo and controls, and optionally enter a short caption. An empty URL hides the QR code.
+In **Admin → Frontpage**, enable the QR code and enter the full URL that guests should open. The card overlays the start screen. Choose a corner clear of the logo and controls, and optionally enter a short caption. An empty URL hides the QR code.
 
 If you use `private/components/stage.start.php`, include `template/components/start.qr.php` as a direct child of `.stage--start` next to the logo and `.stage-inner` to use the built-in layout.
