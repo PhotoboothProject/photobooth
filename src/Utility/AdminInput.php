@@ -286,7 +286,8 @@ class AdminInput
                                     onclick="adminImageSelect(this, \'' . $setting['name'] . '\');"
                                     data-origin="' . $relativeImagePathToStore . '"
                                     class="w-full h-full left-0 top-0 absolute object-contain"
-                                    src="' . $publicPath . '"
+                                    data-src="' . $publicPath . '"
+                                    loading="lazy"
                                     title="' . $publicPath . '"
                                 >
                             </div>
@@ -321,7 +322,7 @@ class AdminInput
             <div class="adminImageSelection group">
                 <div class="w-full flex items-start">
                     <div class="w-24 flex mb-3 mr-3 shrink-0 cursor-pointer ' . $hiddenPreview . '" onclick="openAdminImageSelect(this)">
-                        <img class="adminImageSelection-preview object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '">
+                        <img class="adminImageSelection-preview object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '" loading="lazy">
                     </div>
                     <div class="w-full flex flex-col">
                         ' . self::renderHeadline($label) . '
@@ -487,6 +488,8 @@ class AdminInput
                     <input
                         id="theme-name"
                         type="text"
+                        value="' . htmlspecialchars($currentTheme, ENT_QUOTES) . '"
+                        autocomplete="off"
                         class="flex-1 min-w-0 h-9 border border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 text-sm"
                         placeholder="' . $languageService->translate('theme_name_placeholder') . '"
                     />
@@ -585,7 +588,7 @@ class AdminInput
                         $videos            .= '
                             <div class="w-full">
                                 <div class="relative h-0 pb-2/3 cursor-pointer hover:shadow-lg">' .
-                                              VideoUtility::getVideoPreview($relativeVideoPath, $videoAttributes) . '
+                                              VideoUtility::getVideoPreview($relativeVideoPath, $videoAttributes, defer: true) . '
                                 </div>
                                 <div class="w-full text-center text-xs text-gray-700 truncate">
                                     ' . $filename . '
@@ -609,7 +612,7 @@ class AdminInput
             <div class="adminVideoSelection group">
                 <div class="w-full flex items-start">
                     <div class="w-24 flex mb-3 mr-3 shrink-0 cursor-pointer border border-brand-1  hover:shadow-lg" onclick="openAdminVideoSelect(this)">
-                        ' . VideoUtility::getVideoPreview($selectedVideo, ['class' => 'adminVideoSelection-preview object-contain']) . '
+                        ' . VideoUtility::getVideoPreview($selectedVideo, ['class' => 'adminVideoSelection-preview object-contain'], defer: true) . '
                     </div>
                     <div class="w-full flex flex-col">
                         ' . self::renderHeadline($label) . '

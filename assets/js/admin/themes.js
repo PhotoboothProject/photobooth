@@ -207,7 +207,6 @@ $(function () {
         }
 
         function refreshSelect(desiredSelection = null) {
-            const current = $currentInput.length ? $currentInput.val() : '';
             const previousSelected = $select.val();
             const targetSelection = desiredSelection ?? previousSelected;
 
@@ -231,10 +230,6 @@ $(function () {
                                 selected: key === previousSelected || key === targetSelection
                             }).appendTo($select);
                         });
-
-                    if (current && $nameInput.length) {
-                        $nameInput.val(current);
-                    }
 
                     if (targetSelection) {
                         $select.val(targetSelection);

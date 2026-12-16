@@ -2,13 +2,15 @@
 <html lang="en">
     <meta charset="utf-8" />
     <title>Admin theme save regression check</title>
-    <form>
+    <form data-saving="saving" data-save-error="saveerror">
         <input type="hidden" name="theme[current]" value="old-theme" />
-        <input id="theme-name" />
+        <input id="theme-name" value="old-theme" />
         <select id="theme-select"></select>
         <button id="theme-save-btn" type="button">Save theme</button>
+        <button id="theme-load-btn" type="button">Load theme</button>
         <button id="save-admin-btn" type="button">Save configuration</button>
     </form>
+    <div class="pageLoader"><label></label></div>
     <pre id="result">Running…</pre>
     <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
     <script>
@@ -16,24 +18,42 @@
         const csrf = { key: 'csrf', token: 'test' };
         const photoboothTools = {
             initialize: () => Promise.resolve(),
-            getTranslation: (key) => key,
-            overlay: { showError() {} }
+            getTranslation: (key) => {
+                if (key === 'saving') {
+                    throw new Error('Translations are still loading');
+                }
+                return key;
+            },
+            overlay: { showError() {} },
+            console: { logDev() {} }
         };
         let themeRequest;
+        let finishConfigRequest;
         const themes = ['old-theme'];
         const savedNames = [];
-        $.getJSON = () => $.Deferred().resolve({ themes });
+        const feedback = [];
+        window.alert = (message) => feedback.push(message);
+        $.getJSON = (_url, { action }) =>
+            $.Deferred().resolve(action === 'get' ? { status: 'success', theme: {} } : { themes });
         $.ajax = () => (themeRequest = $.Deferred());
         window.fetch = (_url, options) => {
             savedNames.push(options.body.get('theme[current]'));
-            return new Promise(() => {});
+            return new Promise((resolve) => {
+                finishConfigRequest = resolve;
+            });
         };
     </script>
     <script src="../../assets/js/admin/buttons.js"></script>
     <script src="../../assets/js/admin/themes.js"></script>
     <script>
+        async function waitForConfigSave(button) {
+            for (let i = 0; i < 100 && button.disabled; i++) {
+                await new Promise((resolve) => window.setTimeout(resolve, 10));
+            }
+        }
+
         $(function () {
-            queueMicrotask(() => {
+            queueMicrotask(async () => {
                 const result = document.querySelector('#result');
                 const themeSaveButton = document.querySelector('#theme-save-btn');
                 const configSaveButton = document.querySelector('#save-admin-btn');
@@ -55,14 +75,44 @@
                         throw new Error('Expected the new theme name in the configuration request');
                     }
 
+                    finishConfigRequest(new Response('<html>Login</html>'));
+                    await waitForConfigSave(configSaveButton);
+                    if (
+                        configSaveButton.disabled ||
+                        $('.pageLoader').hasClass('isActive') ||
+                        !feedback.includes('saveerror')
+                    ) {
+                        throw new Error(
+                            'A non-JSON configuration response must clear the loader and keep the draft editable'
+                        );
+                    }
+
                     $('#theme-name').val('failed-theme');
                     themeSaveButton.click();
                     themeRequest.reject();
                     configSaveButton.click();
                     if (savedNames.length !== 2 || savedNames[1] !== 'new-theme') {
-                        throw new Error('A failed theme save must leave the previous name and unlock configuration saving');
+                        throw new Error(
+                            'A failed theme save must leave the previous name and unlock configuration saving'
+                        );
                     }
-                    result.textContent = 'PASS: theme save ordering and failure handling';
+                    finishConfigRequest(
+                        new Response('{"status":"conflict","message":"Configuration changed"}', { status: 409 })
+                    );
+                    await waitForConfigSave(configSaveButton);
+                    if (
+                        configSaveButton.disabled ||
+                        $('.pageLoader').hasClass('isActive') ||
+                        !feedback.includes('Configuration changed')
+                    ) {
+                        throw new Error('An outdated configuration must clear the loader and show the conflict');
+                    }
+                    $('#theme-select').val('old-theme');
+                    $('#theme-load-btn').trigger('click');
+                    if ($('#theme-name').val() !== 'old-theme') {
+                        throw new Error('Loading a different theme must fill the theme name');
+                    }
+                    result.textContent = 'PASS: theme loading, save ordering and configuration failure handling';
                 } catch (error) {
                     result.textContent = 'FAIL: ' + error.message;
                     throw error;

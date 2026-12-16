@@ -53,38 +53,43 @@ $(function () {
         }
     });
 
-    $('#save-admin-btn').on('click', function (e) {
+    $saveButton.on('click', async function (e) {
         e.preventDefault();
 
-        // show loader
-        $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
+        const form = this.form;
+        const $loader = $('.pageLoader');
+        $loader.addClass('isActive').find('label').text(form.dataset.saving);
+        this.disabled = true;
 
-        const data = new FormData(document.querySelector('form'));
-        data.append('type', 'config');
-        if (typeof csrf !== 'undefined') {
-            data.append(csrf.key, csrf.token);
+        const request = new AbortController();
+        const timeout = window.setTimeout(() => request.abort(), 30000);
+        let result;
+        try {
+            const data = new FormData(form);
+            data.append('type', 'config');
+            if (typeof csrf !== 'undefined') {
+                data.append(csrf.key, csrf.token);
+            }
+
+            const response = await fetch(environment.publicFolders.api + '/admin.php', {
+                method: 'POST',
+                body: data,
+                signal: request.signal
+            });
+            result = await response.json();
+            if (response.ok && result?.status === 'success') {
+                window.location.reload();
+                return;
+            }
+        } catch (error) {
+            photoboothTools.console.logDev('Error:', error);
+        } finally {
+            window.clearTimeout(timeout);
         }
 
-        fetch('../api/admin.php', {
-            method: 'POST',
-            body: data
-        })
-            .then((response) => response.json())
-            .then((data) => {
-                if (data.status === 'success') {
-                    window.location.reload();
-                } else if (data.status === 'conflict') {
-                    $('.pageLoader').removeClass('isActive');
-                    alert(data.message);
-                } else {
-                    photoboothTools.console.logDev(data.message);
-                    window.location.reload();
-                }
-            })
-            .catch((error) => {
-                photoboothTools.console.logDev('Error:', error);
-            });
+        $loader.removeClass('isActive');
+        this.disabled = false;
+        alert(result?.message || form.dataset.saveError);
     });
 
     $('#screensaver-preview-btn').on('click', function (e) {
