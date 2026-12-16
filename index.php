@@ -6,6 +6,7 @@ use Photobooth\Service\ApplicationService;
 use Photobooth\Service\AssetService;
 use Photobooth\Service\ProcessService;
 use Photobooth\Utility\PathUtility;
+use Photobooth\Utility\ThemeUtility;
 
 $assetService = AssetService::getInstance();
 $noCacheFlag = !empty($_GET['refresh']);
@@ -50,10 +51,11 @@ if (
     exit();
 }
 
+$useGalleryStatusBar = true;
 include PathUtility::getAbsolutePath('template/components/main.head.php');
 ?>
 
-<body class="gallery-mode--overlay ">
+<body id="<?= ThemeUtility::getEventId($config) ?>" class="gallery-mode--overlay ">
 <?php include PathUtility::getAbsolutePath('template/components/video.background.php'); ?>
 <?php include PathUtility::getAbsolutePath('template/components/preview.php'); ?>
 

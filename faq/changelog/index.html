@@ -302,6 +302,7 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 <li>Printing: copy prompt, new print-limit endpoint, longer print timeout, multi-print fixes, queued message timing, hardware button photo support, hardware keyboard for admin PIN, Remotebuzzer on chroma capture.</li>
 <li>Rembg as built-in service with advanced options, logging, compositing fixes, and install script.</li>
 <li>Theme management with categories/docs, custom CSS, git version indicator, clear-cache button, custom <code>stage.start.php</code>, optional result blur, gallery dimension caching, preview URL migration.</li>
+<li>The main Photobooth page exposes an <code>event-</code> ID for custom CSS, derived from the active theme name or the start screen title and subtitle (@reloxx13).</li>
 <li>Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.</li>
 <li>QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.</li>
 <li>Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.</li>
@@ -309,9 +310,12 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 <li>Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times</li>
 <li>Screensaver images and videos can be uploaded to <code>private/screensavers</code> through the admin upload page (@reloxx13).</li>
 <li>Added edge and alignment guides to the photo and collage test pages (@reloxx13).</li>
+<li>Edit photo and collage captions in the test pages with a live preview, drag controls, sliders, and centering presets. The photo test also lets you preview and adjust frame extension, and saved captions keep their placement when image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use its caption settings (@reloxx13).</li>
+<li>Discard unsaved changes in the admin configuration and the photo and collage tests. The admin shows a loading indicator while opening the configuration or applying a theme.</li>
 </ul>
 <p><strong>Bug fixes</strong></p>
 <ul>
+<li>Admin themes: wait for a theme save to finish before saving the configuration, so the new theme name is saved correctly (@reloxx13).</li>
 <li>Screensaver folder mode: support folder names containing parentheses or apostrophes on initial display and image changes (@reloxx13).</li>
 <li>GPhoto2 webcam setup: install the required <code>ffmpeg</code> dependency (@reloxx13).</li>
 <li>Remote buzzer: return HTTP 503 for capture and print requests when no client is connected, leaving the trigger armed for retries (@reloxx13).</li>

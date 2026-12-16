@@ -5,6 +5,8 @@ use Photobooth\Utility\PathUtility;
 use Photobooth\Utility\ThemeUtility;
 
 $assetService = AssetService::getInstance();
+$useGalleryStatusBar = $useGalleryStatusBar ?? false;
+$statusBarColor = $useGalleryStatusBar ? $config['colors']['secondary'] : ($config['colors']['status_bar'] ?? '#000000');
 
 include PathUtility::getAbsolutePath('template/components/main.defaults.php');
 
@@ -20,7 +22,7 @@ include PathUtility::getAbsolutePath('template/components/main.defaults.php');
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="msapplication-TileColor" content="<?= $config['colors']['primary'] ?>">
-    <meta name="theme-color" content="<?= $config['colors']['status_bar'] ?? '#000000' ?>">
+    <meta name="theme-color" content="<?= htmlspecialchars($statusBarColor) ?>">
 
     <title><?= $pageTitle ?></title>
 
@@ -33,7 +35,7 @@ include PathUtility::getAbsolutePath('template/components/main.defaults.php');
 
     <!-- Fullscreen Mode on old iOS-Devices when starting photobooth from homescreen -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="<?= $useGalleryStatusBar ? 'black-translucent' : 'default' ?>" />
 
     <link rel="stylesheet" href="<?=$assetService->getUrl('node_modules/normalize.css/normalize.css')?>" />
     <link rel="stylesheet" href="<?=$assetService->getUrl('node_modules/@fortawesome/fontawesome-free/css/all.min.css')?>" />
@@ -46,4 +48,27 @@ include PathUtility::getAbsolutePath('template/components/main.defaults.php');
     <?= ThemeUtility::renderCustomUserStyle($config); ?>
     <?= is_file(PathUtility::getAbsolutePath('private/overrides.css')) ? '<link rel="stylesheet" href="' . $assetService->getUrl('private/overrides.css') . '"/>' : '' ?>
     <script src="<?=$assetService->getUrl('node_modules/jquery/dist/jquery.min.js')?>"></script>
+    <style>
+        @media (display-mode: standalone), (display-mode: fullscreen) {
+            html {
+                color-scheme: dark;
+                background: <?= $useGalleryStatusBar ? 'var(--gallery-bar-background, #000000)' : '#000000' ?>;
+            }
+            <?php if ($useGalleryStatusBar): ?>
+            /* Paint behind the translucent iPadOS status bar. */
+            html::before {
+                content: '';
+                position: fixed;
+                inset: 0 0 auto;
+                height: env(safe-area-inset-top, 0px);
+                background: var(--gallery-bar-background);
+                z-index: 1000;
+                pointer-events: none;
+            }
+            .gallery {
+                padding-top: env(safe-area-inset-top, 0px);
+            }
+            <?php endif; ?>
+        }
+    </style>
 </head>

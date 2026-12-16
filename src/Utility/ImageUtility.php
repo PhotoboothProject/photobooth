@@ -70,7 +70,7 @@ class ImageUtility
         return $files[array_rand($files)];
     }
 
-    public static function getDemoImages(int $filecount = 0): array
+    public static function getDemoImages(int $filecount = 0, bool $random = true): array
     {
         $folders = [
             'private/images/demo',
@@ -96,15 +96,18 @@ class ImageUtility
         }
 
         if ($filecount > 0) {
+            if (!$random) {
+                sort($demoImages);
+            }
             $demoCounted = [];
             for ($i = 0; $i < $filecount; $i++) {
                 if (empty($demoImages)) {
                     $demoImages = $demoCounted;
                 }
 
-                $randomIndex = array_rand($demoImages);
-                $demoCounted[] = $demoImages[$randomIndex];
-                unset($demoImages[$randomIndex]);
+                $index = $random ? array_rand($demoImages) : 0;
+                $demoCounted[] = $demoImages[$index];
+                unset($demoImages[$index]);
                 $demoImages = array_values($demoImages);
             }
 

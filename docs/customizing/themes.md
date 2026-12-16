@@ -101,3 +101,9 @@ In the **Themes** card you can:
 
 - Loading a theme updates the corresponding settings in the admin form.
 - After loading a theme, you still have to **save the configuration** in the admin panel to write the values back to `my.config.inc.php`.
+
+## Event-specific CSS
+
+The main Photobooth page uses the saved current theme name as a slug on `<body>`. For example, `Summer Party` becomes `id="event-summer-party"`. Without a current theme name, the page uses the combined start screen title and subtitle. If all three fields are blank, the ID is `event`.
+
+Use selectors such as `#event-summer-party .stage--start` in `private/overrides.css`.

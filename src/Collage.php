@@ -2,6 +2,7 @@
 
 namespace Photobooth;
 
+use GdImage;
 use Photobooth\Dto\CollageConfig;
 use Photobooth\Enum\ImageFilterEnum;
 use Photobooth\Factory\CollageConfigFactory;
@@ -12,6 +13,8 @@ use Psr\Log\LoggerInterface;
 
 class Collage
 {
+    public const EDITOR_LAYOUT_FILE = 'private/collage.json';
+
     public static int $collageHeight = 0;
     public static int $collageWidth = 0;
     public static bool $drawDashedLine = false;
@@ -198,33 +201,90 @@ class Collage
         return self::getLegacyCollageConfigPath($layoutId, $pictureOrientation);
     }
 
+    public static function getTextPositionKey(string $layout, string $orientation): string
+    {
+        return $orientation . ':' . rawurlencode($layout);
+    }
+
+    public static function usesEditorLayout(string $layout, string $orientation): bool
+    {
+        [$path] = self::readLayout($layout, $orientation);
+        return self::isEditorLayout($layout, $path);
+    }
+
+    private static function isEditorLayout(string $layout, ?string $path): bool
+    {
+        if ($path === null) {
+            return in_array(trim($layout), ['collage', 'collage.json'], true);
+        }
+        $editorPath = realpath(PathUtility::getAbsolutePath(self::EDITOR_LAYOUT_FILE));
+        return $editorPath !== false && realpath($path) === $editorPath;
+    }
+
+    /**
+     * @return array{?string, ?array}
+     */
+    private static function readLayout(string $layout, string $orientation): array
+    {
+        $path = self::getCollageConfigPath($layout, $orientation);
+        if ($path === null) {
+            return [null, null];
+        }
+
+        $json = json_decode((string) file_get_contents($path), true);
+        if (!is_array($json) && self::isLayoutsPath($path)) {
+            $legacyPath = self::getLegacyCollageConfigPath($layout, $orientation);
+            if ($legacyPath !== null && $legacyPath !== $path) {
+                $path = $legacyPath;
+                $json = json_decode((string) file_get_contents($path), true);
+            }
+        }
+        return [$path, is_array($json) ? $json : null];
+    }
+
     public static function createCollage(array $config, array $srcImagePaths, string $destImagePath, ?ImageFilterEnum $filter = null, ?CollageConfig $c = null): bool
+    {
+        $imageHandler = new Image();
+        $imageHandler->jpegQuality = 100;
+        $rendered = self::renderCollage($config, $srcImagePaths, $filter, $c, $imageHandler, false);
+        if (!isset($rendered[0])) {
+            return false;
+        }
+
+        $imageHandler->saveJpeg($rendered[0], $destImagePath);
+        return true;
+    }
+
+    /** @return array{GdImage, ?GdImage}|false */
+    public static function renderCollagePreview(array $config, array $srcImagePaths, ?ImageFilterEnum $filter, CollageConfig $c, string $centerText = '', bool $compositeText = false): array|false
+    {
+        $rendered = self::renderCollage($config, $srcImagePaths, $filter, $c, new Image(), true, $centerText, $compositeText);
+        return isset($rendered[0]) ? [$rendered[0], $rendered[1]] : false;
+    }
+
+    public static function renderCollageTextPreview(array $config, CollageConfig $c, string $centerText = ''): GdImage|false
+    {
+        $rendered = self::renderCollage($config, [], null, $c, new Image(), true, $centerText, textOnly: true);
+        return $rendered[1] ?? false;
+    }
+
+    /** @return array{?GdImage, ?GdImage}|false */
+    private static function renderCollage(array $config, array $srcImagePaths, ?ImageFilterEnum $filter, ?CollageConfig $c, Image $imageHandler, bool $preview, string $centerText = '', bool $compositeText = false, bool $textOnly = false): array|false
     {
         if ($c === null) {
             $c = CollageConfigFactory::fromConfig($config);
         }
         self::reset();
-        $imageHandler = new Image();
-        $imageHandler->jpegQuality = 100;
         $editImages = [];
-        $firstImagePath = $srcImagePaths[0] ?? null;
 
         self::$pictureOrientation = $c->collageOrientation;
 
-        $collageConfigFilePath = self::getCollageConfigPath($c->collageLayout, self::$pictureOrientation);
+        [$collageConfigFilePath, $collageJson] = self::readLayout($c->collageLayout, self::$pictureOrientation);
 
         // Save the original admin setting for text on collage
         $adminTextOnCollageEnabled = $c->textOnCollageEnabled;
 
         if ($collageConfigFilePath !== null) {
-            $collageJson = json_decode((string)file_get_contents($collageConfigFilePath), true);
-            if (!is_array($collageJson) && self::isLayoutsPath($collageConfigFilePath)) {
-                $legacyPath = self::getLegacyCollageConfigPath($c->collageLayout, self::$pictureOrientation);
-                if ($legacyPath !== null && $legacyPath !== $collageConfigFilePath) {
-                    $collageJson = json_decode((string)file_get_contents($legacyPath), true);
-                }
-            }
-
             if (is_array($collageJson)) {
                 if (isset($collageJson['layout']) && !empty($collageJson['layout'])) {
                     $layoutConfigArray = $collageJson['layout'];
@@ -295,7 +355,6 @@ class Collage
                                 $c->textZonePadding = isset($ta['padding']) ? (float) Helper::doMath(str_replace(array_keys($replace), array_values($replace), $ta['padding'])) : 0;
                                 $c->textZoneAlign = $ta['align'] ?? 'center';
                                 $c->textZoneValign = $ta['valign'] ?? 'middle';
-                                $c->textZoneRotation = isset($ta['rotation']) ? (int) $ta['rotation'] : 0;
 
                                 // In zone mode: ignore admin X/Y/Rotation values
                                 // Keep admin font, color, text lines, fontSize (as start), lineHeight (as factor)
@@ -323,13 +382,13 @@ class Collage
 
                                 if ($align === 'center' || $valign === 'middle') {
                                     $textLines = [];
-                                    if (!empty($c->textOnCollageLine1)) {
+                                    if ($c->textOnCollageLine1 !== '') {
                                         $textLines[] = $c->textOnCollageLine1;
                                     }
-                                    if (!empty($c->textOnCollageLine2)) {
+                                    if ($c->textOnCollageLine2 !== '') {
                                         $textLines[] = $c->textOnCollageLine2;
                                     }
-                                    if (!empty($c->textOnCollageLine3)) {
+                                    if ($c->textOnCollageLine3 !== '') {
                                         $textLines[] = $c->textOnCollageLine3;
                                     }
 
@@ -376,6 +435,23 @@ class Collage
             }
         }
 
+        // If no dimensions given by the layout create Collage based on 300dpi 4x6in
+        // Scale collages with the height
+        if (self::$collageHeight === 0) {
+            self::$collageHeight = 1200;
+        }
+
+        if (self::$collageWidth === 0) {
+            self::$collageWidth = 1800;
+        }
+
+        if ($textOnly) {
+            if (empty($layoutConfigArray)) {
+                return false;
+            }
+            return [null, self::renderCollageCaption($config, $c, $imageHandler, $collageConfigFilePath, $layoutConfigArray, $centerText)];
+        }
+
         $bg_r = 255;
         $bg_g = 255;
         $bg_b = 255;
@@ -408,8 +484,9 @@ class Collage
 
         //Use offset to reflect image file numbering
         $placeholderOffset = 0;
+        $placeholderIndex = $c->collagePlaceholder ? $c->collagePlaceholderPosition : -1;
         for ($i = 0; $i < $c->collageLimit; $i++) {
-            if ($c->collagePlaceholder && $c->collagePlaceholderPosition == $i) {
+            if ($i === $placeholderIndex) {
                 $editImages[] = PathUtility::getAbsolutePath($c->collagePlaceholderPath);
                 $placeholderOffset = 1;
             } else {
@@ -417,83 +494,37 @@ class Collage
                 if (!isset($srcImagePaths[$srcIndex]) || !file_exists($srcImagePaths[$srcIndex])) {
                     throw new \Exception('The file ' . ($srcImagePaths[$srcIndex] ?? 'undefined') . ' does not exist.');
                 }
-                $singleimage = substr($srcImagePaths[$srcIndex], 0, -4);
-                $editfilename = $singleimage . '-edit.jpg';
-                if (!copy($srcImagePaths[$i - $placeholderOffset], $editfilename)) {
-                    throw new \Exception('Failed to copy image for editing.');
+                $path = $srcImagePaths[$srcIndex];
+                if (!$preview) {
+                    $editfilename = substr($path, 0, -4) . '-edit.jpg';
+                    if (!copy($path, $editfilename)) {
+                        throw new \Exception('Failed to copy image for editing.');
+                    }
+                    $path = $editfilename;
                 }
-                $editImages[] = $editfilename;
+                $editImages[] = $path;
             }
         }
 
         $imageHandler->framePath = Helper::getPrefixedFile($c->collageFrame, $c->collageLayout);
         $imageHandler->frameExtend = false;
 
-        for ($i = 0; $i < $c->collageLimit; $i++) {
-            $imageResource = $imageHandler->createFromImage($editImages[$i]);
-            if (!$imageResource instanceof \GdImage) {
-                throw new \Exception('Failed to create image resource.');
-            }
-
-            if (
-                $c->pictureFlip !== 'off'
-                && (!$c->collagePlaceholder || $c->collagePlaceholderPosition !== $i)
-            ) {
-                if ($c->pictureFlip === 'flip-horizontal') {
-                    imageflip($imageResource, IMG_FLIP_HORIZONTAL);
-                } elseif ($c->pictureFlip === 'flip-vertical') {
-                    imageflip($imageResource, IMG_FLIP_VERTICAL);
-                } elseif ($c->pictureFlip === 'flip-both') {
-                    imageflip($imageResource, IMG_FLIP_BOTH);
+        if (!$preview) {
+            foreach ($editImages as $i => $path) {
+                if ($i === $placeholderIndex) {
+                    continue;
                 }
-                $imageHandler->imageModified = true;
-            }
-
-            // apply filter
-            if ($filter !== null && $filter !== ImageFilterEnum::PLAIN) {
-                ImageUtility::applyFilter($filter, $imageResource);
-                $imageHandler->imageModified = true;
-            }
-
-            if ($c->pictureRotation !== '0') {
-                $imageResource = $imageHandler->rotateResizeImage(
-                    image: $imageResource,
-                    degrees: $c->pictureRotation,
-                    bgColor: $c->collageBackgroundColor
-                );
-                if (!$imageResource instanceof \GdImage) {
-                    throw new \Exception('Failed to rotate and resize image resource.');
+                $imageResource = self::preparePicture($path, $i, $c, $filter, $imageHandler);
+                if ($imageHandler->imageModified) {
+                    $imageHandler->saveJpeg($imageResource, $path);
+                    $imageHandler->imageModified = false;
                 }
+                unset($imageResource);
             }
-
-            if ($c->collagePolaroidEffect === 'enabled') {
-                $imageHandler->polaroidRotation = $c->collagePolaroidRotation;
-                $imageResource = $imageHandler->effectPolaroid($imageResource);
-            }
-
-            $width = (int) imagesx($imageResource);
-            $height = (int) imagesy($imageResource);
-
-            if ($imageHandler->imageModified) {
-                $imageHandler->saveJpeg($imageResource, $editImages[$i]);
-                $imageHandler->imageModified = false;
-            }
-
-            unset($imageResource);
         }
 
         if (strpos($c->collageLayout, '2x') === 0) {
             $editImages = array_merge($editImages, $editImages);
-        }
-
-        // If no dimensions given ftom json create Collage based on 300dpi 4x6in
-        // Scale collages with the height
-        if (self::$collageHeight === 0) {
-            self::$collageHeight = 1200;
-        }
-
-        if (self::$collageWidth === 0) {
-            self::$collageWidth = 1800;
         }
 
         $my_collage = imagecreatetruecolor(self::$collageWidth, self::$collageHeight);
@@ -512,6 +543,7 @@ class Collage
                 throw new \Exception('Failed to resize collage background image resource.');
             }
             imagecopy($my_collage, $backgroundImage, 0, 0, 0, 0, self::$collageWidth, self::$collageHeight);
+            unset($backgroundImage);
         } else {
             $background = imagecolorallocate($my_collage, (int) $bg_r, (int) $bg_g, (int) $bg_b);
             imagefill($my_collage, 0, 0, (int) $background);
@@ -544,8 +576,11 @@ class Collage
         }
 
         foreach ($pictureOptions as $i => $singlePictureOptions) {
-            $tmpImg = $imageHandler->createFromImage($editImages[$i]);
-            if (!$tmpImg instanceof \GdImage) {
+            $sourceIndex = $i % $c->collageLimit;
+            $tmpImg = $preview || $sourceIndex === $placeholderIndex
+                ? self::preparePicture($editImages[$i], $sourceIndex, $c, $filter, $imageHandler)
+                : $imageHandler->createFromImage($editImages[$i]);
+            if (!$tmpImg instanceof GdImage) {
                 throw new \Exception('Failed to create tmp image resource.');
             }
             $imageHandler->setAddPictureOptions(
@@ -637,129 +672,19 @@ class Collage
             }
         }
 
-        if ($c->textOnCollageEnabled === 'enabled') {
-            $imageHandler->fontSize = $c->textOnCollageFontSize;
-            $imageHandler->fontRotation = $c->textOnCollageRotation;
-            $imageHandler->fontLocationX = $c->textOnCollageLocationX;
-            $imageHandler->fontLocationY = $c->textOnCollageLocationY;
-            $imageHandler->fontColor = $c->textOnCollageFontColor;
-            $imageHandler->fontPath = $c->textOnCollageFont;
-            $imageHandler->textLine1 = $c->textOnCollageLine1;
-            $imageHandler->textLine2 = $c->textOnCollageLine2;
-            $imageHandler->textLine3 = $c->textOnCollageLine3;
-            $imageHandler->textLineSpacing = $c->textOnCollageLinespace;
-
-            // Set zone mode properties if enabled
-            $imageHandler->textZoneMode = $c->textZoneMode;
-            if ($c->textZoneMode) {
-                $imageHandler->textZoneX = $c->textZoneX;
-                $imageHandler->textZoneY = $c->textZoneY;
-                $imageHandler->textZoneW = $c->textZoneW;
-                $imageHandler->textZoneH = $c->textZoneH;
-                $imageHandler->textZonePadding = $c->textZonePadding;
-                $imageHandler->textZoneAlign = $c->textZoneAlign;
-                $imageHandler->textZoneValign = $c->textZoneValign;
-                $imageHandler->textZoneRotation = $c->textZoneRotation;
-            }
-
-            $my_collage = $imageHandler->applyText($my_collage);
-            if (!$my_collage instanceof \GdImage) {
-                throw new \Exception('Failed to apply text to collage resource.');
-            }
-
-            // If this is a 2x* layout (images duplicated) also draw the text
-            // on the second half so both sides show the same caption.
-            if (strpos($c->collageLayout, '2x') === 0) {
-                if (self::$pictureOrientation === 'landscape') {
-                    // Landscape: duplicate horizontally (shift X to right half)
-                    $origX = $imageHandler->fontLocationX;
-                    $shift = (int) (self::$collageWidth / 2);
-                    if (isset($layoutConfigArray) && is_array($layoutConfigArray)) {
-                        $layoutCount = count($layoutConfigArray);
-                        $uniquePhotoCount = (int) ($layoutCount / 2);
-                        $firstX = null;
-                        $secondX = null;
-                        $replace = ['x' => self::$collageWidth, 'y' => self::$collageHeight];
-
-                        for ($i = 0; $i < $layoutCount; $i++) {
-                            $entry = $layoutConfigArray[$i];
-                            if (!is_array($entry) || count($entry) < 2) {
-                                continue;
-                            }
-                            $x = (float) Helper::doMath(str_replace(array_keys($replace), array_values($replace), $entry[0]));
-                            if ($i < $uniquePhotoCount) {
-                                $firstX = $firstX === null ? $x : min($firstX, $x);
-                            } else {
-                                $secondX = $secondX === null ? $x : min($secondX, $x);
-                            }
-                        }
-
-                        if ($firstX !== null && $secondX !== null) {
-                            $shift = (int) round($secondX - $firstX);
-                        }
-                    }
-                    $imageHandler->fontLocationX = $origX + $shift;
-
-                    // Apply text again with zone mode support
-                    if ($imageHandler->textZoneMode) {
-                        $origZoneX = $imageHandler->textZoneX;
-                        $imageHandler->textZoneX = $origZoneX + $shift;
-                        $my_collage = $imageHandler->applyText($my_collage);
-                        $imageHandler->textZoneX = $origZoneX;
-                    } else {
-                        $my_collage = $imageHandler->applyText($my_collage);
-                    }
-
-                    if (!$my_collage instanceof \GdImage) {
-                        throw new \Exception('Failed to apply duplicated text to collage resource.');
-                    }
-                    $imageHandler->fontLocationX = $origX;
-                } else {
-                    // Portrait: duplicate vertically (shift Y to bottom half)
-                    $origY = $imageHandler->fontLocationY;
-                    $shift = (int) (self::$collageHeight / 2);
-                    if (isset($layoutConfigArray) && is_array($layoutConfigArray)) {
-                        $layoutCount = count($layoutConfigArray);
-                        $uniquePhotoCount = (int) ($layoutCount / 2);
-                        $firstY = null;
-                        $secondY = null;
-                        $replace = ['x' => self::$collageWidth, 'y' => self::$collageHeight];
-
-                        for ($i = 0; $i < $layoutCount; $i++) {
-                            $entry = $layoutConfigArray[$i];
-                            if (!is_array($entry) || count($entry) < 2) {
-                                continue;
-                            }
-                            $y = (float) Helper::doMath(str_replace(array_keys($replace), array_values($replace), $entry[1]));
-                            if ($i < $uniquePhotoCount) {
-                                $firstY = $firstY === null ? $y : min($firstY, $y);
-                            } else {
-                                $secondY = $secondY === null ? $y : min($secondY, $y);
-                            }
-                        }
-
-                        if ($firstY !== null && $secondY !== null) {
-                            $shift = (int) round($secondY - $firstY);
-                        }
-                    }
-                    $imageHandler->fontLocationY = $origY + $shift;
-
-                    // Apply text again with zone mode support
-                    if ($imageHandler->textZoneMode) {
-                        $origZoneY = $imageHandler->textZoneY;
-                        $imageHandler->textZoneY = $origZoneY + $shift;
-                        $my_collage = $imageHandler->applyText($my_collage);
-                        $imageHandler->textZoneY = $origZoneY;
-                    } else {
-                        $my_collage = $imageHandler->applyText($my_collage);
-                    }
-
-                    if (!$my_collage instanceof \GdImage) {
-                        throw new \Exception('Failed to apply duplicated text to collage resource.');
-                    }
-                    $imageHandler->fontLocationY = $origY;
-                }
-            }
+        $textLayer = self::renderCollageCaption(
+            $config,
+            $c,
+            $imageHandler,
+            $collageConfigFilePath,
+            $layoutConfigArray ?? [],
+            $centerText,
+            $preview ? null : $my_collage
+        );
+        if ($compositeText && $textLayer !== null) {
+            imagealphablending($my_collage, true);
+            imagecopy($my_collage, $textLayer, 0, 0, 0, 0, imagesx($my_collage), imagesy($my_collage));
+            $textLayer = null;
         }
 
         // Rotate image if needed
@@ -770,19 +695,157 @@ class Collage
             }
         }
 
-        // Transfer image to destImagePath with returns the image to core
-        $imageHandler->saveJpeg($my_collage, $destImagePath);
-
-        // Destroy the created collage in memory
-        unset($my_collage);
-
-        for ($i = 0; $i < $c->collageLimit; $i++) {
-            if (($c->collagePlaceholder && $c->collagePlaceholderPosition != $i) || !$c->collagePlaceholder) {
-                unlink($editImages[$i]);
+        if (!$preview) {
+            for ($i = 0; $i < $c->collageLimit; $i++) {
+                if ($i !== $placeholderIndex) {
+                    unlink($editImages[$i]);
+                }
             }
         }
 
-        return true;
+        return [$my_collage, $textLayer];
+    }
+
+    private static function renderCollageCaption(array $config, CollageConfig $c, Image $imageHandler, ?string $collageConfigFilePath, array $layoutConfigArray, string $centerText, ?GdImage $image = null): ?GdImage
+    {
+        if ($c->textOnCollageEnabled !== 'enabled') {
+            return null;
+        }
+
+        $positionKey = self::getTextPositionKey($c->collageLayout, $c->collageOrientation);
+        $text = self::isEditorLayout($c->collageLayout, $collageConfigFilePath)
+            ? null
+            : ($config['textoncollage']['layout_text_positions'][$positionKey] ?? null);
+        if ($text !== null) {
+            $c->textOnCollageLine1 = $text['line1'] ?? $c->textOnCollageLine1;
+            $c->textOnCollageLine2 = $text['line2'] ?? $c->textOnCollageLine2;
+            $c->textOnCollageLine3 = $text['line3'] ?? $c->textOnCollageLine3;
+            $c->textOnCollageFontSize = $text['font_size'] ?? $c->textOnCollageFontSize;
+            $c->textOnCollageLinespace = $text['linespace'] ?? $c->textOnCollageLinespace;
+            $c->textOnCollageRotation = $text['rotation'] ?? $c->textOnCollageRotation;
+            if ($c->textZoneMode) {
+                $c->textZoneX = $text['locationx'];
+                $c->textZoneY = $text['locationy'];
+            } else {
+                $c->textOnCollageLocationX = $text['locationx'];
+                $c->textOnCollageLocationY = $text['locationy'];
+            }
+        }
+
+        $imageHandler->fontSize = $c->textOnCollageFontSize;
+        $imageHandler->fontRotation = $c->textOnCollageRotation;
+        $imageHandler->fontLocationX = $c->textOnCollageLocationX;
+        $imageHandler->fontLocationY = $c->textOnCollageLocationY;
+        $imageHandler->fontColor = $c->textOnCollageFontColor;
+        $imageHandler->fontPath = $c->textOnCollageFont;
+        $imageHandler->textLine1 = $c->textOnCollageLine1;
+        $imageHandler->textLine2 = $c->textOnCollageLine2;
+        $imageHandler->textLine3 = $c->textOnCollageLine3;
+        $imageHandler->textLineSpacing = $c->textOnCollageLinespace;
+
+        // Set zone mode properties if enabled
+        $imageHandler->textZoneMode = $c->textZoneMode;
+        if ($c->textZoneMode) {
+            $c->textZoneRotation = $text['rotation'] ?? 0;
+            $imageHandler->textZoneX = $c->textZoneX;
+            $imageHandler->textZoneY = $c->textZoneY;
+            $imageHandler->textZoneW = $c->textZoneW;
+            $imageHandler->textZoneH = $c->textZoneH;
+            $imageHandler->textZonePadding = $c->textZonePadding;
+            $imageHandler->textZoneAlign = $c->textZoneAlign;
+            $imageHandler->textZoneValign = $c->textZoneValign;
+            $imageHandler->textZoneRotation = $c->textZoneRotation;
+        }
+
+        $repeatX = $repeatY = 0;
+        $duplicate = str_starts_with($c->collageLayout, '2x');
+        if ($duplicate) {
+            $horizontal = self::$pictureOrientation === 'landscape';
+            $axis = $horizontal ? 0 : 1;
+            $shift = (int) (($horizontal ? self::$collageWidth : self::$collageHeight) / 2);
+            if ($layoutConfigArray !== []) {
+                $layoutCount = count($layoutConfigArray);
+                $uniquePhotoCount = (int) ($layoutCount / 2);
+                $first = $second = null;
+                $replace = ['x' => self::$collageWidth, 'y' => self::$collageHeight];
+                for ($index = 0; $index < $layoutCount; $index++) {
+                    $entry = $layoutConfigArray[$index] ?? null;
+                    if (!is_array($entry) || count($entry) < 2) {
+                        continue;
+                    }
+                    $coordinate = (float) Helper::doMath(str_replace(array_keys($replace), array_values($replace), $entry[$axis]));
+                    if ($index < $uniquePhotoCount) {
+                        $first = $first === null ? $coordinate : min($first, $coordinate);
+                    } else {
+                        $second = $second === null ? $coordinate : min($second, $coordinate);
+                    }
+                }
+                if ($first !== null && $second !== null) {
+                    $shift = (int) round($second - $first);
+                }
+            }
+            $repeatX = $horizontal ? $shift : 0;
+            $repeatY = $horizontal ? 0 : $shift;
+        }
+
+        if ($image === null) {
+            $textCanvas = $imageHandler->renderTextLayerForSize(self::$collageWidth, self::$collageHeight, $centerText, $repeatX, $repeatY);
+            $c->textOnCollageLocationX = $imageHandler->fontLocationX;
+            $c->textOnCollageLocationY = $imageHandler->fontLocationY;
+            $c->textZoneX = $imageHandler->textZoneX;
+            $c->textZoneY = $imageHandler->textZoneY;
+        } else {
+            $textCanvas = $image;
+            $imageHandler->applyText($textCanvas);
+        }
+
+        if ($duplicate) {
+            $imageHandler->fontLocationX += $repeatX;
+            $imageHandler->fontLocationY += $repeatY;
+            $imageHandler->textZoneX += $repeatX;
+            $imageHandler->textZoneY += $repeatY;
+            $imageHandler->applyText($textCanvas);
+        }
+
+        return $image === null ? $textCanvas : null;
+    }
+
+    private static function preparePicture(string $path, int $index, CollageConfig $c, ?ImageFilterEnum $filter, Image $imageHandler): GdImage
+    {
+        $image = $imageHandler->createFromImage($path);
+        if (!$image instanceof GdImage) {
+            throw new \Exception('Failed to create image resource.');
+        }
+
+        if ($c->pictureFlip !== 'off' && (!$c->collagePlaceholder || $c->collagePlaceholderPosition !== $index)) {
+            if ($c->pictureFlip === 'flip-horizontal') {
+                imageflip($image, IMG_FLIP_HORIZONTAL);
+            } elseif ($c->pictureFlip === 'flip-vertical') {
+                imageflip($image, IMG_FLIP_VERTICAL);
+            } elseif ($c->pictureFlip === 'flip-both') {
+                imageflip($image, IMG_FLIP_BOTH);
+            }
+            $imageHandler->imageModified = true;
+        }
+
+        if ($filter !== null && $filter !== ImageFilterEnum::PLAIN) {
+            ImageUtility::applyFilter($filter, $image);
+            $imageHandler->imageModified = true;
+        }
+
+        if ($c->pictureRotation !== '0') {
+            $image = $imageHandler->rotateResizeImage(image: $image, degrees: $c->pictureRotation, bgColor: $c->collageBackgroundColor);
+            if (!$image instanceof GdImage) {
+                throw new \Exception('Failed to rotate and resize image resource.');
+            }
+        }
+
+        if ($c->collagePolaroidEffect === 'enabled') {
+            $imageHandler->polaroidRotation = $c->collagePolaroidRotation;
+            $image = $imageHandler->effectPolaroid($image);
+        }
+
+        return $image;
     }
 
     public static function getCollageFiles(array $collage, string $filename_tmp, string $file, array $srcImages): array

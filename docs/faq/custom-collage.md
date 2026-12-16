@@ -2,6 +2,10 @@
 
 Use a custom collage layout by pointing the collage setting to `private/collage.json`. You can create the file manually or with the generator at `http://localhost/admin/generator/index.php` (or `http://localhost/photobooth/admin/generator/index.php`). Save the admin panel after modifying the file so Photobooth recalculates the number of photos.
 
+Open **Collage test** from the test menu to edit the text, font size, line spacing, and rotation for the current layout and orientation. When the layout comes from `private/collage.json`, **Collage test** opens the layout editor, which controls the text for that file. For other layouts, the preview updates automatically. Drag the text, use the X and Y sliders, or use the centering buttons, then select **Save**. With a text zone, the coordinates move its top-left corner and keep its size and alignment. Text in a zone rotates around the center of that zone. The top and bottom presets keep the text inside the print margins. Select **Show red print guides** to see those margins in the preview. The text overlay must be enabled in the capture settings for the saved text to appear on captured collages.
+
+The test page renders its preview in memory and updates only the transparent text layer when you edit a caption. Private `ImageProcessor` collage hooks receive temporary source copies and run on the full preview. If a post-processing hook is installed, it receives a JPEG with the captions already drawn. The preview shows its output and updates when you finish dragging the caption or moving a slider.
+
 ## Collage Layout JSON Lookup
 
 This document describes how the application searches for a collage layout `.json` file.

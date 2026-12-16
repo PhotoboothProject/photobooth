@@ -6,6 +6,7 @@ $(function () {
 
         const $nameInput = $('#theme-name');
         const $saveButton = $('#theme-save-btn');
+        const $configSaveButton = $('#save-admin-btn');
         const $loadButton = $('#theme-load-btn');
         const $deleteButton = $('#theme-delete-btn');
         const $exportButton = $('#theme-export-btn');
@@ -206,11 +207,15 @@ $(function () {
         }
 
         function refreshSelect(desiredSelection = null) {
-            const current = $currentInput.length ? $currentInput.val() : '';
             const previousSelected = $select.val();
             const targetSelection = desiredSelection ?? previousSelected;
 
-            $.getJSON(apiBase, { action: 'list', _: Date.now() })
+            return $.ajax({
+                url: apiBase,
+                data: { action: 'list', _: Date.now() },
+                dataType: 'json',
+                timeout: 30000
+            })
                 .done((data) => {
                     const themes = Array.isArray(data.themes) ? data.themes : [];
 
@@ -230,10 +235,6 @@ $(function () {
                                 selected: key === previousSelected || key === targetSelection
                             }).appendTo($select);
                         });
-
-                    if (current && $nameInput.length) {
-                        $nameInput.val(current);
-                    }
 
                     if (targetSelection) {
                         $select.val(targetSelection);
@@ -275,6 +276,8 @@ $(function () {
                 [csrf.key]: csrf.token
             };
 
+            const $saveButtons = $saveButton.add($configSaveButton);
+            $saveButtons.prop('disabled', true);
             $.ajax({
                 url: apiBase,
                 method: 'POST',
@@ -282,24 +285,29 @@ $(function () {
                 data: JSON.stringify(payload),
                 dataType: 'json'
             })
-                .done(() => {
-                    if ($currentInput.length) {
-                        $currentInput.val(name);
+                .done((data) => {
+                    if (data.status !== 'success') {
+                        photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+                        return;
                     }
-                    $select.val(name);
+                    if ($currentInput.length) {
+                        $currentInput.val(name).trigger('change');
+                    }
                     $nameInput.val(name);
-                    refreshSelect();
-                    updateLoadButtonState();
+                    refreshSelect(name);
                     snapshotTheme();
                 })
                 .fail(() => {
                     photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+                })
+                .always(() => {
+                    $saveButtons.prop('disabled', false);
                 });
         });
 
-        $loadButton.on('click', () => {
+        $loadButton.on('click', async () => {
             const selected = $select.val();
-            if (!selected) {
+            if (!selected || $loadButton.prop('disabled')) {
                 return;
             }
 
@@ -311,28 +319,30 @@ $(function () {
                 }
             }
 
-            $.getJSON(apiBase, {
-                action: 'get',
-                name: selected,
-                _: Date.now(),
-                [csrf.key]: csrf.token
-            })
-                .done((data) => {
-                    if (data.status === 'success' && data.theme) {
-                        applyTheme(data.theme);
-                        if ($currentInput.length) {
-                            $currentInput.val(selected);
-                        }
-                        if ($nameInput.length) {
-                            $nameInput.val(selected);
-                        }
-                        snapshotTheme();
-                        updateLoadButtonState();
-                    }
-                })
-                .fail(() => {
-                    photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+            const $loader = $('.pageLoader');
+            $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('theme_loading'));
+            $loadButton.prop('disabled', true);
+            try {
+                const data = await $.ajax({
+                    url: apiBase,
+                    data: { action: 'get', name: selected, _: Date.now(), [csrf.key]: csrf.token },
+                    dataType: 'json',
+                    timeout: 30000
                 });
+                if (data.status !== 'success' || !data.theme) {
+                    photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+                    return;
+                }
+                applyTheme(data.theme);
+                $currentInput.val(selected).trigger('change');
+                $nameInput.val(selected);
+                snapshotTheme();
+            } catch {
+                photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+            } finally {
+                $loader.removeClass('isActive');
+                updateLoadButtonState();
+            }
         });
 
         $deleteButton.on('click', () => {
@@ -443,11 +453,24 @@ $(function () {
                     $importInput.val('');
                 });
         });
-        refreshSelect();
         updateLoadButtonState();
+        return refreshSelect();
     }
 
-    photoboothTools.initialize().then(() => {
-        initThemes();
-    });
+    const $loader = $('.pageLoader[data-loading-config]');
+    if ($loader.length) {
+        const timeout = window.setTimeout(() => $loader.removeAttr('data-loading-config'), 30000);
+        photoboothTools
+            .initialize()
+            .then(() => {
+                if ($('#theme-select').length) {
+                    return initThemes();
+                }
+            })
+            .catch((error) => photoboothTools.console.logDev('Error:', error))
+            .finally(() => {
+                window.clearTimeout(timeout);
+                $loader.removeAttr('data-loading-config');
+            });
+    }
 });

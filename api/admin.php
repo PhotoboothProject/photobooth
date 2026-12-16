@@ -15,6 +15,7 @@ use Photobooth\Service\LoggerService;
 use Photobooth\Service\MailService;
 use Photobooth\Service\PrintManagerService;
 use Photobooth\Service\ProcessService;
+use Photobooth\Service\LanguageService;
 use Photobooth\Utility\ArrayUtility;
 use Photobooth\Utility\AdminKeypad;
 use Photobooth\Utility\PathUtility;
@@ -73,6 +74,7 @@ if ($action === 'reset') {
             $logger->info($file->getRealPath() . ' deleted.');
             $filesystem->remove($file->getRealPath());
         }
+        $filesystem->remove(glob(FolderEnum::TEST->absolute() . DIRECTORY_SEPARATOR . '*-text.png') ?: []);
 
         // delete db.txt
         $database = DatabaseManagerService::getInstance();
@@ -123,6 +125,8 @@ if ($action === 'reset') {
     ]);
 } elseif ($action === 'config') {
     $logger->debug('Saving Photobooth configuration...');
+    $expectedRevision = is_scalar($data['configuration_revision'] ?? null) ? (string) $data['configuration_revision'] : '';
+    unset($data['configuration_revision']);
     $newConfig = ArrayUtility::mergeRecursive($defaultConfig, $data);
 
     $rootPath = PathUtility::getRootPath();
@@ -373,7 +377,27 @@ if ($action === 'reset') {
     }
 
     try {
-        $configurationService->update($newConfig);
+        $relativePosition = $config['textonpicture']['relative_position'] ?? [];
+        foreach (['x', 'y'] as $axis) {
+            $key = 'location' . $axis;
+            if ((int) $newConfig['textonpicture'][$key] !== $config['textonpicture'][$key]) {
+                unset($relativePosition[$axis], $relativePosition['offset_' . $axis], $relativePosition['span_' . $axis]);
+            }
+        }
+        if (isset($relativePosition['x']) || isset($relativePosition['y']) || ($relativePosition['scale_with_image'] ?? false)) {
+            $newConfig['textonpicture']['relative_position'] = $relativePosition;
+        } else {
+            unset($newConfig['textonpicture']['relative_position']);
+        }
+        $newConfig['textoncollage']['layout_text_positions'] = $config['textoncollage']['layout_text_positions'];
+        if (!$configurationService->update($newConfig, $expectedRevision)) {
+            http_response_code(409);
+            echo json_encode([
+                'status' => 'conflict',
+                'message' => LanguageService::getInstance()->translate('configurationChangedReload'),
+            ]);
+            exit;
+        }
         $logger->debug('New config saved.');
         echo json_encode([
             'status' => 'success',
