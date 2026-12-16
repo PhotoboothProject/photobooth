@@ -1,60 +1,57 @@
+# Local configuration and runtime data
+/.envrc
+/.htaccess
+.htpasswd
+.skip_welcome
 archives/
-bower_components/
 config/*
 !config/config.inc.php
-!config/tailwind.admin.config.js
+!config/tailwind.admin.config.mjs
 data/
-digicamcontrol/
-HEAD
-manual/faq.*
-node_modules/
 private/*
 !private/README.md
+stats
+trash
+var/
+
+# Dependencies and virtual environments
+/.venv
+/vendor/
+bower_components/
+digicamcontrol/
+node_modules/
+scripts/rembg_venv/
+tools/*/vendor
+venv/
+yarn.lock
+
+# Generated assets and documentation
+HEAD
+/site
+manual/faq.*
 resources/css/*
 !resources/css/README.md
 resources/js/*
 !resources/js/README.md
 resources/revisions.json
-stats
-trash
-vendor/PhotoSwipe/
-vendor/simple-translator/
-.sass-cache
-/.htaccess
-.htpasswd
-*.patch
-/welcome/.skip_welcome
-.skip_welcome
-.vscode
-venv/
-yarn.lock
-var/
 
-# tooling
-tools/*/vendor
-
-# php-cs-fixer
+# Build and QA caches
+/.ddev/.built
 .php-cs-fixer.cache
-
-# phplint
 .phplint.cache
-
-# phpunit
 .phpunit.result.cache
+.sass-cache
 
-# ignore some IDE and OS files
+# Editors, OS files, and local patches
+**/.DS_Store
 *.iml
 *.ipr
 *.iws
+*.patch
 .idea/
-**/.DS_Store
+.vscode
 
-/vendor/
-/.ddev/.built
-
-# rembg virtual environment
-scripts/rembg_venv/
-/.venv
-/site
-/.envrc
+# Local agent and browser files
+/AGENTS.local.md
+/goals/
 /.playwright-mcp
