@@ -231,19 +231,7 @@ try {
 
         if ($config['textonpicture']['enabled'] && (!$vars['isCollage'] && !$vars['isChroma'] || $vars['editSingleCollage'])) {
             $scale = isset($originalWidth) ? imagesx($imageResource) / $originalWidth : 1.0;
-            $scaledText = Image::scalePhotoTextSettings($config['textonpicture'], $scale, $imageResource);
-            $imageHandler->fontSize        = $scaledText['font_size'];
-            $imageHandler->textLineSpacing = $scaledText['linespace'];
-            $imageHandler->fontLocationX   = $scaledText['locationx'];
-            $imageHandler->fontLocationY   = $scaledText['locationy'];
-            $imageHandler->fontRotation = $config['textonpicture']['rotation'];
-            $imageHandler->fontColor = $config['textonpicture']['font_color'];
-            $imageHandler->fontPath = $config['textonpicture']['font'];
-            $imageHandler->textLine1 = $config['textonpicture']['line1'];
-            $imageHandler->textLine2 = $config['textonpicture']['line2'];
-            $imageHandler->textLine3 = $config['textonpicture']['line3'];
-            $imageHandler->placePhotoTextCenter($imageResource, $scaledText['relative_position'] ?? []);
-            $imageResource = $imageHandler->applyText($imageResource);
+            $imageResource = $imageHandler->applyPhotoText($imageResource, $config['textonpicture'], $scale);
             if (!$imageResource instanceof \GdImage) {
                 throw new \Exception('Error applying text to image resource.');
             }

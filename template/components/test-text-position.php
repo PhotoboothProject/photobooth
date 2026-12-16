@@ -23,8 +23,9 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
         <input type="hidden" name="demo_image" value="<?=htmlspecialchars($demoImage)?>">
         <input type="hidden" name="preview_width" value="<?=$imageWidth?>">
         <input type="hidden" name="preview_height" value="<?=$imageHeight?>">
-        <input type="hidden" name="preview_text_offset_x" value="<?=$textOffsetX?>">
-        <input type="hidden" name="preview_text_offset_y" value="<?=$textOffsetY?>">
+        <?php foreach ($textGeometry as $key => $value): ?>
+            <input type="hidden" name="preview_text_<?=$key?>" value="<?=$value?>">
+        <?php endforeach; ?>
     <?php endif; ?>
     <div class="test-text-position-preview">
         <?php if ($positionEditable): ?>
@@ -34,9 +35,9 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
             </span>
         <?php endif; ?>
         <div class="test-print-guides relative border border-solid border-black overflow-hidden" style="--print-guide-vertical-bleed: <?=Image::PRINT_GUIDE_VERTICAL_BLEED * 100?>%">
-            <img data-preview-image src="<?=htmlspecialchars($previewImageUrl)?>" alt="<?=htmlspecialchars($languageService->translate($positionPage === 'photo' ? 'pictureTest' : 'collageTest'))?>" draggable="false" style="display:block;<?=$positionEditable ? 'cursor:grab;touch-action:none;' : ''?>">
-            <?php if ($positionEditable): ?>
-                <img data-preview-text data-x="<?=$positionX?>" data-y="<?=$positionY?>" src="<?=htmlspecialchars($previewTextUrl ?? PathUtility::getPublicPath($textLayerFile))?>" alt="" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">
+            <img data-preview-image data-x="<?=$positionX?>" data-y="<?=$positionY?>" src="<?=htmlspecialchars($previewImageUrl)?>" alt="<?=htmlspecialchars($languageService->translate($positionPage === 'photo' ? 'pictureTest' : 'collageTest'))?>" draggable="false" style="display:block;<?=$positionEditable ? 'cursor:grab;touch-action:none;' : ''?>">
+            <?php if ($positionEditable && isset($previewTextUrl)): ?>
+                <img data-preview-text src="<?=htmlspecialchars($previewTextUrl)?>" alt="" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">
             <?php endif; ?>
         </div>
         <?php if ($positionEditable): ?>

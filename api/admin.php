@@ -381,10 +381,10 @@ if ($action === 'reset') {
         foreach (['x', 'y'] as $axis) {
             $key = 'location' . $axis;
             if ((int) $newConfig['textonpicture'][$key] !== $config['textonpicture'][$key]) {
-                unset($relativePosition[$axis], $relativePosition['offset_' . $axis]);
+                unset($relativePosition[$axis], $relativePosition['offset_' . $axis], $relativePosition['span_' . $axis]);
             }
         }
-        if (isset($relativePosition['x']) || isset($relativePosition['y'])) {
+        if (isset($relativePosition['x']) || isset($relativePosition['y']) || ($relativePosition['scale_with_image'] ?? false)) {
             $newConfig['textonpicture']['relative_position'] = $relativePosition;
         } else {
             unset($newConfig['textonpicture']['relative_position']);

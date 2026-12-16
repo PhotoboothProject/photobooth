@@ -43,6 +43,8 @@ final class CollageTest extends TestCase
         $previousRoot = PathUtility::$rootPathCache;
         $root = sys_get_temp_dir() . '/photobooth-preview-' . bin2hex(random_bytes(6));
         mkdir($root . '/private/collage/layouts', 0700, true);
+        mkdir($root . '/private/fonts', 0700);
+        copy(__DIR__ . '/../../resources/fonts/GreatVibes-Regular.ttf', $root . '/private/fonts/GreatVibes-Regular.ttf');
         PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
 
         try {
@@ -88,16 +90,34 @@ final class CollageTest extends TestCase
             $this->assertSame($sourceHash, hash_file('sha256', $root . '/source.png'));
             $this->assertSame($placeholderHash, hash_file('sha256', $root . '/placeholder.png'));
 
-            $sourceJpeg = $root . '/source.jpg';
-            $sourceImage = imagecreatefrompng($root . '/source.png');
-            $this->assertInstanceOf(\GdImage::class, $sourceImage);
-            imagejpeg($sourceImage, $sourceJpeg, 100);
-            $previewJpeg = $root . '/preview.jpg';
-            $previewPng = $root . '/preview.png';
-            $this->assertTrue(Collage::createCollage($config, [$sourceJpeg], $previewJpeg, ImageFilterEnum::NEGATE, $collage, $previewPng));
-            $this->assertFileExists($previewJpeg);
-            $this->assertFileExists($previewPng);
-            $this->assertFileDoesNotExist($root . '/source-edit.jpg');
+            // Hooks can return original sources that already have a sibling edit file.
+            file_put_contents($root . '/source-edit.jpg', 'existing edit');
+            $collage->textOnCollageLine1 = 'Test';
+            $collage->textOnCollageFont = 'GreatVibes-Regular.ttf';
+            $collage->textOnCollageFontColor = '#123456';
+            $collage->textOnCollageFontSize = 14;
+            $collage->textOnCollageLocationX = 12;
+            $collage->textOnCollageLocationY = 30;
+            $rendered = Collage::renderCollagePreview($config, [$root . '/source.png'], ImageFilterEnum::NEGATE, $collage);
+            $this->assertIsArray($rendered);
+            [$baseImage] = $rendered;
+            $rendered = Collage::renderCollagePreview($config, [$root . '/source.png'], ImageFilterEnum::NEGATE, $collage, compositeText: true);
+            $this->assertIsArray($rendered);
+            [$image, $textLayer] = $rendered;
+            $this->assertNull($textLayer);
+            $this->assertSame(0xffff00, imagecolorat($image, 10, 10));
+            foreach ([0, 60] as $offset) {
+                $captionPixels = 0;
+                for ($y = 0; $y < 40; $y++) {
+                    for ($x = $offset; $x < $offset + 55; $x++) {
+                        $captionPixels += (int) (imagecolorat($image, $x, $y) !== imagecolorat($baseImage, $x, $y));
+                    }
+                }
+                $this->assertGreaterThan(0, $captionPixels, 'Caption at x=' . $offset);
+            }
+            $this->assertSame(['.', '..', 'placeholder.png', 'private', 'source-edit.jpg', 'source.png'], scandir($root));
+            $this->assertSame('existing edit', file_get_contents($root . '/source-edit.jpg'));
+            $this->assertSame($sourceHash, hash_file('sha256', $root . '/source.png'));
             $this->assertSame($placeholderHash, hash_file('sha256', $root . '/placeholder.png'));
         } finally {
             Collage::reset();

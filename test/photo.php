@@ -66,7 +66,6 @@ try {
             [$imageHandler, $vars, $config, $imageResource] = $processor->preImageProcessing($imageHandler, $vars, $config, $imageResource);
         }
     }
-    $imageHandler->framePath = PathUtility::getPublicPath($config['picture']['frame']);
     [$imageResource, $originalWidth] = $imageHandler->resizeForPhotoEffects($imageResource, $vars['imageFilter'], $config['rembg']['enabled'], (int) ($config['filters']['process_size'] ?? 0));
 
     // apply filter
@@ -114,6 +113,13 @@ try {
 
     $picture = array_replace($config['picture'], $submittedFrame);
     if ($picture['take_frame']) {
+        $framePath = PathUtility::getPublicPath($picture['frame']);
+        $frame = $_SESSION['testPhotoFrame'] ?? [];
+        if (($frame['path'] ?? null) !== $framePath || !is_file($frame['file'] ?? '')) {
+            $frame = ['path' => $framePath, 'file' => Image::resolveRandomImagePath($framePath)];
+            $_SESSION['testPhotoFrame'] = $frame;
+        }
+        $imageHandler->framePath = $frame['file'];
         $imageHandler->frameExtend = $picture['extend_by_frame'];
         if ($picture['extend_by_frame']) {
             $imageHandler->frameExtendLeft = $picture['frame_left_percentage'];
@@ -134,70 +140,53 @@ try {
     $previewDimensions = [imagesx($imageResource), imagesy($imageResource)];
     [$width, $height] = $previewDimensions;
     $scale = $originalWidth === null ? 1.0 : $width / $originalWidth;
-    $textNumberLimits = getTestPhotoTextLimits($scale);
     $configuredText = $config['textonpicture'];
-    $referencePosition = $configuredText['relative_position'] ?? [];
     $_SESSION['testPhotoDemoImage'] = $demoImage;
 
+    $referencePosition = $configuredText['relative_position'] ?? [];
     if ($submittedText === null) {
         $text = Image::scalePhotoTextSettings($configuredText, $scale, $imageResource);
-        $text = recoverTestPhotoTextPosition($text, $picture, $width, $height, $originalWidth !== null);
     } else {
+        $text = array_replace($configuredText, $submittedText);
         $referencePosition = [];
         $previousWidth = filter_var($_POST['preview_width'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $previousHeight = filter_var($_POST['preview_height'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if ($previousWidth !== false && $previousHeight !== false) {
-            $previousXOffset = filter_var($_POST['preview_text_offset_x'] ?? null, FILTER_VALIDATE_INT);
-            $previousYOffset = filter_var($_POST['preview_text_offset_y'] ?? null, FILTER_VALIDATE_INT);
-            if (($width !== $previousWidth || $height !== $previousHeight) && $previousXOffset !== false && $previousYOffset !== false) {
-                $referencePosition = [
-                    'x' => $submittedText['locationx'],
-                    'y' => $submittedText['locationy'],
-                    'offset_x' => $previousXOffset,
-                    'offset_y' => $previousYOffset,
-                    'width' => $previousWidth,
-                    'height' => $previousHeight,
-                ];
+        if ($previousWidth !== false && $previousHeight !== false && ($width !== $previousWidth || $height !== $previousHeight)) {
+            $referencePosition = ['width' => $previousWidth, 'height' => $previousHeight];
+            foreach (['x', 'y'] as $axis) {
+                $offset = filter_var($_POST['preview_text_offset_' . $axis] ?? null, FILTER_VALIDATE_FLOAT);
+                $span = filter_var($_POST['preview_text_span_' . $axis] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+                if ($offset !== false) {
+                    $referencePosition[$axis] = $submittedText['location' . $axis];
+                    $referencePosition['offset_' . $axis] = $offset;
+                    if ($span !== false) {
+                        $referencePosition['span_' . $axis] = $span;
+                    }
+                }
             }
-            $submittedText = resizeTestPhotoTextPosition($submittedText, $width, $height, $previousWidth, $previousHeight);
         }
-        $settings = unscaleTestPhotoText($submittedText, $configuredText, $scale, $textNumberLimits);
-        $text = Image::scalePhotoTextSettings(array_replace($configuredText, $settings), $scale);
-        $text['locationx'] = $submittedText['locationx'];
-        $text['locationy'] = $submittedText['locationy'];
     }
 
-    $imageHandler->fontSize = $text['font_size'];
-    $imageHandler->fontRotation = $text['rotation'];
-    $imageHandler->fontLocationX = $text['locationx'];
-    $imageHandler->fontLocationY = $text['locationy'];
-    $imageHandler->fontColor = $text['font_color'];
-    $imageHandler->fontPath = $text['font'];
-    $imageHandler->textLine1 = $text['line1'];
-    $imageHandler->textLine2 = $text['line2'];
-    $imageHandler->textLine3 = $text['line3'];
-    $imageHandler->textLineSpacing = $text['linespace'];
-    $imageHandler->placePhotoTextCenter($imageResource, $referencePosition);
+    $imageHandler->setPhotoTextOptions($text);
+    $imageHandler->placePhotoText($imageResource, $referencePosition);
     if ($submittedText !== null && $_POST['position_action'] === 'save') {
-        [$textOffsetX, $textOffsetY] = $imageHandler->getPhotoTextCenterOffset();
-        $submittedText['locationx'] = $imageHandler->fontLocationX;
-        $submittedText['locationy'] = $imageHandler->fontLocationY;
-        $settings = unscaleTestPhotoText($submittedText, $configuredText, $scale, $textNumberLimits);
-        $settings['relative_position'] = [
-            'x' => $submittedText['locationx'],
-            'y' => $submittedText['locationy'],
-            'offset_x' => $textOffsetX,
-            'offset_y' => $textOffsetY,
+        $submittedText['locationx'] = (int) round($imageHandler->fontLocationX / $scale);
+        $submittedText['locationy'] = (int) round($imageHandler->fontLocationY / $scale);
+        $submittedText['relative_position'] = [
+            'x' => $imageHandler->fontLocationX,
+            'y' => $imageHandler->fontLocationY,
             'width' => $width,
             'height' => $height,
-        ];
-        if (saveTestTextSettings($settings, $positionPage, frame: $submittedFrame)) {
+            'scale_with_image' => true,
+        ] + $imageHandler->getPhotoTextGeometry();
+
+        if (saveTestTextSettings($submittedText, $positionPage, frame: $submittedFrame)) {
             exit;
         }
     }
     $renderedBounds = [];
-    $textLayer = $imageHandler->renderTextLayer($imageResource, readTestTextCenter(), positionLimit: $textNumberLimits['locationx'][1], renderedBounds: $renderedBounds);
-    [$textOffsetX, $textOffsetY] = $imageHandler->getPhotoTextCenterOffset($renderedBounds);
+    $textLayer = $imageHandler->renderTextLayer($imageResource, readTestTextCenter(), renderedBounds: $renderedBounds);
+    $textGeometry = $imageHandler->getPhotoTextGeometry($renderedBounds);
 
     $positionX = $imageHandler->fontLocationX;
     $positionY = $imageHandler->fontLocationY;

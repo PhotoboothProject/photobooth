@@ -32,6 +32,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times
 - Screensaver images and videos can be uploaded to `private/screensavers` through the admin upload page (@reloxx13).
 - Added edge and alignment guides to the photo and collage test pages (@reloxx13).
+- Edit photo and collage captions in the test pages with a live preview, drag controls, sliders, and centering presets. Saved photo captions keep their placement when image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use its caption settings.
 
 **Bug fixes**
 

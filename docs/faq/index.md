@@ -69,7 +69,7 @@ Your language is missing? Don't worry, create a [localization request here](http
 
 Open [http://localhost/test/photo.php](http://localhost/test/photo.php) (or [http://localhost/photobooth/test/photo.php](http://localhost/photobooth/test/photo.php)) in your Webbrowser and you can find a photo that is created with your current settings.
 
-The text position, font size, and line spacing use pixels of the rendered preview, including any resizing for filters and extension by the frame. Saving the text position from the test page keeps it at the same relative spot when the final photo has different dimensions.
+The text position, font size, and line spacing use pixels of the rendered preview, including any resizing for filters and extension by the frame. Saving from the test page preserves the text position and scales the typography to the final image size. Text that fits in the preview keeps its relative distance from the image edges. Existing absolute positions apply until saved from the test page.
 
 ---
 

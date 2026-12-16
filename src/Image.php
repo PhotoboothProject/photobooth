@@ -408,19 +408,7 @@ class Image
     public function createFromImage(string $image): GdImage|false
     {
         try {
-            if (str_contains($image, '/api/randomImg.php')) {
-                $query = [];
-                parse_str(parse_url($image)['query'] ?? '', $query);
-                $dirParam = $query['dir'] ?? null;
-                if ($dirParam === null) {
-                    throw new \Exception('Missing "dir" parameter for random image path.');
-                }
-                $path = is_array($dirParam) ? $dirParam[0] ?? '' : $dirParam;
-                if ($path === '') {
-                    throw new \Exception('Invalid "dir" parameter for random image path.');
-                }
-                $image = ImageUtility::getRandomImageFromPath($path);
-            }
+            $image = self::resolveRandomImagePath($image);
 
             if (!file_exists($image)) {
                 $image = PathUtility::resolveFilePath($image);
@@ -466,7 +454,7 @@ class Image
     /**
      * Saves a GD image resource to disk.
      */
-    public function saveJpeg(GdImage $sourceResource, string $destination, bool $cacheMetadata = true): bool
+    public function saveJpeg(GdImage $sourceResource, string $destination): bool
     {
         try {
             // Save the image to disk
@@ -474,12 +462,10 @@ class Image
                 throw new \Exception('Error saving image.');
             }
 
-            if ($cacheMetadata) {
-                // Cache image dimensions for gallery/PhotoSwipe performance
-                $width = imagesx($sourceResource);
-                $height = imagesy($sourceResource);
-                ImageMetadataCacheService::getInstance()->set($destination, $width, $height);
-            }
+            // Cache image dimensions for gallery/PhotoSwipe performance
+            $width = imagesx($sourceResource);
+            $height = imagesy($sourceResource);
+            ImageMetadataCacheService::getInstance()->set($destination, $width, $height);
 
             return true;
         } catch (\Exception $e) {
@@ -846,14 +832,39 @@ class Image
         return [$image, $originalWidth];
     }
 
+    public static function resolveRandomImagePath(string $image): string
+    {
+        if (!str_contains($image, '/api/randomImg.php')) {
+            return $image;
+        }
+        $query = [];
+        parse_str(parse_url($image)['query'] ?? '', $query);
+        $dir = $query['dir'] ?? null;
+        if ($dir === null) {
+            throw new \RuntimeException('Missing "dir" parameter for random image path.');
+        }
+        $path = is_array($dir) ? $dir[0] ?? '' : $dir;
+        if (!is_string($path) || $path === '') {
+            throw new \RuntimeException('Invalid "dir" parameter for random image path.');
+        }
+        return ImageUtility::getRandomImageFromPath($path);
+    }
+
     public static function scalePhotoTextSettings(array $text, float $scale, ?GdImage $image = null): array
     {
+        $position = $text['relative_position'] ?? [];
+        $scaleFont = $image !== null && ($position['scale_with_image'] ?? false)
+            ? min(imagesx($image) / $position['width'], imagesy($image) / $position['height'])
+            : $scale;
         foreach (self::PHOTO_TEXT_SCALED_FIELDS as $key) {
-            $text[$key] = (int) round($text[$key] * $scale);
+            $factor = $key === 'font_size' || $key === 'linespace' ? $scaleFont : $scale;
+            $text[$key] = (int) round($text[$key] * $factor);
+        }
+        if ($position['scale_with_image'] ?? false) {
+            $text['font_size'] = max(1, $text['font_size']);
         }
 
         if ($image !== null) {
-            $position = $text['relative_position'] ?? [];
             if (isset($position['x'])) {
                 $text['locationx'] = (int) round($position['x'] * (imagesx($image) / $position['width']));
             }
@@ -865,32 +876,56 @@ class Image
         return $text;
     }
 
-    /** @return array{int, int} */
-    public function getPhotoTextCenterOffset(?array $bounds = null): array
+    public function setPhotoTextOptions(array $text): void
+    {
+        $this->fontSize = $text['font_size'];
+        $this->textLineSpacing = $text['linespace'];
+        $this->fontLocationX = $text['locationx'];
+        $this->fontLocationY = $text['locationy'];
+        $this->fontRotation = $text['rotation'];
+        $this->fontColor = $text['font_color'];
+        $this->fontPath = $text['font'];
+        $this->textLine1 = $text['line1'];
+        $this->textLine2 = $text['line2'];
+        $this->textLine3 = $text['line3'];
+    }
+
+    public function applyPhotoText(GdImage $image, array $text, float $scale = 1.0): GdImage
+    {
+        $this->setPhotoTextOptions(self::scalePhotoTextSettings($text, $scale, $image));
+        $this->placePhotoText($image, $text['relative_position'] ?? []);
+        return $this->applyText($image);
+    }
+
+    /** @return array{offset_x: float, offset_y: float, span_x: int, span_y: int} */
+    public function getPhotoTextGeometry(?array $bounds = null): array
     {
         if ($bounds === null) {
             $probe = imagecreatetruecolor(1, 1);
-            if ($probe === false) {
-                return [0, 0];
-            }
-
             $bounds = [];
             $wasModified = $this->imageModified;
             try {
-                $this->applyText($probe, $bounds);
+                if ($probe !== false) {
+                    $this->applyText($probe, $bounds);
+                }
             } finally {
                 $this->imageModified = $wasModified;
             }
         }
         if ($bounds === []) {
-            return [0, 0];
+            return ['offset_x' => 0.0, 'offset_y' => 0.0, 'span_x' => 0, 'span_y' => 0];
         }
 
         [$left, $top, $right, $bottom] = $bounds;
-        return [(int) round(($left + $right) / 2 - $this->fontLocationX), (int) round(($top + $bottom) / 2 - $this->fontLocationY)];
+        return [
+            'offset_x' => ($left + $right) / 2 - $this->fontLocationX,
+            'offset_y' => ($top + $bottom) / 2 - $this->fontLocationY,
+            'span_x' => $right - $left,
+            'span_y' => $bottom - $top,
+        ];
     }
 
-    public function placePhotoTextCenter(GdImage $image, array $position): void
+    public function placePhotoText(GdImage $image, array $position): void
     {
         $hasX = isset($position['x'], $position['offset_x']);
         $hasY = isset($position['y'], $position['offset_y']);
@@ -898,15 +933,31 @@ class Image
             return;
         }
 
-        [$offsetX, $offsetY] = $this->getPhotoTextCenterOffset();
+        $geometry = $this->getPhotoTextGeometry();
         if ($hasX) {
-            $center = ($position['x'] + $position['offset_x']) * (imagesx($image) / $position['width']);
-            $this->fontLocationX = (int) round($center) - $offsetX;
+            $this->fontLocationX = self::projectPhotoTextAxis($position, $geometry, 'x', 'width', imagesx($image));
         }
         if ($hasY) {
-            $center = ($position['y'] + $position['offset_y']) * (imagesy($image) / $position['height']);
-            $this->fontLocationY = (int) round($center) - $offsetY;
+            $this->fontLocationY = self::projectPhotoTextAxis($position, $geometry, 'y', 'height', imagesy($image));
         }
+    }
+
+    private static function projectPhotoTextAxis(array $position, array $geometry, string $axis, string $dimension, int $size): int
+    {
+        $center = (float) $position[$axis] + (float) $position['offset_' . $axis];
+        $previousSize = $position[$dimension];
+        $span = $geometry['span_' . $axis];
+        $previousSpan = $position['span_' . $axis] ?? null;
+        if ($previousSpan !== null && $previousSpan < $previousSize && $span <= $size
+            && $center >= $previousSpan / 2 && $center <= $previousSize - $previousSpan / 2
+        ) {
+            // Project the leading edge over the available space so visible text stays inside the image.
+            $fraction = ($center - $previousSpan / 2) / ($previousSize - $previousSpan);
+            $center = $fraction * ($size - $span) + $span / 2;
+        } else {
+            $center *= $size / $previousSize;
+        }
+        return (int) round($center - $geometry['offset_' . $axis]);
     }
 
     public static function createTextLayer(GdImage $image): GdImage

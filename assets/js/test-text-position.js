@@ -27,14 +27,17 @@ function setPosition(coordinates) {
 }
 
 function movePreviewText() {
+    if (!positionText) {
+        return;
+    }
     const { naturalWidth, naturalHeight } = positionText;
     const x = positionForm.elements.locationx.valueAsNumber;
     const y = positionForm.elements.locationy.valueAsNumber;
     if (!naturalWidth || !naturalHeight || !Number.isFinite(x) || !Number.isFinite(y)) {
         return;
     }
-    const dx = ((x - Number(positionText.dataset.x)) / naturalWidth) * 100;
-    const dy = ((y - Number(positionText.dataset.y)) / naturalHeight) * 100;
+    const dx = ((x - Number(positionImage.dataset.x)) / naturalWidth) * 100;
+    const dy = ((y - Number(positionImage.dataset.y)) / naturalHeight) * 100;
     positionText.style.transform = `translate(${dx}%, ${dy}%)`;
 }
 
@@ -68,26 +71,32 @@ async function updatePreview(center = '') {
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const preview = page.querySelector('[data-preview-image]');
         const text = page.querySelector('[data-preview-text]');
-        if (!response.ok || !preview || !text) {
+        if (!response.ok || !preview || (positionText && !text)) {
             throw new Error('Preview unavailable');
         }
         const nextImage = new window.Image();
-        const nextText = new window.Image();
         nextImage.src = new URL(preview.getAttribute('src'), response.url);
-        nextText.src = new URL(text.getAttribute('src'), response.url);
-        await Promise.all([nextImage.decode(), nextText.decode()]);
+        const imagesReady = [nextImage.decode()];
+        if (positionText) {
+            const nextText = new window.Image();
+            nextText.src = new URL(text.getAttribute('src'), response.url);
+            imagesReady.push(nextText.decode());
+        }
+        await Promise.all(imagesReady);
         if (!request.signal.aborted) {
             positionImage.src = nextImage.src;
-            positionText.src = nextText.src;
-            positionText.dataset.x = text.dataset.x;
-            positionText.dataset.y = text.dataset.y;
-            positionText.style.transform = '';
+            positionImage.dataset.x = preview.dataset.x;
+            positionImage.dataset.y = preview.dataset.y;
+            if (positionText) {
+                positionText.src = new URL(text.getAttribute('src'), response.url);
+                positionText.style.transform = '';
+            }
             if (demoImage) {
                 demoImage.value = page.querySelector('input[name="demo_image"]').value;
                 positionForm.elements.namedItem('preview_width').value = nextImage.naturalWidth;
                 positionForm.elements.namedItem('preview_height').value = nextImage.naturalHeight;
-                for (const name of ['preview_text_offset_x', 'preview_text_offset_y']) {
-                    positionForm.elements.namedItem(name).value = page.querySelector(`input[name="${name}"]`).value;
+                for (const field of positionForm.querySelectorAll('input[name^="preview_text_"]')) {
+                    field.value = page.querySelector(`input[name="${field.name}"]`).value;
                 }
                 for (const name of ['locationx', 'locationy', 'font_size', 'linespace']) {
                     const field = positionForm.elements.namedItem(name);
@@ -100,9 +109,9 @@ async function updatePreview(center = '') {
             sliders.forEach((slider, index) => {
                 const axis = index === 0 ? 'x' : 'y';
                 const field = positionForm.elements.namedItem(`location${axis}`);
-                slider.max = (index === 0 ? nextText.naturalWidth : nextText.naturalHeight) - 1;
+                slider.max = (index === 0 ? nextImage.naturalWidth : nextImage.naturalHeight) - 1;
                 if (center && !demoImage) {
-                    field.value = text.dataset[axis];
+                    field.value = preview.dataset[axis];
                 }
                 slider.value = field.value;
             });
@@ -110,7 +119,9 @@ async function updatePreview(center = '') {
         }
     } catch {
         if (!request.signal.aborted) {
-            positionText.style.transform = '';
+            if (positionText) {
+                positionText.style.transform = '';
+            }
             previewStatus.textContent = previewStatus.dataset.error;
         }
     } finally {
@@ -178,8 +189,8 @@ positionImage.addEventListener('pointerdown', (event) => {
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
-        x: Number(positionText.dataset.x),
-        y: Number(positionText.dataset.y),
+        x: Number(positionImage.dataset.x),
+        y: Number(positionImage.dataset.y),
         scaleX: positionImage.naturalWidth / bounds.width,
         scaleY: positionImage.naturalHeight / bounds.height,
         bounds,
@@ -224,7 +235,9 @@ positionImage.addEventListener('lostpointercapture', () => {
     }
     if (drag.moved) {
         setPosition([drag.x, drag.y]);
-        positionText.style.transform = '';
+        if (positionText) {
+            positionText.style.transform = '';
+        }
         positionImage.style.cursor = 'grab';
     }
     drag = undefined;

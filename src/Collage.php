@@ -242,31 +242,27 @@ class Collage
         return [$path, is_array($json) ? $json : null];
     }
 
-    public static function createCollage(array $config, array $srcImagePaths, string $destImagePath, ?ImageFilterEnum $filter = null, ?CollageConfig $c = null, ?string $textLayerPath = null, string $centerText = ''): bool
+    public static function createCollage(array $config, array $srcImagePaths, string $destImagePath, ?ImageFilterEnum $filter = null, ?CollageConfig $c = null): bool
     {
         $imageHandler = new Image();
         $imageHandler->jpegQuality = 100;
-        $rendered = self::renderCollage($config, $srcImagePaths, $filter, $c, $imageHandler, false, $textLayerPath !== null, $centerText);
+        $rendered = self::renderCollage($config, $srcImagePaths, $filter, $c, $imageHandler, false);
         if ($rendered === false) {
             return false;
         }
 
-        [$image, $textLayer] = $rendered;
-        if ($textLayerPath !== null && $textLayer !== null && !imagepng($textLayer, $textLayerPath)) {
-            throw new \RuntimeException('Failed to save collage text layer.');
-        }
-        $imageHandler->saveJpeg($image, $destImagePath, cacheMetadata: $textLayerPath === null);
+        $imageHandler->saveJpeg($rendered[0], $destImagePath);
         return true;
     }
 
     /** @return array{GdImage, ?GdImage}|false */
-    public static function renderCollagePreview(array $config, array $srcImagePaths, ?ImageFilterEnum $filter, CollageConfig $c, string $centerText = ''): array|false
+    public static function renderCollagePreview(array $config, array $srcImagePaths, ?ImageFilterEnum $filter, CollageConfig $c, string $centerText = '', bool $compositeText = false): array|false
     {
-        return self::renderCollage($config, $srcImagePaths, $filter, $c, new Image(), true, true, $centerText);
+        return self::renderCollage($config, $srcImagePaths, $filter, $c, new Image(), true, $centerText, $compositeText);
     }
 
     /** @return array{GdImage, ?GdImage}|false */
-    private static function renderCollage(array $config, array $srcImagePaths, ?ImageFilterEnum $filter, ?CollageConfig $c, Image $imageHandler, bool $inMemory, bool $preview, string $centerText): array|false
+    private static function renderCollage(array $config, array $srcImagePaths, ?ImageFilterEnum $filter, ?CollageConfig $c, Image $imageHandler, bool $preview, string $centerText = '', bool $compositeText = false): array|false
     {
         if ($c === null) {
             $c = CollageConfigFactory::fromConfig($config);
@@ -475,7 +471,7 @@ class Collage
                     throw new \Exception('The file ' . ($srcImagePaths[$srcIndex] ?? 'undefined') . ' does not exist.');
                 }
                 $path = $srcImagePaths[$srcIndex];
-                if (!$inMemory) {
+                if (!$preview) {
                     $editfilename = substr($path, 0, -4) . '-edit.jpg';
                     if (!copy($path, $editfilename)) {
                         throw new \Exception('Failed to copy image for editing.');
@@ -489,14 +485,14 @@ class Collage
         $imageHandler->framePath = Helper::getPrefixedFile($c->collageFrame, $c->collageLayout);
         $imageHandler->frameExtend = false;
 
-        if (!$inMemory) {
+        if (!$preview) {
             foreach ($editImages as $i => $path) {
                 if ($i === $placeholderIndex) {
                     continue;
                 }
                 $imageResource = self::preparePicture($path, $i, $c, $filter, $imageHandler);
                 if ($imageHandler->imageModified) {
-                    $imageHandler->saveJpeg($imageResource, $path, cacheMetadata: !$preview);
+                    $imageHandler->saveJpeg($imageResource, $path);
                     $imageHandler->imageModified = false;
                 }
                 unset($imageResource);
@@ -567,7 +563,7 @@ class Collage
 
         foreach ($pictureOptions as $i => $singlePictureOptions) {
             $sourceIndex = $i % $c->collageLimit;
-            $tmpImg = $inMemory || $sourceIndex === $placeholderIndex
+            $tmpImg = $preview || $sourceIndex === $placeholderIndex
                 ? self::preparePicture($editImages[$i], $sourceIndex, $c, $filter, $imageHandler)
                 : $imageHandler->createFromImage($editImages[$i]);
             if (!$tmpImg instanceof GdImage) {
@@ -758,6 +754,12 @@ class Collage
                 $imageHandler->textZoneY += $repeatY;
                 $imageHandler->applyText($textCanvas);
             }
+
+            if ($compositeText && $textLayer !== null) {
+                imagealphablending($my_collage, true);
+                imagecopy($my_collage, $textLayer, 0, 0, 0, 0, imagesx($my_collage), imagesy($my_collage));
+                $textLayer = null;
+            }
         }
 
         // Rotate image if needed
@@ -768,7 +770,7 @@ class Collage
             }
         }
 
-        if (!$inMemory) {
+        if (!$preview) {
             for ($i = 0; $i < $c->collageLimit; $i++) {
                 if ($i !== $placeholderIndex) {
                     unlink($editImages[$i]);

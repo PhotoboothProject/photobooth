@@ -52,11 +52,6 @@ final class ImageTest extends TestCase
             $pixels = Image::scalePhotoTextSettings($stored, $scale);
             $this->assertSame([$x, $y, $fontSize, $lineSpacing], [$pixels['locationx'], $pixels['locationy'], $pixels['font_size'], $pixels['linespace']]);
             $this->assertSame(12, $pixels['rotation']);
-            $limits = getTestPhotoTextLimits($scale);
-            $this->assertSame($stored, unscaleTestPhotoText($pixels, $stored, $scale, $limits));
-
-            $pixels['locationx'] = $scale > 1 ? 650 : 390;
-            $this->assertSame(520, unscaleTestPhotoText($pixels, $stored, $scale, $limits)['locationx']);
         }
 
         $this->assertSame([$image, null], $renderer->resizeForPhotoEffects($image, ImageFilterEnum::PLAIN, false, 600));
@@ -64,57 +59,63 @@ final class ImageTest extends TestCase
         $this->assertSame([600, 1000], [imagesx($resized), $originalWidth]);
     }
 
-    public function testPhotoTextStaysAtItsRelativePositionWhenTheFrameChanges(): void
+    public function testLegacyPhotoTextKeepsItsConfiguredCoordinatesWithoutAReferenceImage(): void
     {
-        require_once __DIR__ . '/../../lib/test-text-position.php';
-
+        $image = imagecreatetruecolor(1920, 1280);
         $text = ['locationx' => 705, 'locationy' => 1475, 'font_size' => 80, 'linespace' => 90];
-        $picture = [
-            'take_frame' => true,
-            'extend_by_frame' => false,
-            'frame_left_percentage' => 5,
-            'frame_right_percentage' => 5,
-            'frame_top_percentage' => 5,
-            'frame_bottom_percentage' => 15,
-        ];
-        $recovered = recoverTestPhotoTextPosition($text, $picture, 1920, 1280, false);
-        $this->assertSame([705, 1180], [$recovered['locationx'], $recovered['locationy']]);
-        $this->assertSame($text, recoverTestPhotoTextPosition($text, $picture, 1920, 1500, false));
 
-        $resized = resizeTestPhotoTextPosition($text, 1920, 1280, 2133, 1600);
-        $this->assertSame([635, 1180], [$resized['locationx'], $resized['locationy']]);
-        $text['relative_position'] = ['x' => 705, 'y' => 1475, 'width' => 2133, 'height' => 1600];
-        $image = imagecreatetruecolor(960, 640);
-        $projected = Image::scalePhotoTextSettings($text, 0.5, $image);
-        $this->assertSame([317, 590, 40, 45], [$projected['locationx'], $projected['locationy'], $projected['font_size'], $projected['linespace']]);
-        $this->assertSame($projected, recoverTestPhotoTextPosition($projected, $picture, 960, 640, true));
+        $this->assertSame($text, Image::scalePhotoTextSettings($text, 1.0, $image));
+        $this->assertSame(
+            ['locationx' => 353, 'locationy' => 738, 'font_size' => 40, 'linespace' => 45],
+            Image::scalePhotoTextSettings($text, 0.5, $image)
+        );
     }
 
-    public function testPhotoTextKeepsItsVisualCenterAndCornerPlacementWhenResized(): void
+    public function testSavedFontUsesTheOutputDimensionsRegardlessOfSourceWidth(): void
+    {
+        $text = [
+            'locationx' => 500,
+            'locationy' => 400,
+            'font_size' => 60,
+            'linespace' => 30,
+            'relative_position' => ['x' => 375, 'y' => 300, 'width' => 750, 'height' => 600, 'scale_with_image' => true],
+        ];
+        $image = imagecreatetruecolor(750, 600);
+
+        $preview = Image::scalePhotoTextSettings($text, 750 / 1000, $image);
+        $capture = Image::scalePhotoTextSettings($text, 750 / 2000, $image);
+        $this->assertSame($preview, $capture);
+        $this->assertSame([375, 300, 60, 30], [$capture['locationx'], $capture['locationy'], $capture['font_size'], $capture['linespace']]);
+
+        $smaller = Image::scalePhotoTextSettings($text, 1.0, imagecreatetruecolor(750, 300));
+        $this->assertSame([375, 150, 30, 15], [$smaller['locationx'], $smaller['locationy'], $smaller['font_size'], $smaller['linespace']]);
+    }
+
+    public function testPhotoTextStaysCenteredOrInsideTheCornerWhenImageWidthChanges(): void
     {
         $renderer = new Image();
         $renderer->fontPath = 'resources/fonts/GreatVibes-Regular.ttf';
         $renderer->fontSize = 80;
+        $renderer->fontLocationX = 0;
+        $renderer->fontLocationY = 0;
         $renderer->textLine1 = 'Photo';
-        [$offsetX, $offsetY] = $renderer->getPhotoTextCenterOffset();
-        $this->assertGreaterThan(0, $offsetX);
+        $probe = imagecreatetruecolor(1, 1);
+        $bounds = [];
+        $renderer->applyText($probe, $bounds);
+        $geometry = $renderer->getPhotoTextGeometry($bounds);
 
         $smallerImage = imagecreatetruecolor(800, 640);
-        foreach ([[600, 400, 400, 320], [1080, 720, 720, 576]] as [$oldX, $oldY, $newX, $newY]) {
-            $position = [
-                'x' => $oldX - $offsetX,
-                'y' => $oldY - $offsetY,
-                'offset_x' => $offsetX,
-                'offset_y' => $offsetY,
-                'width' => 1200,
-                'height' => 800,
-            ];
-            $renderer->placePhotoTextCenter($smallerImage, $position);
-            $bounds = [];
-            $renderer->applyText($smallerImage, $bounds);
-            $this->assertCount(4, $bounds);
-            $this->assertEqualsWithDelta($newX, ($bounds[0] + $bounds[2]) / 2, 1);
-            $this->assertEqualsWithDelta($newY, ($bounds[1] + $bounds[3]) / 2, 1);
+        foreach ([
+            [600 - $geometry['offset_x'], 400 - $geometry['offset_y'], 400, 320, false],
+            [1192 - $bounds[2], 792 - $bounds[3], 794, 634, true],
+        ] as [$x, $y, $expectedX, $expectedY, $corner]) {
+            $position = ['x' => (int) round($x), 'y' => (int) round($y), 'width' => 1200, 'height' => 800] + $geometry;
+            $renderer->placePhotoText($smallerImage, $position);
+            $actual = [];
+            $renderer->applyText($smallerImage, $actual);
+            $this->assertCount(4, $actual);
+            $this->assertEqualsWithDelta($expectedX, $corner ? $actual[2] : ($actual[0] + $actual[2]) / 2, 1);
+            $this->assertEqualsWithDelta($expectedY, $corner ? $actual[3] : ($actual[1] + $actual[3]) / 2, 1);
         }
     }
 
