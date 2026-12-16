@@ -33,6 +33,7 @@ class VideoUtility
     public static function getVideoPreview(
         string $relativeVideoPath = '',
         array $attributes = [],
+        bool $defer = false,
     ): string {
 
         if (!empty($relativeVideoPath)) {
@@ -43,7 +44,7 @@ class VideoUtility
                 $attributes['alt'] = 'Video not found: ' . htmlspecialchars($relativeVideoPath);
             } else {
                 $videoPathPublic   = PathUtility::getPublicPath($relativeVideoPath);
-                $attributes['src'] = $videoPathPublic;
+                $attributes[$defer ? 'data-src' : 'src'] = $videoPathPublic;
             }
         } else {
             $attributes['alt'] = 'No video specified';

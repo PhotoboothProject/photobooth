@@ -15,6 +15,7 @@ parameters:
 
     scanFiles:
         - %currentWorkingDirectory%/lib/boot.php
+        - %currentWorkingDirectory%/lib/test-text-position.php
         - %currentWorkingDirectory%/admin/admin_boot.php
 
     paths:

@@ -8,23 +8,31 @@ function adminVideoSelect(element, path) {
     const inputElement = parent.querySelector('input[name="' + path + '"]');
 
     previewElement.src = src;
+    previewElement.dataset.src = src;
     textElement.textContent = origin;
     inputElement.value = origin;
 
     const event = new Event('change');
     inputElement.dispatchEvent(event);
-    parent.classList.remove('isOpen');
+    closeAdminVideoSelect(parent);
 }
 
 // eslint-disable-next-line no-unused-vars
 function openAdminVideoSelect(element) {
-    element.closest('.adminVideoSelection').classList.add('isOpen');
+    const selection = element.closest('.adminVideoSelection');
+    selection.classList.add('isOpen');
+    selection.querySelectorAll('video[data-src]:not([src])').forEach((video) => {
+        video.src = video.dataset.src;
+    });
 }
 
-// eslint-disable-next-line no-unused-vars
-function closeAdminVideoSelect() {
-    const selections = document.querySelectorAll('.adminVideoSelection');
-    selections.forEach((selection) => {
+function closeAdminVideoSelect(activeSelection = null) {
+    const selections = activeSelection ? [activeSelection] : document.querySelectorAll('.adminVideoSelection.isOpen');
+    for (const selection of selections) {
         selection.classList.remove('isOpen');
-    });
+        selection.querySelectorAll('video[data-origin][src]').forEach((video) => {
+            video.removeAttribute('src');
+            video.load();
+        });
+    }
 }
