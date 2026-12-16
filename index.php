@@ -51,6 +51,7 @@ if (
     exit();
 }
 
+$useGalleryStatusBar = true;
 include PathUtility::getAbsolutePath('template/components/main.head.php');
 ?>
 
