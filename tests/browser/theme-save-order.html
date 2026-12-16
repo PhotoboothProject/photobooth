@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>Admin theme save regression check</title>
+    <form>
+        <input type="hidden" name="theme[current]" value="old-theme" />
+        <input id="theme-name" />
+        <select id="theme-select"></select>
+        <button id="theme-save-btn" type="button">Save theme</button>
+        <button id="save-admin-btn" type="button">Save configuration</button>
+    </form>
+    <pre id="result">Running…</pre>
+    <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
+    <script>
+        const environment = { publicFolders: { api: '/theme-save-test' } };
+        const csrf = { key: 'csrf', token: 'test' };
+        const photoboothTools = {
+            initialize: () => Promise.resolve(),
+            getTranslation: (key) => key,
+            overlay: { showError() {} }
+        };
+        let themeRequest;
+        const themes = ['old-theme'];
+        const savedNames = [];
+        $.getJSON = () => $.Deferred().resolve({ themes });
+        $.ajax = () => (themeRequest = $.Deferred());
+        window.fetch = (_url, options) => {
+            savedNames.push(options.body.get('theme[current]'));
+            return new Promise(() => {});
+        };
+    </script>
+    <script src="../../assets/js/admin/buttons.js"></script>
+    <script src="../../assets/js/admin/themes.js"></script>
+    <script>
+        $(function () {
+            queueMicrotask(() => {
+                const result = document.querySelector('#result');
+                const themeSaveButton = document.querySelector('#theme-save-btn');
+                const configSaveButton = document.querySelector('#save-admin-btn');
+                try {
+                    $('#theme-name').val('new-theme');
+                    themeSaveButton.click();
+                    configSaveButton.click();
+                    if (savedNames.length !== 0) {
+                        throw new Error('Configuration submitted before the theme response: ' + savedNames[0]);
+                    }
+
+                    themes.push('new-theme');
+                    themeRequest.resolve({ status: 'success' });
+                    if ($('#theme-select').val() !== 'new-theme' || !configSaveButton.classList.contains('isDirty')) {
+                        throw new Error('The saved theme must be selected and the configuration marked as changed');
+                    }
+                    configSaveButton.click();
+                    if (savedNames.length !== 1 || savedNames[0] !== 'new-theme') {
+                        throw new Error('Expected the new theme name in the configuration request');
+                    }
+
+                    $('#theme-name').val('failed-theme');
+                    themeSaveButton.click();
+                    themeRequest.reject();
+                    configSaveButton.click();
+                    if (savedNames.length !== 2 || savedNames[1] !== 'new-theme') {
+                        throw new Error('A failed theme save must leave the previous name and unlock configuration saving');
+                    }
+                    result.textContent = 'PASS: theme save ordering and failure handling';
+                } catch (error) {
+                    result.textContent = 'FAIL: ' + error.message;
+                    throw error;
+                }
+            });
+        });
+    </script>
+</html>

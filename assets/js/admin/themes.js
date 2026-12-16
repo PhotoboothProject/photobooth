@@ -6,6 +6,7 @@ $(function () {
 
         const $nameInput = $('#theme-name');
         const $saveButton = $('#theme-save-btn');
+        const $configSaveButton = $('#save-admin-btn');
         const $loadButton = $('#theme-load-btn');
         const $deleteButton = $('#theme-delete-btn');
         const $exportButton = $('#theme-export-btn');
@@ -275,6 +276,8 @@ $(function () {
                 [csrf.key]: csrf.token
             };
 
+            const $saveButtons = $saveButton.add($configSaveButton);
+            $saveButtons.prop('disabled', true);
             $.ajax({
                 url: apiBase,
                 method: 'POST',
@@ -282,18 +285,23 @@ $(function () {
                 data: JSON.stringify(payload),
                 dataType: 'json'
             })
-                .done(() => {
-                    if ($currentInput.length) {
-                        $currentInput.val(name);
+                .done((data) => {
+                    if (data.status !== 'success') {
+                        photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+                        return;
                     }
-                    $select.val(name);
+                    if ($currentInput.length) {
+                        $currentInput.val(name).trigger('change');
+                    }
                     $nameInput.val(name);
-                    refreshSelect();
-                    updateLoadButtonState();
+                    refreshSelect(name);
                     snapshotTheme();
                 })
                 .fail(() => {
                     photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+                })
+                .always(() => {
+                    $saveButtons.prop('disabled', false);
                 });
         });
 
