@@ -125,6 +125,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#relation-to-myconfigincphp">Relation to my.config.inc.php</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#event-specific-css">Event-specific CSS</a>
+    </li>
     </ul>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../styles/">CSS styles</a>
@@ -289,6 +291,9 @@ Typical examples include:</p>
 <li>Loading a theme updates the corresponding settings in the admin form.</li>
 <li>After loading a theme, you still have to <strong>save the configuration</strong> in the admin panel to write the values back to <code>my.config.inc.php</code>.</li>
 </ul>
+<h2 id="event-specific-css">Event-specific CSS</h2>
+<p>The main Photobooth page uses the saved current theme name as a slug on <code>&lt;body&gt;</code>. For example, <code>Summer Party</code> becomes <code>id="event-summer-party"</code>. Without a current theme name, the page uses the combined start screen title and subtitle. If all three fields are blank, the ID is <code>event</code>.</p>
+<p>Use selectors such as <code>#event-summer-party .stage--start</code> in <code>private/overrides.css</code>.</p>
               
             </div>
           </div><footer>
