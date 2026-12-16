@@ -18,8 +18,9 @@ function updateAxisValues() {
 
 function setPosition(coordinates) {
     sliders.forEach((slider, axis) => {
-        slider.value = coordinates[axis];
-        positionForm.elements.namedItem(slider.dataset.coordinate).value = slider.value;
+        const field = positionForm.elements.namedItem(slider.dataset.coordinate);
+        field.value = Math.max(Number(field.min), Math.min(Number(field.max), coordinates[axis]));
+        slider.value = field.value;
     });
     updateAxisValues();
 }
