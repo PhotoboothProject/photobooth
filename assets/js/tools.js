@@ -603,6 +603,7 @@ const photoboothTools = (function () {
             });
             document.body.append(dialog);
             virtualKeyboard.initialize('numeric', '#print-unlock-pin', '#print-unlock-keypad');
+            keypad.querySelectorAll('button').forEach((button) => button.classList.add('rotaryfocus'));
             const backspace = keypad.querySelector('.backspace');
             const chevron = document.createElement('i');
             chevron.className = 'fa fa-chevron-left';
@@ -673,6 +674,7 @@ const photoboothTools = (function () {
     };
 
     let galleryPrintCountRevision = 0;
+    let pendingGalleryPrintCountRevision = null;
 
     function renderGalleryPrintCount(counter, count, locked) {
         counter.find('.gallery-print-count-value').text(count ?? '—');
@@ -684,11 +686,12 @@ const photoboothTools = (function () {
 
     api.refreshGalleryPrintCount = function () {
         const counter = $('#gallery-print-count');
-        if (!counter.length) {
+        if (!counter.length || pendingGalleryPrintCountRevision === galleryPrintCountRevision) {
             return;
         }
 
         const revision = ++galleryPrintCountRevision;
+        pendingGalleryPrintCountRevision = revision;
         $.ajax({
             method: 'GET',
             url: environment.publicFolders.api + '/printDB.php',
@@ -702,6 +705,11 @@ const photoboothTools = (function () {
             error: () => {
                 if (revision === galleryPrintCountRevision) {
                     renderGalleryPrintCount(counter, null, null);
+                }
+            },
+            complete: () => {
+                if (pendingGalleryPrintCountRevision === revision) {
+                    pendingGalleryPrintCountRevision = null;
                 }
             }
         });
@@ -732,9 +740,10 @@ const photoboothTools = (function () {
                     api.console.log('Picture processed: ', data);
 
                     const counter = $('#gallery-print-count');
-                    if (counter.length && (data.status === 'ok' || data.status === 'locking')) {
+                    const locked = data.status === 'locking' || data.locked === true;
+                    if (counter.length && (data.status === 'ok' || locked)) {
                         galleryPrintCountRevision++;
-                        renderGalleryPrintCount(counter, data.count, data.status === 'locking');
+                        renderGalleryPrintCount(counter, data.count, locked);
                     }
 
                     if (data.status == 'locking') {
@@ -771,6 +780,30 @@ const photoboothTools = (function () {
             });
         }
     };
+
+    // Enter and Escape can close a dialog before their keyup reaches the page shortcuts.
+    const keysPressedInDialog = new Set();
+    document.addEventListener(
+        'keydown',
+        (event) => {
+            const key = event.code || event.key;
+            if (document.querySelector('dialog[open]')) {
+                keysPressedInDialog.add(key);
+            } else if (!event.repeat) {
+                keysPressedInDialog.delete(key);
+            }
+        },
+        true
+    );
+    document.addEventListener(
+        'keyup',
+        (event) => {
+            if (keysPressedInDialog.delete(event.code || event.key) || document.querySelector('dialog[open]')) {
+                event.stopImmediatePropagation();
+            }
+        },
+        true
+    );
 
     $(document).on('keyup', function (ev) {
         if (config.reload.key && parseInt(config.reload.key, 10) === ev.keyCode) {

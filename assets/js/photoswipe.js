@@ -121,6 +121,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                         $(el)
                             .toggleClass('error', counter.hasClass('error'))
                             .toggleClass('warning', counter.hasClass('warning'));
+                        photoboothTools.refreshGalleryPrintCount();
                     },
 
                     onClick: async (event, el, pswp) => {
