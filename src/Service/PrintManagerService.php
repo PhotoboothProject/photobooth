@@ -188,8 +188,11 @@ class PrintManagerService
 
     public static function getPrinters(): array
     {
-        if (Environment::getOperatingSystem() !== 'linux') {
-            return [];
+        if (Environment::isWindows()) {
+            exec('powershell.exe -NoProfile -NonInteractive -Command "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ConvertTo-Json -InputObject @(Get-Printer -ErrorAction Stop | Select-Object -ExpandProperty Name) -Compress" 2>NUL', $output, $status);
+            $names = $status === 0 ? json_decode(implode("\n", $output), true) : null;
+            $names = is_array($names) ? array_filter($names, 'is_string') : [];
+            return array_combine($names, $names);
         }
 
         exec('LC_ALL=C lpstat -p 2>/dev/null', $output, $status);
@@ -208,6 +211,9 @@ class PrintManagerService
         }
         if ($printer === '') {
             throw new \InvalidArgumentException('Select a printer for the {printer} placeholder.');
+        }
+        if (Environment::isWindows() && strpbrk($printer, '"%!') !== false) {
+            throw new \InvalidArgumentException('The Windows print command cannot safely pass a printer name containing ", % or !.');
         }
 
         // sprintf still processes the filename and copy placeholders afterwards.

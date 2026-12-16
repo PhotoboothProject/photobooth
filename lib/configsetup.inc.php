@@ -1937,7 +1937,6 @@ return [
         'view' => 'basic',
         'printer' => [
             'view' => 'basic',
-            'platform' => 'linux',
             'type' => 'select',
             'name' => 'print[printer]',
             'value' => $config['print']['printer'],

@@ -22,7 +22,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Startpage text positioning with centered, left, and right placements across top, middle, and bottom, including centered-logo fallback handling.
 - Tailwind CSS v4 migration and dependency bumps; Turkish language option; JPEG quality floor raised.
 - Printing: copy prompt, new print-limit endpoint, longer print timeout, multi-print fixes, queued message timing, hardware button photo support, hardware keyboard for admin PIN, Remotebuzzer on chroma capture.
-- Select a CUPS printer in the Linux admin panel and use it in the print command with the `{printer}` placeholder (@reloxx13).
+- Select a printer in the admin panel on Linux or Windows and use it in the print command with the `{printer}` placeholder (@reloxx13).
 - Rembg as built-in service with advanced options, logging, compositing fixes, and install script.
 - Theme management with categories/docs, custom CSS, git version indicator, clear-cache button, custom `stage.start.php`, optional result blur, gallery dimension caching, preview URL migration.
 - The main Photobooth page exposes an `event-` ID for custom CSS, derived from the active theme name or the start screen title and subtitle (@reloxx13).

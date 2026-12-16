@@ -21,7 +21,11 @@ final class PrintManagerServiceTest extends TestCase
     public function testSelectedPrinterReplacesOnlyItsPlaceholder(): void
     {
         $file = "/tmp/photo's test.jpg";
-        foreach (['Canon', 'DNP', 'Other_Queue', "quote';&<%s>"] as $printer) {
+        $printers = ['Canon', 'DNP', 'Other Queue'];
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $printers[] = "quote';&<%s>";
+        }
+        foreach ($printers as $printer) {
             $config = PrintConfiguration::getNode()->getNode(true)->finalize(['printer' => $printer]);
             $this->assertSame($printer, $config['printer']);
             $command = PrintManagerService::getPrintCommand($printer, 'lp -d {printer} -o landscape %s');
@@ -35,6 +39,16 @@ final class PrintManagerServiceTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         PrintManagerService::getPrintCommand('', 'lp -d {printer} %s');
+    }
+
+    public function testWindowsPrintCommandRejectsNamesThatCannotBeQuotedWithoutDataLoss(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $this->markTestSkipped('PHP shell escaping differs on Windows.');
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+        PrintManagerService::getPrintCommand('Printer %TEMP%', 'print %s {printer}');
     }
 
     public function testPrinterDiscoveryUsesInstalledQueuesAndHandlesFailure(): void
