@@ -13,6 +13,8 @@ $config['mail']['password'] = 'secret';
 $config['login']['username'] = 'secret';
 $config['login']['password'] = 'secret';
 $config['login']['pin'] = 'secret';
+$config['print']['unlock_requires_pin'] = ($config['login']['rental_pin'] ?? '') !== '';
+unset($config['login']['rental_pin']);
 $config['ftp']['username'] = 'secret';
 $config['ftp']['password'] = 'secret';
 

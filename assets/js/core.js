@@ -1683,31 +1683,45 @@ const photoBooth = (function () {
         window.open(url, 'newwin', features);
     });
 
-    $('.print-unlock-button').on('click', function (e) {
+    $('.print-unlock-button').on('click', async function (e) {
         e.preventDefault();
+        const requiresPin = config.print.unlock_requires_pin;
+        if (
+            !requiresPin &&
+            !(await photoboothTools.confirm(photoboothTools.getTranslation('print_unlock_cost_notice')))
+        ) {
+            return;
+        }
+
+        const pin = requiresPin ? await photoboothTools.askPrintUnlockPin() : '';
+        if (pin === null) {
+            return;
+        }
+
         photoboothTools.overlay.showWaiting(photoboothTools.getTranslation('wait_message'));
-        $.ajax({
-            method: 'GET',
-            url: environment.publicFolders.api + '/printDB.php',
-            data: {
-                action: 'unlockPrint',
-                [csrf.key]: csrf.token
-            },
-            success: (data) => {
-                if (data.success) {
-                    photoboothTools.overlay.showSuccess(photoboothTools.getTranslation('success'));
-                    $(this).addClass('hidden');
-                    if (gallery.hasClass('gallery--open')) {
-                        photoboothTools.refreshGalleryPrintCount();
-                    }
-                } else {
-                    photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+        try {
+            const data = await photoboothTools.ajaxWithCsrf({
+                method: 'POST',
+                url: environment.publicFolders.api + '/printDB.php',
+                data: { action: 'unlockPrint', pin }
+            });
+            if (data.success) {
+                photoboothTools.overlay.showSuccess(photoboothTools.getTranslation('success'));
+                $(this).addClass('hidden');
+                if (gallery.hasClass('gallery--open')) {
+                    photoboothTools.refreshGalleryPrintCount();
                 }
-                setTimeout(function () {
-                    photoboothTools.overlay.close();
-                }, 2000);
+            } else {
+                photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
             }
-        });
+        } catch (xhr) {
+            const error = xhr.responseJSON?.error;
+            const pinErrors = ['print_unlock_pin_invalid', 'print_unlock_pin_throttled'];
+            photoboothTools.overlay.showError(
+                photoboothTools.getTranslation(pinErrors.includes(error) ? error : 'error')
+            );
+        }
+        setTimeout(() => photoboothTools.overlay.close(), 2000);
     });
 
     api.handleButtonPressWhileTakingPic = function () {

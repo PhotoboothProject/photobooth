@@ -263,10 +263,10 @@ $(function () {
         $('.pageLoader').find('label').html(photoboothTools.getTranslation('busy'));
 
         $.ajax({
-            method: 'GET',
-            url: '../api/printDB.php',
+            method: 'POST',
+            url: '../api/admin.php',
             data: {
-                action: 'unlockPrint',
+                type: 'unlockPrint',
                 [csrf.key]: csrf.token
             },
             success: (data) => {
@@ -283,6 +283,11 @@ $(function () {
                 setTimeout(function () {
                     $('.adminToast').removeClass('isActive');
                 }, 2000);
+            },
+            error: () => {
+                $('.pageLoader').removeClass('isActive');
+                $('.adminToast').addClass('isActive isError').find('.headline').html(elem.find('.error span').html());
+                setTimeout(() => $('.adminToast').removeClass('isActive'), 2000);
             }
         });
     });

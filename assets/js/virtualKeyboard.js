@@ -4,6 +4,7 @@ const virtualKeyboard = (function () {
 
     const layouts = {
         azerty: ['0123456789,←', 'azertyuiop', 'qsdfghjklm', 'wxcvbn@._-'],
+        numeric: ['123', '456', '789', '←0'],
         qwertz: ['0123456789,←', 'qwertzuiop', 'asdfghjkl', 'yxcvbnm@.,_-'],
         qwerty: ['0123456789,←', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm@._-']
     };
@@ -32,6 +33,7 @@ const virtualKeyboard = (function () {
     };
 
     api.renderKeyboard = function () {
+        const input = inputElement;
         const keyboardContainer = document.createElement('div');
         keyboardContainer.id = 'virtual-keyboard';
 
@@ -44,12 +46,14 @@ const virtualKeyboard = (function () {
             if (key === '←') {
                 button.classList.add('backspace');
                 button.addEventListener('click', () => {
-                    inputElement.value = inputElement.value.slice(0, -1);
+                    input.value = input.value.slice(0, -1);
                     animateButton(button);
                 });
             } else {
                 button.addEventListener('click', () => {
-                    inputElement.value += key;
+                    if (input.maxLength < 0 || input.value.length < input.maxLength) {
+                        input.value += key;
+                    }
                     animateButton(button);
                 });
             }

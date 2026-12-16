@@ -38,6 +38,11 @@ if (is_string($_POST['print']['printer'] ?? null)) {
 }
 $action = $data['type'] ?? null;
 
+if ($action === 'unlockPrint') {
+    echo json_encode(['success' => PrintManagerService::getInstance()->unlockPrint()]);
+    exit();
+}
+
 // Reset
 if ($action === 'reset') {
     // First step in resetting the photobooth is always resetting the logs

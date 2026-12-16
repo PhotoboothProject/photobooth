@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals remoteBuzzerClient csrf */
+/* globals remoteBuzzerClient csrf virtualKeyboard */
 const photoboothTools = (function () {
     // vars
     const notificationTimeout = config.ui.notification_timeout * 1000,
@@ -509,6 +509,105 @@ const photoboothTools = (function () {
 
             document.body.append(element);
             element.showModal();
+        });
+    };
+
+    api.askPrintUnlockPin = () => {
+        return new Promise((resolve) => {
+            const dialog = document.createElement('dialog');
+            dialog.classList.add('dialog', 'rotarygroup', 'print-pin-dialog');
+            dialog.setAttribute('aria-labelledby', 'print-unlock-pin-label');
+            dialog.setAttribute('aria-describedby', 'print-unlock-cost-notice');
+
+            const form = document.createElement('form');
+            form.method = 'dialog';
+            form.autocomplete = 'off';
+            const field = document.createElement('div');
+            field.className = 'dialog-message';
+            const label = document.createElement('label');
+            label.id = 'print-unlock-pin-label';
+            label.htmlFor = 'print-unlock-pin';
+            label.textContent = api.getTranslation('print_unlock_pin_prompt');
+            const input = document.createElement('input');
+            input.id = label.htmlFor;
+            input.className = 'form-input';
+            input.type = 'password';
+            input.inputMode = 'numeric';
+            input.autocomplete = 'off';
+            input.setAttribute('data-1p-ignore', '');
+            input.pattern = '[0-9]{4}';
+            input.maxLength = 4;
+            input.required = true;
+            input.autofocus = true;
+
+            const keypad = document.createElement('div');
+            keypad.id = 'print-unlock-keypad';
+            const indicators = document.createElement('div');
+            indicators.className = 'print-pin-indicators';
+            indicators.setAttribute('aria-hidden', 'true');
+            for (let i = 0; i < input.maxLength; i++) {
+                indicators.append(document.createElement('span'));
+            }
+            const updateIndicators = () => {
+                Array.from(indicators.children).forEach((indicator, i) => {
+                    indicator.classList.toggle('filled', i < input.value.length);
+                    indicator.classList.toggle('active', i === input.value.length);
+                });
+            };
+            input.addEventListener('input', updateIndicators);
+            keypad.addEventListener('click', updateIndicators);
+            updateIndicators();
+            keypad.append(indicators);
+            const costNotice = document.createElement('p');
+            costNotice.id = 'print-unlock-cost-notice';
+            costNotice.textContent = api.getTranslation('print_unlock_cost_notice');
+            field.append(label, input, keypad, costNotice);
+
+            const buttonbar = document.createElement('div');
+            buttonbar.className = 'dialog-buttonbar';
+            const unlock = api.button.create('reset_lock', 'fa fa-check', 'default', 'dialog-');
+            unlock.value = 'unlock';
+            const cancel = api.button.create('cancel', 'fa fa-times', 'default', 'dialog-');
+            cancel.formNoValidate = true;
+            buttonbar.append(unlock, cancel);
+            form.append(field, buttonbar);
+            dialog.append(form);
+
+            const viewport = window.visualViewport;
+            const keyboard = navigator.virtualKeyboard;
+            const startHeight = viewport?.height;
+            const startWidth = viewport?.width;
+            const startScale = viewport?.scale;
+            const listeners = new AbortController();
+            const updateKeypad = () => {
+                const viewportShrank =
+                    navigator.maxTouchPoints > 0 &&
+                    viewport &&
+                    viewport.width === startWidth &&
+                    viewport.scale === startScale &&
+                    startHeight - viewport.height >= 100;
+                const nativeKeyboardVisible = keyboard?.boundingRect.height > 0 || viewportShrank;
+                keypad.hidden = nativeKeyboardVisible;
+                dialog.classList.toggle('print-pin-dialog--keypad', !keypad.hidden);
+            };
+            viewport?.addEventListener('resize', updateKeypad, { signal: listeners.signal });
+            keyboard?.addEventListener('geometrychange', updateKeypad, { signal: listeners.signal });
+            dialog.addEventListener('close', () => {
+                listeners.abort();
+                const pin = dialog.returnValue === 'unlock' ? input.value : null;
+                dialog.remove();
+                resolve(pin);
+            });
+            document.body.append(dialog);
+            virtualKeyboard.initialize('numeric', '#print-unlock-pin', '#print-unlock-keypad');
+            const backspace = keypad.querySelector('.backspace');
+            const chevron = document.createElement('i');
+            chevron.className = 'fa fa-chevron-left';
+            chevron.setAttribute('aria-hidden', 'true');
+            backspace.replaceChildren(chevron);
+            backspace.setAttribute('aria-label', api.getTranslation('delete'));
+            dialog.showModal();
+            updateKeypad();
         });
     };
 
