@@ -121,6 +121,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#building-the-css">Building the CSS</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#start-screen-qr-code">Start screen QR code</a>
+    </li>
     </ul>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../../scripts/">Scripts</a>
@@ -188,6 +190,9 @@
 <li><code>npm run build:sass</code> to only compile SCSS, or</li>
 <li><code>npm run build</code> to run the full asset build (SCSS, JS, etc.).</li>
 </ul>
+<h2 id="start-screen-qr-code">Start screen QR code</h2>
+<p>In <strong>Admin → Frontpage</strong>, enable the QR code and enter the full URL that guests should open. The card overlays the start screen. Choose a corner clear of the logo and controls, and optionally enter a short caption. An empty URL hides the QR code.</p>
+<p>If you use <code>private/components/stage.start.php</code>, include <code>template/components/start.qr.php</code> as a direct child of <code>.stage--start</code> next to the logo and <code>.stage-inner</code> to use the built-in layout.</p>
               
             </div>
           </div><footer>
