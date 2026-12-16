@@ -104,6 +104,8 @@
     <ul class="current">
     <li class="toctree-l2"><a class="reference internal" href="#dye-sublimation-photo-printers-and-linux">Dye-Sublimation Photo Printers and Linux</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#select-a-printer-for-an-event">Select a printer for an event</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#printing-on-linux-with-usb-printers">Printing on Linux with USB Printers</a>
         <ul>
     <li class="toctree-l3"><a class="reference internal" href="#gutenprint-drivers">Gutenprint Drivers</a>
@@ -197,6 +199,26 @@
                 <h1 id="printer-troubleshooting">Printer troubleshooting</h1>
 <h2 id="dye-sublimation-photo-printers-and-linux">Dye-Sublimation Photo Printers and Linux</h2>
 <p>Informative read about Dye-Sublimation Photo Printers and Linux can be found at <a href="https://www.peachyphotos.com/blog/stories/dye-sublimation-photo-printers-and-linux/">Peachy Photos Blog</a></p>
+<h2 id="select-a-printer-for-an-event">Select a printer for an event</h2>
+<p>The <strong>Printer</strong> selection in the admin panel's <strong>Printing</strong> section lists the
+configured CUPS queues on Linux (<code>lpstat -p</code>) and the installed printers and
+printer connections on native Windows (PowerShell <code>Get-Printer</code>). The saved
+selection remains available if discovery fails or the queue has been removed.</p>
+<p>Under <strong>Commands</strong>, use the unquoted <code>{printer}</code> placeholder in the print command.
+On Linux, for example:</p>
+<pre><code class="language-sh">lp -d {printer} -o landscape %s
+</code></pre>
+<p>For multiple copies (<code>max_multi</code> greater than 1), keep the copy placeholder first:</p>
+<pre><code class="language-sh">lp -d {printer} -o landscape -n %d %s
+</code></pre>
+<p>On Windows, the default command uses <code>{printer}</code> with <code>ImageView_PrintTo</code>.
+For an existing custom Windows command, replace the fixed printer argument with
+<code>{printer}</code> if you want to use the selector. Windows commands with <code>{printer}</code>
+require a printer name without <code>"</code>, <code>%</code>, or <code>!</code> because PHP's Windows shell
+escaping cannot preserve these characters.</p>
+<p>Select the desired printer and save. The queue name is inserted as a shell-escaped
+argument. Commands without <code>{printer}</code> continue to use their configured target.
+A command containing <code>{printer}</code> requires a selection.</p>
 <h2 id="printing-on-linux-with-usb-printers">Printing on Linux with USB Printers</h2>
 <p>If your printer is connected via <strong>USB</strong>, you’ll need local drivers for it to work.</p>
 <p>In many cases, there may not be an official driver provided by the manufacturer.</p>
