@@ -69,6 +69,8 @@ Your language is missing? Don't worry, create a [localization request here](http
 
 Open [http://localhost/test/photo.php](http://localhost/test/photo.php) (or [http://localhost/photobooth/test/photo.php](http://localhost/photobooth/test/photo.php)) in your Webbrowser and you can find a photo that is created with your current settings.
 
+The text position, font size, and line spacing use pixels of the rendered preview, including any resizing for filters and extension by the frame. Saving the text position from the test page keeps it at the same relative spot when the final photo has different dimensions.
+
 ---
 
 ## How can I test my current collage settings?

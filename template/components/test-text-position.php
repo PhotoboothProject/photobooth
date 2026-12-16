@@ -10,6 +10,7 @@ if ($positionSaved) {
 }
 [$imageWidth, $imageHeight] = $previewDimensions ?? getimagesize($vars['tmpFile']);
 $previewImageUrl ??= PathUtility::getPublicPath($vars['tmpFile']);
+$textNumberLimits ??= TEST_TEXT_NUMBER_LIMITS;
 $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
     ? readTestConfigurationRevision()
     : ConfigurationService::getInstance()->getConfigurationRevision();
@@ -20,6 +21,10 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
     <input type="hidden" name="configuration_revision" value="<?=htmlspecialchars($configurationRevision)?>">
     <?php if ($positionPage === 'photo'): ?>
         <input type="hidden" name="demo_image" value="<?=htmlspecialchars($demoImage)?>">
+        <input type="hidden" name="preview_width" value="<?=$imageWidth?>">
+        <input type="hidden" name="preview_height" value="<?=$imageHeight?>">
+        <input type="hidden" name="preview_text_offset_x" value="<?=$textOffsetX?>">
+        <input type="hidden" name="preview_text_offset_y" value="<?=$textOffsetY?>">
     <?php endif; ?>
     <div class="test-text-position-preview">
         <?php if ($positionEditable): ?>
@@ -43,10 +48,11 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
     </div>
     <?php if ($positionEditable): ?>
         <?php foreach (['x' => [$positionX, $imageWidth], 'y' => [$positionY, $imageHeight]] as $axis => [$coordinate, $imageSize]): ?>
+            <?php [$min, $max] = $textNumberLimits['location' . $axis]; ?>
             <div class="flex gap-2 items-center my-2">
                 <label for="test-position-range-<?=$axis?>"><?=strtoupper($axis)?></label>
                 <input class="w-full" id="test-position-range-<?=$axis?>" type="range" min="0" max="<?=$imageSize - 1?>" value="<?=$coordinate?>" data-coordinate="location<?=$axis?>">
-                <input class="border rounded px-2 py-1 w-24" aria-label="<?=strtoupper($axis)?>" type="number" name="location<?=$axis?>" required min="-65535" max="65535" value="<?=$coordinate?>">
+                <input class="border rounded px-2 py-1 w-24" aria-label="<?=strtoupper($axis)?>" type="number" name="location<?=$axis?>" required min="<?=$min?>" max="<?=$max?>" value="<?=$coordinate?>">
             </div>
         <?php endforeach; ?>
     <?php endif; ?>
@@ -82,14 +88,22 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
         <?php endforeach; ?>
         <div class="flex flex-wrap gap-2 my-2">
             <?php foreach ($textDimensions as $key => $value): ?>
-                <?php [$min, $max] = TEST_TEXT_NUMBER_LIMITS[$key]; ?>
+                <?php [$min, $max] = $textNumberLimits[$key]; ?>
                 <label class="flex flex-col">
                     <?=$languageService->translate('pictures:textonpicture_' . $key)?>
                     <?=$key === 'rotation' ? '(°)' : ''?>
                     <input class="border rounded px-2 py-1 w-24" type="number" name="<?=$key?>" required min="<?=$min?>" max="<?=$max?>" value="<?=$value?>">
                 </label>
             <?php endforeach; ?>
-            <?php if ($positionPage === 'photo'): ?>
+        </div>
+        <?php if ($positionPage === 'photo'): ?>
+            <label class="inline-flex items-center gap-2 cursor-pointer my-2">
+                <input type="hidden" name="picture[extend_by_frame]" value="false">
+                <input class="sr-only peer" type="checkbox" role="switch" name="picture[extend_by_frame]" value="true" data-extend-by-frame <?=$picture['extend_by_frame'] ? 'checked' : ''?>>
+                <span class="relative w-11 h-6 rounded-full bg-gray-300 peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-300 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:after:translate-x-full" aria-hidden="true"></span>
+                <span><?=$languageService->translate('pictures:picture_extend_by_frame')?></span>
+            </label>
+            <div class="flex flex-wrap gap-2 my-2">
                 <?php foreach (TEST_PICTURE_FRAME_SIDES as $side): ?>
                     <?php $key = 'frame_' . $side . '_percentage'; ?>
                     <label class="flex flex-col">
@@ -97,8 +111,8 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
                         <input class="border rounded px-2 py-1 w-24" type="number" name="picture[<?=$key?>]" required min="0" max="<?=max(TEST_PICTURE_FRAME_MAX, $picture[$key])?>" value="<?=$picture[$key]?>">
                     </label>
                 <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
+            </div>
+        <?php endif; ?>
         <div class="flex flex-wrap gap-2 mt-4">
             <button class="<?=ADMIN_BUTTON_CLASSES?> px-4" type="submit" name="position_action" value="save"><?=$languageService->translate('save')?></button>
         </div>

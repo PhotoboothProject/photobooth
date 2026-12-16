@@ -2,11 +2,122 @@
 
 namespace Photobooth\Tests\Unit;
 
+use Photobooth\Enum\ImageFilterEnum;
 use Photobooth\Image;
 use PHPUnit\Framework\TestCase;
 
 final class ImageTest extends TestCase
 {
+    public function testPhotoFrameSwitchParsesBothStates(): void
+    {
+        require_once __DIR__ . '/../../lib/test-text-position.php';
+
+        $previousPost = $_POST;
+        $frame = [
+            'frame_left_percentage' => 5,
+            'frame_right_percentage' => 5,
+            'frame_top_percentage' => 5,
+            'frame_bottom_percentage' => 15,
+        ];
+        try {
+            $_POST = ['picture' => $frame];
+            $this->assertSame($frame, readTestPictureFrameSettings($frame));
+            foreach (['true', 'false'] as $state) {
+                $_POST['picture']['extend_by_frame'] = $state;
+                $this->assertSame(['extend_by_frame' => $state === 'true'] + $frame, readTestPictureFrameSettings($frame));
+            }
+        } finally {
+            $_POST = $previousPost;
+        }
+    }
+
+    public function testPhotoPreviewAndCaptureUseTheSameVisibleTextAfterFilterAndFrame(): void
+    {
+        require_once __DIR__ . '/../../lib/test-text-position.php';
+
+        $image = imagecreatetruecolor(1000, 700);
+        $renderer = new Image();
+        $renderer->framePath = 'resources/img/frames/frame.png';
+        $renderer->frameExtend = true;
+        $renderer->frameExtendLeft = $renderer->frameExtendRight = 10;
+        $stored = ['locationx' => 500, 'locationy' => 82, 'font_size' => 80, 'linespace' => 40, 'rotation' => 12];
+
+        foreach ([[0, 1250, 625, 103, 100, 50], [600, 750, 375, 62, 60, 30]] as [$processSize, $framedWidth, $x, $y, $fontSize, $lineSpacing]) {
+            [$resized, $originalWidth] = $renderer->resizeForPhotoEffects($image, ImageFilterEnum::NEGATE, false, $processSize);
+            $framed = $renderer->applyFrame($resized);
+            $this->assertInstanceOf(\GdImage::class, $framed);
+            $this->assertSame($framedWidth, imagesx($framed));
+            $this->assertSame(1000, $originalWidth);
+            $scale = $framedWidth / $originalWidth;
+            $pixels = Image::scalePhotoTextSettings($stored, $scale);
+            $this->assertSame([$x, $y, $fontSize, $lineSpacing], [$pixels['locationx'], $pixels['locationy'], $pixels['font_size'], $pixels['linespace']]);
+            $this->assertSame(12, $pixels['rotation']);
+            $limits = getTestPhotoTextLimits($scale);
+            $this->assertSame($stored, unscaleTestPhotoText($pixels, $stored, $scale, $limits));
+
+            $pixels['locationx'] = $scale > 1 ? 650 : 390;
+            $this->assertSame(520, unscaleTestPhotoText($pixels, $stored, $scale, $limits)['locationx']);
+        }
+
+        $this->assertSame([$image, null], $renderer->resizeForPhotoEffects($image, ImageFilterEnum::PLAIN, false, 600));
+        [$resized, $originalWidth] = $renderer->resizeForPhotoEffects($image, ImageFilterEnum::PLAIN, true, 600);
+        $this->assertSame([600, 1000], [imagesx($resized), $originalWidth]);
+    }
+
+    public function testPhotoTextStaysAtItsRelativePositionWhenTheFrameChanges(): void
+    {
+        require_once __DIR__ . '/../../lib/test-text-position.php';
+
+        $text = ['locationx' => 705, 'locationy' => 1475, 'font_size' => 80, 'linespace' => 90];
+        $picture = [
+            'take_frame' => true,
+            'extend_by_frame' => false,
+            'frame_left_percentage' => 5,
+            'frame_right_percentage' => 5,
+            'frame_top_percentage' => 5,
+            'frame_bottom_percentage' => 15,
+        ];
+        $recovered = recoverTestPhotoTextPosition($text, $picture, 1920, 1280, false);
+        $this->assertSame([705, 1180], [$recovered['locationx'], $recovered['locationy']]);
+        $this->assertSame($text, recoverTestPhotoTextPosition($text, $picture, 1920, 1500, false));
+
+        $resized = resizeTestPhotoTextPosition($text, 1920, 1280, 2133, 1600);
+        $this->assertSame([635, 1180], [$resized['locationx'], $resized['locationy']]);
+        $text['relative_position'] = ['x' => 705, 'y' => 1475, 'width' => 2133, 'height' => 1600];
+        $image = imagecreatetruecolor(960, 640);
+        $projected = Image::scalePhotoTextSettings($text, 0.5, $image);
+        $this->assertSame([317, 590, 40, 45], [$projected['locationx'], $projected['locationy'], $projected['font_size'], $projected['linespace']]);
+        $this->assertSame($projected, recoverTestPhotoTextPosition($projected, $picture, 960, 640, true));
+    }
+
+    public function testPhotoTextKeepsItsVisualCenterAndCornerPlacementWhenResized(): void
+    {
+        $renderer = new Image();
+        $renderer->fontPath = 'resources/fonts/GreatVibes-Regular.ttf';
+        $renderer->fontSize = 80;
+        $renderer->textLine1 = 'Photo';
+        [$offsetX, $offsetY] = $renderer->getPhotoTextCenterOffset();
+        $this->assertGreaterThan(0, $offsetX);
+
+        $smallerImage = imagecreatetruecolor(800, 640);
+        foreach ([[600, 400, 400, 320], [1080, 720, 720, 576]] as [$oldX, $oldY, $newX, $newY]) {
+            $position = [
+                'x' => $oldX - $offsetX,
+                'y' => $oldY - $offsetY,
+                'offset_x' => $offsetX,
+                'offset_y' => $offsetY,
+                'width' => 1200,
+                'height' => 800,
+            ];
+            $renderer->placePhotoTextCenter($smallerImage, $position);
+            $bounds = [];
+            $renderer->applyText($smallerImage, $bounds);
+            $this->assertCount(4, $bounds);
+            $this->assertEqualsWithDelta($newX, ($bounds[0] + $bounds[2]) / 2, 1);
+            $this->assertEqualsWithDelta($newY, ($bounds[1] + $bounds[3]) / 2, 1);
+        }
+    }
+
     public function testPhotoPreviewEncodesJpegAndPngInMemory(): void
     {
         require_once __DIR__ . '/../../lib/test-text-position.php';

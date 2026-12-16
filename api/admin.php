@@ -377,6 +377,18 @@ if ($action === 'reset') {
     }
 
     try {
+        $relativePosition = $config['textonpicture']['relative_position'] ?? [];
+        foreach (['x', 'y'] as $axis) {
+            $key = 'location' . $axis;
+            if ((int) $newConfig['textonpicture'][$key] !== $config['textonpicture'][$key]) {
+                unset($relativePosition[$axis], $relativePosition['offset_' . $axis]);
+            }
+        }
+        if (isset($relativePosition['x']) || isset($relativePosition['y'])) {
+            $newConfig['textonpicture']['relative_position'] = $relativePosition;
+        } else {
+            unset($newConfig['textonpicture']['relative_position']);
+        }
         $newConfig['textoncollage']['layout_text_positions'] = $config['textoncollage']['layout_text_positions'];
         if (!$configurationService->update($newConfig, $expectedRevision)) {
             http_response_code(409);

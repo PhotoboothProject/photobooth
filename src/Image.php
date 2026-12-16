@@ -3,6 +3,7 @@
 namespace Photobooth;
 
 use GdImage;
+use Photobooth\Enum\ImageFilterEnum;
 use Photobooth\Service\ImageMetadataCacheService;
 use Photobooth\Utility\FontUtility;
 use Photobooth\Utility\ImageUtility;
@@ -11,6 +12,7 @@ use Photobooth\Utility\QrCodeUtility;
 
 class Image
 {
+    public const PHOTO_TEXT_SCALED_FIELDS = ['font_size', 'linespace', 'locationx', 'locationy'];
     public const PRINT_GUIDE_VERTICAL_BLEED = 33 / 1248;
 
     /**
@@ -742,8 +744,12 @@ class Image
     {
         try {
             if ($this->frameExtend) {
-                $new_width = intval(imagesx($sourceResource) / (1 - 0.01 * ($this->frameExtendLeft + $this->frameExtendRight)));
-                $new_height = intval(imagesy($sourceResource) / (1 - 0.01 * ($this->frameExtendTop + $this->frameExtendBottom)));
+                [$new_width, $new_height] = self::getExtendedFrameDimensions(
+                    imagesx($sourceResource),
+                    imagesy($sourceResource),
+                    $this->frameExtendLeft + $this->frameExtendRight,
+                    $this->frameExtendTop + $this->frameExtendBottom
+                );
 
                 $img = imagecreatetruecolor($new_width, $new_height);
                 if (!$img instanceof \GdImage) {
@@ -816,6 +822,93 @@ class Image
         }
     }
 
+    /** @return array{int, int} */
+    public static function getExtendedFrameDimensions(int $width, int $height, int $horizontalPercent, int $verticalPercent): array
+    {
+        return [(int) ($width / (1 - 0.01 * $horizontalPercent)), (int) ($height / (1 - 0.01 * $verticalPercent))];
+    }
+
+    /** @return array{GdImage, ?int} */
+    public function resizeForPhotoEffects(GdImage $image, ?ImageFilterEnum $filter, bool $removeBackground, int $processSize): array
+    {
+        if ($filter === ImageFilterEnum::PLAIN && !$removeBackground) {
+            return [$image, null];
+        }
+
+        $originalWidth = imagesx($image);
+        if ($processSize > 0 && max($originalWidth, imagesy($image)) > $processSize) {
+            $resized = $this->resizeImage($image, $processSize);
+            if ($resized instanceof GdImage) {
+                $image = $resized;
+            }
+        }
+
+        return [$image, $originalWidth];
+    }
+
+    public static function scalePhotoTextSettings(array $text, float $scale, ?GdImage $image = null): array
+    {
+        foreach (self::PHOTO_TEXT_SCALED_FIELDS as $key) {
+            $text[$key] = (int) round($text[$key] * $scale);
+        }
+
+        if ($image !== null) {
+            $position = $text['relative_position'] ?? [];
+            if (isset($position['x'])) {
+                $text['locationx'] = (int) round($position['x'] * (imagesx($image) / $position['width']));
+            }
+            if (isset($position['y'])) {
+                $text['locationy'] = (int) round($position['y'] * (imagesy($image) / $position['height']));
+            }
+        }
+
+        return $text;
+    }
+
+    /** @return array{int, int} */
+    public function getPhotoTextCenterOffset(?array $bounds = null): array
+    {
+        if ($bounds === null) {
+            $probe = imagecreatetruecolor(1, 1);
+            if ($probe === false) {
+                return [0, 0];
+            }
+
+            $bounds = [];
+            $wasModified = $this->imageModified;
+            try {
+                $this->applyText($probe, $bounds);
+            } finally {
+                $this->imageModified = $wasModified;
+            }
+        }
+        if ($bounds === []) {
+            return [0, 0];
+        }
+
+        [$left, $top, $right, $bottom] = $bounds;
+        return [(int) round(($left + $right) / 2 - $this->fontLocationX), (int) round(($top + $bottom) / 2 - $this->fontLocationY)];
+    }
+
+    public function placePhotoTextCenter(GdImage $image, array $position): void
+    {
+        $hasX = isset($position['x'], $position['offset_x']);
+        $hasY = isset($position['y'], $position['offset_y']);
+        if (!$hasX && !$hasY) {
+            return;
+        }
+
+        [$offsetX, $offsetY] = $this->getPhotoTextCenterOffset();
+        if ($hasX) {
+            $center = ($position['x'] + $position['offset_x']) * (imagesx($image) / $position['width']);
+            $this->fontLocationX = (int) round($center) - $offsetX;
+        }
+        if ($hasY) {
+            $center = ($position['y'] + $position['offset_y']) * (imagesy($image) / $position['height']);
+            $this->fontLocationY = (int) round($center) - $offsetY;
+        }
+    }
+
     public static function createTextLayer(GdImage $image): GdImage
     {
         $layer = imagecreatetruecolor(imagesx($image), imagesy($image));
@@ -832,10 +925,14 @@ class Image
         return $layer;
     }
 
-    public function renderTextLayer(GdImage $image, string $center = '', int $repeatX = 0, int $repeatY = 0): GdImage
+    public function renderTextLayer(GdImage $image, string $center = '', int $repeatX = 0, int $repeatY = 0, int $positionLimit = 65535, ?array &$renderedBounds = null): GdImage
     {
         $layer = self::createTextLayer($image);
-        $bounds = $center === '' ? null : [];
+        if ($center === '') {
+            return $this->applyText($layer, $renderedBounds);
+        }
+
+        $bounds = [];
         $this->applyText($layer, $bounds);
         if (empty($bounds)) {
             return $layer;
@@ -846,7 +943,7 @@ class Image
         $centerY = $this->textZoneMode ? $this->textZoneY : $this->fontLocationY;
         if ($center !== 'y') {
             $x = (int) round($centerX + (imagesx($image) - $left - $right - $repeatX) / 2);
-            $this->fontLocationX = $this->textZoneX = max(-65535, min(65535, $x));
+            $this->fontLocationX = $this->textZoneX = max(-$positionLimit, min($positionLimit, $x));
         }
         if ($center !== 'x') {
             $height = imagesy($image);
@@ -857,11 +954,11 @@ class Image
                 default => ($height - $top - $bottom - $repeatY) / 2,
             };
             $y = (int) round($centerY + $offset);
-            $this->fontLocationY = $this->textZoneY = max(-65535, min(65535, $y));
+            $this->fontLocationY = $this->textZoneY = max(-$positionLimit, min($positionLimit, $y));
         }
 
         unset($layer);
-        return $this->applyText(self::createTextLayer($image));
+        return $this->applyText(self::createTextLayer($image), $renderedBounds);
     }
 
     /**

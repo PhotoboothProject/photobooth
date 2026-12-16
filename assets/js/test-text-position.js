@@ -6,6 +6,7 @@ const previewStatus = positionForm.querySelector('[data-preview-status]');
 const sliders = positionForm.querySelectorAll('input[type="range"]');
 const axisValues = positionForm.querySelectorAll('[data-axis-value]');
 const demoImage = positionForm.elements.namedItem('demo_image');
+const saveButton = positionForm.querySelector('button[name="position_action"]');
 let previewRequest;
 let previewTimer;
 let drag;
@@ -49,6 +50,7 @@ async function updatePreview(center = '') {
     }
     const request = new AbortController();
     previewRequest = request;
+    saveButton.disabled = Boolean(center);
     previewStatus.textContent = '';
     positionImage.setAttribute('aria-busy', 'true');
 
@@ -82,12 +84,24 @@ async function updatePreview(center = '') {
             positionText.style.transform = '';
             if (demoImage) {
                 demoImage.value = page.querySelector('input[name="demo_image"]').value;
+                positionForm.elements.namedItem('preview_width').value = nextImage.naturalWidth;
+                positionForm.elements.namedItem('preview_height').value = nextImage.naturalHeight;
+                for (const name of ['preview_text_offset_x', 'preview_text_offset_y']) {
+                    positionForm.elements.namedItem(name).value = page.querySelector(`input[name="${name}"]`).value;
+                }
+                for (const name of ['locationx', 'locationy', 'font_size', 'linespace']) {
+                    const field = positionForm.elements.namedItem(name);
+                    const rendered = page.querySelector(`input[name="${name}"]`);
+                    field.min = rendered.min;
+                    field.max = rendered.max;
+                    field.value = rendered.value;
+                }
             }
             sliders.forEach((slider, index) => {
                 const axis = index === 0 ? 'x' : 'y';
                 const field = positionForm.elements.namedItem(`location${axis}`);
                 slider.max = (index === 0 ? nextText.naturalWidth : nextText.naturalHeight) - 1;
-                if (center) {
+                if (center && !demoImage) {
                     field.value = text.dataset[axis];
                 }
                 slider.value = field.value;
@@ -102,6 +116,7 @@ async function updatePreview(center = '') {
     } finally {
         if (previewRequest === request) {
             positionImage.removeAttribute('aria-busy');
+            saveButton.disabled = false;
         }
     }
 }
@@ -120,6 +135,7 @@ for (const button of positionForm.querySelectorAll('[data-center-text]')) {
 }
 
 positionForm.addEventListener('submit', cancelPreview);
+positionForm.querySelector('[data-extend-by-frame]')?.addEventListener('change', () => updatePreview());
 positionForm.addEventListener('input', (event) => {
     if (event.target.matches('input[type="text"], input[type="number"]') && !event.isComposing) {
         cancelPreview();
