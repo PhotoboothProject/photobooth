@@ -1,6 +1,7 @@
 <?php
 
-require_once '../lib/boot.php';
+require_once __DIR__ . '/../admin/admin_boot.php';
+require_once __DIR__ . '/../lib/test-text-position.php';
 
 use Photobooth\Image;
 use Photobooth\Enum\FolderEnum;
@@ -19,8 +20,12 @@ $languageService = LanguageService::getInstance();
 $errorMessage = '';
 $processor = null;
 $database = null;
+$positionPage = $positionTarget = 'photo';
+$positionEditable = true;
 try {
-    $vars['fileName'] = date('Ymd_His') . '.jpg';
+    $submittedText = readTestTextSettings($positionTarget);
+    $submittedFrame = $submittedText !== null ? readTestPictureFrameSettings($config['picture']) : [];
+    $vars['fileName'] = date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.jpg';
     $vars['style'] = 'photo';
     $vars['imageFilter'] = $config['filters']['defaults'];
     $vars['isCollage'] = false;
@@ -36,7 +41,22 @@ try {
     $imageHandler->debugLevel = $config['dev']['loglevel'];
     $imageHandler->imageModified = false;
 
-    $imageResource = $imageHandler->createFromImage(ImageUtility::getDemoImages(1)[0]);
+    $demoImages = ImageUtility::getDemoImages();
+    $demoImages = array_combine(array_map('basename', $demoImages), $demoImages);
+    $lastDemoImage = $_SESSION['testPhotoDemoImage'] ?? '';
+    $demoImage = $submittedText !== null ? ($_POST['demo_image'] ?? '') : '';
+    if (($_SESSION['testTextPositionSaved'] ?? null) === $positionPage && $submittedText === null) {
+        $demoImage = $lastDemoImage;
+    }
+    if (!is_string($demoImage) || !isset($demoImages[$demoImage])) {
+        $choices = $demoImages;
+        if (count($choices) > 1) {
+            unset($choices[$lastDemoImage]);
+        }
+        $demoImage = (string) array_rand($choices);
+    }
+
+    $imageResource = $imageHandler->createFromImage($demoImages[$demoImage]);
     if (!$imageResource) {
         throw new \Exception('Error creating image resource.');
     }
@@ -91,13 +111,14 @@ try {
         }
     }
 
-    if ($config['picture']['take_frame']) {
-        $imageHandler->frameExtend = $config['picture']['extend_by_frame'];
-        if ($config['picture']['extend_by_frame']) {
-            $imageHandler->frameExtendLeft = $config['picture']['frame_left_percentage'];
-            $imageHandler->frameExtendRight = $config['picture']['frame_right_percentage'];
-            $imageHandler->frameExtendBottom = $config['picture']['frame_bottom_percentage'];
-            $imageHandler->frameExtendTop = $config['picture']['frame_top_percentage'];
+    $picture = array_replace($config['picture'], $submittedFrame);
+    if ($picture['take_frame']) {
+        $imageHandler->frameExtend = $picture['extend_by_frame'];
+        if ($picture['extend_by_frame']) {
+            $imageHandler->frameExtendLeft = $picture['frame_left_percentage'];
+            $imageHandler->frameExtendRight = $picture['frame_right_percentage'];
+            $imageHandler->frameExtendBottom = $picture['frame_bottom_percentage'];
+            $imageHandler->frameExtendTop = $picture['frame_top_percentage'];
         }
         $imageResource = $imageHandler->applyFrame($imageResource);
         if (!$imageResource) {
@@ -109,63 +130,59 @@ try {
         [$imageHandler, $vars, $config, $imageResource] = $processor->postImageProcessing($imageHandler, $vars, $config, $imageResource);
     }
 
-    if ($config['textonpicture']['enabled']) {
-        $imageHandler->fontSize = $config['textonpicture']['font_size'];
-        $imageHandler->fontRotation = $config['textonpicture']['rotation'];
-        $imageHandler->fontLocationX = $config['textonpicture']['locationx'];
-        $imageHandler->fontLocationY = $config['textonpicture']['locationy'];
-        $imageHandler->fontColor = $config['textonpicture']['font_color'];
-        $imageHandler->fontPath = $config['textonpicture']['font'];
-        $imageHandler->textLine1 = $config['textonpicture']['line1'];
-        $imageHandler->textLine2 = $config['textonpicture']['line2'];
-        $imageHandler->textLine3 = $config['textonpicture']['line3'];
-        $imageHandler->textLineSpacing = $config['textonpicture']['linespace'];
-        $imageResource = $imageHandler->applyText($imageResource);
-        if (!$imageResource) {
-            throw new \Exception('Error applying text to image resource.');
-        }
+    $text = array_replace($config['textonpicture'], $submittedText ?? []);
+    $imageHandler->fontSize = $text['font_size'];
+    $imageHandler->fontRotation = $text['rotation'];
+    $imageHandler->fontLocationX = $text['locationx'];
+    $imageHandler->fontLocationY = $text['locationy'];
+    $imageHandler->fontColor = $text['font_color'];
+    $imageHandler->fontPath = $text['font'];
+    $imageHandler->textLine1 = $text['line1'];
+    $imageHandler->textLine2 = $text['line2'];
+    $imageHandler->textLine3 = $text['line3'];
+    $imageHandler->textLineSpacing = $text['linespace'];
+    $textLayer = $imageHandler->renderTextLayer($imageResource, readTestTextCenter());
+
+    $positionX = $imageHandler->fontLocationX;
+    $positionY = $imageHandler->fontLocationY;
+    $textLines = [$text['line1'], $text['line2'], $text['line3']];
+    $textDimensions = ['font_size' => $imageHandler->fontSize, 'linespace' => $imageHandler->textLineSpacing, 'rotation' => $imageHandler->fontRotation];
+    $_SESSION['testPhotoDemoImage'] = $demoImage;
+    if ($submittedText !== null && $_POST['position_action'] === 'save' && saveTestTextSettings($submittedText, $positionPage, frame: $submittedFrame)) {
+        exit;
     }
 
-    if (!$imageHandler->saveJpeg($imageResource, $vars['tmpFile'])) {
-        throw new \Exception('Failed to save image.');
-    }
+    $previewDimensions = [imagesx($imageResource), imagesy($imageResource)];
+    $previewImageUrl = encodeTestPreviewImage($imageResource, $imageHandler->jpegQuality);
     unset($imageResource);
-
+    $previewTextUrl = encodeTestPreviewImage($textLayer);
+    unset($textLayer);
 } catch (\Exception $e) {
     $errorMessage = $e->getMessage();
     $logger->error($errorMessage);
 }
 
 $pageTitle = 'Picture test - ' . ApplicationService::getInstance()->getTitle();
+$showTestTextStyles = true;
 include PathUtility::getAbsolutePath('admin/components/head.admin.php');
 include PathUtility::getAbsolutePath('admin/helper/index.php');
 ?>
 
 <div class="w-full h-screen grid place-items-center absolute bg-brand-2 px-6 py-12 overflow-x-hidden overflow-y-auto">
     <div class="w-full flex items-center justify-center flex-col">
-        <div class="w-full max-w-xl rounded-lg p-8 bg-white flex flex-col shadow-xl">
+        <div class="w-full max-w-3xl rounded-lg p-4 sm:p-8 bg-white flex flex-col shadow-xl">
             <div class="w-full flex flex-col items-center justify-center text-2xl font-bold text-brand-1 mb-2">
                 <?=$languageService->translate('pictureTest')?>
             </div>
             <?php
                     if (empty($errorMessage)) {
-                        echo '<div class="relative inline-block border border-solid border-black">';
-                        echo '<img src="' . PathUtility::getPublicPath($vars['tmpFile']) . '" alt="Test Image" style="display:block;">';
-                        echo '<div style="position:absolute;left:0;top:50%;width:100%;height:2px;background:#ff1744;transform:translateY(-50%);pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;left:0;top:33.333%;width:100%;height:2px;background:#ff1744;transform:translateY(-50%);pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;left:0;top:66.666%;width:100%;height:2px;background:#ff1744;transform:translateY(-50%);pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;left:0;bottom:0;width:100%;height:10px;background:#ff1744;pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;left:0;top:16.666%;width:100%;height:2px;background:#ff1744;transform:translateY(-50%);pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;left:0;bottom:16.666%;width:100%;height:2px;background:#ff1744;transform:translateY(50%);pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;left:0;top:0;width:4px;height:100%;background:#ff1744;pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;right:0;top:0;width:4px;height:100%;background:#ff1744;pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;top:0;left:50%;width:2px;height:100%;background:#ff1744;transform:translateX(-50%);pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;top:0;left:33.333%;width:2px;height:100%;background:#ff1744;transform:translateX(-50%);pointer-events:none;z-index:10;"></div>';
-                        echo '<div style="position:absolute;top:0;left:66.666%;width:2px;height:100%;background:#ff1744;transform:translateX(-50%);pointer-events:none;z-index:10;"></div>';
-                        echo '</div>';
+                        include PathUtility::getAbsolutePath('template/components/test-text-position.php');
                     } else {
                         echo '<div class="flex flex-col gap-2">';
-                        echo '<div class="flex flex-col justify-between p-2 rounded-sm bg-red-300 text-red-800 border-2 border-red-800"><div class="col-span-1">' . $errorMessage . '</div></div>';
+                        echo '<div class="flex flex-col justify-between p-2 rounded-sm bg-red-300 text-red-800 border-2 border-red-800"><div class="col-span-1">' . htmlspecialchars($errorMessage) . '</div></div>';
+                        if (http_response_code() === 409) {
+                            echo '<a class="underline" href="' . htmlspecialchars(PathUtility::getPublicPath('test/photo.php')) . '">' . $languageService->translate('reload') . '</a>';
+                        }
                         echo '</div>';
                     }
 ?>

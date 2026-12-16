@@ -1,0 +1,214 @@
+/* eslint n/no-unsupported-features/node-builtins: "off" */
+const positionForm = document.querySelector('#test-text-position');
+const positionImage = positionForm.querySelector('[data-preview-image]');
+const positionText = positionForm.querySelector('[data-preview-text]');
+const previewStatus = positionForm.querySelector('[data-preview-status]');
+const sliders = positionForm.querySelectorAll('input[type="range"]');
+const axisValues = positionForm.querySelectorAll('[data-axis-value]');
+const demoImage = positionForm.elements.namedItem('demo_image');
+let previewRequest;
+let previewTimer;
+let drag;
+
+function updateAxisValues() {
+    for (const label of axisValues) {
+        label.textContent = positionForm.elements.namedItem(label.dataset.axisValue).value;
+    }
+}
+
+function setPosition(coordinates) {
+    sliders.forEach((slider, axis) => {
+        slider.value = coordinates[axis];
+        positionForm.elements.namedItem(slider.dataset.coordinate).value = slider.value;
+    });
+    updateAxisValues();
+}
+
+function movePreviewText() {
+    const { naturalWidth, naturalHeight } = positionText;
+    const x = positionForm.elements.locationx.valueAsNumber;
+    const y = positionForm.elements.locationy.valueAsNumber;
+    if (!naturalWidth || !naturalHeight || !Number.isFinite(x) || !Number.isFinite(y)) {
+        return;
+    }
+    const dx = ((x - Number(positionText.dataset.x)) / naturalWidth) * 100;
+    const dy = ((y - Number(positionText.dataset.y)) / naturalHeight) * 100;
+    positionText.style.transform = `translate(${dx}%, ${dy}%)`;
+}
+
+function cancelPreview() {
+    window.clearTimeout(previewTimer);
+    previewRequest?.abort();
+}
+
+async function updatePreview(center = '') {
+    cancelPreview();
+    if (!positionForm.checkValidity()) {
+        return;
+    }
+    const request = new AbortController();
+    previewRequest = request;
+    previewStatus.textContent = '';
+    positionImage.setAttribute('aria-busy', 'true');
+
+    try {
+        const data = new window.FormData(positionForm);
+        data.set('position_action', 'preview');
+        if (center) {
+            data.set('center_text', center);
+        }
+        const response = await window.fetch(positionForm.action, {
+            method: 'POST',
+            body: data,
+            signal: request.signal
+        });
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const preview = page.querySelector('[data-preview-image]');
+        const text = page.querySelector('[data-preview-text]');
+        if (!response.ok || !preview || !text) {
+            throw new Error('Preview unavailable');
+        }
+        const nextImage = new window.Image();
+        const nextText = new window.Image();
+        nextImage.src = new URL(preview.getAttribute('src'), response.url);
+        nextText.src = new URL(text.getAttribute('src'), response.url);
+        await Promise.all([nextImage.decode(), nextText.decode()]);
+        if (!request.signal.aborted) {
+            positionImage.src = nextImage.src;
+            positionText.src = nextText.src;
+            positionText.dataset.x = text.dataset.x;
+            positionText.dataset.y = text.dataset.y;
+            positionText.style.transform = '';
+            if (demoImage) {
+                demoImage.value = page.querySelector('input[name="demo_image"]').value;
+            }
+            sliders.forEach((slider, index) => {
+                const axis = index === 0 ? 'x' : 'y';
+                const field = positionForm.elements.namedItem(`location${axis}`);
+                slider.max = (index === 0 ? nextText.naturalWidth : nextText.naturalHeight) - 1;
+                if (center) {
+                    field.value = text.dataset[axis];
+                }
+                slider.value = field.value;
+            });
+            updateAxisValues();
+        }
+    } catch {
+        if (!request.signal.aborted) {
+            positionText.style.transform = '';
+            previewStatus.textContent = previewStatus.dataset.error;
+        }
+    } finally {
+        if (previewRequest === request) {
+            positionImage.removeAttribute('aria-busy');
+        }
+    }
+}
+
+for (const button of positionForm.querySelectorAll('[data-center-text]')) {
+    button.addEventListener('click', () => {
+        const hasText = Array.from(positionForm.querySelectorAll('input[type="text"]')).some((input) =>
+            input.value.trim()
+        );
+        if (!hasText) {
+            previewStatus.textContent = previewStatus.dataset.noText;
+            return;
+        }
+        updatePreview(button.dataset.centerText);
+    });
+}
+
+positionForm.addEventListener('submit', cancelPreview);
+positionForm.addEventListener('input', (event) => {
+    if (event.target.matches('input[type="text"], input[type="number"]') && !event.isComposing) {
+        cancelPreview();
+        previewTimer = window.setTimeout(updatePreview, 300);
+    }
+});
+
+for (const slider of sliders) {
+    const coordinate = positionForm.elements.namedItem(slider.dataset.coordinate);
+    slider.addEventListener('input', () => {
+        cancelPreview();
+        coordinate.value = slider.value;
+        updateAxisValues();
+        movePreviewText();
+    });
+    slider.addEventListener('change', () => updatePreview());
+    coordinate.addEventListener('input', () => {
+        slider.value = coordinate.value;
+        updateAxisValues();
+    });
+}
+
+positionImage.addEventListener('pointerdown', (event) => {
+    if (
+        !event.isPrimary ||
+        event.button !== 0 ||
+        !positionImage.naturalWidth ||
+        positionImage.hasAttribute('aria-busy')
+    ) {
+        return;
+    }
+    const bounds = positionImage.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) {
+        return;
+    }
+
+    event.preventDefault();
+    window.clearTimeout(previewTimer);
+    drag = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        x: Number(positionText.dataset.x),
+        y: Number(positionText.dataset.y),
+        scaleX: positionImage.naturalWidth / bounds.width,
+        scaleY: positionImage.naturalHeight / bounds.height,
+        bounds,
+        moved: false
+    };
+    positionImage.setPointerCapture(event.pointerId);
+});
+
+positionImage.addEventListener('pointermove', (event) => {
+    if (drag?.pointerId !== event.pointerId) {
+        return;
+    }
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) {
+        return;
+    }
+    drag.moved = true;
+    positionImage.style.cursor = 'grabbing';
+    setPosition([drag.x + Math.round(dx * drag.scaleX), drag.y + Math.round(dy * drag.scaleY)]);
+    movePreviewText();
+});
+
+positionImage.addEventListener('pointerup', (event) => {
+    if (drag?.pointerId !== event.pointerId) {
+        return;
+    }
+    if (!drag.moved) {
+        setPosition([
+            Math.floor((event.clientX - drag.bounds.left) * drag.scaleX),
+            Math.floor((event.clientY - drag.bounds.top) * drag.scaleY)
+        ]);
+    }
+    drag = undefined;
+    positionImage.style.cursor = 'grab';
+    updatePreview();
+});
+
+positionImage.addEventListener('lostpointercapture', () => {
+    if (!drag) {
+        return;
+    }
+    if (drag.moved) {
+        setPosition([drag.x, drag.y]);
+        positionText.style.transform = '';
+        positionImage.style.cursor = 'grab';
+    }
+    drag = undefined;
+});

@@ -15,6 +15,7 @@ use Photobooth\Service\LoggerService;
 use Photobooth\Service\MailService;
 use Photobooth\Service\PrintManagerService;
 use Photobooth\Service\ProcessService;
+use Photobooth\Service\LanguageService;
 use Photobooth\Utility\ArrayUtility;
 use Photobooth\Utility\AdminKeypad;
 use Photobooth\Utility\PathUtility;
@@ -73,6 +74,7 @@ if ($action === 'reset') {
             $logger->info($file->getRealPath() . ' deleted.');
             $filesystem->remove($file->getRealPath());
         }
+        $filesystem->remove(glob(FolderEnum::TEST->absolute() . DIRECTORY_SEPARATOR . '*-text.png') ?: []);
 
         // delete db.txt
         $database = DatabaseManagerService::getInstance();

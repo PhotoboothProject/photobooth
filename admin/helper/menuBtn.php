@@ -2,12 +2,13 @@
 
 use Photobooth\Service\LanguageService;
 
+const ADMIN_BUTTON_CLASSES = 'h-12 rounded-full bg-brand-1 text-white flex items-center justify-center border-2 border-solid border-brand-1 hover:bg-white hover:text-brand-1 transition font-bold cursor-pointer';
+
 function getMenuBtn($target, $label, $icon = '', $newTab = false)
 {
     $languageService = LanguageService::getInstance();
 
-    $btnClass =
-        'w-full h-12 rounded-full bg-brand-1 text-white flex items-center justify-center relative ml-auto border-2 border-solid border-brand-1 hover:bg-white hover:text-brand-1 transition font-bold px-4 cursor-pointer';
+    $btnClass = ADMIN_BUTTON_CLASSES . ' w-full relative ml-auto px-4';
     $iconElement = empty($icon) ? '' : '<i class="mr-3 ' . $icon . '"></i>';
 
     if ($target == 'shutdown-btn' || $target == 'reboot-btn') {
