@@ -232,15 +232,26 @@ if (!file_exists($vars['printFile'])) {
 // print image
 $status = 'ok';
 
+try {
+    $printCommand = PrintManagerService::getPrintCommand(
+        $config['print']['printer'],
+        $config['commands']['print']
+    );
+} catch (\InvalidArgumentException $e) {
+    $logger->error($e->getMessage());
+    echo json_encode(['status' => 'error', 'error' => $e->getMessage()]);
+    die();
+}
+
 if ($config['print']['max_multi'] > 1) {
     $cmd = sprintf(
-        $config['commands']['print'],
+        $printCommand,
         (int) $vars['copies'],
         escapeshellarg($vars['printFile'])
     );
 } else {
     $cmd = sprintf(
-        $config['commands']['print'],
+        $printCommand,
         escapeshellarg($vars['printFile'])
     );
 }

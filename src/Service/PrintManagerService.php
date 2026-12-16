@@ -3,6 +3,7 @@
 namespace Photobooth\Service;
 
 use Photobooth\Enum\FolderEnum;
+use Photobooth\Environment;
 
 class PrintManagerService
 {
@@ -183,6 +184,44 @@ class PrintManagerService
         } catch (\Exception $e) {
             return;
         }
+    }
+
+    public static function getPrinters(): array
+    {
+        if (!function_exists('exec')) {
+            return [];
+        }
+
+        if (Environment::isWindows()) {
+            exec('powershell.exe -NoProfile -NonInteractive -Command "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ConvertTo-Json -InputObject @(Get-Printer -ErrorAction Stop | Select-Object -ExpandProperty Name) -Compress" 2>NUL', $output, $status);
+            $names = $status === 0 ? json_decode(implode("\n", $output), true) : null;
+            $names = is_array($names) ? array_filter($names, 'is_string') : [];
+            return array_combine($names, $names);
+        }
+
+        exec('LC_ALL=C lpstat -p 2>/dev/null', $output, $status);
+        if ($status !== 0) {
+            return [];
+        }
+
+        preg_match_all('/^printer (\S+) /m', implode("\n", $output), $matches);
+        return array_combine($matches[1], $matches[1]);
+    }
+
+    public static function getPrintCommand(string $printer, string $command): string
+    {
+        if (!str_contains($command, '{printer}')) {
+            return $command;
+        }
+        if ($printer === '') {
+            throw new \InvalidArgumentException('Select a printer for the {printer} placeholder.');
+        }
+        if (Environment::isWindows() && strpbrk($printer, '"%!') !== false) {
+            throw new \InvalidArgumentException('The Windows print command cannot safely pass a printer name containing ", % or !.');
+        }
+
+        // sprintf still processes the filename and copy placeholders afterwards.
+        return str_replace('{printer}', str_replace('%', '%%', escapeshellarg($printer)), $command);
     }
 
     public static function getInstance(): self
