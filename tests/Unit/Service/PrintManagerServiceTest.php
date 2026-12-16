@@ -60,10 +60,10 @@ final class PrintManagerServiceTest extends TestCase
             }
         } finally {
             PathUtility::$rootPathCache = $oldRoot;
-            foreach (glob($root . '/var/run/*') as $file) {
+            foreach (glob($root . '/var/run/*') ?: [] as $file) {
                 unlink($file);
             }
-            foreach (glob($root . '/data/*') as $file) {
+            foreach (glob($root . '/data/*') ?: [] as $file) {
                 unlink($file);
             }
             rmdir($root . '/var/run');

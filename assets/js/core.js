@@ -1686,14 +1686,12 @@ const photoBooth = (function () {
     $('.print-unlock-button').on('click', async function (e) {
         e.preventDefault();
         const requiresPin = config.print.unlock_requires_pin;
-        if (
-            !requiresPin &&
-            !(await photoboothTools.confirm(photoboothTools.getTranslation('print_unlock_cost_notice')))
-        ) {
+        const notice = config.print.unlock_notice;
+        if (!requiresPin && notice && !(await photoboothTools.confirm(notice))) {
             return;
         }
 
-        const pin = requiresPin ? await photoboothTools.askPrintUnlockPin() : '';
+        const pin = requiresPin ? await photoboothTools.askPrintUnlockPin(notice) : '';
         if (pin === null) {
             return;
         }

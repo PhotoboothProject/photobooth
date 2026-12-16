@@ -512,12 +512,11 @@ const photoboothTools = (function () {
         });
     };
 
-    api.askPrintUnlockPin = () => {
+    api.askPrintUnlockPin = (notice) => {
         return new Promise((resolve) => {
             const dialog = document.createElement('dialog');
             dialog.classList.add('dialog', 'rotarygroup', 'print-pin-dialog');
             dialog.setAttribute('aria-labelledby', 'print-unlock-pin-label');
-            dialog.setAttribute('aria-describedby', 'print-unlock-cost-notice');
 
             const form = document.createElement('form');
             form.method = 'dialog';
@@ -558,10 +557,14 @@ const photoboothTools = (function () {
             keypad.addEventListener('click', updateIndicators);
             updateIndicators();
             keypad.append(indicators);
-            const costNotice = document.createElement('p');
-            costNotice.id = 'print-unlock-cost-notice';
-            costNotice.textContent = api.getTranslation('print_unlock_cost_notice');
-            field.append(label, input, keypad, costNotice);
+            field.append(label, input, keypad);
+            if (notice) {
+                const costNotice = document.createElement('p');
+                costNotice.id = 'print-unlock-cost-notice';
+                costNotice.textContent = notice;
+                field.append(costNotice);
+                dialog.setAttribute('aria-describedby', costNotice.id);
+            }
 
             const buttonbar = document.createElement('div');
             buttonbar.className = 'dialog-buttonbar';
