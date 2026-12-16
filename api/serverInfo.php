@@ -65,7 +65,7 @@ function getServerProcessesHtml(): string
     $columns = ['USER', 'PID', 'PPID', '%CPU', '%MEM', 'STIME', 'TTY', 'TIME', 'COMMAND'];
     // Same columns as `ps -ef` plus CPU/memory usage; user:32 avoids
     // truncated user names, which would break the column split.
-    $output = (string) shell_exec('/bin/ps -eo user:32,pid,ppid,pcpu,pmem,stime,tty,time,args');
+    $output = (string) shell_exec('/bin/ps -ww -eo user:32,pid,ppid,pcpu,pmem,stime,tty,time,args');
     $lines = preg_split('/\r?\n/', trim($output)) ?: [];
     array_shift($lines);
     if (empty($lines)) {
@@ -94,7 +94,7 @@ function getServerProcessesHtml(): string
         foreach (array_slice($fields, 0, count($columns) - 1) as $index => $field) {
             $html .= '<td style="' . $fixed . ' text-align: ' . (in_array($index, $numeric, true) ? 'right' : 'left') . ';">' . htmlspecialchars($field, ENT_QUOTES) . '</td>';
         }
-        $html .= '<td style="' . $cell . ' width: 100%; word-break: break-all;">' . formatProcessCommand($fields[count($columns) - 1]) . '</td>';
+        $html .= '<td style="' . $cell . ' width: 100%; word-break: break-all;">' . formatProcessCommand($fields[count($columns) - 1], (int) $fields[1]) . '</td>';
         $html .= '</tr>';
     }
     $html .= '</tbody>';
@@ -103,15 +103,17 @@ function getServerProcessesHtml(): string
     return $html;
 }
 
-function formatProcessCommand(string $command): string
+function formatProcessCommand(string $command, int $pid): string
 {
     $maxLength = 160;
+    $escapedCommand = htmlspecialchars($command);
     if (strlen($command) <= $maxLength) {
-        return htmlspecialchars($command, ENT_QUOTES);
+        return $escapedCommand;
     }
 
-    return '<details><summary style="cursor: pointer;">' . htmlspecialchars(substr($command, 0, $maxLength), ENT_QUOTES) . '...</summary>'
-        . '<div style="margin-top: 0.25rem; font-size: 0.85em; color: #6b7280;">' . htmlspecialchars($command, ENT_QUOTES) . '</div>'
+    $preview = htmlspecialchars(mb_strcut($command, 0, $maxLength, 'UTF-8'));
+    return '<details data-process-id="' . $pid . '"><summary style="cursor: pointer;">' . $preview . '...</summary>'
+        . '<div style="margin-top: 0.25rem; font-size: 0.85em; color: #6b7280;">' . $escapedCommand . '</div>'
         . '</details>';
 }
 

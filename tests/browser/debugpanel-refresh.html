@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>Debug panel refresh regression check</title>
+    <button class="debugNavItem" id="nav-serverprocesses">Processes</button>
+    <input type="checkbox" id="autorefreshInput" aria-label="Auto-refresh" />
+    <div class="adminContent"><div class="debugcontent"></div></div>
+    <p id="result">Running…</p>
+    <script>
+        const environment = { publicFolders: { api: '/api' } };
+        const csrf = { key: 'csrf', token: 'fixture' };
+        let processes = [
+            [123, 'Command A'],
+            [456, 'Command B']
+        ];
+        window.fetch = async () =>
+            new Response(
+                processes
+                    .map(
+                        ([pid, command]) => `<details data-process-id="${pid}"><summary>${command}</summary></details>`
+                    )
+                    .join('')
+            );
+    </script>
+    <script src="../../assets/js/debugpanel.js"></script>
+    <script>
+        async function checkRefresh() {
+            const result = document.getElementById('result');
+            const autoRefresh = document.getElementById('autorefreshInput');
+            try {
+                await debugPanel.fetchContent();
+                document.querySelector('[data-process-id="123"] summary').click();
+
+                processes = [
+                    [456, 'Command B updated'],
+                    [123, 'Command A updated']
+                ];
+                autoRefresh.click();
+                await debugPanel.refreshContent();
+
+                const opened = document.querySelector('[data-process-id="123"]');
+                const closed = document.querySelector('[data-process-id="456"]');
+                if (opened.textContent !== 'Command A updated' || !opened.open || closed.open) {
+                    throw new Error('Refreshing must update the list and keep the same process expanded');
+                }
+
+                result.textContent = 'PASS: refresh updates both processes and preserves the expanded PID';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            } finally {
+                if (autoRefresh.checked) {
+                    autoRefresh.click();
+                }
+            }
+        }
+        checkRefresh();
+    </script>
+</html>

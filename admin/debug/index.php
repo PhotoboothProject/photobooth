@@ -68,7 +68,7 @@ echo getNavItemDebug('githead');
                 <div class="flex flex-1 flex-col bg-content-1 rounded-xl ml-5 mr-5 mb-5 md:ml-0 overflow-hidden">
 
                     <div class="w-full h-full flex flex-col" autocomplete="off">
-                        <div class="adminContent w-full flex flex-1 flex-col py-5 overflow-x-hidden overflow-y-auto">
+                        <div class="adminContent w-full flex flex-1 flex-col py-5 overflow-auto" tabindex="0">
                             <div class="debugcontent py-2 px-5"></div>
                         </div>
                         <div class="w-full flex px-5 py-3 border-t border-solid border-gray-300">
