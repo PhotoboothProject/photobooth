@@ -1,0 +1,83 @@
+#test-text-position .test-text-position-preview {
+  max-width: 36rem;
+  margin-inline: auto;
+}
+
+#test-text-position .test-text-position-preview:has(.test-text-position-axis) {
+  --axis-gutter: clamp(2.25rem, 7vw, 3.75rem);
+  display: grid;
+  gap: 0.375rem;
+  max-width: calc(36rem + var(--axis-gutter) + var(--axis-gutter));
+  grid-template-columns: var(--axis-gutter) minmax(0, 1fr) var(--axis-gutter);
+  grid-template-areas:
+    'y image .'
+    '. x .';
+}
+
+#test-text-position .test-text-position-axis {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  place-self: center;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+#test-text-position .test-text-position-axis-y {
+  grid-area: y;
+  justify-self: end;
+  align-items: flex-end;
+}
+
+#test-text-position .test-text-position-axis-x {
+  grid-area: x;
+}
+
+#test-text-position .test-print-guides {
+  grid-area: image;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#test-text-position [data-preview-image] {
+  width: 100%;
+  height: auto;
+}
+
+#test-show-print-guides:checked + label {
+  color: var(--brand-1);
+  background-color: #fff;
+}
+
+#test-show-print-guides:focus-visible + label {
+  outline: 2px solid var(--brand-1);
+  outline-offset: 2px;
+}
+
+#test-text-position:has(#test-show-print-guides:checked) .test-print-guides::after {
+  /* Estimated SELPHY/Gutenprint bleed: 62/1872 horizontally, 33/1248 vertically. */
+  --guide: linear-gradient(#ff1744, #ff1744);
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  content: '';
+  background:
+    var(--guide) top / 100% var(--print-guide-vertical-bleed),
+    var(--guide) bottom / 100% var(--print-guide-vertical-bleed),
+    var(--guide) left / 3.311966% 100%,
+    var(--guide) right / 3.311966% 100%,
+    var(--guide) center 16.666% / 100% 2px,
+    var(--guide) center 33.333% / 100% 2px,
+    var(--guide) center / 100% 2px,
+    var(--guide) center 66.666% / 100% 2px,
+    var(--guide) center 83.334% / 100% 2px,
+    var(--guide) 33.333% center / 2px 100%,
+    var(--guide) center / 2px 100%,
+    var(--guide) 66.666% center / 2px 100%;
+  background-repeat: no-repeat;
+}

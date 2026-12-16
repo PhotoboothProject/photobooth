@@ -5,8 +5,6 @@ require_once __DIR__ . '/admin_boot.php';
 use Photobooth\Service\ApplicationService;
 use Photobooth\Utility\PathUtility;
 
-$configsetup = require PathUtility::getAbsolutePath('lib/configsetup.inc.php');
-
 $appName = ApplicationService::getInstance()->getTitle();
 $appVersion = ApplicationService::getInstance()->getVersion();
 $page = 'Adminpanel';
@@ -14,6 +12,10 @@ $page = 'Adminpanel';
 $pageTitle = $page . ' - ' . $appName . ' (' . $appVersion . ')';
 include PathUtility::getAbsolutePath('admin/components/head.admin.php');
 include PathUtility::getAbsolutePath('admin/helper/index.php');
+
+$showConfigLoader = true;
+require_once PathUtility::getAbsolutePath('admin/components/loader.admin.php');
+$configsetup = require PathUtility::getAbsolutePath('lib/configsetup.inc.php');
 
 ?>
 
