@@ -4,6 +4,8 @@ Use a custom collage layout by pointing the collage setting to `private/collage.
 
 Open **Collage test** from the test menu to edit the text, font size, line spacing, and rotation for the current layout and orientation. When the layout comes from `private/collage.json`, **Collage test** opens the layout editor, which controls the text for that file. For other layouts, the preview updates automatically. Drag the text, use the X and Y sliders, or use the centering buttons, then select **Save**. With a text zone, the coordinates move its top-left corner and keep its size and alignment. Text in a zone rotates around the center of that zone. The top and bottom presets keep the text inside the print margins. Select **Show red print guides** to see those margins in the preview. The text overlay must be enabled in the capture settings for the saved text to appear on captured collages.
 
+The test page renders its preview in memory. Installations with private `ImageProcessor` collage hooks use preview files so those hooks can process them.
+
 ## Collage Layout JSON Lookup
 
 This document describes how the application searches for a collage layout `.json` file.

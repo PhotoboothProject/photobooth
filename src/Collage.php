@@ -2,6 +2,7 @@
 
 namespace Photobooth;
 
+use GdImage;
 use Photobooth\Dto\CollageConfig;
 use Photobooth\Enum\ImageFilterEnum;
 use Photobooth\Factory\CollageConfigFactory;
@@ -243,14 +244,35 @@ class Collage
 
     public static function createCollage(array $config, array $srcImagePaths, string $destImagePath, ?ImageFilterEnum $filter = null, ?CollageConfig $c = null, ?string $textLayerPath = null, string $centerText = ''): bool
     {
+        $imageHandler = new Image();
+        $imageHandler->jpegQuality = 100;
+        $rendered = self::renderCollage($config, $srcImagePaths, $filter, $c, $imageHandler, false, $textLayerPath !== null, $centerText);
+        if ($rendered === false) {
+            return false;
+        }
+
+        [$image, $textLayer] = $rendered;
+        if ($textLayerPath !== null && $textLayer !== null && !imagepng($textLayer, $textLayerPath)) {
+            throw new \RuntimeException('Failed to save collage text layer.');
+        }
+        $imageHandler->saveJpeg($image, $destImagePath, cacheMetadata: $textLayerPath === null);
+        return true;
+    }
+
+    /** @return array{GdImage, ?GdImage}|false */
+    public static function renderCollagePreview(array $config, array $srcImagePaths, ?ImageFilterEnum $filter, CollageConfig $c, string $centerText = ''): array|false
+    {
+        return self::renderCollage($config, $srcImagePaths, $filter, $c, new Image(), true, true, $centerText);
+    }
+
+    /** @return array{GdImage, ?GdImage}|false */
+    private static function renderCollage(array $config, array $srcImagePaths, ?ImageFilterEnum $filter, ?CollageConfig $c, Image $imageHandler, bool $inMemory, bool $preview, string $centerText): array|false
+    {
         if ($c === null) {
             $c = CollageConfigFactory::fromConfig($config);
         }
         self::reset();
-        $imageHandler = new Image();
-        $imageHandler->jpegQuality = 100;
         $editImages = [];
-        $firstImagePath = $srcImagePaths[0] ?? null;
 
         self::$pictureOrientation = $c->collageOrientation;
 
@@ -442,8 +464,9 @@ class Collage
 
         //Use offset to reflect image file numbering
         $placeholderOffset = 0;
+        $placeholderIndex = $c->collagePlaceholder ? $c->collagePlaceholderPosition : -1;
         for ($i = 0; $i < $c->collageLimit; $i++) {
-            if ($c->collagePlaceholder && $c->collagePlaceholderPosition == $i) {
+            if ($i === $placeholderIndex) {
                 $editImages[] = PathUtility::getAbsolutePath($c->collagePlaceholderPath);
                 $placeholderOffset = 1;
             } else {
@@ -451,69 +474,33 @@ class Collage
                 if (!isset($srcImagePaths[$srcIndex]) || !file_exists($srcImagePaths[$srcIndex])) {
                     throw new \Exception('The file ' . ($srcImagePaths[$srcIndex] ?? 'undefined') . ' does not exist.');
                 }
-                $singleimage = substr($srcImagePaths[$srcIndex], 0, -4);
-                $editfilename = $singleimage . '-edit.jpg';
-                if (!copy($srcImagePaths[$i - $placeholderOffset], $editfilename)) {
-                    throw new \Exception('Failed to copy image for editing.');
+                $path = $srcImagePaths[$srcIndex];
+                if (!$inMemory) {
+                    $editfilename = substr($path, 0, -4) . '-edit.jpg';
+                    if (!copy($path, $editfilename)) {
+                        throw new \Exception('Failed to copy image for editing.');
+                    }
+                    $path = $editfilename;
                 }
-                $editImages[] = $editfilename;
+                $editImages[] = $path;
             }
         }
 
         $imageHandler->framePath = Helper::getPrefixedFile($c->collageFrame, $c->collageLayout);
         $imageHandler->frameExtend = false;
 
-        for ($i = 0; $i < $c->collageLimit; $i++) {
-            $imageResource = $imageHandler->createFromImage($editImages[$i]);
-            if (!$imageResource instanceof \GdImage) {
-                throw new \Exception('Failed to create image resource.');
-            }
-
-            if (
-                $c->pictureFlip !== 'off'
-                && (!$c->collagePlaceholder || $c->collagePlaceholderPosition !== $i)
-            ) {
-                if ($c->pictureFlip === 'flip-horizontal') {
-                    imageflip($imageResource, IMG_FLIP_HORIZONTAL);
-                } elseif ($c->pictureFlip === 'flip-vertical') {
-                    imageflip($imageResource, IMG_FLIP_VERTICAL);
-                } elseif ($c->pictureFlip === 'flip-both') {
-                    imageflip($imageResource, IMG_FLIP_BOTH);
+        if (!$inMemory) {
+            foreach ($editImages as $i => $path) {
+                if ($i === $placeholderIndex) {
+                    continue;
                 }
-                $imageHandler->imageModified = true;
-            }
-
-            // apply filter
-            if ($filter !== null && $filter !== ImageFilterEnum::PLAIN) {
-                ImageUtility::applyFilter($filter, $imageResource);
-                $imageHandler->imageModified = true;
-            }
-
-            if ($c->pictureRotation !== '0') {
-                $imageResource = $imageHandler->rotateResizeImage(
-                    image: $imageResource,
-                    degrees: $c->pictureRotation,
-                    bgColor: $c->collageBackgroundColor
-                );
-                if (!$imageResource instanceof \GdImage) {
-                    throw new \Exception('Failed to rotate and resize image resource.');
+                $imageResource = self::preparePicture($path, $i, $c, $filter, $imageHandler);
+                if ($imageHandler->imageModified) {
+                    $imageHandler->saveJpeg($imageResource, $path, cacheMetadata: !$preview);
+                    $imageHandler->imageModified = false;
                 }
+                unset($imageResource);
             }
-
-            if ($c->collagePolaroidEffect === 'enabled') {
-                $imageHandler->polaroidRotation = $c->collagePolaroidRotation;
-                $imageResource = $imageHandler->effectPolaroid($imageResource);
-            }
-
-            $width = (int) imagesx($imageResource);
-            $height = (int) imagesy($imageResource);
-
-            if ($imageHandler->imageModified) {
-                $imageHandler->saveJpeg($imageResource, $editImages[$i], cacheMetadata: $textLayerPath === null);
-                $imageHandler->imageModified = false;
-            }
-
-            unset($imageResource);
         }
 
         if (strpos($c->collageLayout, '2x') === 0) {
@@ -546,6 +533,7 @@ class Collage
                 throw new \Exception('Failed to resize collage background image resource.');
             }
             imagecopy($my_collage, $backgroundImage, 0, 0, 0, 0, self::$collageWidth, self::$collageHeight);
+            unset($backgroundImage);
         } else {
             $background = imagecolorallocate($my_collage, (int) $bg_r, (int) $bg_g, (int) $bg_b);
             imagefill($my_collage, 0, 0, (int) $background);
@@ -578,8 +566,11 @@ class Collage
         }
 
         foreach ($pictureOptions as $i => $singlePictureOptions) {
-            $tmpImg = $imageHandler->createFromImage($editImages[$i]);
-            if (!$tmpImg instanceof \GdImage) {
+            $sourceIndex = $i % $c->collageLimit;
+            $tmpImg = $inMemory || $sourceIndex === $placeholderIndex
+                ? self::preparePicture($editImages[$i], $sourceIndex, $c, $filter, $imageHandler)
+                : $imageHandler->createFromImage($editImages[$i]);
+            if (!$tmpImg instanceof GdImage) {
                 throw new \Exception('Failed to create tmp image resource.');
             }
             $imageHandler->setAddPictureOptions(
@@ -749,7 +740,7 @@ class Collage
                 $repeatY = $horizontal ? 0 : $shift;
             }
 
-            if ($textLayerPath !== null) {
+            if ($preview) {
                 $textCanvas = $textLayer = $imageHandler->renderTextLayer($my_collage, $centerText, $repeatX, $repeatY);
                 $c->textOnCollageLocationX = $imageHandler->fontLocationX;
                 $c->textOnCollageLocationY = $imageHandler->fontLocationY;
@@ -777,23 +768,53 @@ class Collage
             }
         }
 
-        if ($textLayer !== null && !imagepng($textLayer, $textLayerPath)) {
-            throw new \RuntimeException('Failed to save collage text layer.');
-        }
-
-        // Transfer image to destImagePath with returns the image to core
-        $imageHandler->saveJpeg($my_collage, $destImagePath, cacheMetadata: $textLayerPath === null);
-
-        // Destroy the created collage in memory
-        unset($my_collage);
-
-        for ($i = 0; $i < $c->collageLimit; $i++) {
-            if (($c->collagePlaceholder && $c->collagePlaceholderPosition != $i) || !$c->collagePlaceholder) {
-                unlink($editImages[$i]);
+        if (!$inMemory) {
+            for ($i = 0; $i < $c->collageLimit; $i++) {
+                if ($i !== $placeholderIndex) {
+                    unlink($editImages[$i]);
+                }
             }
         }
 
-        return true;
+        return [$my_collage, $textLayer];
+    }
+
+    private static function preparePicture(string $path, int $index, CollageConfig $c, ?ImageFilterEnum $filter, Image $imageHandler): GdImage
+    {
+        $image = $imageHandler->createFromImage($path);
+        if (!$image instanceof GdImage) {
+            throw new \Exception('Failed to create image resource.');
+        }
+
+        if ($c->pictureFlip !== 'off' && (!$c->collagePlaceholder || $c->collagePlaceholderPosition !== $index)) {
+            if ($c->pictureFlip === 'flip-horizontal') {
+                imageflip($image, IMG_FLIP_HORIZONTAL);
+            } elseif ($c->pictureFlip === 'flip-vertical') {
+                imageflip($image, IMG_FLIP_VERTICAL);
+            } elseif ($c->pictureFlip === 'flip-both') {
+                imageflip($image, IMG_FLIP_BOTH);
+            }
+            $imageHandler->imageModified = true;
+        }
+
+        if ($filter !== null && $filter !== ImageFilterEnum::PLAIN) {
+            ImageUtility::applyFilter($filter, $image);
+            $imageHandler->imageModified = true;
+        }
+
+        if ($c->pictureRotation !== '0') {
+            $image = $imageHandler->rotateResizeImage(image: $image, degrees: $c->pictureRotation, bgColor: $c->collageBackgroundColor);
+            if (!$image instanceof GdImage) {
+                throw new \Exception('Failed to rotate and resize image resource.');
+            }
+        }
+
+        if ($c->collagePolaroidEffect === 'enabled') {
+            $imageHandler->polaroidRotation = $c->collagePolaroidRotation;
+            $image = $imageHandler->effectPolaroid($image);
+        }
+
+        return $image;
     }
 
     public static function getCollageFiles(array $collage, string $filename_tmp, string $file, array $srcImages): array

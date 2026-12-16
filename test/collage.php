@@ -26,6 +26,8 @@ $languageService = LanguageService::getInstance();
 $errorMessage = '';
 $database = null;
 $processor = null;
+$usesFileHooks = false;
+$demoCopies = [];
 $positionPage = 'collage';
 $saved = false;
 
@@ -51,16 +53,20 @@ try {
 
     if (class_exists('Photobooth\Processor\ImageProcessor')) {
         $processor = new ImageProcessor($imageHandler, $logger, $database, $vars, $config);
+        $usesFileHooks = method_exists($processor, 'preCollageProcessing') || method_exists($processor, 'postCollageProcessing');
     }
 
     $demoImages = ImageUtility::getDemoImages($config['collage']['limit'], random: false);
-    for ($i = 0; $i < $config['collage']['limit']; $i++) {
-        $image = $demoImages[$i];
-        $path = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $i . '_' . $vars['fileName'];
-        if (!copy($image, $path)) {
-            throw new \Exception('Failed to copy image.');
+    if ($usesFileHooks) {
+        // Private hooks can read or replace the source and result files.
+        foreach ($demoImages as $i => $image) {
+            $path = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $i . '_' . $vars['fileName'];
+            if (!copy($image, $path)) {
+                throw new \Exception('Failed to copy image.');
+            }
+            $demoCopies[] = $path;
+            $vars['collageSrcImagePaths'][] = $path;
         }
-        $vars['collageSrcImagePaths'][] = $path;
     }
 
     if ($processor !== null && $processor instanceof ImageProcessor && method_exists($processor, 'preCollageProcessing')) {
@@ -73,10 +79,20 @@ try {
     if ($submittedText !== null) {
         $previewConfig['textoncollage']['layout_text_positions'][$positionTarget] = $submittedText;
     }
-    if (!Collage::createCollage($previewConfig, $vars['collageSrcImagePaths'], $vars['tmpFile'], $vars['imageFilter'], $collageConfig, $textLayerFile, readTestTextCenter())
-        || !is_file($vars['tmpFile'])
-    ) {
-        throw new \RuntimeException('Failed to generate test collage.');
+    $centerText = readTestTextCenter();
+    if ($usesFileHooks) {
+        if (!Collage::createCollage($previewConfig, $vars['collageSrcImagePaths'], $vars['tmpFile'], $vars['imageFilter'], $collageConfig, $textLayerFile, $centerText)
+            || !is_file($vars['tmpFile'])
+        ) {
+            throw new \RuntimeException('Failed to generate test collage.');
+        }
+    } else {
+        $rendered = Collage::renderCollagePreview($previewConfig, $demoImages, $vars['imageFilter'], $collageConfig, $centerText);
+        if ($rendered === false) {
+            throw new \RuntimeException('Failed to generate test collage.');
+        }
+        [$previewImage, $previewText] = $rendered;
+        unset($rendered);
     }
 
     if ($processor !== null && $processor instanceof ImageProcessor && method_exists($processor, 'postCollageProcessing')) {
@@ -95,12 +111,24 @@ try {
     if ($positionEditable && $submittedText !== null && $_POST['position_action'] === 'save') {
         $saved = saveTestTextSettings($submittedText, $positionPage, $positionTarget);
     }
+
+    if (!$saved && isset($previewImage)) {
+        $previewDimensions = [imagesx($previewImage), imagesy($previewImage)];
+        $previewImageUrl = encodeTestPreviewImage($previewImage, 100);
+        unset($previewImage);
+        if ($previewText !== null) {
+            $previewTextUrl = encodeTestPreviewImage($previewText);
+            unset($previewText);
+        }
+    }
 } catch (\Exception $e) {
     $errorMessage = $e->getMessage();
     $logger->error($errorMessage);
 } finally {
-    foreach ($vars['collageSrcImagePaths'] ?? [] as $path) {
-        unlink($path);
+    foreach ($demoCopies as $path) {
+        if (is_file($path)) {
+            unlink($path);
+        }
     }
 }
 if ($saved) {

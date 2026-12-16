@@ -3,8 +3,12 @@
 namespace Photobooth\Tests\Unit;
 
 use Photobooth\Collage;
+use Photobooth\Configuration\PhotoboothConfiguration;
+use Photobooth\Enum\ImageFilterEnum;
+use Photobooth\Factory\CollageConfigFactory;
 use Photobooth\Utility\PathUtility;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class CollageTest extends TestCase
@@ -27,6 +31,74 @@ final class CollageTest extends TestCase
             $this->assertTrue(Collage::usesEditorLayout('collage', 'landscape'));
             $this->assertFalse(Collage::usesEditorLayout('collage.json', 'portrait'));
             $this->assertFalse(Collage::usesEditorLayout('other-layout', 'landscape'));
+        } finally {
+            Collage::reset();
+            PathUtility::$rootPathCache = $previousRoot;
+            (new Filesystem())->remove($root);
+        }
+    }
+
+    public function testPreviewRendersBothCopiesAndLeavesSourceFilesUntouched(): void
+    {
+        $previousRoot = PathUtility::$rootPathCache;
+        $root = sys_get_temp_dir() . '/photobooth-preview-' . bin2hex(random_bytes(6));
+        mkdir($root . '/private/collage/layouts', 0700, true);
+        PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
+
+        try {
+            $photo = imagecreatetruecolor(60, 40);
+            imagefilledrectangle($photo, 0, 0, 29, 39, 0xff0000);
+            imagefilledrectangle($photo, 30, 0, 59, 39, 0x0000ff);
+            imagepng($photo, $root . '/source.png');
+            imagefilledrectangle($photo, 0, 0, 59, 39, 0x00ff00);
+            imagepng($photo, $root . '/placeholder.png');
+            $sourceHash = hash_file('sha256', $root . '/source.png');
+            $placeholderHash = hash_file('sha256', $root . '/placeholder.png');
+            file_put_contents($root . '/private/collage/layouts/2x-preview.json', json_encode([
+                'width' => 120,
+                'height' => 80,
+                'layout' => [[0, 0, 60, 40, 0], [0, 40, 60, 40, 0], [60, 0, 60, 40, 0], [60, 40, 60, 40, 0]],
+            ], JSON_THROW_ON_ERROR));
+
+            $config = (new Processor())->processConfiguration(new PhotoboothConfiguration(), [[]]);
+            $config['collage']['layout'] = '2x-preview';
+            $config['collage']['orientation'] = 'landscape';
+            $config['collage']['limit'] = 1;
+            $config['collage']['placeholder'] = 'enabled';
+            $config['collage']['placeholderposition'] = 2;
+            $config['collage']['placeholderpath'] = 'placeholder.png';
+            $config['picture']['flip'] = 'flip-horizontal';
+            $config['textoncollage']['line1'] = '';
+            $config['textoncollage']['line2'] = '';
+            $config['textoncollage']['line3'] = '';
+            $collage = CollageConfigFactory::fromConfig($config);
+            $collage->textOnCollageEnabled = 'enabled';
+
+            $rendered = Collage::renderCollagePreview($config, [$root . '/source.png'], null, $collage);
+            $this->assertIsArray($rendered);
+            [$image, $textLayer] = $rendered;
+            $this->assertSame([120, 80], [imagesx($image), imagesy($image)]);
+            $this->assertInstanceOf(\GdImage::class, $textLayer);
+            $this->assertSame([120, 80], [imagesx($textLayer), imagesy($textLayer)]);
+            $this->assertSame(0x0000ff, imagecolorat($image, 10, 10));
+            $this->assertSame(0x0000ff, imagecolorat($image, 70, 10));
+            $this->assertSame(0x00ff00, imagecolorat($image, 10, 50));
+            $this->assertSame(0x00ff00, imagecolorat($image, 70, 50));
+            $this->assertSame(['.', '..', 'placeholder.png', 'private', 'source.png'], scandir($root));
+            $this->assertSame($sourceHash, hash_file('sha256', $root . '/source.png'));
+            $this->assertSame($placeholderHash, hash_file('sha256', $root . '/placeholder.png'));
+
+            $sourceJpeg = $root . '/source.jpg';
+            $sourceImage = imagecreatefrompng($root . '/source.png');
+            $this->assertInstanceOf(\GdImage::class, $sourceImage);
+            imagejpeg($sourceImage, $sourceJpeg, 100);
+            $previewJpeg = $root . '/preview.jpg';
+            $previewPng = $root . '/preview.png';
+            $this->assertTrue(Collage::createCollage($config, [$sourceJpeg], $previewJpeg, ImageFilterEnum::NEGATE, $collage, $previewPng));
+            $this->assertFileExists($previewJpeg);
+            $this->assertFileExists($previewPng);
+            $this->assertFileDoesNotExist($root . '/source-edit.jpg');
+            $this->assertSame($placeholderHash, hash_file('sha256', $root . '/placeholder.png'));
         } finally {
             Collage::reset();
             PathUtility::$rootPathCache = $previousRoot;
