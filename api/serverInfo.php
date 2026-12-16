@@ -25,7 +25,7 @@ function handleDebugPanel(string $content, array $config): string|false
         case 'nav-myconfig':
             return json_encode(maskedConfig($config), JSON_PRETTY_PRINT);
         case 'nav-serverprocesses':
-            return (string)shell_exec('/bin/ps -ef');
+            return getServerProcessesHtml();
         case 'nav-bootconfig':
             return readFileContents('/boot/config.txt');
         case 'nav-installlog':
@@ -54,6 +54,67 @@ function handleDebugPanel(string $content, array $config): string|false
             http_response_code(400);
             return json_encode(['error' => 'Unknown debug panel parameter']);
     }
+}
+
+/**
+ * Running processes as a table: one line per process, the command takes the
+ * remaining width and very long command lines (e.g. Chromium) are collapsed.
+ */
+function getServerProcessesHtml(): string
+{
+    $columns = ['USER', 'PID', 'PPID', '%CPU', '%MEM', 'STIME', 'TTY', 'TIME', 'COMMAND'];
+    // Same columns as `ps -ef` plus CPU/memory usage; user:32 avoids
+    // truncated user names, which would break the column split.
+    $output = (string) shell_exec('/bin/ps -ww -eo user:32,pid,ppid,pcpu,pmem,stime,tty,time,args');
+    $lines = preg_split('/\r?\n/', trim($output)) ?: [];
+    array_shift($lines);
+    if (empty($lines)) {
+        return 'Unable to read the process list.';
+    }
+
+    $cell = 'padding: 0.25rem 0.75rem; border-bottom: 1px solid #e5e7eb; vertical-align: top;';
+    $fixed = $cell . ' white-space: nowrap;';
+    $numeric = [1, 2, 3, 4];
+
+    $html = '<h2 class="center">Processes</h2>' . "\r\n";
+    $html .= '<p class="center">processes: ' . count($lines) . '</p>' . "\r\n";
+    $html .= '<table style="width: 100%; border-collapse: collapse; word-break: normal; white-space: normal;">';
+    $html .= '<thead><tr>';
+    foreach ($columns as $index => $column) {
+        $html .= '<th style="' . $fixed . ' text-align: ' . (in_array($index, $numeric, true) ? 'right' : 'left') . ';">' . $column . '</th>';
+    }
+    $html .= '</tr></thead>';
+    $html .= '<tbody>';
+    foreach ($lines as $line) {
+        $fields = preg_split('/\s+/', trim($line), count($columns));
+        if ($fields === false || count($fields) < count($columns)) {
+            continue;
+        }
+        $html .= '<tr>';
+        foreach (array_slice($fields, 0, count($columns) - 1) as $index => $field) {
+            $html .= '<td style="' . $fixed . ' text-align: ' . (in_array($index, $numeric, true) ? 'right' : 'left') . ';">' . htmlspecialchars($field, ENT_QUOTES) . '</td>';
+        }
+        $html .= '<td style="' . $cell . ' width: 100%; word-break: break-all;">' . formatProcessCommand($fields[count($columns) - 1], (int) $fields[1]) . '</td>';
+        $html .= '</tr>';
+    }
+    $html .= '</tbody>';
+    $html .= '</table>' . "\r\n";
+
+    return $html;
+}
+
+function formatProcessCommand(string $command, int $pid): string
+{
+    $maxLength = 160;
+    $escapedCommand = htmlspecialchars($command);
+    if (strlen($command) <= $maxLength) {
+        return $escapedCommand;
+    }
+
+    $preview = htmlspecialchars(mb_strcut($command, 0, $maxLength, 'UTF-8'));
+    return '<details data-process-id="' . $pid . '"><summary style="cursor: pointer;">' . $preview . '...</summary>'
+        . '<div style="margin-top: 0.25rem; font-size: 0.85em; color: #6b7280;">' . $escapedCommand . '</div>'
+        . '</details>';
 }
 
 function getLatestCommits(): string|false
@@ -108,9 +169,13 @@ function read_csv(string $path_to_csv_file, array &$result): bool
         return false;
     }
 
-    while (false !== ($data = fgetcsv($handle, null, ',', '\\'))) {
+    // Same separator, enclosure and escape as PrintManagerService::addToPrintDb()
+    // (fputcsv). PHP 8.4 deprecates omitting $escape, which printed a
+    // "Deprecated" notice for every row when the dev log level is enabled.
+    while (false !== ($data = fgetcsv($handle, null, ',', '"', '\\'))) {
         $result[] = $data;
     }
+    fclose($handle);
 
     if (count($result) === 0) {
         $result[] = ['No data found in the file'];
@@ -172,29 +237,36 @@ function showConfig(array $config): array
 function generateTableHtml(array $columns, array $result): string
 {
     $html = '<h2 class="center">Print database</h2>' . "\r\n";
-    $html .= '<table style="width:90%; margin-left: auto; margin-right: auto;">' . "\r\n";
-    $html .= '    <thead>' . "\r\n";
-    $html .= '        <tr>' . "\r\n";
-    foreach ($columns as $column) {
-        $html .= '            <th>' . htmlspecialchars($column) . '</th>' . "\r\n";
+    $html .= '<p class="center">prints: ' . count($result) . '</p>' . "\r\n";
+
+    // The debug panel wraps the content in <pre class="break-all whitespace-pre-wrap">:
+    // reset word breaking and white space for the table, otherwise every cell is
+    // broken character by character. Only the long unique name may wrap.
+    $cell = 'padding: 0.25rem 0.75rem; border-bottom: 1px solid #e5e7eb; vertical-align: top;';
+    $fixed = $cell . ' white-space: nowrap;';
+    $align = [0 => 'right', 1 => 'center', 2 => 'center', 3 => 'left', 4 => 'left'];
+    $html .= '<table style="width: 100%; border-collapse: collapse; word-break: normal; white-space: normal;">';
+    $html .= '<thead><tr>';
+    foreach ($columns as $index => $column) {
+        $html .= '<th style="' . $fixed . ' text-align: ' . ($align[$index] ?? 'left') . ';">' . htmlspecialchars($column, ENT_QUOTES) . '</th>';
     }
-    $html .= '        </tr>' . "\r\n";
-    $html .= '    </thead>' . "\r\n";
+    $html .= '</tr></thead>';
+    $html .= '<tbody>';
     $count = 0;
-    $data = [];
-    $html .= '    <tbody>' . "\r\n";
-    foreach ($result as $row_number => $data) {
+    foreach ($result as $data) {
         $count++;
-        $html .= '        <tr>' . "\r\n";
-        $html .= '            <td class="end">' . $count . '</td>' . "\r\n";
-        $html .= '            <td class="center">' . $data[0] . '</td>' . "\r\n";
-        $html .= '            <td class="center">' . $data[1] . '</td>' . "\r\n";
-        $html .= '            <td class="center">' . $data[2] . '</td>' . "\r\n";
-        $html .= '            <td class="center">' . $data[3] . '</td>' . "\r\n";
-        $html .= '        </tr>' . "\r\n";
+        $value = fn (int $index): string => htmlspecialchars((string) ($data[$index] ?? ''), ENT_QUOTES);
+        $html .= '<tr>';
+        $html .= '<td style="' . $fixed . ' text-align: right;">' . $count . '</td>';
+        $html .= '<td style="' . $fixed . ' text-align: center;">' . $value(0) . '</td>';
+        $html .= '<td style="' . $fixed . ' text-align: center;">' . $value(1) . '</td>';
+        $html .= '<td style="' . $fixed . '">' . $value(2) . '</td>';
+        $html .= '<td style="' . $cell . ' width: 100%; word-break: break-all; color: #6b7280;">' . $value(3) . '</td>';
+        $html .= '</tr>';
     }
-    $html .= '    </tbody>' . "\r\n";
+    $html .= '</tbody>';
     $html .= '</table>' . "\r\n";
+
     return $html;
 }
 

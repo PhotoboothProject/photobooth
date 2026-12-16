@@ -54,15 +54,16 @@ class DebugPanel {
 
     async refreshContent() {
         if (this.autorefresh) {
-            await this.fetchContent();
+            await this.fetchContent(true);
         }
     }
 
-    async fetchContent() {
+    async fetchContent(refreshing = false) {
+        const navigationId = this.currentNavigationId;
         return fetch(
             environment.publicFolders.api +
                 '/serverInfo.php?content=' +
-                this.currentNavigationId +
+                navigationId +
                 '&' +
                 csrf.key +
                 '=' +
@@ -75,17 +76,35 @@ class DebugPanel {
                 return response.text();
             })
             .then((html) => {
+                if (navigationId !== this.currentNavigationId) {
+                    return;
+                }
+                const keepOpenProcesses = refreshing && navigationId === 'nav-serverprocesses';
+                const openProcesses = new Set();
+                if (keepOpenProcesses) {
+                    for (const details of this.debugContent.querySelectorAll('details[data-process-id][open]')) {
+                        openProcesses.add(details.dataset.processId);
+                    }
+                }
+                const { scrollLeft, scrollTop } = this.adminContent;
                 this.debugContent.innerHTML = '<pre class="break-all whitespace-pre-wrap">' + html + '</pre>';
-                if (
-                    ['nav-devlog', 'nav-remotebuzzerlog', 'nav-synctodrivelog'].indexOf(this.currentNavigationId) != -1
-                ) {
+                if (keepOpenProcesses) {
+                    for (const details of this.debugContent.querySelectorAll('details[data-process-id]')) {
+                        details.open = openProcesses.has(details.dataset.processId);
+                    }
+                }
+                if (['nav-devlog', 'nav-remotebuzzerlog', 'nav-synctodrivelog'].includes(navigationId)) {
                     this.adminContent.scrollTo(0, this.adminContent.scrollHeight);
+                } else if (refreshing && ['nav-serverprocesses', 'nav-printdb'].includes(navigationId)) {
+                    this.adminContent.scrollTo(scrollLeft, scrollTop);
                 } else {
                     this.adminContent.scrollTo(0, 0);
                 }
             })
             .catch((error) => {
-                this.debugContent.innerHTML = error;
+                if (navigationId === this.currentNavigationId) {
+                    this.debugContent.innerHTML = error;
+                }
             });
     }
 }
