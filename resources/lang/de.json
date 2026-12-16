@@ -28,6 +28,7 @@
   "available_version": "Verfügbar:",
   "back": "Zurück",
   "bootconfig": "config.txt",
+  "configurationChangedReload": "Die Konfiguration wurde seit dem Öffnen geändert. Bitte lade die Seite neu.",
   "busy": "Bild wird verarbeitet ...",
   "busyCollage": "Collage wird verarbeitet ...",
   "busyVideo": "Video wird verarbeitet ...",

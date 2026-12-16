@@ -74,6 +74,9 @@ $(function () {
             .then((data) => {
                 if (data.status === 'success') {
                     window.location.reload();
+                } else if (data.status === 'conflict') {
+                    $('.pageLoader').removeClass('isActive');
+                    alert(data.message);
                 } else {
                     photoboothTools.console.logDev(data.message);
                     window.location.reload();

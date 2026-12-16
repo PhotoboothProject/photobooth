@@ -123,6 +123,8 @@ if ($action === 'reset') {
     ]);
 } elseif ($action === 'config') {
     $logger->debug('Saving Photobooth configuration...');
+    $expectedRevision = is_scalar($data['configuration_revision'] ?? null) ? (string) $data['configuration_revision'] : '';
+    unset($data['configuration_revision']);
     $newConfig = ArrayUtility::mergeRecursive($defaultConfig, $data);
 
     $rootPath = PathUtility::getRootPath();
@@ -373,7 +375,15 @@ if ($action === 'reset') {
     }
 
     try {
-        $configurationService->update($newConfig);
+        $newConfig['textoncollage']['layout_text_positions'] = $config['textoncollage']['layout_text_positions'];
+        if (!$configurationService->update($newConfig, $expectedRevision)) {
+            http_response_code(409);
+            echo json_encode([
+                'status' => 'conflict',
+                'message' => LanguageService::getInstance()->translate('configurationChangedReload'),
+            ]);
+            exit;
+        }
         $logger->debug('New config saved.');
         echo json_encode([
             'status' => 'success',

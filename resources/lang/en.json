@@ -28,6 +28,7 @@
   "available_version": "Available:",
   "back": "Back",
   "bootconfig": "config.txt",
+  "configurationChangedReload": "The configuration changed after you opened this page. Please reload it.",
   "busy": "Processing ...",
   "busyCollage": "Processing collage ...",
   "busyVideo": "Processing video ...",
