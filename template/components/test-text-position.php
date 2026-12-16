@@ -15,7 +15,7 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
     ? readTestConfigurationRevision()
     : ConfigurationService::getInstance()->getConfigurationRevision();
 ?>
-<form method="post" id="test-text-position">
+<form method="post" id="test-text-position"<?=($allowTextOnlyPreview ?? false) ? ' data-text-only-preview' : ''?>>
     <input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['csrf'])?>">
     <input type="hidden" name="target" value="<?=htmlspecialchars($positionTarget)?>">
     <input type="hidden" name="configuration_revision" value="<?=htmlspecialchars($configurationRevision)?>">

@@ -119,6 +119,26 @@ final class CollageTest extends TestCase
             $this->assertSame('existing edit', file_get_contents($root . '/source-edit.jpg'));
             $this->assertSame($sourceHash, hash_file('sha256', $root . '/source.png'));
             $this->assertSame($placeholderHash, hash_file('sha256', $root . '/placeholder.png'));
+
+            $fullConfig = clone $collage;
+            $textConfig = clone $collage;
+            $fullPreview = Collage::renderCollagePreview($config, [$root . '/source.png'], ImageFilterEnum::NEGATE, $fullConfig, 'xy');
+            $this->assertIsArray($fullPreview);
+            $fullText = $fullPreview[1];
+            $textOnly = Collage::renderCollageTextPreview($config, $textConfig, 'xy');
+            $this->assertInstanceOf(\GdImage::class, $fullText);
+            $this->assertInstanceOf(\GdImage::class, $textOnly);
+            $this->assertSame([120, 80], [imagesx($textOnly), imagesy($textOnly)]);
+            $this->assertSame($fullConfig->textOnCollageLocationX, $textConfig->textOnCollageLocationX);
+            $this->assertSame($fullConfig->textOnCollageLocationY, $textConfig->textOnCollageLocationY);
+
+            $differentPixels = 0;
+            for ($y = 0; $y < 80; $y++) {
+                for ($x = 0; $x < 120; $x++) {
+                    $differentPixels += (int) (imagecolorat($fullText, $x, $y) !== imagecolorat($textOnly, $x, $y));
+                }
+            }
+            $this->assertSame(0, $differentPixels);
         } finally {
             Collage::reset();
             PathUtility::$rootPathCache = $previousRoot;

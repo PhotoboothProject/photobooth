@@ -11,6 +11,7 @@ use Photobooth\Processor\ImageProcessor;
 use Photobooth\Utility\ImageUtility;
 use Photobooth\Utility\PathUtility;
 use Photobooth\Service\ApplicationService;
+use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\LanguageService;
 use Photobooth\Service\LoggerService;
 use Symfony\Component\Filesystem\Filesystem;
@@ -58,15 +59,14 @@ try {
     $preHook = $processor !== null && method_exists($processor, 'preCollageProcessing');
     $postHook = $processor !== null && method_exists($processor, 'postCollageProcessing');
     $usesFileHooks = $preHook || $postHook;
-    $demoImages = ImageUtility::getDemoImages($config['collage']['limit'], random: false);
-    $vars['collageSrcImagePaths'] = $demoImages;
+    $allowTextOnlyPreview = !$usesFileHooks;
     if ($usesFileHooks) {
         if (!mkdir($workspace, 0700)) {
             throw new \RuntimeException('Failed to create a test collage workspace.');
         }
         $hookWorkspace = $workspace;
         $vars['collageSrcImagePaths'] = [];
-        foreach ($demoImages as $i => $image) {
+        foreach (ImageUtility::getDemoImages($config['collage']['limit'], random: false) as $i => $image) {
             $path = $hookWorkspace . DIRECTORY_SEPARATOR . $i . '_' . basename($image);
             if (!copy($image, $path)) {
                 throw new \Exception('Failed to copy image.');
@@ -85,12 +85,34 @@ try {
     if ($submittedText !== null) {
         $previewConfig['textoncollage']['layout_text_positions'][$positionTarget] = $submittedText;
     }
+    $centerText = readTestTextCenter();
+    if ($allowTextOnlyPreview && $submittedText !== null && $_POST['position_action'] === 'preview'
+        && ($_POST['preview_layer'] ?? '') === 'text'
+        && ConfigurationService::getInstance()->isCurrentRevision(readTestConfigurationRevision())
+    ) {
+        $captionConfig = clone $collageConfig;
+        $caption = Collage::renderCollageTextPreview($previewConfig, $captionConfig, $centerText);
+        if ($caption !== false && (string) imagesx($caption) === ($_POST['background_width'] ?? null)
+            && (string) imagesy($caption) === ($_POST['background_height'] ?? null)
+        ) {
+            $response = [
+                'src' => encodeTestPreviewImage($caption),
+                'x' => $captionConfig->textZoneMode ? (int) round($captionConfig->textZoneX) : $captionConfig->textOnCollageLocationX,
+                'y' => $captionConfig->textZoneMode ? (int) round($captionConfig->textZoneY) : $captionConfig->textOnCollageLocationY,
+            ];
+            header('Content-Type: application/json');
+            echo json_encode($response, JSON_THROW_ON_ERROR);
+            exit;
+        }
+        unset($caption);
+    }
+
     $rendered = Collage::renderCollagePreview(
         $previewConfig,
-        $vars['collageSrcImagePaths'],
+        $vars['collageSrcImagePaths'] ?? ImageUtility::getDemoImages($config['collage']['limit'], random: false),
         $vars['imageFilter'],
         $collageConfig,
-        readTestTextCenter(),
+        $centerText,
         compositeText: $postHook
     );
     if ($rendered === false) {

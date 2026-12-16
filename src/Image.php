@@ -962,7 +962,12 @@ class Image
 
     public static function createTextLayer(GdImage $image): GdImage
     {
-        $layer = imagecreatetruecolor(imagesx($image), imagesy($image));
+        return self::createTextLayerForSize(imagesx($image), imagesy($image));
+    }
+
+    private static function createTextLayerForSize(int $width, int $height): GdImage
+    {
+        $layer = imagecreatetruecolor($width, $height);
         if ($layer === false) {
             throw new \RuntimeException('Failed to create text layer.');
         }
@@ -978,7 +983,12 @@ class Image
 
     public function renderTextLayer(GdImage $image, string $center = '', int $repeatX = 0, int $repeatY = 0, int $positionLimit = 65535, ?array &$renderedBounds = null): GdImage
     {
-        $layer = self::createTextLayer($image);
+        return $this->renderTextLayerForSize(imagesx($image), imagesy($image), $center, $repeatX, $repeatY, $positionLimit, $renderedBounds);
+    }
+
+    public function renderTextLayerForSize(int $width, int $height, string $center = '', int $repeatX = 0, int $repeatY = 0, int $positionLimit = 65535, ?array &$renderedBounds = null): GdImage
+    {
+        $layer = self::createTextLayerForSize($width, $height);
         if ($center === '') {
             return $this->applyText($layer, $renderedBounds);
         }
@@ -993,11 +1003,10 @@ class Image
         $centerX = $this->textZoneMode ? $this->textZoneX : $this->fontLocationX;
         $centerY = $this->textZoneMode ? $this->textZoneY : $this->fontLocationY;
         if ($center !== 'y') {
-            $x = (int) round($centerX + (imagesx($image) - $left - $right - $repeatX) / 2);
+            $x = (int) round($centerX + ($width - $left - $right - $repeatX) / 2);
             $this->fontLocationX = $this->textZoneX = max(-$positionLimit, min($positionLimit, $x));
         }
         if ($center !== 'x') {
-            $height = imagesy($image);
             $margin = (int) ceil($height * self::PRINT_GUIDE_VERTICAL_BLEED) + 1;
             $offset = match ($center) {
                 'top' => $margin - $top - min(0, $repeatY),
@@ -1009,7 +1018,7 @@ class Image
         }
 
         unset($layer);
-        return $this->applyText(self::createTextLayer($image), $renderedBounds);
+        return $this->applyText(self::createTextLayerForSize($width, $height), $renderedBounds);
     }
 
     /**

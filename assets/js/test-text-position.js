@@ -79,11 +79,32 @@ async function updatePreview(center = '') {
         if (center) {
             data.set('center_text', center);
         }
+        if (positionText && positionForm.hasAttribute('data-text-only-preview')) {
+            data.set('preview_layer', 'text');
+            data.set('background_width', positionImage.naturalWidth);
+            data.set('background_height', positionImage.naturalHeight);
+        }
         const response = await window.fetch(positionForm.action, {
             method: 'POST',
             body: data,
             signal: request.signal
         });
+        if (response.ok && positionText && response.headers.get('Content-Type')?.startsWith('application/json')) {
+            const { src, x, y } = await response.json();
+            const nextText = new window.Image();
+            nextText.src = src;
+            await nextText.decode();
+            if (!request.signal.aborted) {
+                positionText.src = nextText.src;
+                positionText.style.transform = '';
+                positionImage.dataset.x = x;
+                positionImage.dataset.y = y;
+                if (center) {
+                    setPosition([x, y]);
+                }
+            }
+            return;
+        }
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const preview = page.querySelector('[data-preview-image]');
         const text = page.querySelector('[data-preview-text]');
