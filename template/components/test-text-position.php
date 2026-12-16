@@ -126,6 +126,9 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
         <?php endif; ?>
         <div class="flex flex-wrap gap-2 mt-4">
             <input type="hidden" name="position_action" value="save">
+            <a class="<?=ADMIN_SECONDARY_BUTTON_CLASSES?>" data-discard-position href="<?=htmlspecialchars(PathUtility::getPublicPath('test/' . $positionPage . '.php'))?>">
+                <?=htmlspecialchars($languageService->translate('configuration_discard_changes'))?>
+            </a>
             <button class="<?=ADMIN_BUTTON_CLASSES?> px-4 disabled:opacity-60 disabled:cursor-not-allowed" type="submit" data-save-position><?=$languageService->translate('save')?></button>
         </div>
         <?php if (http_response_code() === 409): ?>

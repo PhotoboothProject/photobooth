@@ -8,6 +8,7 @@ const sliders = positionForm.querySelectorAll('input[type="range"]');
 const axisValues = positionForm.querySelectorAll('[data-axis-value]');
 const demoImage = positionForm.elements.namedItem('demo_image');
 const saveButton = positionForm.querySelector('[data-save-position]');
+const discardLink = positionForm.querySelector('[data-discard-position]');
 let previewRequest;
 let previewTimer;
 let drag;
@@ -179,6 +180,12 @@ for (const button of positionForm.querySelectorAll('[data-center-text]')) {
     });
 }
 
+discardLink.addEventListener('click', (event) => {
+    if (saving) {
+        event.preventDefault();
+    }
+});
+
 positionForm.addEventListener('submit', (event) => {
     if (saveButton.disabled) {
         event.preventDefault();
@@ -186,12 +193,14 @@ positionForm.addEventListener('submit', (event) => {
     }
     cancelPreview();
     saving = true;
+    discardLink.setAttribute('aria-disabled', 'true');
     previewLoading.querySelector('span').textContent = previewLoading.dataset.saving;
     setPreviewBusy(true);
 });
 window.addEventListener('pageshow', (event) => {
     if (event.persisted && saving) {
         saving = false;
+        discardLink.removeAttribute('aria-disabled');
         previewLoading.querySelector('span').textContent = previewLoading.dataset.busy;
         setPreviewBusy(false);
     }

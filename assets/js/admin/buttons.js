@@ -3,6 +3,7 @@
 $(function () {
     // Highlight save button on form changes
     const $saveButton = $('#save-admin-btn');
+    const $pageLoader = $('.pageLoader');
     const initialSerialized = $('form').serialize();
 
     $(document).on('change input', 'form :input', function () {
@@ -13,6 +14,14 @@ $(function () {
         } else {
             $saveButton.removeClass('isDirty');
         }
+    });
+
+    $('#discard-admin-btn').on('click', function () {
+        if ($saveButton.prop('disabled') || $pageLoader.is('.isActive, [data-loading-config]')) {
+            return;
+        }
+        $pageLoader.addClass('isActive').find('label').text(this.form.dataset.loading);
+        window.location.reload();
     });
 
     $('#reset-btn').on('click', function (e) {
@@ -56,9 +65,12 @@ $(function () {
     $saveButton.on('click', async function (e) {
         e.preventDefault();
 
+        if ($pageLoader.is('.isActive, [data-loading-config]')) {
+            return;
+        }
+
         const form = this.form;
-        const $loader = $('.pageLoader');
-        $loader.addClass('isActive').find('label').text(form.dataset.saving);
+        $pageLoader.addClass('isActive').find('label').text(form.dataset.saving);
         this.disabled = true;
 
         const request = new AbortController();
@@ -87,7 +99,7 @@ $(function () {
             window.clearTimeout(timeout);
         }
 
-        $loader.removeClass('isActive');
+        $pageLoader.removeClass('isActive');
         this.disabled = false;
         alert(result?.message || form.dataset.saveError);
     });
