@@ -188,6 +188,10 @@ class PrintManagerService
 
     public static function getPrinters(): array
     {
+        if (!function_exists('exec')) {
+            return [];
+        }
+
         if (Environment::isWindows()) {
             exec('powershell.exe -NoProfile -NonInteractive -Command "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ConvertTo-Json -InputObject @(Get-Printer -ErrorAction Stop | Select-Object -ExpandProperty Name) -Compress" 2>NUL', $output, $status);
             $names = $status === 0 ? json_decode(implode("\n", $output), true) : null;

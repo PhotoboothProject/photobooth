@@ -32,6 +32,9 @@ $configurationService = ConfigurationService::getInstance();
 $defaultConfig = $configurationService->getDefaultConfiguration();
 
 $data = ArrayUtility::replaceBooleanValues($_POST);
+if (is_string($_POST['print']['printer'] ?? null)) {
+    $data['print']['printer'] = $_POST['print']['printer'];
+}
 $action = $data['type'] ?? null;
 
 // Reset
