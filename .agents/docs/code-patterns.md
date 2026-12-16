@@ -13,5 +13,11 @@
 
 ## UI
 
+- [api/settings.php](../../api/settings.php) sends configuration and environment data to the browser. Keep server-only values out of that response. Build JS endpoint URLs from `environment.publicFolders.api` so subdirectory installs work.
 - Trace config to its PHP template and JS or Sass consumer. Check rendered layout, input, or async behavior when affected.
 - Compare element positions with overlays shown and hidden. Check kiosk features at the usual viewport and a smaller one.
+
+## Capture and print
+
+- [Capture](../../api/capture.php) writes temporary media. For filename, format, or cleanup changes, trace [core.js](../../assets/js/core.js) through [image processing](../../api/applyEffects.php) or [video processing](../../api/applyVideoEffects.php). For collages, preserve the base filename and the per-shot filename used for previews and retakes.
+- For print limits, follow [print.php](../../api/print.php), [printDB.php](../../api/printDB.php), and [PrintManagerService](../../src/Service/PrintManagerService.php). History, counter, and lock are separate. Check the exact copy limit, unlock, and the `queued` response. A queued response does not add successful copies to history.
