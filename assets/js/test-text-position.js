@@ -3,13 +3,15 @@ const positionForm = document.querySelector('#test-text-position');
 const positionImage = positionForm.querySelector('[data-preview-image]');
 const positionText = positionForm.querySelector('[data-preview-text]');
 const previewStatus = positionForm.querySelector('[data-preview-status]');
+const previewLoading = positionForm.querySelector('[data-preview-loading]');
 const sliders = positionForm.querySelectorAll('input[type="range"]');
 const axisValues = positionForm.querySelectorAll('[data-axis-value]');
 const demoImage = positionForm.elements.namedItem('demo_image');
-const saveButton = positionForm.querySelector('button[name="position_action"]');
+const saveButton = positionForm.querySelector('[data-save-position]');
 let previewRequest;
 let previewTimer;
 let drag;
+let saving = false;
 
 function updateAxisValues() {
     for (const label of axisValues) {
@@ -46,16 +48,30 @@ function cancelPreview() {
     previewRequest?.abort();
 }
 
+function setPreviewBusy(busy, center = false) {
+    if (busy) {
+        positionImage.setAttribute('aria-busy', 'true');
+    } else {
+        positionImage.removeAttribute('aria-busy');
+    }
+    if (previewLoading) {
+        previewLoading.hidden = !busy;
+    }
+    saveButton.disabled = busy && (Boolean(previewLoading) || center);
+}
+
 async function updatePreview(center = '') {
+    if (saving) {
+        return;
+    }
     cancelPreview();
     if (!positionForm.checkValidity()) {
         return;
     }
     const request = new AbortController();
     previewRequest = request;
-    saveButton.disabled = Boolean(center);
     previewStatus.textContent = '';
-    positionImage.setAttribute('aria-busy', 'true');
+    setPreviewBusy(true, Boolean(center));
 
     try {
         const data = new window.FormData(positionForm);
@@ -125,9 +141,8 @@ async function updatePreview(center = '') {
             previewStatus.textContent = previewStatus.dataset.error;
         }
     } finally {
-        if (previewRequest === request) {
-            positionImage.removeAttribute('aria-busy');
-            saveButton.disabled = false;
+        if (previewRequest === request && !saving) {
+            setPreviewBusy(false);
         }
     }
 }
@@ -145,7 +160,25 @@ for (const button of positionForm.querySelectorAll('[data-center-text]')) {
     });
 }
 
-positionForm.addEventListener('submit', cancelPreview);
+positionForm.addEventListener('submit', (event) => {
+    if (saveButton.disabled) {
+        event.preventDefault();
+        return;
+    }
+    cancelPreview();
+    if (previewLoading) {
+        saving = true;
+        previewLoading.querySelector('span').textContent = previewLoading.dataset.saving;
+        setPreviewBusy(true);
+    }
+});
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted && saving) {
+        saving = false;
+        previewLoading.querySelector('span').textContent = previewLoading.dataset.busy;
+        setPreviewBusy(false);
+    }
+});
 positionForm.querySelector('[data-extend-by-frame]')?.addEventListener('change', () => updatePreview());
 positionForm.addEventListener('input', (event) => {
     if (event.target.matches('input[type="text"], input[type="number"]') && !event.isComposing) {
