@@ -138,6 +138,8 @@ if ($action === 'reset') {
     $expectedRevision = is_scalar($data['configuration_revision'] ?? null) ? (string) $data['configuration_revision'] : '';
     unset($data['configuration_revision']);
     $newConfig = ArrayUtility::mergeRecursive($defaultConfig, $data);
+    // Keep the raw text because the form parser converts the strings 'true' and 'false' to booleans.
+    $newConfig['ui']['custom_css'] = $_POST['ui']['custom_css'] ?? $config['ui']['custom_css'];
 
     $rootPath = PathUtility::getRootPath();
 

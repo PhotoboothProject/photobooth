@@ -52,6 +52,17 @@ class AdminInput
         ';
     }
 
+    public static function renderTextarea(array $setting, string $label): string
+    {
+        $id = $label . '-input';
+
+        return self::renderHeadline($label, $id) . '
+            <textarea id="' . $id . '"
+                class="w-full border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md p-3 font-mono"
+                name="' . $setting['name'] . '" rows="8" spellcheck="false" ' . self::buildAttributes($setting) . '>
+' . htmlspecialchars($setting['value'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</textarea>';
+    }
+
     public static function renderHidden(array $setting): string
     {
         return '<input type="hidden" name="' . $setting['name'] . '" value="' . $setting['value'] . '"/>';
@@ -650,7 +661,7 @@ class AdminInput
         ';
     }
 
-    protected static function renderHeadline(string $label): string
+    protected static function renderHeadline(string $label, string $inputId = ''): string
     {
         $languageService = LanguageService::getInstance();
 
@@ -664,7 +675,7 @@ class AdminInput
 
         return '
             <div class="tooltip adminSettingCard-header mb-3 relative flex items-center justify-between gap-2 pr-10 min-h-[32px]">
-                <label class="peer text-black text-md font-bold inline-flex items-center gap-2 cursor-help">
+                <label class="peer text-black text-md font-bold inline-flex items-center gap-2 cursor-help"' . ($inputId === '' ? '' : ' for="' . $inputId . '"') . '>
                     <span>' . $languageService->translate($label) . '</span>
                 </label>
                 ' . ($isThemeField ? '<span class="text-[10px] font-semibold uppercase tracking-wide text-brand-1">Theme</span>' : '') . '
