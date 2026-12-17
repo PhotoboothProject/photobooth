@@ -140,6 +140,8 @@ if ($action === 'reset') {
     $captionSettings = is_string($data['theme_caption_settings'] ?? null) ? json_decode($data['theme_caption_settings'], true) : null;
     unset($data['configuration_revision'], $data['theme_caption_settings']);
     $newConfig = ArrayUtility::mergeRecursive($defaultConfig, $data);
+    // Keep the raw text because the form parser converts the strings 'true' and 'false' to booleans.
+    $newConfig['ui']['custom_css'] = $_POST['ui']['custom_css'] ?? $config['ui']['custom_css'];
 
     $rootPath = PathUtility::getRootPath();
 

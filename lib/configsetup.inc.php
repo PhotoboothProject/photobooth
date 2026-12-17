@@ -61,7 +61,7 @@ use Photobooth\Utility\StartpageTextPosition;
  **                          the section is shown or not. Missing parameter defaults to 'expert'.
  **     * 'name': Matches the name of the config variable or array. For type 'button' this has no effect.
  **     * 'data-theme-field'
- **     * 'type': Values are 'input', 'number', 'range', 'color', 'hidden', 'checkbox', 'multi-select', 'select', 'button'. Defines the actual
+ **     * 'type': Values are 'input', 'textarea', 'number', 'range', 'color', 'hidden', 'checkbox', 'multi-select', 'select', 'button'. Defines the actual
  **               input type in the admin panel for this setting.
  **     * 'value': Value is a reference to the actual PB config (i.e. 'value' => $config['dev']['reload_on_error']) and pre-
  **                populates the current config value into the admin panel
@@ -3215,6 +3215,13 @@ return [
             'data-theme-field' => 'true',
             'placeholder' => $defaultConfig['colors']['gallery_button'],
             'value' => $config['colors']['gallery_button'],
+        ],
+        'ui_custom_css' => [
+            'view' => 'basic',
+            'type' => 'textarea',
+            'name' => 'ui[custom_css]',
+            'data-theme-field' => 'true',
+            'value' => $config['ui']['custom_css'],
         ],
         'icons_admin_back' => [
             'view' => 'expert',

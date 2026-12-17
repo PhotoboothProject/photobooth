@@ -8,6 +8,42 @@ use PHPUnit\Framework\TestCase;
 
 final class ConfigurationServiceTest extends TestCase
 {
+    public function testCustomCssCanBeSavedAndCleared(): void
+    {
+        $oldRoot = PathUtility::$rootPathCache;
+        $root = sys_get_temp_dir() . '/photobooth-config-' . bin2hex(random_bytes(6));
+        mkdir($root . '/config', 0700, true);
+        $file = $root . '/config/my.config.inc.php';
+        PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
+
+        try {
+            file_put_contents($file, "<?php return ['ui' => ['scale' => 125]];");
+            $service = new ConfigurationService();
+            $config = $service->getProcessedConfiguration();
+            self::assertSame('', $config['ui']['custom_css']);
+
+            $css = <<<'CSS'
+                body::after {
+                    content: 'Grüße \2605 & "</style>"';
+                }
+                CSS;
+            $config['ui']['custom_css'] = str_replace("\n", "\r\n", $css);
+            self::assertTrue($service->update($config, $service->getConfigurationRevision()));
+
+            $service = new ConfigurationService();
+            $config = $service->getProcessedConfiguration();
+            self::assertSame($css, $config['ui']['custom_css']);
+            $config['ui']['custom_css'] = '';
+            self::assertTrue($service->update($config, $service->getConfigurationRevision()));
+            self::assertSame('', (new ConfigurationService())->getConfiguration()['ui']['custom_css']);
+        } finally {
+            PathUtility::$rootPathCache = $oldRoot;
+            unlink($file);
+            rmdir($root . '/config');
+            rmdir($root);
+        }
+    }
+
     public function testStaleFormCannotOverwriteAChangeWithTheSameTimestamp(): void
     {
         $oldRoot = PathUtility::$rootPathCache;

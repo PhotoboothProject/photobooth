@@ -85,6 +85,17 @@ final class UiConfiguration
                 ->booleanNode('result_buttons')->defaultValue(true)->end()
                 ->booleanNode('decore_lines')->defaultValue(true)->end()
                 ->booleanNode('rounded_corners')->defaultValue(false)->end()
+                ->scalarNode('custom_css')
+                    ->defaultValue('')
+                    ->validate()
+                        ->always(static function (mixed $value): string {
+                            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
+                                throw new \InvalidArgumentException('Custom CSS must be UTF-8 text.');
+                            }
+                            return str_replace(["\r\n", "\r"], "\n", $value);
+                        })
+                        ->end()
+                    ->end()
             ->end();
     }
 }

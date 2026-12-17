@@ -14,7 +14,7 @@ $config['login']['username'] = 'secret';
 $config['login']['password'] = 'secret';
 $config['login']['pin'] = 'secret';
 $config['print']['unlock_requires_pin'] = ($config['login']['rental_pin'] ?? '') !== '';
-unset($config['login']['rental_pin']);
+unset($config['login']['rental_pin'], $config['ui']['custom_css']);
 $config['ftp']['username'] = 'secret';
 $config['ftp']['password'] = 'secret';
 

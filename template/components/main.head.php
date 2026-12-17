@@ -46,6 +46,9 @@ include PathUtility::getAbsolutePath('template/components/main.defaults.php');
     <link rel="stylesheet" href="<?=$assetService->getUrl('resources/css/framework.css')?>" />
     <?= $photoswipe && $config['gallery']['bottom_bar'] ? '<link rel="stylesheet" href="' . $assetService->getUrl('resources/css/photoswipe-bottom.css') . '"/>' : '' ?>
     <?= ThemeUtility::renderCustomUserStyle($config); ?>
+    <?php if (trim($config['ui']['custom_css']) !== ''): ?>
+        <link rel="stylesheet" href="<?= htmlspecialchars(PathUtility::getPublicPath('api/customCss.php')) ?>" />
+    <?php endif; ?>
     <?= is_file(PathUtility::getAbsolutePath('private/overrides.css')) ? '<link rel="stylesheet" href="' . $assetService->getUrl('private/overrides.css') . '"/>' : '' ?>
     <script src="<?=$assetService->getUrl('node_modules/jquery/dist/jquery.min.js')?>"></script>
     <style>

@@ -79,6 +79,7 @@ In the **Themes** card you can:
         - Custom collage layout JSON files for the theme's default and enabled layouts in the saved orientation.
         - A collage layout linked by a symbolic link is stored as a regular file under its configured layout name.
         - Private media and fonts referenced by the theme or those layouts.
+        - Copy files referenced only inside Custom CSS separately.
         - The folder structure inside the ZIP preserves the paths relative to the project root.
 
 - **Import** a theme
@@ -109,8 +110,16 @@ In the **Themes** card you can:
 - Older themes with a default layout and no enabled-layout list load that layout as the sole selection. Exporting an older theme can include its layout files if they are present on the source installation.
 - Older themes without collage caption positions keep the positions saved on the current installation. Saving a new theme also includes saved captions for any layouts you add after loading a theme.
 
+## Custom CSS
+
+Add CSS under **Admin → User Interface → Custom CSS**, directly above the icon settings. Save the configuration and reload Photobooth to apply it. Clear the field and save to remove those rules. The stylesheet applies to Photobooth pages such as the start screen and gallery.
+
+The field is included when you save or export a theme. Loading or importing a theme fills the field from that theme. Themes without the field clear it. Save the configuration to activate the loaded CSS.
+
+Photobooth loads the CSS after its standard styles and before `private/overrides.css`. Relative URLs in the field resolve from the `api/` directory. For example, use `url(../private/images/example.png)` for a local image.
+
 ## Event-specific CSS
 
 The main Photobooth page uses the saved current theme name as a slug on `<body>`. For example, `Summer Party` becomes `id="event-summer-party"`. Without a current theme name, the page uses the combined start screen title and subtitle. If all three fields are blank, the ID is `event`.
 
-Use selectors such as `#event-summer-party .stage--start` in `private/overrides.css`.
+Use selectors such as `#event-summer-party .stage--start` in the Custom CSS field or in `private/overrides.css`.
