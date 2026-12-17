@@ -1353,14 +1353,14 @@ const photoBooth = (function () {
         // if image is a video render the qr code as image (video should be displayed over this)
         const imageUrl = photoboothTools.isVideoFile(filename)
             ? environment.publicFolders.api + '/qrcode.php?filename=' + filename
-            : environment.publicFolders.images + '/' + filename;
+            : environment.publicFolders.images + '/' + filename + '?filter=' + imgFilter;
 
         const preloadImage = new Image();
         preloadImage.onload = () => {
             startPage.removeClass('stage--active');
 
             resultPage.css({
-                '--stage-background-image': `url(${imageUrl}?filter=${imgFilter})`
+                '--stage-background-image': `url(${imageUrl})`
             });
             resultPage.attr('data-img', filename);
             resultPage.addClass('stage--active');
@@ -1400,6 +1400,9 @@ const photoBooth = (function () {
             }
         };
 
+        preloadImage.onerror = () => {
+            api.errorPic({ error: 'Failed to load result image: ' + filename });
+        };
         preloadImage.src = imageUrl;
 
         api.takingPic = false;
