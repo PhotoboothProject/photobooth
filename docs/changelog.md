@@ -40,6 +40,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 
 **Bug fixes**
 
+- Collage shot previews now follow the live preview rotation.
 - Show an error if the result image fails to load after processing a photo or collage.
 - The print count appears below the gallery controls as soon as the gallery opens when gallery printing and a print limit are enabled.
 - Unlocking printing from the start page can show a notice configured under Print. It prompts for a PIN when a rental PIN is configured.
