@@ -78,7 +78,8 @@ function fetchCollageLayouts(orientation) {
             url: url,
             method: 'GET',
             cache: false,
-            dataType: 'json'
+            dataType: 'json',
+            timeout: 30000
         })
             .done(function (data) {
                 resolve(Array.isArray(data) ? data : []);

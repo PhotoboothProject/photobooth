@@ -8,6 +8,42 @@ use Symfony\Component\Filesystem\Filesystem;
 
 final class ThemeServiceTest extends TestCase
 {
+    public function testThemeCaptionPositionsOnlyOverrideTheLayoutsInTheTheme(): void
+    {
+        $local = [
+            'landscape:main' => ['locationx' => 10, 'locationy' => 20],
+            'landscape:extra' => ['locationx' => 30, 'locationy' => 40],
+            'portrait:main' => ['locationx' => 50, 'locationy' => 60],
+        ];
+        $theme = ['collage' => ['layout' => 'main']];
+        $this->assertSame($local, ThemeService::mergeCollageTextPositions($local, $theme));
+
+        $theme['textoncollage']['layout_text_positions'] = [];
+        $this->assertSame([
+            'landscape:extra' => ['locationx' => 30, 'locationy' => 40],
+            'portrait:main' => ['locationx' => 50, 'locationy' => 60],
+        ], ThemeService::mergeCollageTextPositions($local, $theme));
+
+        $theme['textoncollage']['layout_text_positions']['landscape:main'] = ['locationx' => 70, 'locationy' => 80];
+        $this->assertSame([
+            'landscape:main' => ['locationx' => 70, 'locationy' => 80],
+            'landscape:extra' => ['locationx' => 30, 'locationy' => 40],
+            'portrait:main' => ['locationx' => 50, 'locationy' => 60],
+        ], ThemeService::mergeCollageTextPositions($local, $theme));
+    }
+
+    public function testThemeWithoutRelativePhotoPositionKeepsTheLocalPosition(): void
+    {
+        $relative = ['x' => 20, 'y' => 50, 'width' => 200, 'height' => 100, 'scale_with_image' => true];
+        $current = ['locationx' => 20, 'locationy' => 50, 'relative_position' => $relative];
+        $target = ['locationx' => 20, 'locationy' => 50];
+
+        $this->assertSame($relative, ThemeService::getRelativePictureTextPosition($current, $target, ['textonpicture' => $target]));
+        $this->assertSame([], ThemeService::getRelativePictureTextPosition($current, $target, [
+            'textonpicture' => $target + ['relative_position' => []],
+        ]));
+    }
+
     public function testThemeTransfersCollageLayoutsAndTheirAssets(): void
     {
         $oldRoot = PathUtility::$rootPathCache;

@@ -170,20 +170,15 @@ if ($action === 'save') {
     }
 
     $captionSettings = is_string($body['caption_settings'] ?? null) ? json_decode($body['caption_settings'], true) : null;
-    $captionSettings = is_array($captionSettings) ? $captionSettings : ConfigurationService::getInstance()->getConfiguration();
+    $captionSettings = is_array($captionSettings) ? $captionSettings : [];
+    $current = ConfigurationService::getInstance()->getConfiguration();
     if (is_array($data['textonpicture'] ?? null)) {
-        $pictureSource = $captionSettings['textonpicture'] ?? [];
-        $position = ThemeService::getRelativePictureTextPosition(is_array($pictureSource) ? $pictureSource : [], $data['textonpicture']);
-        if ($position !== []) {
-            $data['textonpicture']['relative_position'] = $position;
-        } else {
-            unset($data['textonpicture']['relative_position']);
-        }
+        $data['textonpicture']['relative_position'] = ThemeService::getRelativePictureTextPosition($current['textonpicture'], $data['textonpicture'], $captionSettings);
     }
     if (is_array($data['collage'] ?? null) && is_array($data['textoncollage'] ?? [])) {
         $keys = ThemeService::getCollageTextPositionKeys($data['collage']);
-        $positions = $captionSettings['textoncollage']['layout_text_positions'] ?? [];
-        $data['textoncollage']['layout_text_positions'] = is_array($positions) ? array_intersect_key($positions, array_fill_keys($keys, true)) : [];
+        $positions = ThemeService::mergeCollageTextPositions($current['textoncollage']['layout_text_positions'], $captionSettings);
+        $data['textoncollage']['layout_text_positions'] = array_intersect_key($positions, array_fill_keys($keys, true));
     }
 
     $themeService->save($name, $data);

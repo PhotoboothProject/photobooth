@@ -151,8 +151,29 @@ class ThemeService
         return array_map(static fn (string $id): string => Collage::getTextPositionKey($id, $orientation), self::getLayoutIds($collage));
     }
 
-    public static function getRelativePictureTextPosition(array $source, array $target): array
+    public static function mergeCollageTextPositions(array $positions, array $theme): array
     {
+        $collage = $theme['collage'] ?? null;
+        $transferred = $theme['textoncollage']['layout_text_positions'] ?? null;
+        if (is_array($collage) && is_array($transferred)) {
+            foreach (self::getCollageTextPositionKeys($collage) as $key) {
+                if (is_array($transferred[$key] ?? null)) {
+                    $positions[$key] = $transferred[$key];
+                } else {
+                    unset($positions[$key]);
+                }
+            }
+        }
+
+        return $positions;
+    }
+
+    public static function getRelativePictureTextPosition(array $source, array $target, array $theme): array
+    {
+        $themePicture = $theme['textonpicture'] ?? [];
+        if (is_array($themePicture['relative_position'] ?? null)) {
+            $source = $themePicture;
+        }
         $position = is_array($source['relative_position'] ?? null) ? $source['relative_position'] : [];
         foreach (['x', 'y'] as $axis) {
             $key = 'location' . $axis;

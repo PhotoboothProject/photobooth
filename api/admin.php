@@ -389,25 +389,14 @@ if ($action === 'reset') {
     }
 
     try {
-        $pictureSource = $captionSettings['textonpicture'] ?? $config['textonpicture'];
-        $relativePosition = ThemeService::getRelativePictureTextPosition(is_array($pictureSource) ? $pictureSource : [], $newConfig['textonpicture']);
+        $captionSettings = is_array($captionSettings) ? $captionSettings : [];
+        $relativePosition = ThemeService::getRelativePictureTextPosition($config['textonpicture'], $newConfig['textonpicture'], $captionSettings);
         if ($relativePosition !== []) {
             $newConfig['textonpicture']['relative_position'] = $relativePosition;
         } else {
             unset($newConfig['textonpicture']['relative_position']);
         }
-        $positions = $config['textoncollage']['layout_text_positions'];
-        if (is_array($captionSettings['collage'] ?? null)) {
-            $transferred = $captionSettings['textoncollage']['layout_text_positions'] ?? [];
-            foreach (ThemeService::getCollageTextPositionKeys($captionSettings['collage']) as $key) {
-                if (isset($transferred[$key]) && is_array($transferred[$key])) {
-                    $positions[$key] = $transferred[$key];
-                } else {
-                    unset($positions[$key]);
-                }
-            }
-        }
-        $newConfig['textoncollage']['layout_text_positions'] = $positions;
+        $newConfig['textoncollage']['layout_text_positions'] = ThemeService::mergeCollageTextPositions($config['textoncollage']['layout_text_positions'], $captionSettings);
         if (!$configurationService->update($newConfig, $expectedRevision)) {
             http_response_code(409);
             echo json_encode([

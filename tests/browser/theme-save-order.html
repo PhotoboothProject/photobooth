@@ -21,6 +21,9 @@
             <option value="top_right">Top right</option>
             <option value="bottom_left">Bottom left</option>
         </select>
+        <select name="collage[layout]" data-theme-field="true">
+            <option value="default-layout">Default Layout</option>
+        </select>
         <select id="theme-select"></select>
         <button id="theme-save-btn" type="button">Save theme</button>
         <button id="theme-load-btn" type="button">Load theme</button>
@@ -48,6 +51,8 @@
         let themeRequest;
         let themeLoad;
         let savedTheme;
+        let layoutRequest;
+        let layoutTimeout;
         const initialList = $.Deferred();
         let firstList = true;
         let finishConfigRequest;
@@ -55,7 +60,11 @@
         const savedNames = [];
         const feedback = [];
         window.alert = (message) => feedback.push(message);
-        $.ajax = ({ data }) => {
+        $.ajax = ({ data, url, timeout }) => {
+            if (url.includes('/getCollageLayouts.php')) {
+                layoutTimeout = timeout;
+                return (layoutRequest = $.Deferred());
+            }
             if (data.action === 'list') {
                 if (firstList) {
                     firstList = false;
@@ -92,6 +101,7 @@
                 const themeSaveButton = document.querySelector('#theme-save-btn');
                 const configSaveButton = document.querySelector('#save-admin-btn');
                 try {
+                    layoutRequest.resolve([{ id: 'default-layout' }]);
                     if (firstList || !$('.pageLoader').is('[data-loading-config]')) {
                         throw new Error('The initial loader must remain visible while themes are loading');
                     }
@@ -173,6 +183,7 @@
                     themeLoad.resolve({
                         status: 'success',
                         theme: {
+                            collage: { layout: 'theme-layout' },
                             screensaver: { text_position: 'top-center' },
                             start_screen: {
                                 qr_visible: true,
@@ -182,9 +193,17 @@
                             }
                         }
                     });
+                    await waitUntil(() => layoutRequest.state() === 'pending');
+                    if (!Number.isFinite(layoutTimeout) || layoutTimeout <= 0) {
+                        throw new Error('Refreshing collage layouts must have a request deadline');
+                    }
+                    layoutRequest.reject(null, 'timeout');
                     await waitUntil(() => !$('.pageLoader').hasClass('isActive'));
                     if ($('#theme-name').val() !== 'old-theme' || $('.pageLoader').hasClass('isActive')) {
                         throw new Error('Loading a theme must fill its name and clear the loader');
+                    }
+                    if ($('select[name="collage[layout]"]').val() !== 'theme-layout') {
+                        throw new Error('A layout refresh timeout must still apply the theme layout');
                     }
                     const screensaverPosition = $('select[name="screensaver[text_position]"]');
                     if (screensaverPosition.val() !== 'top-center') {

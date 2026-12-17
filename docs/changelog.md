@@ -43,6 +43,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Unlocking printing from the start page can show a notice configured under Print. It prompts for a PIN when a rental PIN is configured.
 - Admin themes: wait for a theme save to finish before saving the configuration, so the new theme name is saved correctly (@reloxx13).
 - Theme ZIPs carry custom collage layouts and their assets. Saved themes also restore the collage layout selection and text positioning for photos and collages.
+- Loading older themes preserves saved caption settings. An unresponsive layout lookup no longer blocks the theme form indefinitely.
 - Themes now save and restore the screensaver text position and the start screen QR code settings.
 - Screensaver folder mode: support folder names containing parentheses or apostrophes on initial display and image changes (@reloxx13).
 - GPhoto2 webcam setup: install the required `ffmpeg` dependency (@reloxx13).

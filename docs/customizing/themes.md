@@ -106,6 +106,7 @@ In the **Themes** card you can:
 - After loading a theme, you still have to **save the configuration** in the admin panel to write the values back to `my.config.inc.php`.
 - To include text positions just changed in the photo or collage test, reopen the admin panel and save the theme before exporting it.
 - Older themes with a default layout and no enabled-layout list load that layout as the sole selection. Exporting an older theme can include its layout files if they are present on the source installation.
+- Older themes without collage caption positions keep the positions saved on the current installation. Saving a new theme also includes saved captions for any layouts you add after loading a theme.
 
 ## Event-specific CSS
 
