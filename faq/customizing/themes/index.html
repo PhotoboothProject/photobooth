@@ -193,6 +193,7 @@ Typical examples include:</p>
 <li>Logo visibility, path and position</li>
 <li>Startpage text placement such as <code>ui.startpage_text_position</code></li>
 <li>Picture/collage specific appearance options (polaroid effect, text overlays, placeholders, …)</li>
+<li>Collage layout selection and the text positions saved for those layouts in the collage test. Relative text positioning and font scaling from the photo test are saved with the photo text settings.</li>
 </ul>
 <h2 id="how-themes-are-stored">How themes are stored</h2>
 <p>Themes are stored as JSON files in <code>private/themes</code>.</p>
@@ -252,7 +253,9 @@ Typical examples include:</p>
 <li>Click <strong>Export</strong>.</li>
 <li>A ZIP is downloaded containing:<ul>
 <li><code>private/themes/&lt;theme-name&gt;.theme.config.json</code></li>
-<li>All files referenced by the theme (for example background images, frames, logos) from <code>private/</code> and <code>resources/</code>.</li>
+<li>Custom collage layout JSON files for the theme's default and enabled layouts in the saved orientation.</li>
+<li>A collage layout linked by a symbolic link is stored as a regular file under its configured layout name.</li>
+<li>Private media and fonts referenced by the theme or those layouts.</li>
 <li>The folder structure inside the ZIP preserves the paths relative to the project root.</li>
 </ul>
 </li>
@@ -262,9 +265,10 @@ Typical examples include:</p>
 <p><strong>Import</strong> a theme</p>
 <ul>
 <li>Click <strong>Import</strong> and choose a ZIP created by the export feature.</li>
-<li>The theme name is taken from the <code>.theme.config.json</code> filename inside the ZIP.</li>
+<li>The theme name is taken from the <code>.theme.config.json</code> filename inside the ZIP. Edit the theme name field before importing to choose a different name.</li>
 <li>If a theme with the same name already exists, it is overwritten.</li>
-<li>The ZIP is unpacked into the project preserving its contained folder structure (only <code>private/</code> and <code>resources/</code> are written).</li>
+<li>The ZIP restores the private assets and collage layouts at their project-relative paths. Assets and layouts with the same paths are overwritten.</li>
+<li>The import stops if Photobooth would use a local layout in place of an imported layout with the same ID. This follows the same layout lookup and fallback rules as collage rendering.</li>
 <li>The imported theme shows up in the dropdown and will be applied immediately.</li>
 </ul>
 </li>
@@ -290,6 +294,9 @@ Typical examples include:</p>
 <ul>
 <li>Loading a theme updates the corresponding settings in the admin form.</li>
 <li>After loading a theme, you still have to <strong>save the configuration</strong> in the admin panel to write the values back to <code>my.config.inc.php</code>.</li>
+<li>To include text positions just changed in the photo or collage test, reopen the admin panel and save the theme before exporting it.</li>
+<li>Older themes with a default layout and no enabled-layout list load that layout as the sole selection. Exporting an older theme can include its layout files if they are present on the source installation.</li>
+<li>Older themes without collage caption positions keep the positions saved on the current installation. Saving a new theme also includes saved captions for any layouts you add after loading a theme.</li>
 </ul>
 <h2 id="event-specific-css">Event-specific CSS</h2>
 <p>The main Photobooth page uses the saved current theme name as a slug on <code>&lt;body&gt;</code>. For example, <code>Summer Party</code> becomes <code>id="event-summer-party"</code>. Without a current theme name, the page uses the combined start screen title and subtitle. If all three fields are blank, the ID is <code>event</code>.</p>
