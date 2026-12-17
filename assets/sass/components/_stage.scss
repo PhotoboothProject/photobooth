@@ -123,6 +123,7 @@
     left: 0;
     background: center center no-repeat;
     background-size: contain;
+    rotate: var(--preview-rotation);
     &.flip-horizontal {
       scale: -1 1;
     }
