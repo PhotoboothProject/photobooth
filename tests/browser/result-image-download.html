@@ -5,6 +5,9 @@
     <div class="stage" data-stage="start"></div>
     <div class="stage stage--active" data-stage="loader"></div>
     <div class="stage" data-stage="result"></div>
+    <div id="filternav" class="sidenav">
+        <button class="sidenav-list-item" data-filter="grayscale">Grayscale</button>
+    </div>
     <div id="galimages"></div>
     <pre id="result">Running…</pre>
     <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
@@ -18,6 +21,8 @@
             ui: {},
             screensaver: {},
             filters: { defaults: 'plain' },
+            get_request: {},
+            icons: { spinner: 'spinner' },
             print: {},
             qr: {},
             gallery: { enabled: true },
@@ -31,9 +36,14 @@
             }
         };
         const photoboothTools = {
-            console: { logDev() {} },
+            console: { log() {}, logDev() {} },
             overlay: { close() {} },
             modal: { close() {} },
+            getTranslation: (key) => key,
+            ajaxWithCsrf: ({ data }) =>
+                $.Deferred()
+                    .resolve({ file: data.file, images: [data.file] })
+                    .promise(),
             isVideoFile: () => false
         };
         const rotaryController = { focusSet() {} };
@@ -49,10 +59,30 @@
             const loader = document.querySelector('[data-stage="loader"]');
             const gallery = document.getElementById('galimages');
 
+            function renderGalleryTile(render, previousTile) {
+                return new Promise((resolve, reject) => {
+                    const observer = new MutationObserver(() => {
+                        const link = Array.from(gallery.children).find((child) => child !== previousTile);
+                        if (link && stage.classList.contains('stage--active')) {
+                            observer.disconnect();
+                            clearTimeout(timeout);
+                            resolve(link);
+                        }
+                    });
+                    const timeout = setTimeout(() => {
+                        observer.disconnect();
+                        reject(new Error('Result and gallery tile did not appear'));
+                    }, 5000);
+                    observer.observe(gallery, { childList: true });
+                    observer.observe(stage, { attributes: true });
+                    render();
+                });
+            }
+
             try {
                 for (const [number, useThumb] of [
-                    ['01', false],
-                    ['02', true]
+                    ['01', true],
+                    ['02', false]
                 ]) {
                     const filename = `seal-station-norddeich-${number}.jpg`;
                     const original = new URL(`${environment.publicFolders.images}/${filename}`, location.href);
@@ -63,23 +93,7 @@
                     stage.classList.remove('stage--active');
                     loader.classList.add('stage--active');
 
-                    const tile = await new Promise((resolve, reject) => {
-                        const observer = new MutationObserver(() => {
-                            const link = gallery.querySelector('a');
-                            if (link && stage.classList.contains('stage--active')) {
-                                observer.disconnect();
-                                clearTimeout(timeout);
-                                resolve(link);
-                            }
-                        });
-                        const timeout = setTimeout(() => {
-                            observer.disconnect();
-                            reject(new Error('Result and gallery tile did not appear'));
-                        }, 5000);
-                        observer.observe(gallery, { childList: true });
-                        observer.observe(stage, { attributes: true });
-                        photoBooth.renderPic(filename, [filename]);
-                    });
+                    const tile = await renderGalleryTile(() => photoBooth.renderPic(filename, [filename]));
 
                     if (loader.classList.contains('stage--active') || tile.href !== original.href) {
                         throw new Error(
@@ -103,7 +117,20 @@
                         );
                     }
                 }
-                result.textContent = 'PASS: One full-size result download with and without a gallery thumbnail';
+
+                const previousTile = gallery.firstElementChild;
+                const filteredTile = await renderGalleryTile(
+                    () => document.querySelector('[data-filter="grayscale"]').click(),
+                    previousTile
+                );
+                if (gallery.children.length !== 1 || filteredTile.href !== previousTile.href) {
+                    throw new Error('Changing the filter should replace the gallery tile for the same photo');
+                }
+                if (filteredTile.querySelector('img').src !== `${previousTile.href}?filter=grayscale`) {
+                    throw new Error('The gallery tile should show the newly filtered result');
+                }
+
+                result.textContent = 'PASS: One full-size result download and one gallery tile after a filter change';
             } catch (error) {
                 result.textContent = 'FAIL: ' + error.message;
                 throw error;

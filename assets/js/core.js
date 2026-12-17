@@ -1490,7 +1490,12 @@ const photoBooth = (function () {
             linkElement.attr('data-med', thumbUrl);
             linkElement.attr('data-med-size', thumbnail.width + 'x' + thumbnail.height);
 
-            if (config.gallery.newest_first) {
+            const galleryHref = linkElement.prop('href');
+            const existingTiles = galimages.children('a').filter((_, tile) => tile.href === galleryHref);
+            if (existingTiles.length) {
+                existingTiles.first().replaceWith(linkElement);
+                existingTiles.slice(1).remove();
+            } else if (config.gallery.newest_first) {
                 linkElement.prependTo(galimages);
             } else {
                 linkElement.appendTo(galimages);
