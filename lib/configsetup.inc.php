@@ -533,6 +533,7 @@ return [
             'view' => 'basic',
             'type' => 'checkbox',
             'name' => 'start_screen[qr_visible]',
+            'data-theme-field' => 'true',
             'value' => $config['start_screen']['qr_visible'],
         ],
         'start_screen_qr_url' => [
@@ -540,6 +541,7 @@ return [
             'type' => 'input',
             'placeholder' => 'https://example.com/gallery',
             'name' => 'start_screen[qr_url]',
+            'data-theme-field' => 'true',
             'value' => htmlentities($config['start_screen']['qr_url'] ?? ''),
         ],
         'start_screen_qr_text' => [
@@ -547,12 +549,14 @@ return [
             'type' => 'input',
             'placeholder' => $defaultConfig['start_screen']['qr_text'],
             'name' => 'start_screen[qr_text]',
+            'data-theme-field' => 'true',
             'value' => htmlentities($config['start_screen']['qr_text'] ?? ''),
         ],
         'start_screen_qr_position' => [
             'view' => 'basic',
             'type' => 'select',
             'name' => 'start_screen[qr_position]',
+            'data-theme-field' => 'true',
             'options' => [
                 'top_right' => 'Top Right',
                 'top_left' => 'Top Left',
@@ -670,10 +674,11 @@ return [
             'unit'             => 'empty',
         ],
         'screensaver_text_position' => [
-            'view'   => 'basic',
-            'type'   => 'select',
-            'name'   => 'screensaver[text_position]',
-            'value'  => $config['screensaver']['text_position'],
+            'view' => 'basic',
+            'type' => 'select',
+            'name' => 'screensaver[text_position]',
+            'data-theme-field' => 'true',
+            'value' => $config['screensaver']['text_position'],
             'options' => [
                 'top-center' => 'Top Center',
                 'center' => 'Center',
@@ -1085,6 +1090,7 @@ return [
             'view' => 'advanced',
             'type' => 'checkbox',
             'name' => 'collage[allow_selection]',
+            'data-theme-field' => 'true',
             'value' => $config['collage']['allow_selection'],
         ],
         'collage_layouts_enabled' => [

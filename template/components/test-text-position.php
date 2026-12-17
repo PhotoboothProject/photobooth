@@ -40,7 +40,7 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
                 <img data-preview-text src="<?=htmlspecialchars($previewTextUrl)?>" alt="" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">
             <?php endif; ?>
             <?php if ($positionEditable): ?>
-                <div class="absolute inset-0 z-20 pointer-events-none" data-preview-loading data-busy="<?=htmlspecialchars($languageService->translate('busy'))?>" data-saving="<?=htmlspecialchars($languageService->translate('saving'))?>" hidden>
+                <div class="absolute inset-0 z-20 pointer-events-none" data-preview-loading data-busy="<?=htmlspecialchars($languageService->translate('busy'))?>" data-saving="<?=htmlspecialchars($languageService->translate('saving'))?>" data-loading="<?=htmlspecialchars($languageService->translate('configuration_loading'))?>" hidden>
                     <div class="grid h-full place-items-center bg-black/30">
                         <div class="flex items-center gap-2 rounded-md bg-white px-4 py-2 text-sm text-brand-1">
                             <?=getLoader()?>

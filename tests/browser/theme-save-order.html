@@ -5,6 +5,25 @@
     <form data-saving="saving" data-save-error="saveerror">
         <input type="hidden" name="theme[current]" value="old-theme" />
         <input id="theme-name" value="old-theme" />
+        <select name="screensaver[text_position]" data-theme-field="true">
+            <option value="top-center">Top Center</option>
+            <option value="center">Center</option>
+            <option value="bottom-center" selected>Bottom Center</option>
+        </select>
+        <label class="adminCheckbox">
+            <input type="checkbox" name="start_screen[qr_visible]" data-theme-field="true" />
+            <span class="adminCheckbox-true hidden">On</span>
+            <span class="adminCheckbox-false">Off</span>
+        </label>
+        <input name="start_screen[qr_url]" data-theme-field="true" value="https://example.com/old" />
+        <input name="start_screen[qr_text]" data-theme-field="true" value="Old QR" />
+        <select name="start_screen[qr_position]" data-theme-field="true">
+            <option value="top_right">Top right</option>
+            <option value="bottom_left">Bottom left</option>
+        </select>
+        <select name="collage[layout]" data-theme-field="true">
+            <option value="default-layout">Default Layout</option>
+        </select>
         <select id="theme-select"></select>
         <button id="theme-save-btn" type="button">Save theme</button>
         <button id="theme-load-btn" type="button">Load theme</button>
@@ -31,6 +50,9 @@
         };
         let themeRequest;
         let themeLoad;
+        let savedTheme;
+        let layoutRequest;
+        let layoutTimeout;
         const initialList = $.Deferred();
         let firstList = true;
         let finishConfigRequest;
@@ -38,7 +60,11 @@
         const savedNames = [];
         const feedback = [];
         window.alert = (message) => feedback.push(message);
-        $.ajax = ({ data }) => {
+        $.ajax = ({ data, url, timeout }) => {
+            if (url.includes('/getCollageLayouts.php')) {
+                layoutTimeout = timeout;
+                return (layoutRequest = $.Deferred());
+            }
             if (data.action === 'list') {
                 if (firstList) {
                     firstList = false;
@@ -49,6 +75,7 @@
             if (data.action === 'get') {
                 return (themeLoad = $.Deferred());
             }
+            savedTheme = JSON.parse(data).theme;
             return (themeRequest = $.Deferred());
         };
         window.fetch = (_url, options) => {
@@ -58,6 +85,7 @@
             });
         };
     </script>
+    <script src="../../assets/js/admin/index.js"></script>
     <script src="../../assets/js/admin/buttons.js"></script>
     <script src="../../assets/js/admin/themes.js"></script>
     <script>
@@ -73,6 +101,7 @@
                 const themeSaveButton = document.querySelector('#theme-save-btn');
                 const configSaveButton = document.querySelector('#save-admin-btn');
                 try {
+                    layoutRequest.resolve([{ id: 'default-layout' }]);
                     if (firstList || !$('.pageLoader').is('[data-loading-config]')) {
                         throw new Error('The initial loader must remain visible while themes are loading');
                     }
@@ -84,6 +113,17 @@
 
                     $('#theme-name').val('new-theme');
                     themeSaveButton.click();
+                    if (savedTheme?.screensaver?.text_position !== 'bottom-center') {
+                        throw new Error('Saving a theme must include the screensaver text position');
+                    }
+                    if (
+                        savedTheme?.start_screen?.qr_visible !== 'false' ||
+                        savedTheme.start_screen.qr_url !== 'https://example.com/old' ||
+                        savedTheme.start_screen.qr_text !== 'Old QR' ||
+                        savedTheme.start_screen.qr_position !== 'top_right'
+                    ) {
+                        throw new Error('Saving a theme must include all start screen QR settings');
+                    }
                     configSaveButton.click();
                     if (savedNames.length !== 0) {
                         throw new Error('Configuration submitted before the theme response: ' + savedNames[0]);
@@ -140,10 +180,54 @@
                     if (savedNames.length !== 2) {
                         throw new Error('Configuration must wait for the theme request');
                     }
-                    themeLoad.resolve({ status: 'success', theme: {} });
+                    themeLoad.resolve({
+                        status: 'success',
+                        theme: {
+                            collage: { layout: 'theme-layout' },
+                            screensaver: { text_position: 'top-center' },
+                            start_screen: {
+                                qr_visible: true,
+                                qr_url: 'https://example.com/new',
+                                qr_text: 'New QR',
+                                qr_position: 'bottom_left'
+                            }
+                        }
+                    });
+                    await waitUntil(() => layoutRequest.state() === 'pending');
+                    if (!Number.isFinite(layoutTimeout) || layoutTimeout <= 0) {
+                        throw new Error('Refreshing collage layouts must have a request deadline');
+                    }
+                    layoutRequest.reject(null, 'timeout');
                     await waitUntil(() => !$('.pageLoader').hasClass('isActive'));
                     if ($('#theme-name').val() !== 'old-theme' || $('.pageLoader').hasClass('isActive')) {
                         throw new Error('Loading a theme must fill its name and clear the loader');
+                    }
+                    if ($('select[name="collage[layout]"]').val() !== 'theme-layout') {
+                        throw new Error('A layout refresh timeout must still apply the theme layout');
+                    }
+                    const screensaverPosition = $('select[name="screensaver[text_position]"]');
+                    if (screensaverPosition.val() !== 'top-center') {
+                        throw new Error('Loading a theme must apply the saved screensaver text position');
+                    }
+                    const hasLoadedQr = () =>
+                        $('input[name="start_screen[qr_visible]"]').is(':checked') &&
+                        !$('.adminCheckbox-true').hasClass('hidden') &&
+                        $('input[name="start_screen[qr_url]"]').val() === 'https://example.com/new' &&
+                        $('input[name="start_screen[qr_text]"]').val() === 'New QR' &&
+                        $('select[name="start_screen[qr_position]"]').val() === 'bottom_left';
+                    if (!hasLoadedQr()) {
+                        throw new Error('Loading a theme must apply the saved start screen QR settings');
+                    }
+                    $('#theme-load-btn').trigger('click');
+                    themeLoad.resolve({ status: 'success', theme: {} });
+                    await waitUntil(() => !$('.pageLoader').hasClass('isActive'));
+                    if (screensaverPosition.val() !== 'top-center') {
+                        throw new Error(
+                            'Loading a theme without a screensaver text position must keep the current value'
+                        );
+                    }
+                    if (!hasLoadedQr()) {
+                        throw new Error('Loading a theme without QR settings must keep the current QR settings');
                     }
                     $('#theme-load-btn').trigger('click');
                     themeLoad.reject();
@@ -155,7 +239,7 @@
                     ) {
                         throw new Error('A failed theme request must clear the loader and unlock the load button');
                     }
-                    result.textContent = 'PASS: theme loading, save ordering and configuration failure handling';
+                    result.textContent = 'PASS: theme loading, save ordering, screensaver and start screen QR settings';
                 } catch (error) {
                     result.textContent = 'FAIL: ' + error.message;
                     throw error;
