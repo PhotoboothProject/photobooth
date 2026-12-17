@@ -1345,18 +1345,15 @@ const photoBooth = (function () {
                 }
             });
 
-        // gallery doesn't support videos atm
-        if (!photoboothTools.isVideoFile(filename)) {
-            api.addImage(filename);
-        }
-
-        // if image is a video render the qr code as image (video should be displayed over this)
-        const imageUrl = photoboothTools.isVideoFile(filename)
+        const isVideo = photoboothTools.isVideoFile(filename);
+        const imageUrl = isVideo
             ? environment.publicFolders.api + '/qrcode.php?filename=' + filename
             : environment.publicFolders.images + '/' + filename + '?filter=' + imgFilter;
 
         const preloadImage = new Image();
         preloadImage.onload = () => {
+            preloadImage.onload = null;
+            preloadImage.onerror = null;
             startPage.removeClass('stage--active');
 
             resultPage.css({
@@ -1398,6 +1395,10 @@ const photoBooth = (function () {
             if (!filternav.hasClass('sidenav--open')) {
                 rotaryController.focusSet(resultPage);
             }
+
+            if (!isVideo) {
+                api.addImage(filename, preloadImage);
+            }
         };
 
         preloadImage.onerror = () => {
@@ -1423,33 +1424,40 @@ const photoBooth = (function () {
         api.screensaver.resetTimer();
     };
 
-    api.addImage = function (imageName) {
+    api.addImage = function (imageName, loadedImage) {
         if (!config.gallery.enabled) {
             return;
         }
+        const imageUrl = environment.publicFolders.images + '/' + imageName;
         const useThumb = config.gallery.use_thumb;
-        const thumbImg = new Image();
-        const bigImg = new Image();
-        let thumbSize = '';
-        let bigSize = '';
-        let bigSizeW = '';
-        let bigSizeH = '';
-        const maxSizeW = config.gallery.picture_width || 800;
-        const maxSizeH = config.gallery.picture_height || 600;
+        const thumbUrl = useThumb ? environment.publicFolders.thumbs + '/' + imageName : imageUrl;
 
-        let imgtoLoad = 2;
+        if (loadedImage) {
+            loadThumbnail(loadedImage);
+        } else {
+            const image = new Image();
+            image.addEventListener('load', () => loadThumbnail(image), { once: true });
+            image.src = imageUrl;
+        }
 
-        thumbImg.onload = function () {
-            thumbSize = this.width + 'x' + this.height;
-            if (--imgtoLoad === 0) {
-                allLoaded();
+        function loadThumbnail(image) {
+            if (!useThumb) {
+                appendGalleryImage(image, image);
+                return;
             }
-        };
 
-        bigImg.onload = function () {
-            bigSizeW = this.width;
-            bigSizeH = this.height;
-            bigSize = bigSizeW + 'x' + bigSizeH;
+            const thumbnail = new Image();
+            thumbnail.addEventListener('load', () => appendGalleryImage(image, thumbnail), { once: true });
+            thumbnail.src = thumbUrl;
+        }
+
+        function appendGalleryImage(image, thumbnail) {
+            let bigSizeW = image.width;
+            let bigSizeH = image.height;
+            const bigSize = bigSizeW + 'x' + bigSizeH;
+            const maxSizeW = config.gallery.picture_width || 800;
+            const maxSizeH = config.gallery.picture_height || 600;
+
             // Calculate PSWP dimensions to max 800x600 while keeping aspect ratio
             let aspectRatio = bigSizeW / bigSizeH;
             if (aspectRatio >= 1) {
@@ -1472,28 +1480,22 @@ const photoBooth = (function () {
                 }
             }
 
-            if (--imgtoLoad === 0) {
-                allLoaded();
-            }
-        };
-
-        bigImg.src = environment.publicFolders.images + '/' + imageName;
-        const thumbUrl =
-            (useThumb ? environment.publicFolders.thumbs : environment.publicFolders.images) + '/' + imageName;
-        thumbImg.src = thumbUrl;
-
-        function allLoaded() {
-            const linkElement = $('<a>').html(thumbImg);
+            const linkElement = $('<a>').html(thumbnail);
 
             linkElement.attr('class', 'gallery-list-item rotaryfocus');
             linkElement.attr('data-size', bigSize);
             linkElement.attr('data-pswp-width', bigSizeW);
             linkElement.attr('data-pswp-height', bigSizeH);
-            linkElement.attr('href', environment.publicFolders.images + '/' + imageName);
+            linkElement.attr('href', imageUrl);
             linkElement.attr('data-med', thumbUrl);
-            linkElement.attr('data-med-size', thumbSize);
+            linkElement.attr('data-med-size', thumbnail.width + 'x' + thumbnail.height);
 
-            if (config.gallery.newest_first) {
+            const galleryHref = linkElement.prop('href');
+            const existingTiles = galimages.children('a').filter((_, tile) => tile.href === galleryHref);
+            if (existingTiles.length) {
+                existingTiles.first().replaceWith(linkElement);
+                existingTiles.slice(1).remove();
+            } else if (config.gallery.newest_first) {
                 linkElement.prependTo(galimages);
             } else {
                 linkElement.appendTo(galimages);

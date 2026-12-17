@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>Result image download regression check</title>
+    <div class="stage" data-stage="start"></div>
+    <div class="stage stage--active" data-stage="loader"></div>
+    <div class="stage" data-stage="result"></div>
+    <div id="filternav" class="sidenav">
+        <button class="sidenav-list-item" data-filter="grayscale">Grayscale</button>
+    </div>
+    <div id="galimages"></div>
+    <pre id="result">Running…</pre>
+    <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
+    <script src="../../assets/js/screensaver.js"></script>
+    <script>
+        const config = {
+            preview: { mode: 'none' },
+            commands: {},
+            picture: { time_to_live: 0 },
+            collage: {},
+            ui: {},
+            screensaver: {},
+            filters: { defaults: 'plain' },
+            get_request: {},
+            icons: { spinner: 'spinner' },
+            print: {},
+            qr: {},
+            gallery: { enabled: true },
+            dev: {}
+        };
+        const environment = {
+            publicFolders: {
+                images: '../../resources/img/demo',
+                // Serve a separate demo image for the thumbnail.
+                thumbs: '../../resources/img/demo/seal-station-norddeich-03.jpg?thumb'
+            }
+        };
+        const photoboothTools = {
+            console: { log() {}, logDev() {} },
+            overlay: { close() {} },
+            modal: { close() {} },
+            getTranslation: (key) => key,
+            ajaxWithCsrf: ({ data }) =>
+                $.Deferred()
+                    .resolve({ file: data.file, images: [data.file] })
+                    .promise(),
+            isVideoFile: () => false
+        };
+        const rotaryController = { focusSet() {} };
+        const remoteBuzzerClient = { inProgress() {} };
+        function initRemoteBuzzerFromDOM() {}
+        function initPhotoSwipeFromDOM() {}
+    </script>
+    <script src="../../assets/js/core.js"></script>
+    <script>
+        $(async function () {
+            const result = document.getElementById('result');
+            const stage = document.querySelector('[data-stage="result"]');
+            const loader = document.querySelector('[data-stage="loader"]');
+            const gallery = document.getElementById('galimages');
+
+            function renderGalleryTile(render, previousTile) {
+                return new Promise((resolve, reject) => {
+                    const observer = new MutationObserver(() => {
+                        const link = Array.from(gallery.children).find((child) => child !== previousTile);
+                        if (link && stage.classList.contains('stage--active')) {
+                            observer.disconnect();
+                            clearTimeout(timeout);
+                            resolve(link);
+                        }
+                    });
+                    const timeout = setTimeout(() => {
+                        observer.disconnect();
+                        reject(new Error('Result and gallery tile did not appear'));
+                    }, 5000);
+                    observer.observe(gallery, { childList: true });
+                    observer.observe(stage, { attributes: true });
+                    render();
+                });
+            }
+
+            try {
+                for (const [number, useThumb] of [
+                    ['01', true],
+                    ['02', false]
+                ]) {
+                    const filename = `seal-station-norddeich-${number}.jpg`;
+                    const original = new URL(`${environment.publicFolders.images}/${filename}`, location.href);
+                    const filtered = new URL(`${original.href}?filter=plain`);
+                    const thumbnail = new URL(`${environment.publicFolders.thumbs}/${filename}`, location.href);
+                    config.gallery.use_thumb = useThumb;
+                    gallery.replaceChildren();
+                    stage.classList.remove('stage--active');
+                    loader.classList.add('stage--active');
+
+                    const tile = await renderGalleryTile(() => photoBooth.renderPic(filename, [filename]));
+
+                    if (loader.classList.contains('stage--active') || tile.href !== original.href) {
+                        throw new Error(
+                            'The result should replace the loader and the gallery should link to the original'
+                        );
+                    }
+                    const downloads = performance
+                        .getEntriesByType('resource')
+                        .filter(
+                            (entry) =>
+                                entry.initiatorType === 'img' && new URL(entry.name).pathname === original.pathname
+                        );
+                    if (downloads.length !== 1 || downloads[0].name !== filtered.href) {
+                        throw new Error(
+                            'The result and gallery should load only one full-size JPG with its filter URL'
+                        );
+                    }
+                    if (tile.querySelector('img').src !== (useThumb ? thumbnail.href : filtered.href)) {
+                        throw new Error(
+                            'The gallery should display the configured thumbnail or reuse the result image'
+                        );
+                    }
+                }
+
+                const previousTile = gallery.firstElementChild;
+                const filteredTile = await renderGalleryTile(
+                    () => document.querySelector('[data-filter="grayscale"]').click(),
+                    previousTile
+                );
+                if (gallery.children.length !== 1 || filteredTile.href !== previousTile.href) {
+                    throw new Error('Changing the filter should replace the gallery tile for the same photo');
+                }
+                if (filteredTile.querySelector('img').src !== `${previousTile.href}?filter=grayscale`) {
+                    throw new Error('The gallery tile should show the newly filtered result');
+                }
+
+                result.textContent = 'PASS: One full-size result download and one gallery tile after a filter change';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            }
+        });
+    </script>
+</html>
