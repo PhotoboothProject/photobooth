@@ -219,7 +219,10 @@ $(function () {
                 if (typeof value === 'undefined' && Object.prototype.hasOwnProperty.call(theme, name)) {
                     value = theme[name];
                 }
-                if (typeof value === 'undefined' && name === 'screensaver[text_position]') {
+                if (
+                    typeof value === 'undefined' &&
+                    (name === 'screensaver[text_position]' || name.startsWith('start_screen[qr_'))
+                ) {
                     return;
                 }
 

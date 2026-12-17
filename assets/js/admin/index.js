@@ -10,14 +10,10 @@ $(function () {
     });
 
     // Localization of toggle button text
-    $('.adminCheckbox').on('click', function () {
-        if ($(this).find('input').is(':checked')) {
-            $('.adminCheckbox-true', this).removeClass('hidden');
-            $('.adminCheckbox-false', this).addClass('hidden');
-        } else {
-            $('.adminCheckbox-true', this).addClass('hidden');
-            $('.adminCheckbox-false', this).removeClass('hidden');
-        }
+    $('.adminCheckbox input[type="checkbox"]').on('change', function () {
+        const $wrapper = $(this).closest('.adminCheckbox');
+        $wrapper.find('.adminCheckbox-true').toggleClass('hidden', !this.checked);
+        $wrapper.find('.adminCheckbox-false').toggleClass('hidden', this.checked);
     });
     initCollageLayoutOptions();
 });
