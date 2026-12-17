@@ -42,6 +42,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 
 - Collage shot previews now follow the live preview rotation.
 - Show an error if the result image fails to load after processing a photo or collage.
+- Reuse the loaded result photo in the gallery to avoid downloading the full image twice before showing the result.
 - The print count appears below the gallery controls as soon as the gallery opens when gallery printing and a print limit are enabled.
 - Unlocking printing from the start page can show a notice configured under Print. It prompts for a PIN when a rental PIN is configured.
 - Admin themes: wait for a theme save to finish before saving the configuration, so the new theme name is saved correctly (@reloxx13).

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>Result image download regression check</title>
+    <div class="stage" data-stage="start"></div>
+    <div class="stage stage--active" data-stage="loader"></div>
+    <div class="stage" data-stage="result"></div>
+    <div id="galimages"></div>
+    <pre id="result">Running…</pre>
+    <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
+    <script src="../../assets/js/screensaver.js"></script>
+    <script>
+        const config = {
+            preview: { mode: 'none' },
+            commands: {},
+            picture: { time_to_live: 0 },
+            collage: {},
+            ui: {},
+            screensaver: {},
+            filters: { defaults: 'plain' },
+            print: {},
+            qr: {},
+            gallery: { enabled: true },
+            dev: {}
+        };
+        const environment = {
+            publicFolders: {
+                images: '../../resources/img/demo',
+                // Serve a separate demo image for the thumbnail.
+                thumbs: '../../resources/img/demo/seal-station-norddeich-03.jpg?thumb'
+            }
+        };
+        const photoboothTools = {
+            console: { logDev() {} },
+            overlay: { close() {} },
+            modal: { close() {} },
+            isVideoFile: () => false
+        };
+        const rotaryController = { focusSet() {} };
+        const remoteBuzzerClient = { inProgress() {} };
+        function initRemoteBuzzerFromDOM() {}
+        function initPhotoSwipeFromDOM() {}
+    </script>
+    <script src="../../assets/js/core.js"></script>
+    <script>
+        $(async function () {
+            const result = document.getElementById('result');
+            const stage = document.querySelector('[data-stage="result"]');
+            const loader = document.querySelector('[data-stage="loader"]');
+            const gallery = document.getElementById('galimages');
+
+            try {
+                for (const [number, useThumb] of [
+                    ['01', false],
+                    ['02', true]
+                ]) {
+                    const filename = `seal-station-norddeich-${number}.jpg`;
+                    const original = new URL(`${environment.publicFolders.images}/${filename}`, location.href);
+                    const filtered = new URL(`${original.href}?filter=plain`);
+                    const thumbnail = new URL(`${environment.publicFolders.thumbs}/${filename}`, location.href);
+                    config.gallery.use_thumb = useThumb;
+                    gallery.replaceChildren();
+                    stage.classList.remove('stage--active');
+                    loader.classList.add('stage--active');
+
+                    const tile = await new Promise((resolve, reject) => {
+                        const observer = new MutationObserver(() => {
+                            const link = gallery.querySelector('a');
+                            if (link && stage.classList.contains('stage--active')) {
+                                observer.disconnect();
+                                clearTimeout(timeout);
+                                resolve(link);
+                            }
+                        });
+                        const timeout = setTimeout(() => {
+                            observer.disconnect();
+                            reject(new Error('Result and gallery tile did not appear'));
+                        }, 5000);
+                        observer.observe(gallery, { childList: true });
+                        observer.observe(stage, { attributes: true });
+                        photoBooth.renderPic(filename, [filename]);
+                    });
+
+                    if (loader.classList.contains('stage--active') || tile.href !== original.href) {
+                        throw new Error(
+                            'The result should replace the loader and the gallery should link to the original'
+                        );
+                    }
+                    const downloads = performance
+                        .getEntriesByType('resource')
+                        .filter(
+                            (entry) =>
+                                entry.initiatorType === 'img' && new URL(entry.name).pathname === original.pathname
+                        );
+                    if (downloads.length !== 1 || downloads[0].name !== filtered.href) {
+                        throw new Error(
+                            'The result and gallery should load only one full-size JPG with its filter URL'
+                        );
+                    }
+                    if (tile.querySelector('img').src !== (useThumb ? thumbnail.href : filtered.href)) {
+                        throw new Error(
+                            'The gallery should display the configured thumbnail or reuse the result image'
+                        );
+                    }
+                }
+                result.textContent = 'PASS: One full-size result download with and without a gallery thumbnail';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            }
+        });
+    </script>
+</html>
