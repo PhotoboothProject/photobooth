@@ -2,6 +2,8 @@
 
 namespace Photobooth\Service;
 
+use Photobooth\Collage;
+use Photobooth\Helper;
 use Photobooth\Utility\PathUtility;
 use ZipArchive;
 
@@ -102,7 +104,7 @@ class ThemeService
             if ($raw !== false) {
                 $decoded = json_decode($raw, true);
                 if (is_array($decoded)) {
-                    return $decoded;
+                    return self::normalizeTheme($decoded);
                 }
             }
         }
@@ -140,6 +142,70 @@ class ThemeService
         }
 
         $this->removeAssetsDirectory($name);
+    }
+
+    public static function getCollageTextPositionKeys(array $collage): array
+    {
+        $orientation = ($collage['orientation'] ?? null) === 'portrait' ? 'portrait' : 'landscape';
+
+        return array_map(static fn (string $id): string => Collage::getTextPositionKey($id, $orientation), self::getLayoutIds($collage));
+    }
+
+    public static function mergeCollageTextPositions(array $positions, array $theme): array
+    {
+        $collage = $theme['collage'] ?? null;
+        $transferred = $theme['textoncollage']['layout_text_positions'] ?? null;
+        if (is_array($collage) && is_array($transferred)) {
+            foreach (self::getCollageTextPositionKeys($collage) as $key) {
+                if (is_array($transferred[$key] ?? null)) {
+                    $positions[$key] = $transferred[$key];
+                } else {
+                    unset($positions[$key]);
+                }
+            }
+        }
+
+        return $positions;
+    }
+
+    public static function getRelativePictureTextPosition(array $source, array $target, array $theme): array
+    {
+        $themePicture = $theme['textonpicture'] ?? [];
+        if (is_array($themePicture['relative_position'] ?? null)) {
+            $source = $themePicture;
+        }
+        $position = is_array($source['relative_position'] ?? null) ? $source['relative_position'] : [];
+        foreach (['x', 'y'] as $axis) {
+            $key = 'location' . $axis;
+            if (!isset($source[$key], $target[$key]) || (int) $target[$key] !== (int) $source[$key]) {
+                unset($position[$axis], $position['offset_' . $axis], $position['span_' . $axis]);
+            }
+        }
+
+        return isset($position['x']) || isset($position['y']) || ($position['scale_with_image'] ?? false) ? $position : [];
+    }
+
+    /** @return list<string> */
+    private static function getLayoutIds(array $collage): array
+    {
+        $ids = is_array($collage['layouts_enabled'] ?? null) ? $collage['layouts_enabled'] : [];
+        $ids[] = $collage['layout'] ?? '';
+        $ids = array_map('trim', array_filter($ids, 'is_string'));
+
+        return array_values(array_unique(array_filter($ids, static fn (string $id): bool => $id !== '')));
+    }
+
+    private static function normalizeTheme(array $theme): array
+    {
+        foreach (['layout', 'orientation', 'layouts_enabled', 'allow_selection'] as $key) {
+            $legacyKey = 'collage[' . $key . ']';
+            if (isset($theme[$legacyKey]) && !isset($theme['collage'][$key])) {
+                $theme['collage'] = is_array($theme['collage'] ?? null) ? $theme['collage'] : [];
+                $theme['collage'][$key] = $theme[$legacyKey];
+            }
+        }
+
+        return $theme;
     }
 
     /**
@@ -183,17 +249,35 @@ class ThemeService
         }
         $zip->addFromString($themeRelativePath, $themeJson);
 
-        // add referenced assets using their project-relative paths
+        $collage = is_array($theme['collage'] ?? null) ? $theme['collage'] : [];
+        $orientation = ($collage['orientation'] ?? null) === 'portrait' ? 'portrait' : 'landscape';
         $assets = $this->collectAssetCandidates($theme);
-        foreach ($assets as $asset) {
-            $absolutePath = $asset['absolute'];
-            $relativePath = $asset['relative'];
-
-            if (!is_readable($absolutePath)) {
-                continue;
+        foreach (self::getLayoutIds($collage) as $id) {
+            [$path, $layout, $relative] = Collage::readLayout($id, $orientation);
+            $absolute = $path === null ? false : realpath($path);
+            if ($absolute !== false && $relative !== null && str_starts_with($relative, 'private/')
+                && self::getPrivateRelativePath($absolute) !== null) {
+                if ($layout === null) {
+                    $zip->close();
+                    @unlink($tempZip);
+                    return ['success' => false, 'message' => 'Invalid collage layout JSON: ' . $relative];
+                }
+                $assets[$relative] = $absolute;
+                $assets += $this->collectAssetCandidates($layout);
             }
 
-            $zip->addFile($absolutePath, $relativePath);
+            if (Collage::getCollageConfigCandidates($id, $orientation)['layouts'] !== []) {
+                $paths = [
+                    !empty($layout['frame']) ? $layout['frame'] : ($collage['frame'] ?? ''),
+                    !empty($layout['background']) ? $layout['background'] : ($collage['background'] ?? ''),
+                ];
+                foreach ($this->collectAssetCandidates($paths) as $media) {
+                    $assets += $this->collectAssetCandidates([Helper::getPrefixedFile($media, $id)]);
+                }
+            }
+        }
+        foreach ($assets as $relative => $absolute) {
+            $zip->addFile($absolute, $relative);
         }
 
         $zip->close();
@@ -266,6 +350,7 @@ class ThemeService
                 'message' => 'Invalid theme config JSON',
             ];
         }
+        $themeData = self::normalizeTheme($themeData);
 
         $themeName = basename($themeFilename, '.theme.config.json');
         $requestedName = is_string($targetName) ? trim($targetName) : '';
@@ -279,80 +364,165 @@ class ThemeService
             $themeData = $this->rewriteThemeAssetPaths($themeData, $originalAssetsPrefix, $renamedAssetsPrefix);
         }
 
-        // extract allowed files preserving structure
-        $allowedPrefixes = ['private/'];
-        $root = PathUtility::getRootPath();
-        for ($i = 0; $i < $zip->numFiles; $i++) {
-            $stat = $zip->statIndex($i);
-            if (!is_array($stat)) {
-                continue;
+        $lockPath = $this->themeDirectory . DIRECTORY_SEPARATOR . '.import.lock';
+        $lock = is_link($lockPath) ? false : @fopen($lockPath, 'c');
+        try {
+            if ($lock === false || !flock($lock, LOCK_EX)) {
+                throw new \RuntimeException('Could not lock theme imports');
             }
-            /** @var array{name:string} $stat */
-            $entryName = $stat['name'];
-            // Normalize
-            $entryName = PathUtility::fixFilePath($entryName);
-
-            if ($entryName === PathUtility::fixFilePath($themeFilename)) {
-                continue;
+            $this->importThemeFiles($zip, $themeFilename, $safeName, $themeData, $originalAssetsPrefix, $renamedAssetsPrefix);
+        } catch (\RuntimeException | \JsonException $error) {
+            return ['success' => false, 'message' => $error->getMessage()];
+        } finally {
+            if ($lock !== false) {
+                fclose($lock);
             }
-
-            $isAllowed = false;
-            foreach ($allowedPrefixes as $prefix) {
-                if (str_starts_with($entryName, $prefix)) {
-                    $isAllowed = true;
-                    break;
-                }
-            }
-
-            if (!$isAllowed) {
-                continue;
-            }
-
-            if (str_starts_with($entryName, $originalAssetsPrefix)) {
-                $entryName = $renamedAssetsPrefix . substr($entryName, strlen($originalAssetsPrefix));
-            }
-
-            $targetPath = $root . ltrim($entryName, '/');
-            $targetPath = PathUtility::fixFilePath($targetPath);
-
-            // guard against directory traversal
-            if (!str_starts_with($targetPath, $root)) {
-                continue;
-            }
-
-            if (str_ends_with($entryName, '/')) {
-                if (!is_dir($targetPath)) {
-                    @mkdir($targetPath, 0775, true);
-                }
-                continue;
-            }
-
-            $dir = dirname($targetPath);
-            if (!is_dir($dir)) {
-                @mkdir($dir, 0775, true);
-            }
-
-            $stream = $zip->getStream($stat['name']);
-            if ($stream === false) {
-                continue;
-            }
-            $content = stream_get_contents($stream);
-            fclose($stream);
-            if ($content === false) {
-                continue;
-            }
-            @file_put_contents($targetPath, $content);
+            $zip->close();
         }
 
-        $this->save($safeName, $themeData);
+        return ['success' => true, 'name' => $safeName, 'theme' => $themeData];
+    }
 
-        $zip->close();
+    private function importThemeFiles(ZipArchive $zip, string $themeFilename, string $name, array $theme, string $from, string $to): void
+    {
+        $collage = is_array($theme['collage'] ?? null) ? $theme['collage'] : [];
+        $orientation = ($collage['orientation'] ?? null) === 'portrait' ? 'portrait' : 'landscape';
+        $layoutPaths = [];
+        foreach (self::getLayoutIds($collage) as $id) {
+            $candidates = Collage::getCollageConfigCandidates($id, $orientation);
+            $layoutPaths[$id] = array_merge($candidates['layouts'], $candidates['legacy']);
+        }
+        $importableLayouts = array_merge(...array_values($layoutPaths));
+        $entries = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $stat = $zip->statIndex($i);
+            if ($stat === false) {
+                continue;
+            }
+            $original = $stat['name'];
+            $entryName = PathUtility::fixFilePath($original);
+            if ($original === $themeFilename || !str_starts_with($entryName, 'private/') || str_ends_with($entryName, '/')
+                || preg_match('~(?:^|/)\.{1,2}(?:/|$)~', $entryName) || strpbrk($entryName, "\0:") !== false) {
+                continue;
+            }
+            $extension = strtolower(pathinfo($entryName, PATHINFO_EXTENSION));
+            $isLayout = in_array($entryName, $importableLayouts, true);
+            if (!$isLayout && !in_array($extension, $this->assetExtensions, true)) {
+                continue;
+            }
+            if (str_starts_with($entryName, $from)) {
+                $entryName = $to . substr($entryName, strlen($from));
+            }
+            if (isset($entries[$entryName])) {
+                throw new \RuntimeException('Duplicate theme asset: ' . $entryName);
+            }
+            $entries[$entryName] = [$i, $isLayout];
+        }
 
-        return [
-            'success' => true,
-            'name' => $safeName,
-            'theme' => $themeData,
-        ];
+        $root = PathUtility::getRootPath();
+        $staged = [];
+        $stagedLayouts = [];
+        $published = [];
+        try {
+            foreach ($entries as $path => [$index, $isLayout]) {
+                $content = $zip->getFromIndex($index);
+                if ($content === false) {
+                    throw new \RuntimeException('Could not read theme asset: ' . $path);
+                }
+                if ($isLayout) {
+                    $layout = json_decode($content, true);
+                    if (!is_array($layout)) {
+                        throw new \RuntimeException('Invalid collage layout JSON: ' . $path);
+                    }
+                    if ($from !== $to) {
+                        $content = json_encode($this->rewriteThemeAssetPaths($layout, $from, $to), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+                    }
+                }
+                $staged[$root . $path] = $this->stageImportFile($root . $path, $content);
+                if ($isLayout) {
+                    $stagedLayouts[$path] = $staged[$root . $path][0];
+                }
+            }
+            foreach ($layoutPaths as $id => $candidates) {
+                if (array_intersect($candidates, array_keys($stagedLayouts)) === []) {
+                    continue;
+                }
+                [, , $effectivePath] = Collage::readLayout((string) $id, $orientation, $stagedLayouts);
+                if ($effectivePath === null || !isset($stagedLayouts[$effectivePath])) {
+                    throw new \RuntimeException('Local collage layout takes precedence over the imported layout: ' . $id);
+                }
+            }
+            $target = $this->getFilePath($name);
+            $staged[$target] = $this->stageImportFile($target, json_encode($theme, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+            foreach ($staged as $target => [$file]) {
+                if (!@rename($file, $target)) {
+                    throw new \RuntimeException('Could not write theme asset: ' . self::getPrivateRelativePath($target));
+                }
+                $published[] = $target;
+            }
+        } catch (\RuntimeException | \JsonException $error) {
+            $rollbackFailures = [];
+            foreach (array_reverse($published) as $target) {
+                $backup = $staged[$target][1];
+                if ($backup === null ? !@unlink($target) : !@rename($backup, $target)) {
+                    $rollbackFailures[] = self::getPrivateRelativePath($target);
+                    $staged[$target][1] = null;
+                }
+            }
+            if ($rollbackFailures !== []) {
+                throw new \RuntimeException($error->getMessage() . '. Could not restore: ' . implode(', ', $rollbackFailures));
+            }
+            throw $error;
+        } finally {
+            foreach ($staged as [$file, $backup]) {
+                if (is_file($file)) {
+                    @unlink($file);
+                }
+                if ($backup !== null && is_file($backup)) {
+                    @unlink($backup);
+                }
+            }
+        }
+    }
+
+    /** @return array{string, ?string} */
+    private function stageImportFile(string $target, string $content): array
+    {
+        $dir = dirname($target);
+        $ancestor = $dir;
+        while (!is_dir($ancestor) && !is_link($ancestor)) {
+            $ancestor = dirname($ancestor);
+        }
+        $realAncestor = realpath($ancestor);
+        if ($realAncestor === false || self::getPrivateRelativePath($realAncestor . DIRECTORY_SEPARATOR) === null
+            || is_link($target) || (file_exists($target) && !is_file($target))
+            || (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir))) {
+            throw new \RuntimeException('Could not access theme asset: ' . self::getPrivateRelativePath($target));
+        }
+
+        $file = @tempnam($dir, '.theme-import-');
+        $backup = is_file($target) ? @tempnam($dir, '.theme-backup-') : null;
+        $perms = $backup === null ? 0666 & ~umask() : fileperms($target) & 0777;
+        if ($file === false || $backup === false || ($backup !== null && (!@copy($target, $backup) || !@chmod($backup, $perms)))
+            || @file_put_contents($file, $content) !== strlen($content) || !@chmod($file, $perms)) {
+            if (is_string($file)) {
+                @unlink($file);
+            }
+            if (is_string($backup)) {
+                @unlink($backup);
+            }
+            throw new \RuntimeException('Could not stage theme asset: ' . self::getPrivateRelativePath($target));
+        }
+
+        return [$file, $backup];
+    }
+
+    private static function getPrivateRelativePath(string $path): ?string
+    {
+        $root = PathUtility::fixFilePath(PathUtility::getRootPath());
+        $path = PathUtility::fixFilePath($path);
+
+        return str_starts_with($path, $root . 'private/') ? substr($path, strlen($root)) : null;
     }
 
     private function getFilePath(string $name): string
@@ -376,8 +546,8 @@ class ThemeService
     }
 
     /**
-     * @param array<string,mixed> $theme
-     * @return array<int,array{original:string,absolute:string,relative:string}>
+     * @param array<array-key,mixed> $theme
+     * @return array<string,string>
      */
     private function collectAssetCandidates(array $theme): array
     {
@@ -395,33 +565,18 @@ class ThemeService
             }
 
             try {
-                $absolute = PathUtility::resolveFilePath($pathPart);
-                $rootPath = PathUtility::getRootPath();
-                if (!is_readable($absolute) || !str_starts_with($absolute, $rootPath)) {
+                $resolved = PathUtility::resolveFilePath($pathPart);
+                $absolute = realpath($resolved);
+                $relative = self::getPrivateRelativePath($resolved);
+                if ($absolute === false || $relative === null || !is_file($absolute) || !is_readable($absolute)
+                    || self::getPrivateRelativePath($absolute) === null) {
                     return;
                 }
             } catch (\Throwable) {
                 return;
             }
 
-            foreach ($results as $existing) {
-                if ($existing['original'] === $value) {
-                    return;
-                }
-            }
-
-            $projectRelative = PathUtility::toProjectRelative($absolute);
-
-            // Skip generated assets living in resources/ per export policy
-            if (str_starts_with($projectRelative, 'resources/')) {
-                return;
-            }
-
-            $results[] = [
-                'original' => $value,
-                'absolute' => $absolute,
-                'relative' => $projectRelative,
-            ];
+            $results[$relative] = $absolute;
         });
 
         return $results;
@@ -465,7 +620,7 @@ class ThemeService
     /**
      * Walk nested theme array and call callback for each string value.
      *
-     * @param array<string,mixed> $data
+     * @param array<array-key,mixed> $data
      * @param callable(string):void $callback
      */
     private function walkThemeValues(array $data, callable $callback): void

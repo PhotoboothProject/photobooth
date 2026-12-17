@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals photoboothTools csrf */
+/* globals photoboothTools csrf initCollageLayoutOptions readSelectedLayouts */
 $(function () {
     function initThemes() {
         const apiBase = environment.publicFolders.api + '/themes.php';
@@ -14,7 +14,12 @@ $(function () {
         const $importInput = $('#theme-import-input');
         const $select = $('#theme-select');
         const $currentInput = $('input[name="theme[current]"]');
+        const $captionSettings = $('input[name="theme_caption_settings"]');
         let lastAppliedThemeSnapshot = null;
+        let importNameEdited = false;
+        $nameInput.on('input', () => {
+            importNameEdited = true;
+        });
 
         function snapshotTheme() {
             lastAppliedThemeSnapshot = JSON.stringify(collectCurrentTheme());
@@ -163,14 +168,41 @@ $(function () {
                 setNestedValue(data, path, value);
             });
 
+            if (data.collage) {
+                data.collage.layouts_enabled = readSelectedLayouts();
+            }
             return data;
         }
 
-        function applyTheme(theme) {
+        async function applyTheme(theme) {
             if (!theme || typeof theme !== 'object') {
                 return;
             }
 
+            const collage = theme.collage;
+            if (typeof collage?.layout === 'string' && collage.layout) {
+                const hasLayoutSelection = Array.isArray(collage.layouts_enabled);
+                const selected = hasLayoutSelection
+                    ? collage.layouts_enabled.filter((layout) => typeof layout === 'string')
+                    : [collage.layout];
+                theme = {
+                    ...theme,
+                    collage: {
+                        ...collage,
+                        layouts_enabled: selected,
+                        allow_selection: hasLayoutSelection ? collage.allow_selection : false
+                    }
+                };
+                await initCollageLayoutOptions(collage.orientation, collage.layout, selected);
+            }
+
+            $captionSettings.val(
+                JSON.stringify({
+                    collage: theme.collage,
+                    textonpicture: theme.textonpicture ?? {},
+                    textoncollage: theme.textoncollage
+                })
+            );
             const elements = getThemeElements();
 
             elements.forEach((el) => {
@@ -186,6 +218,12 @@ $(function () {
                 // Fallback for older flat themes
                 if (typeof value === 'undefined' && Object.prototype.hasOwnProperty.call(theme, name)) {
                     value = theme[name];
+                }
+                if (
+                    typeof value === 'undefined' &&
+                    (name === 'screensaver[text_position]' || name.startsWith('start_screen[qr_'))
+                ) {
+                    return;
                 }
 
                 if (el.tagName === 'INPUT') {
@@ -273,6 +311,7 @@ $(function () {
                 action: 'save',
                 name: name,
                 theme: collectCurrentTheme(),
+                caption_settings: $captionSettings.val(),
                 [csrf.key]: csrf.token
             };
 
@@ -294,6 +333,7 @@ $(function () {
                         $currentInput.val(name).trigger('change');
                     }
                     $nameInput.val(name);
+                    importNameEdited = false;
                     refreshSelect(name);
                     snapshotTheme();
                 })
@@ -333,9 +373,10 @@ $(function () {
                     photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
                     return;
                 }
-                applyTheme(data.theme);
+                await applyTheme(data.theme);
                 $currentInput.val(selected).trigger('change');
                 $nameInput.val(selected);
+                importNameEdited = false;
                 snapshotTheme();
             } catch {
                 photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
@@ -396,62 +437,56 @@ $(function () {
             }
         });
 
-        $importInput.on('change', function onImportChange() {
+        $importInput.on('change', async function onImportChange() {
             const file = this.files ? this.files[0] : null;
             if (!file) {
                 return;
             }
 
-            $('.pageLoader').addClass('isActive');
-            $('.pageLoader').find('label').html(photoboothTools.getTranslation('busy'));
+            const $loader = $('.pageLoader');
+            $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('theme_importing'));
 
             const formData = new FormData();
             formData.append('action', 'import');
             formData.append('theme_zip', file);
             formData.append(csrf.key, csrf.token);
 
-            const desiredName = $nameInput.length ? $nameInput.val().trim() : '';
+            const desiredName = importNameEdited ? $nameInput.val().trim() : '';
             if (desiredName) {
                 formData.append('name', desiredName);
             }
 
-            $.ajax({
-                url: apiBase,
-                method: 'POST',
-                data: formData,
-                processData: false,
-                contentType: false,
-                dataType: 'json'
-            })
-                .done((data) => {
-                    if (data.status !== 'success') {
-                        photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
-                        return;
-                    }
-
-                    const importedName = data.name || desiredName;
-                    if (data.theme) {
-                        applyTheme(data.theme);
-                        snapshotTheme();
-                    }
-
-                    if ($currentInput.length && importedName) {
-                        $currentInput.val(importedName);
-                    }
-                    if ($nameInput.length && importedName) {
-                        $nameInput.val(importedName);
-                    }
-
-                    refreshSelect(importedName);
-                    updateLoadButtonState();
-                })
-                .fail(() => {
-                    photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
-                })
-                .always(() => {
-                    $('.pageLoader').removeClass('isActive');
-                    $importInput.val('');
+            try {
+                const data = await $.ajax({
+                    url: apiBase,
+                    method: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    dataType: 'json'
                 });
+                if (data.status !== 'success') {
+                    const message = data.message || photoboothTools.getTranslation('error');
+                    photoboothTools.overlay.showError($('<span>').text(message).prop('outerHTML'));
+                    return;
+                }
+
+                const importedName = data.name || desiredName;
+                await applyTheme(data.theme);
+                if (importedName) {
+                    $currentInput.val(importedName).trigger('change');
+                    $nameInput.val(importedName);
+                    importNameEdited = false;
+                }
+                snapshotTheme();
+                refreshSelect(importedName);
+                updateLoadButtonState();
+            } catch {
+                photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+            } finally {
+                $loader.removeClass('isActive');
+                $importInput.val('');
+            }
         });
         updateLoadButtonState();
         return refreshSelect();

@@ -14,6 +14,7 @@ use Photobooth\Service\ImageMetadataCacheService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\MailService;
 use Photobooth\Service\PrintManagerService;
+use Photobooth\Service\ThemeService;
 use Photobooth\Service\ProcessService;
 use Photobooth\Service\LanguageService;
 use Photobooth\Utility\ArrayUtility;
@@ -136,7 +137,8 @@ if ($action === 'reset') {
 } elseif ($action === 'config') {
     $logger->debug('Saving Photobooth configuration...');
     $expectedRevision = is_scalar($data['configuration_revision'] ?? null) ? (string) $data['configuration_revision'] : '';
-    unset($data['configuration_revision']);
+    $captionSettings = is_string($data['theme_caption_settings'] ?? null) ? json_decode($data['theme_caption_settings'], true) : null;
+    unset($data['configuration_revision'], $data['theme_caption_settings']);
     $newConfig = ArrayUtility::mergeRecursive($defaultConfig, $data);
 
     $rootPath = PathUtility::getRootPath();
@@ -387,19 +389,14 @@ if ($action === 'reset') {
     }
 
     try {
-        $relativePosition = $config['textonpicture']['relative_position'] ?? [];
-        foreach (['x', 'y'] as $axis) {
-            $key = 'location' . $axis;
-            if ((int) $newConfig['textonpicture'][$key] !== $config['textonpicture'][$key]) {
-                unset($relativePosition[$axis], $relativePosition['offset_' . $axis], $relativePosition['span_' . $axis]);
-            }
-        }
-        if (isset($relativePosition['x']) || isset($relativePosition['y']) || ($relativePosition['scale_with_image'] ?? false)) {
+        $captionSettings = is_array($captionSettings) ? $captionSettings : [];
+        $relativePosition = ThemeService::getRelativePictureTextPosition($config['textonpicture'], $newConfig['textonpicture'], $captionSettings);
+        if ($relativePosition !== []) {
             $newConfig['textonpicture']['relative_position'] = $relativePosition;
         } else {
             unset($newConfig['textonpicture']['relative_position']);
         }
-        $newConfig['textoncollage']['layout_text_positions'] = $config['textoncollage']['layout_text_positions'];
+        $newConfig['textoncollage']['layout_text_positions'] = ThemeService::mergeCollageTextPositions($config['textoncollage']['layout_text_positions'], $captionSettings);
         if (!$configurationService->update($newConfig, $expectedRevision)) {
             http_response_code(409);
             echo json_encode([
