@@ -125,6 +125,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#relation-to-myconfigincphp">Relation to my.config.inc.php</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#custom-css">Custom CSS</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#event-specific-css">Event-specific CSS</a>
     </li>
     </ul>
@@ -256,6 +258,7 @@ Typical examples include:</p>
 <li>Custom collage layout JSON files for the theme's default and enabled layouts in the saved orientation.</li>
 <li>A collage layout linked by a symbolic link is stored as a regular file under its configured layout name.</li>
 <li>Private media and fonts referenced by the theme or those layouts.</li>
+<li>Copy files referenced only inside Custom CSS separately.</li>
 <li>The folder structure inside the ZIP preserves the paths relative to the project root.</li>
 </ul>
 </li>
@@ -298,9 +301,13 @@ Typical examples include:</p>
 <li>Older themes with a default layout and no enabled-layout list load that layout as the sole selection. Exporting an older theme can include its layout files if they are present on the source installation.</li>
 <li>Older themes without collage caption positions keep the positions saved on the current installation. Saving a new theme also includes saved captions for any layouts you add after loading a theme.</li>
 </ul>
+<h2 id="custom-css">Custom CSS</h2>
+<p>Add CSS under <strong>Admin → User Interface → Custom CSS</strong>, directly above the icon settings. Save the configuration and reload Photobooth to apply it. Clear the field and save to remove those rules. The stylesheet applies to Photobooth pages such as the start screen and gallery.</p>
+<p>The field is included when you save or export a theme. Loading or importing a theme fills the field from that theme. Themes without the field clear it. Save the configuration to activate the loaded CSS.</p>
+<p>Photobooth loads the CSS after its standard styles and before <code>private/overrides.css</code>. Relative URLs in the field resolve from the <code>api/</code> directory. For example, use <code>url(../private/images/example.png)</code> for a local image.</p>
 <h2 id="event-specific-css">Event-specific CSS</h2>
 <p>The main Photobooth page uses the saved current theme name as a slug on <code>&lt;body&gt;</code>. For example, <code>Summer Party</code> becomes <code>id="event-summer-party"</code>. Without a current theme name, the page uses the combined start screen title and subtitle. If all three fields are blank, the ID is <code>event</code>.</p>
-<p>Use selectors such as <code>#event-summer-party .stage--start</code> in <code>private/overrides.css</code>.</p>
+<p>Use selectors such as <code>#event-summer-party .stage--start</code> in the Custom CSS field or in <code>private/overrides.css</code>.</p>
               
             </div>
           </div><footer>
