@@ -50,7 +50,9 @@ function initStartpageTextPositionConstraint() {
     sync();
 }
 
-function initCollageLayoutOptions() {
+let collageLayoutRequest = 0;
+
+async function initCollageLayoutOptions(orientation, selectedLayout, selectedLayouts) {
     if (typeof environment === 'undefined' || !environment.publicFolders || !environment.publicFolders.api) {
         return;
     }
@@ -59,24 +61,21 @@ function initCollageLayoutOptions() {
     if (!layoutSelect && !layoutGrid) {
         return;
     }
-    fetchCollageLayouts().then(function (layouts) {
-        if (!layouts) {
-            return;
-        }
-        if (layoutSelect) {
-            updateCollageLayoutSelect(layoutSelect, layouts);
-        }
-        if (layoutGrid) {
-            updateCollageLayoutsEnabled(layoutGrid, layouts);
-        }
-    });
+    const request = ++collageLayoutRequest;
+    orientation ??= document.querySelector('select[name="collage[orientation]"]')?.value || 'landscape';
+    const layouts = await fetchCollageLayouts(orientation);
+    if (request !== collageLayoutRequest || (!layouts && selectedLayout === undefined)) {
+        return;
+    }
+    if (layoutSelect) {
+        updateCollageLayoutSelect(layoutSelect, layouts ?? [], selectedLayout);
+    }
+    if (layoutGrid) {
+        updateCollageLayoutsEnabled(layoutGrid, layouts ?? [], selectedLayouts);
+    }
 }
 
-function fetchCollageLayouts() {
-    let orientation = 'landscape';
-    if (typeof config !== 'undefined' && config.collage && config.collage.orientation) {
-        orientation = String(config.collage.orientation);
-    }
+function fetchCollageLayouts(orientation) {
     const url = environment.publicFolders.api + '/getCollageLayouts.php?orientation=' + encodeURIComponent(orientation);
     return new Promise(function (resolve) {
         $.ajax({
@@ -94,11 +93,7 @@ function fetchCollageLayouts() {
     });
 }
 
-function updateCollageLayoutSelect(selectEl, layouts) {
-    let currentValue = selectEl.value;
-    if ((!currentValue || currentValue === '') && typeof config !== 'undefined' && config.collage) {
-        currentValue = String(config.collage.layout || '');
-    }
+function updateCollageLayoutSelect(selectEl, layouts, currentValue = selectEl.value) {
     const ordered = [];
     const seen = {};
     layouts.forEach(function (layout) {
@@ -133,8 +128,7 @@ function updateCollageLayoutSelect(selectEl, layouts) {
     });
 }
 
-function updateCollageLayoutsEnabled(gridEl, layouts) {
-    const selected = readSelectedLayouts();
+function updateCollageLayoutsEnabled(gridEl, layouts, selected = readSelectedLayouts()) {
     const ordered = [];
     const seen = {};
     layouts.forEach(function (layout) {
@@ -171,9 +165,6 @@ function updateCollageLayoutsEnabled(gridEl, layouts) {
 }
 
 function readSelectedLayouts() {
-    if (typeof config !== 'undefined' && config.collage && Array.isArray(config.collage.layouts_enabled)) {
-        return config.collage.layouts_enabled.map((value) => String(value));
-    }
     const selected = [];
     document.querySelectorAll('input[name="collage[layouts_enabled][]"]:checked').forEach(function (checkbox) {
         selected.push(checkbox.value);
@@ -300,10 +291,10 @@ function setupAllowSelectionGuard(container) {
         }
         if (allowSelection.checked && count < 2) {
             allowSelection.checked = false;
-            syncAllowToggleText(false);
         }
+        syncAllowToggleText(allowSelection.checked);
     };
-    allowSelection.addEventListener('change', guardAllowSelection);
+    $(allowSelection).off('change.collageLayouts').on('change.collageLayouts', guardAllowSelection);
     container.querySelectorAll('.toggle-checkbox').forEach((checkbox) => {
         checkbox.addEventListener('change', guardAllowSelection);
     });

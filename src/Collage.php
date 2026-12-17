@@ -50,22 +50,7 @@ class Collage
 
     private static function getLegacyCollageConfigPath(string $layoutId, string $pictureOrientation): ?string
     {
-        $layoutId = self::normalizeLayoutId($layoutId);
-        if ($layoutId === null) {
-            return null;
-        }
-
-        $layoutFile = str_ends_with($layoutId, '.json') ? $layoutId : $layoutId . '.json';
-
-        $relativePaths = [
-            'private/collage/' . $pictureOrientation . '/' . $layoutFile,
-            'private/collage/' . $layoutFile,
-            'private/' . $layoutFile,
-            'template/collage/' . $pictureOrientation . '/' . $layoutFile,
-            'template/collage/' . $layoutFile,
-        ];
-
-        foreach ($relativePaths as $relativePath) {
+        foreach (self::getCollageConfigCandidates($layoutId, $pictureOrientation)['legacy'] as $relativePath) {
             $absolutePath = PathUtility::getAbsolutePath($relativePath);
 
             if (file_exists($absolutePath)) {
@@ -177,16 +162,9 @@ class Collage
 
         self::$drawDashedLine = str_starts_with($layoutName, '2x');
 
-        $layoutFile = str_ends_with($layoutId, '.json') ? $layoutId : $layoutId . '.json';
-
         $layoutsDir = PathUtility::getAbsolutePath('private/collage/layouts');
-        $orientationLayoutsDir = $layoutsDir . DIRECTORY_SEPARATOR . $pictureOrientation;
-        $layoutCandidates = [
-            $orientationLayoutsDir . DIRECTORY_SEPARATOR . $layoutFile,
-            $layoutsDir . DIRECTORY_SEPARATOR . $layoutFile,
-        ];
-
-        foreach ($layoutCandidates as $layoutCandidate) {
+        foreach (self::getCollageConfigCandidates($layoutId, $pictureOrientation)['layouts'] as $relativePath) {
+            $layoutCandidate = PathUtility::getAbsolutePath($relativePath);
             if (!is_file($layoutCandidate)) {
                 continue;
             }
@@ -199,6 +177,31 @@ class Collage
         }
 
         return self::getLegacyCollageConfigPath($layoutId, $pictureOrientation);
+    }
+
+    /** @return array{layouts: list<string>, legacy: list<string>} */
+    public static function getCollageConfigCandidates(string $layoutId, string $orientation): array
+    {
+        $layoutId = self::normalizeLayoutId($layoutId);
+        if ($layoutId === null) {
+            return ['layouts' => [], 'legacy' => []];
+        }
+
+        $file = str_ends_with($layoutId, '.json') ? $layoutId : $layoutId . '.json';
+
+        return [
+            'layouts' => [
+                'private/collage/layouts/' . $orientation . '/' . $file,
+                'private/collage/layouts/' . $file,
+            ],
+            'legacy' => [
+                'private/collage/' . $orientation . '/' . $file,
+                'private/collage/' . $file,
+                'private/' . $file,
+                'template/collage/' . $orientation . '/' . $file,
+                'template/collage/' . $file,
+            ],
+        ];
     }
 
     public static function getTextPositionKey(string $layout, string $orientation): string
@@ -224,7 +227,7 @@ class Collage
     /**
      * @return array{?string, ?array}
      */
-    private static function readLayout(string $layout, string $orientation): array
+    public static function readLayout(string $layout, string $orientation): array
     {
         $path = self::getCollageConfigPath($layout, $orientation);
         if ($path === null) {

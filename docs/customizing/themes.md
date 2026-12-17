@@ -18,6 +18,7 @@ Typical examples include:
 - Logo visibility, path and position
 - Startpage text placement such as `ui.startpage_text_position`
 - Picture/collage specific appearance options (polaroid effect, text overlays, placeholders, …)
+- Collage layout selection and the text positions saved for those layouts in the collage test. Relative text positioning and font scaling from the photo test are saved with the photo text settings.
 
 ## How themes are stored
 
@@ -75,14 +76,16 @@ In the **Themes** card you can:
     - Click **Export**.
     - A ZIP is downloaded containing:
         - `private/themes/<theme-name>.theme.config.json`
-        - All files referenced by the theme (for example background images, frames, logos) from `private/` and `resources/`.
+        - Custom collage layout JSON files for the theme's default and enabled layouts in the saved orientation.
+        - Private media and fonts referenced by the theme or those layouts.
         - The folder structure inside the ZIP preserves the paths relative to the project root.
 
 - **Import** a theme
     - Click **Import** and choose a ZIP created by the export feature.
-    - The theme name is taken from the `.theme.config.json` filename inside the ZIP.
+    - The theme name is taken from the `.theme.config.json` filename inside the ZIP. Edit the theme name field before importing to choose a different name.
     - If a theme with the same name already exists, it is overwritten.
-    - The ZIP is unpacked into the project preserving its contained folder structure (only `private/` and `resources/` are written).
+    - The ZIP restores the private assets and collage layouts at their project-relative paths. Assets and layouts with the same paths are overwritten.
+    - The import stops if an existing layout in a higher-priority location would hide an imported layout with the same ID.
     - The imported theme shows up in the dropdown and will be applied immediately.
 
 - **Load** a theme
@@ -101,6 +104,8 @@ In the **Themes** card you can:
 
 - Loading a theme updates the corresponding settings in the admin form.
 - After loading a theme, you still have to **save the configuration** in the admin panel to write the values back to `my.config.inc.php`.
+- To include text positions just changed in the photo or collage test, reopen the admin panel and save the theme before exporting it.
+- Older themes with a default layout and no enabled-layout list load that layout as the sole selection. Exporting an older theme can include its layout files if they are present on the source installation.
 
 ## Event-specific CSS
 

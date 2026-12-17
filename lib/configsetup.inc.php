@@ -1085,6 +1085,7 @@ return [
             'view' => 'advanced',
             'type' => 'checkbox',
             'name' => 'collage[allow_selection]',
+            'data-theme-field' => 'true',
             'value' => $config['collage']['allow_selection'],
         ],
         'collage_layouts_enabled' => [
