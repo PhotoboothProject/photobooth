@@ -1112,6 +1112,7 @@
   "theme_delete": "Theme löschen",
   "theme_export": "Theme exportieren",
   "theme_import": "Theme importieren",
+  "theme_importing": "Theme wird importiert …",
   "theme_load": "Theme laden",
   "theme_loading": "Theme wird geladen …",
   "theme_name_placeholder": "Theme-Name",

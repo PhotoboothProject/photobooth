@@ -12,7 +12,7 @@ const discardLink = positionForm.querySelector('[data-discard-position]');
 let previewRequest;
 let previewTimer;
 let drag;
-let saving = false;
+let navigating = false;
 
 function updateAxisValues() {
     for (const label of axisValues) {
@@ -59,8 +59,16 @@ function setPreviewBusy(busy) {
     saveButton.disabled = busy;
 }
 
+function beginNavigation(message) {
+    navigating = true;
+    cancelPreview();
+    discardLink.setAttribute('aria-disabled', 'true');
+    previewLoading.querySelector('span').textContent = message;
+    setPreviewBusy(true);
+}
+
 async function updatePreview(center = '') {
-    if (saving) {
+    if (navigating) {
         return;
     }
     cancelPreview();
@@ -161,7 +169,7 @@ async function updatePreview(center = '') {
             previewStatus.textContent = previewStatus.dataset.error;
         }
     } finally {
-        if (previewRequest === request && !saving) {
+        if (previewRequest === request && !navigating) {
             setPreviewBusy(false);
         }
     }
@@ -181,8 +189,10 @@ for (const button of positionForm.querySelectorAll('[data-center-text]')) {
 }
 
 discardLink.addEventListener('click', (event) => {
-    if (saving) {
+    if (navigating) {
         event.preventDefault();
+    } else if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        beginNavigation(previewLoading.dataset.loading);
     }
 });
 
@@ -191,15 +201,11 @@ positionForm.addEventListener('submit', (event) => {
         event.preventDefault();
         return;
     }
-    cancelPreview();
-    saving = true;
-    discardLink.setAttribute('aria-disabled', 'true');
-    previewLoading.querySelector('span').textContent = previewLoading.dataset.saving;
-    setPreviewBusy(true);
+    beginNavigation(previewLoading.dataset.saving);
 });
 window.addEventListener('pageshow', (event) => {
-    if (event.persisted && saving) {
-        saving = false;
+    if (event.persisted && navigating) {
+        navigating = false;
         discardLink.removeAttribute('aria-disabled');
         previewLoading.querySelector('span').textContent = previewLoading.dataset.busy;
         setPreviewBusy(false);

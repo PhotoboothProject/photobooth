@@ -219,6 +219,9 @@ $(function () {
                 if (typeof value === 'undefined' && Object.prototype.hasOwnProperty.call(theme, name)) {
                     value = theme[name];
                 }
+                if (typeof value === 'undefined' && name === 'screensaver[text_position]') {
+                    return;
+                }
 
                 if (el.tagName === 'INPUT') {
                     const isCheckbox = $el.attr('type') === 'checkbox';
@@ -437,8 +440,8 @@ $(function () {
                 return;
             }
 
-            $('.pageLoader').addClass('isActive');
-            $('.pageLoader').find('label').html(photoboothTools.getTranslation('busy'));
+            const $loader = $('.pageLoader');
+            $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('theme_importing'));
 
             const formData = new FormData();
             formData.append('action', 'import');
@@ -478,7 +481,7 @@ $(function () {
             } catch {
                 photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
             } finally {
-                $('.pageLoader').removeClass('isActive');
+                $loader.removeClass('isActive');
                 $importInput.val('');
             }
         });

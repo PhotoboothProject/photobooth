@@ -5,6 +5,11 @@
     <form data-saving="saving" data-save-error="saveerror">
         <input type="hidden" name="theme[current]" value="old-theme" />
         <input id="theme-name" value="old-theme" />
+        <select name="screensaver[text_position]" data-theme-field="true">
+            <option value="top-center">Top Center</option>
+            <option value="center">Center</option>
+            <option value="bottom-center" selected>Bottom Center</option>
+        </select>
         <select id="theme-select"></select>
         <button id="theme-save-btn" type="button">Save theme</button>
         <button id="theme-load-btn" type="button">Load theme</button>
@@ -31,6 +36,7 @@
         };
         let themeRequest;
         let themeLoad;
+        let savedTheme;
         const initialList = $.Deferred();
         let firstList = true;
         let finishConfigRequest;
@@ -49,6 +55,7 @@
             if (data.action === 'get') {
                 return (themeLoad = $.Deferred());
             }
+            savedTheme = JSON.parse(data).theme;
             return (themeRequest = $.Deferred());
         };
         window.fetch = (_url, options) => {
@@ -84,6 +91,9 @@
 
                     $('#theme-name').val('new-theme');
                     themeSaveButton.click();
+                    if (savedTheme?.screensaver?.text_position !== 'bottom-center') {
+                        throw new Error('Saving a theme must include the screensaver text position');
+                    }
                     configSaveButton.click();
                     if (savedNames.length !== 0) {
                         throw new Error('Configuration submitted before the theme response: ' + savedNames[0]);
@@ -140,10 +150,22 @@
                     if (savedNames.length !== 2) {
                         throw new Error('Configuration must wait for the theme request');
                     }
-                    themeLoad.resolve({ status: 'success', theme: {} });
+                    themeLoad.resolve({ status: 'success', theme: { screensaver: { text_position: 'top-center' } } });
                     await waitUntil(() => !$('.pageLoader').hasClass('isActive'));
                     if ($('#theme-name').val() !== 'old-theme' || $('.pageLoader').hasClass('isActive')) {
                         throw new Error('Loading a theme must fill its name and clear the loader');
+                    }
+                    const screensaverPosition = $('select[name="screensaver[text_position]"]');
+                    if (screensaverPosition.val() !== 'top-center') {
+                        throw new Error('Loading a theme must apply the saved screensaver text position');
+                    }
+                    $('#theme-load-btn').trigger('click');
+                    themeLoad.resolve({ status: 'success', theme: {} });
+                    await waitUntil(() => !$('.pageLoader').hasClass('isActive'));
+                    if (screensaverPosition.val() !== 'top-center') {
+                        throw new Error(
+                            'Loading a theme without a screensaver text position must keep the current value'
+                        );
                     }
                     $('#theme-load-btn').trigger('click');
                     themeLoad.reject();

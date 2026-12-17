@@ -670,10 +670,11 @@ return [
             'unit'             => 'empty',
         ],
         'screensaver_text_position' => [
-            'view'   => 'basic',
-            'type'   => 'select',
-            'name'   => 'screensaver[text_position]',
-            'value'  => $config['screensaver']['text_position'],
+            'view' => 'basic',
+            'type' => 'select',
+            'name' => 'screensaver[text_position]',
+            'data-theme-field' => 'true',
+            'value' => $config['screensaver']['text_position'],
             'options' => [
                 'top-center' => 'Top Center',
                 'center' => 'Center',
