@@ -52,7 +52,8 @@ final class ThemeServiceTest extends TestCase
         $target = $root . '/target/';
         $filesystem = new Filesystem();
         $primaryLayout = 'private/collage/layouts/landscape/disco-2+2.json';
-        $alternateLayout = 'private/collage/layouts/alt.json';
+        $alternateLayout = 'private/collage/alt.json';
+        $invalidOverride = 'private/collage/layouts/alt.json';
         $font = 'private/themes/disco/assets/caption.ttf';
         $frame = 'private/images/frame.png';
         $layoutFrame = 'private/images/disco-2+2_frame.png';
@@ -61,11 +62,12 @@ final class ThemeServiceTest extends TestCase
         try {
             $filesystem->dumpFile($source . $primaryLayout, '{"width":1800,"height":1200,"frame":"","text_font":"' . $font . '"}');
             $filesystem->dumpFile($source . $alternateLayout, '{"width":1600,"height":1200}');
+            $filesystem->dumpFile($source . $invalidOverride, '{');
             $filesystem->dumpFile($source . $font, 'font fixture');
             $filesystem->dumpFile($source . $frame, 'base frame');
             $filesystem->dumpFile($source . $layoutFrame, 'layout frame');
             $filesystem->dumpFile($source . 'private/collage/layouts/unused.json', '{}');
-            $filesystem->mkdir($target);
+            $filesystem->dumpFile($target . $invalidOverride, '{');
 
             PathUtility::$rootPathCache = realpath($source) . DIRECTORY_SEPARATOR;
             $service = new ThemeService();
@@ -92,6 +94,8 @@ final class ThemeServiceTest extends TestCase
             $this->assertSame($positions, $service->get('renamed')['textoncollage']['layout_text_positions'] ?? null);
             $this->assertSame(realpath($target . $primaryLayout), Collage::getCollageConfigPath('disco-2+2', 'landscape'));
             $this->assertJsonStringEqualsJsonFile($target . $alternateLayout, '{"width":1600,"height":1200}');
+            $this->assertSame('{', file_get_contents($target . $invalidOverride));
+            $this->assertSame(['width' => 1600, 'height' => 1200], Collage::readLayout('alt', 'landscape')[1]);
             $this->assertJsonStringEqualsJsonFile(
                 $target . $primaryLayout,
                 '{"width":1800,"height":1200,"frame":"","text_font":"private/themes/renamed/assets/caption.ttf"}'
@@ -115,6 +119,43 @@ final class ThemeServiceTest extends TestCase
             $this->assertStringContainsString('Invalid collage layout JSON', $invalid['message'] ?? '');
             $this->assertSame('base frame', file_get_contents($target . $frame));
             $this->assertNull($service->get('invalid'));
+        } finally {
+            Collage::reset();
+            PathUtility::$rootPathCache = $oldRoot;
+            $filesystem->remove($root);
+            if ($archive !== null) {
+                $filesystem->remove($archive);
+            }
+        }
+    }
+
+    public function testThemeTransfersALayoutUnderItsSymlinkName(): void
+    {
+        $oldRoot = PathUtility::$rootPathCache;
+        $root = sys_get_temp_dir() . '/photobooth-theme-' . bin2hex(random_bytes(8));
+        $filesystem = new Filesystem();
+        $layouts = 'private/collage/layouts/';
+        $archive = null;
+
+        try {
+            $filesystem->dumpFile($root . '/source/' . $layouts . 'original.json', '{"layout":[{"x":0,"y":0}]}');
+            if (!@symlink('original.json', $root . '/source/' . $layouts . 'alias.json')) {
+                $this->markTestSkipped('Creating a symbolic link is unavailable.');
+            }
+            PathUtility::$rootPathCache = realpath($root . '/source') . DIRECTORY_SEPARATOR;
+            $service = new ThemeService();
+            $service->save('linked', ['collage' => ['layout' => 'alias']]);
+            $export = $service->exportTheme('linked');
+            $archive = $export['file'] ?? null;
+            $this->assertTrue($export['success']);
+            $this->assertNotNull($archive);
+
+            $filesystem->mkdir($root . '/target');
+            PathUtility::$rootPathCache = realpath($root . '/target') . DIRECTORY_SEPARATOR;
+            $service = new ThemeService();
+            $import = $service->importTheme($archive);
+            $this->assertTrue($import['success']);
+            $this->assertSame(['layout' => [['x' => 0, 'y' => 0]]], Collage::readLayout('alias', 'landscape')[1]);
         } finally {
             Collage::reset();
             PathUtility::$rootPathCache = $oldRoot;

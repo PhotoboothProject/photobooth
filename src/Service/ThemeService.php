@@ -253,10 +253,10 @@ class ThemeService
         $orientation = ($collage['orientation'] ?? null) === 'portrait' ? 'portrait' : 'landscape';
         $assets = $this->collectAssetCandidates($theme);
         foreach (self::getLayoutIds($collage) as $id) {
-            [$path, $layout] = Collage::readLayout($id, $orientation);
+            [$path, $layout, $relative] = Collage::readLayout($id, $orientation);
             $absolute = $path === null ? false : realpath($path);
-            $relative = $path === null ? null : self::getPrivateRelativePath($path);
-            if ($absolute !== false && $relative !== null && self::getPrivateRelativePath($absolute) !== null) {
+            if ($absolute !== false && $relative !== null && str_starts_with($relative, 'private/')
+                && self::getPrivateRelativePath($absolute) !== null) {
                 if ($layout === null) {
                     $zip->close();
                     @unlink($tempZip);
@@ -420,23 +420,8 @@ class ThemeService
         }
 
         $root = PathUtility::getRootPath();
-        foreach ($layoutPaths as $id => $candidates) {
-            $imported = array_intersect($candidates, array_keys($entries));
-            if ($imported === []) {
-                continue;
-            }
-            $firstImport = reset($imported);
-            foreach ($candidates as $candidate) {
-                if ($candidate === $firstImport) {
-                    break;
-                }
-                if (is_file($root . $candidate)) {
-                    throw new \RuntimeException('Local collage layout takes precedence over the imported layout: ' . $id);
-                }
-            }
-        }
-
         $staged = [];
+        $stagedLayouts = [];
         $published = [];
         try {
             foreach ($entries as $path => [$index, $isLayout]) {
@@ -454,6 +439,18 @@ class ThemeService
                     }
                 }
                 $staged[$root . $path] = $this->stageImportFile($root . $path, $content);
+                if ($isLayout) {
+                    $stagedLayouts[$path] = $staged[$root . $path][0];
+                }
+            }
+            foreach ($layoutPaths as $id => $candidates) {
+                if (array_intersect($candidates, array_keys($stagedLayouts)) === []) {
+                    continue;
+                }
+                [, , $effectivePath] = Collage::readLayout((string) $id, $orientation, $stagedLayouts);
+                if ($effectivePath === null || !isset($stagedLayouts[$effectivePath])) {
+                    throw new \RuntimeException('Local collage layout takes precedence over the imported layout: ' . $id);
+                }
             }
             $target = $this->getFilePath($name);
             $staged[$target] = $this->stageImportFile($target, json_encode($theme, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));

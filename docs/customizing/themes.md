@@ -77,6 +77,7 @@ In the **Themes** card you can:
     - A ZIP is downloaded containing:
         - `private/themes/<theme-name>.theme.config.json`
         - Custom collage layout JSON files for the theme's default and enabled layouts in the saved orientation.
+        - A collage layout linked by a symbolic link is stored as a regular file under its configured layout name.
         - Private media and fonts referenced by the theme or those layouts.
         - The folder structure inside the ZIP preserves the paths relative to the project root.
 
@@ -85,7 +86,7 @@ In the **Themes** card you can:
     - The theme name is taken from the `.theme.config.json` filename inside the ZIP. Edit the theme name field before importing to choose a different name.
     - If a theme with the same name already exists, it is overwritten.
     - The ZIP restores the private assets and collage layouts at their project-relative paths. Assets and layouts with the same paths are overwritten.
-    - The import stops if an existing layout in a higher-priority location would hide an imported layout with the same ID.
+    - The import stops if Photobooth would use a local layout in place of an imported layout with the same ID. This follows the same layout lookup and fallback rules as collage rendering.
     - The imported theme shows up in the dropdown and will be applied immediately.
 
 - **Load** a theme
