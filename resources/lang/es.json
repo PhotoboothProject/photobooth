@@ -299,7 +299,6 @@
   "manual:commands:preview_cmd": "Línea de comandos que se ejecuta para generar una vista previa en vivo. Ejecutada sólo si está definida.",
   "manual:commands:preview_killcmd": "Línea de comandos que se ejecuta para matar la vista previa en vivo. Ejecutada sólo si está definida.",
   "manual:commands:preview_simpleExec": "Si está activado, photbooth no comprobará si la aplicación de vista previa se está ejecutando mientras se ejecuta el comando de vista previa de inicio/stop. Sólo habilite esta opción si realmente es necesario.",
-  "manual:commands:print_cmd": "Línea de comandos que se ejecuta mientras presiona el \"Imprimir\" botón.",
   "manual:commands:reboot_cmd": "Comando usado para iniciar el reinicio a través del botón - ejemplo <code>/sbin/shutdown -r now</code>.",
   "manual:commands:shutdown_cmd": "Comando utilizado para iniciar el apagado a través del botón - ejemplo <code>/sbin/shutdown -h now</code>.",
   "manual:commands:take_picture_cmd": "Línea de comandos que se ejecuta mientras se pulsa el \"Tomar una foto\" botón. En Linux se puede utilizar, por ejemplo, <a href=\"http://www.gphoto.org\"  target=\"_blank\">gphoto2</a> tomar fotos, en Windows puedes usar <a href=\"http://digicamcontrol.com\"  target=\"_blank\">digiCamControl</a>.",
