@@ -504,6 +504,7 @@ class Collage
                     throw new \Exception('The file undefined does not exist.');
                 }
                 if ($srcImagePaths[$srcIndex] instanceof GdImage) {
+                    // Accept in-memory GdImage frames so AI collage previews/assembly avoid writing temp files.
                     $editImages[] = $srcImagePaths[$srcIndex];
                     continue;
                 }
