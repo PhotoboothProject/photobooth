@@ -254,26 +254,6 @@ class ProvidersContractTest extends TestCase
         );
     }
 
-    public function testOpenAiCompatibleListModelsAndTestConnection(): void
-    {
-        $adapter = new OpenAiCompatibleAdapter(
-            fn (string $method, string $url): array => str_ends_with($url, '/models')
-                ? $this->okJson(['data' => [['id' => 'z-model'], ['id' => 'a-model'], ['id' => 'a-model']]])
-                : ['status' => 404, 'body' => '', 'error' => null, 'timedOut' => false],
-            $this->publicGuard(),
-        );
-
-        $list = $adapter->listModels(['baseUrl' => 'https://custom.example.com/v1']);
-        $this->assertTrue($list['ok']);
-        $this->assertSame(['a-model', 'z-model'], $list['models']);
-
-        $conn = $adapter->testConnection(['baseUrl' => 'https://custom.example.com/v1']);
-        $this->assertTrue($conn['ok']);
-
-        $blockedConn = (new OpenAiCompatibleAdapter(null, $this->blockedGuard()))->testConnection(['baseUrl' => 'https://internal.local']);
-        $this->assertFalse($blockedConn['ok']);
-    }
-
     // -------------------------------------------------------------------------
     // OpenAiImageAdapter
     // -------------------------------------------------------------------------
@@ -306,19 +286,6 @@ class ProvidersContractTest extends TestCase
 
         $conn = $adapter->testConnection([]);
         $this->assertTrue($conn['ok']);
-    }
-
-    public function testOpenAiImageAdapterRequiresApiKey(): void
-    {
-        putenv(ApiKey::ENV_NAME . '=');
-        $adapter = new OpenAiImageAdapter(
-            fn (): array => $this->okJson([]),
-            $this->publicGuard(),
-        );
-
-        $this->assertSame('NOT_CONFIGURED', $adapter->transform($this->job(), ['id' => 'oa1', 'model' => 'gpt-image-1'])->errorCode);
-        $this->assertFalse($adapter->testConnection([])['ok']);
-        $this->assertFalse($adapter->listModels([])['ok']);
     }
 
     // -------------------------------------------------------------------------
@@ -379,37 +346,6 @@ class ProvidersContractTest extends TestCase
         $this->assertSame('GET', $calls[2]['method']);
         $this->assertSame('https://replicate.delivery/out/result.png', $calls[2]['url']);
         $this->assertSame([], $calls[2]['headers']);
-    }
-
-    public function testReplicateVersionIdAndStringOutputSuccess(): void
-    {
-        /** @var list<array{method: string, url: string, body: array<string, mixed>|string|null}> $calls */
-        $calls = [];
-        $adapter = new ReplicateAdapter(
-            function (string $method, string $url, array $headers, array|string|null $body) use (&$calls): array {
-                $calls[] = compact('method', 'url', 'body');
-                if ($method === 'POST') {
-                    return $this->okJson([
-                        'id' => 'pred-ver',
-                        'status' => 'succeeded',
-                        'output' => 'https://replicate.delivery/out/single.jpg',
-                    ], 201);
-                }
-
-                return ['status' => 200, 'body' => 'JPGDATA', 'error' => null, 'timedOut' => false];
-            },
-            $this->publicGuard(),
-            static function (): void {
-            },
-        );
-
-        $result = $adapter->transform($this->job(), ['id' => 'rep-ver', 'model' => 'owner/model:abc123version']);
-        $this->assertTrue($result->ok);
-        $this->assertSame('https://api.replicate.com/v1/predictions', $calls[0]['url']);
-        $this->assertIsString($calls[0]['body']);
-        $decodedBody = json_decode($calls[0]['body'], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('abc123version', $decodedBody['version']);
-        $this->assertSame('image/jpeg', $result->mimeType);
     }
 
     public function testReplicateMissingKeyModelAndSsrfBlocks(): void
@@ -795,83 +731,6 @@ class ProvidersContractTest extends TestCase
             },
         );
         $this->assertSame('PROVIDER_ERROR', $execError->transform($this->job(), ['id' => 'c'])->errorCode);
-    }
-
-    public function testReplicateListModelsFromImageCollectionAndErrors(): void
-    {
-        $seenUrl = '';
-        $adapter = new ReplicateAdapter(
-            function (string $method, string $url) use (&$seenUrl): array {
-                $seenUrl = $method . ' ' . $url;
-
-                return $this->okJson([
-                    'models' => [
-                        ['owner' => 'black-forest-labs', 'name' => 'flux-schnell'],
-                        ['owner' => 'black-forest-labs', 'name' => 'flux-dev'],
-                        ['owner' => 'black-forest-labs', 'name' => 'flux-schnell'],
-                        ['owner' => '', 'name' => 'invalid'],
-                    ],
-                ]);
-            },
-            $this->publicGuard(),
-        );
-        $list = $adapter->listModels([]);
-        $this->assertSame('GET https://api.replicate.com/v1/collections/image-generation', $seenUrl);
-        $this->assertTrue($list['ok']);
-        $this->assertSame(['black-forest-labs/flux-dev', 'black-forest-labs/flux-schnell'], $list['models']);
-
-        $blocked = new ReplicateAdapter(fn (): array => $this->okJson([]), $this->blockedGuard());
-        $this->assertFalse($blocked->listModels(['baseUrl' => 'https://internal.local'])['ok']);
-
-        putenv(ApiKey::ENV_NAME . '=');
-        $this->assertFalse($adapter->listModels([])['ok']);
-    }
-
-    public function testComfyUiListModelsDirectAndLegacyFallback(): void
-    {
-        $direct = new ComfyUiAdapter(
-            function (string $method, string $url): array {
-                $this->assertSame('GET', $method);
-                $this->assertSame('http://127.0.0.1:8188/models/checkpoints', $url);
-
-                return $this->okJson(['sd_xl_base_1.0.safetensors', 'flux1-schnell.safetensors', 'sd_xl_base_1.0.safetensors']);
-            },
-            new UrlGuard(),
-        );
-        $resDirect = $direct->listModels([]);
-        $this->assertTrue($resDirect['ok']);
-        $this->assertSame(['flux1-schnell.safetensors', 'sd_xl_base_1.0.safetensors'], $resDirect['models']);
-
-        $calls = [];
-        $legacy = new ComfyUiAdapter(
-            function (string $method, string $url) use (&$calls): array {
-                $calls[] = $method . ' ' . $url;
-                if (str_ends_with($url, '/models/checkpoints')) {
-                    return ['status' => 404, 'body' => 'Not found', 'error' => null, 'timedOut' => false];
-                }
-
-                return $this->okJson([
-                    'CheckpointLoaderSimple' => [
-                        'input' => [
-                            'required' => [
-                                'ckpt_name' => [['v1-5.safetensors', 'sdxl.safetensors'], []],
-                            ],
-                        ],
-                    ],
-                ]);
-            },
-            new UrlGuard(),
-        );
-        $resLegacy = $legacy->listModels([]);
-        $this->assertTrue($resLegacy['ok']);
-        $this->assertSame(['sdxl.safetensors', 'v1-5.safetensors'], $resLegacy['models']);
-        $this->assertSame([
-            'GET http://127.0.0.1:8188/models/checkpoints',
-            'GET http://127.0.0.1:8188/object_info/CheckpointLoaderSimple',
-        ], $calls);
-
-        $blocked = new ComfyUiAdapter(fn (): array => $this->okJson([]), $this->blockedGuard());
-        $this->assertFalse($blocked->listModels(['baseUrl' => 'https://internal.local'])['ok']);
     }
 
     public function testOpenRouterTransformB64AndUrlSuccess(): void

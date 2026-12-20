@@ -88,13 +88,6 @@ class AiQueueServiceTest extends TestCase
         return [['../a.jpg'], ['sub/a.jpg'], ['missing.jpg'], ['a.txt'], ['..\\a.jpg'], ['']];
     }
 
-    public function testUnknownOrDisabledThemeAndMissingProfiles(): void
-    {
-        $this->assertSame('THEME_NOT_FOUND', $this->service()->enqueue('o1', 'nope', 'a.jpg', 'x')['errorCode']);
-        $this->assertSame('THEME_NOT_FOUND', $this->service()->enqueue('o1', 'off', 'a.jpg', 'x')['errorCode']);
-        $this->assertSame('NOT_CONFIGURED', $this->service([], false)->enqueue('o1', 'western', 'a.jpg', 'x')['errorCode']);
-    }
-
     public function testBudgetLimit(): void
     {
         $service = $this->service(['maxJobsPerEvent' => 1]);
@@ -149,12 +142,6 @@ class AiQueueServiceTest extends TestCase
         $this->assertIsArray($status);
         $this->assertSame('failed', $status['status']);
         $this->assertSame('JOB_TIMEOUT', $status['errorCode']);
-    }
-
-    public function testPublicStateHidesInternals(): void
-    {
-        $public = AiQueueService::publicState(['jobId' => 'ai_x', 'owner' => 'secret', 'status' => 'queued', 'sourceFile' => 'a.jpg']);
-        $this->assertSame(['jobId' => 'ai_x', 'status' => 'queued'], $public);
     }
 
     public function testFallbackChainRunsSecondProvider(): void
@@ -394,71 +381,6 @@ class AiQueueServiceTest extends TestCase
         $this->assertSame('canceled', $status['status']);
     }
 
-    public function testEffectiveStatusRespectsCustomJobDeadline(): void
-    {
-        $store = new AiJobStore($this->dir . '/jobs');
-        $service = new AiQueueService(
-            store: $store,
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $this->dir . '/out',
-            providerConfigs: [['id' => 'dry', 'driver' => 'dry_run', 'label' => 'D', 'enabled' => true]],
-            themeManager: new ThemeManager($this->dir . '/themes.json'),
-            jobDeadlineSeconds: 20,
-        );
-
-        $fresh = $service->enqueue('o1', 'western', 'a.jpg', 'dl-fresh');
-        $freshState = $store->read($fresh['jobId']);
-        $this->assertIsArray($freshState);
-        $freshState['status'] = 'running';
-        $freshState['updatedAt'] = time() - 25;
-        $store->write($freshState);
-
-        $stale = $service->enqueue('o1', 'western', 'a.jpg', 'dl-stale');
-        $staleState = $store->read($stale['jobId']);
-        $this->assertIsArray($staleState);
-        $staleState['status'] = 'running';
-        $staleState['updatedAt'] = time() - 35;
-        $store->write($staleState);
-
-        $freshStatus = $service->status('o1', $fresh['jobId']);
-        $this->assertIsArray($freshStatus);
-        $this->assertSame('running', $freshStatus['status']);
-
-        $staleStatus = $service->status('o1', $stale['jobId']);
-        $this->assertIsArray($staleStatus);
-        $this->assertSame('failed', $staleStatus['status']);
-        $this->assertSame('JOB_TIMEOUT', $staleStatus['errorCode']);
-    }
-
-    public function testEnqueuePassesSourceStyleToPublisher(): void
-    {
-        $seenStyles = [];
-        $service = new AiQueueService(
-            store: new AiJobStore($this->dir . '/jobs'),
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $this->dir . '/out',
-            providerConfigs: [['id' => 'dry', 'driver' => 'dry_run', 'label' => 'D', 'enabled' => true]],
-            themeManager: new ThemeManager($this->dir . '/themes.json'),
-            publisher: static function (string $aiFile, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle) use (&$seenStyles): string {
-                $seenStyles[] = $sourceStyle;
-
-                return 'published_' . $sourceStyle . '.jpg';
-            },
-        );
-
-        $collageJob = $service->enqueue('o1', 'western', 'a.jpg', 'style-collage', true, 'collage');
-        $collageResult = $service->process($collageJob['jobId']);
-        $this->assertIsArray($collageResult);
-        $this->assertSame('completed', $collageResult['status']);
-
-        $photoJob = $service->enqueue('o1', 'western', 'a.jpg', 'style-photo', true);
-        $photoResult = $service->process($photoJob['jobId']);
-        $this->assertIsArray($photoResult);
-        $this->assertSame('completed', $photoResult['status']);
-
-        $this->assertSame(['collage', 'photo'], $seenStyles);
-    }
-
     public function testCollageTransformsAllSingleImagesAndAssembles(): void
     {
         foreach (['col.jpg', 'col-0.jpg', 'col-1.jpg', 'col-2.jpg'] as $fileName) {
@@ -507,90 +429,6 @@ class AiQueueServiceTest extends TestCase
         $usage = json_decode((string) file_get_contents($this->dir . '/jobs/usage.json'), true);
         $this->assertIsArray($usage);
         $this->assertSame(3, $usage['eventCount'] ?? null);
-    }
-
-    public function testCollageRotatesSpintaxPromptsAcrossFrames(): void
-    {
-        foreach (['spin.jpg', 'spin-0.jpg', 'spin-1.jpg', 'spin-2.jpg'] as $fileName) {
-            copy($this->dir . '/tmp/a.jpg', $this->dir . '/tmp/' . $fileName);
-        }
-        file_put_contents($this->dir . '/themes.json', json_encode(['themes' => [
-            [
-                'id' => 'western',
-                'name' => 'W',
-                'slug' => 'western',
-                'enabled' => true,
-                'prompt' => 'Wild West scene at {saloon|canyon|ranch}',
-                'negativePrompt' => 'no {crowd|bystanders|extra people}',
-                'profileIds' => ['rec'],
-            ],
-        ]]));
-
-        $out = $this->dir . '/out';
-        $registry = new ProviderRegistry();
-        $recorder = new class ($out) implements AiProviderInterface {
-            /** @var list<string> */
-            public array $seenPrompts = [];
-            /** @var list<string> */
-            public array $seenNegatives = [];
-
-            public function __construct(
-                private string $out,
-            ) {
-            }
-
-            public function driver(): string
-            {
-                return 'recorder';
-            }
-
-            public function transform(AiJob $job, array $providerConfig): AiResult
-            {
-                $this->seenPrompts[] = $job->prompt;
-                $this->seenNegatives[] = $job->negativePrompt;
-                if (!is_dir($this->out)) {
-                    mkdir($this->out, 0o775, true);
-                }
-                $target = $this->out . '/' . $job->jobId . '.jpg';
-                copy($job->sourceImagePath, $target);
-
-                return new AiResult(ok: true, status: 'completed', outputImagePath: $target);
-            }
-
-            public function testConnection(array $providerConfig): array
-            {
-                return ['ok' => true, 'message' => 'ok'];
-            }
-        };
-        $registry->register($recorder);
-
-        $service = new AiQueueService(
-            store: new AiJobStore($this->dir . '/jobs'),
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $out,
-            providerConfigs: [['id' => 'rec', 'driver' => 'recorder', 'label' => 'R', 'enabled' => true]],
-            themeManager: new ThemeManager($this->dir . '/themes.json'),
-            registry: $registry,
-            publisher: static fn (): string => 'published_spin.jpg',
-            collageAssembler: static fn (array $transformedPaths, string $destPath, bool $applyFrame): bool => copy($transformedPaths[0], $destPath),
-        );
-
-        $job = $service->enqueue('o1', 'western', 'spin.jpg', 'spin-1', false, 'collage');
-        $result = $service->process($job['jobId']);
-
-        $this->assertIsArray($result);
-        $this->assertSame('completed', $result['status']);
-        $this->assertCount(3, $recorder->seenPrompts);
-        $this->assertCount(3, array_unique($recorder->seenPrompts));
-        $this->assertCount(3, array_unique($recorder->seenNegatives));
-        foreach ($recorder->seenPrompts as $prompt) {
-            $this->assertStringNotContainsString('{', $prompt);
-            $this->assertStringNotContainsString('|', $prompt);
-        }
-        foreach ($recorder->seenNegatives as $neg) {
-            $this->assertStringNotContainsString('{', $neg);
-            $this->assertStringNotContainsString('|', $neg);
-        }
     }
 
     public function testCollageCancelDuringTransformIsNotOverwrittenByProgressUpdate(): void

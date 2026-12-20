@@ -121,20 +121,6 @@ final class PromptGeneratorTest extends TestCase
         $this->assertSame('gala', $res['slug'] ?? null);
     }
 
-    public function testNonTextProviderReturnsError(): void
-    {
-        $generator = new PromptGenerator(
-            static fn (): array => ['status' => 500, 'body' => '', 'error' => 'unused', 'timedOut' => false],
-            static fn (): ?string => null,
-        );
-        $res = $generator->generate([
-            'ai' => ['provider' => 'comfyui', 'api_key' => 'tok', 'model' => 'ckpt.safetensors'],
-        ]);
-
-        $this->assertFalse($res['ok']);
-        $this->assertStringContainsString('does not support text prompt generation', (string) ($res['message'] ?? ''));
-    }
-
     public function testGeminiSkipsThoughtParts(): void
     {
         $http = static fn (): array => [

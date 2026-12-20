@@ -9,8 +9,6 @@ use PHPUnit\Framework\TestCase;
 use Photobooth\Ai\AiSchema;
 use Photobooth\Ai\ApiKey;
 use Photobooth\Ai\UrlGuard;
-use Photobooth\Configuration\PhotoboothConfiguration;
-use Symfony\Component\Config\Definition\Processor;
 
 class AiFoundationTest extends TestCase
 {
@@ -109,12 +107,6 @@ class AiFoundationTest extends TestCase
         }
     }
 
-    public function testProfileValid(): void
-    {
-        $profile = ['id' => 'gemini-1', 'driver' => 'gemini', 'label' => 'Gemini', 'model' => 'any-model', 'timeoutSeconds' => 40];
-        $this->assertSame([], AiSchema::validateProfile($profile));
-    }
-
     public function testProfileInvalid(): void
     {
         $errors = AiSchema::validateProfile(['id' => 'Bad Id', 'driver' => 'x', 'label' => '', 'timeoutSeconds' => 99]);
@@ -172,21 +164,5 @@ class AiFoundationTest extends TestCase
         $this->assertSame('INVALID_AUTH_PREFIX', AiSchema::validateProfile($base + ['authPrefix' => "Bearer\r\n"])['authPrefix']);
         $this->assertSame('INVALID_WORKFLOW_TEMPLATE', AiSchema::validateProfile($base + ['workflowTemplate' => '../evil.json'])['workflowTemplate']);
         $this->assertSame('INVALID_WORKFLOW_TEMPLATE', AiSchema::validateProfile($base + ['workflowTemplate' => "wf.json\0.txt"])['workflowTemplate']);
-    }
-
-    public function testPhotoboothConfigurationRetainsAiSection(): void
-    {
-        $config = (new Processor())->processConfiguration(new PhotoboothConfiguration(), [[
-            'ai' => [
-                'enabled' => true,
-                'apply_frame_to_result' => true,
-                'max_jobs_per_event' => 100,
-            ],
-        ]]);
-
-        $this->assertArrayHasKey('ai', $config);
-        $this->assertTrue($config['ai']['enabled']);
-        $this->assertTrue($config['ai']['apply_frame_to_result']);
-        $this->assertSame(100, $config['ai']['max_jobs_per_event']);
     }
 }

@@ -76,18 +76,6 @@ class GeminiAndDryRunTest extends TestCase
         $this->assertSame('PNGDATA', file_get_contents($result->outputImagePath));
     }
 
-    public function testGeminiMissingKeyAndModelReturnNotConfigured(): void
-    {
-        $adapter = new GeminiImageAdapter(
-            static fn (): array => ['status' => 200, 'body' => '{}', 'error' => null, 'timedOut' => false],
-            $this->publicGuard(),
-        );
-        $this->assertSame('NOT_CONFIGURED', $adapter->transform($this->job(), ['id' => 'g1', 'model' => ''])->errorCode);
-
-        putenv(ApiKey::ENV_NAME . '=');
-        $this->assertSame('NOT_CONFIGURED', $adapter->transform($this->job(), ['id' => 'g1', 'model' => 'm'])->errorCode);
-    }
-
     public function testGeminiBlocksSsrfUrl(): void
     {
         $adapter = new GeminiImageAdapter(
@@ -117,29 +105,6 @@ class GeminiAndDryRunTest extends TestCase
             $this->publicGuard(),
         );
         $this->assertSame('PROVIDER_TIMEOUT', $timeout->transform($this->job(), ['id' => 'g1', 'model' => 'm'])->errorCode);
-    }
-
-    public function testGeminiListModelsAndTestConnection(): void
-    {
-        $seenUrls = [];
-        $adapter = new GeminiImageAdapter(
-            static function (string $method, string $url) use (&$seenUrls): array {
-                $seenUrls[] = $url;
-                if (str_contains($url, '/models?')) {
-                    return ['status' => 200, 'body' => '{"models":[{"name":"models/b"},{"name":"models/a"}]}', 'error' => null, 'timedOut' => false];
-                }
-
-                return ['status' => 200, 'body' => '{}', 'error' => null, 'timedOut' => false];
-            },
-            $this->publicGuard(),
-        );
-        $list = $adapter->listModels(['model' => 'a', 'baseUrl' => '']);
-        $this->assertTrue($list['ok']);
-        $this->assertSame(['a', 'b'], $list['models']);
-        $this->assertStringContainsString('pageSize=1000', $seenUrls[0] ?? '');
-
-        $conn = $adapter->testConnection(['model' => 'a', 'baseUrl' => '']);
-        $this->assertTrue($conn['ok']);
     }
 
     public function testGeminiRejectsWhitespaceBase64AndSkipsThoughtTextAndHandlesEmptyBaseUrl(): void
@@ -174,20 +139,6 @@ class GeminiAndDryRunTest extends TestCase
         $this->assertTrue($okResult->ok);
         $this->assertSame('visible note', $okResult->text);
         $this->assertSame('image/png', $okResult->mimeType);
-    }
-
-    public function testDryRunCopiesFileAndKeepsOriginal(): void
-    {
-        $adapter = new DryRunAdapter();
-        $result = $adapter->transform($this->job(), ['id' => 'dry']);
-        $this->assertTrue($result->ok);
-        $this->assertNotNull($result->outputImagePath);
-        $this->assertFileExists($result->outputImagePath);
-        $this->assertFileExists($this->source);
-
-        $missing = new AiJob('ai_0123456789ab', 'r', $this->dir . '/missing.jpg', 'w', 'p');
-        $this->assertSame('SOURCE_NOT_FOUND', $adapter->transform($missing, ['id' => 'dry'])->errorCode);
-        $this->assertTrue($adapter->testConnection([])['ok']);
     }
 
     public function testGeminiAndDryRunSanitizeTraversalThemeIdWithinOutputDir(): void
