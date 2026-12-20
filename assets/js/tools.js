@@ -729,7 +729,7 @@ const photoboothTools = (function () {
                 if (!usage || typeof usage.maxJobsPerEvent !== 'number' || usage.maxJobsPerEvent <= 0) {
                     return;
                 }
-                counter.find('.gallery-ai-count-value').text(String(usage.eventCount ?? 0) + ' / ' + String(usage.maxJobsPerEvent));
+                counter.find('.gallery-ai-count-value').text(String(usage.eventCount ?? 0));
                 counter
                     .toggleClass('error', usage.limitReached === true)
                     .removeClass('warning');

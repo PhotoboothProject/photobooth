@@ -33,7 +33,7 @@ $aiLimitReached = $showGalleryAiCount && $aiEventCount >= $aiMaxJobs;
                     <?php endif; ?>
                     <?php if ($showGalleryAiCount): ?>
                         <span id="gallery-ai-count" role="status" class="<?= $aiLimitReached ? 'error' : '' ?>">
-                            KI: <span class="gallery-ai-count-value"><?= $aiEventCount ?> / <?= $aiMaxJobs ?></span>
+                            KI: <span class="gallery-ai-count-value"><?= $aiEventCount ?></span>
                         </span>
                     <?php endif; ?>
                 </div>
