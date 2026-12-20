@@ -829,7 +829,21 @@ class Collage
 
     private static function preparePicture(string|GdImage $path, int $index, CollageConfig $c, ?ImageFilterEnum $filter, Image $imageHandler): GdImage
     {
-        $image = $path instanceof GdImage ? $path : $imageHandler->createFromImage($path);
+        if ($path instanceof GdImage) {
+            // Clone so repeated slots (e.g. double-strip layouts) are not flipped/filtered twice in place.
+            $w = imagesx($path);
+            $h = imagesy($path);
+            $image = imagecreatetruecolor($w, $h);
+            if (!$image instanceof GdImage) {
+                throw new \Exception('Failed to clone image resource.');
+            }
+            imagealphablending($image, false);
+            imagesavealpha($image, true);
+            imagecopy($image, $path, 0, 0, 0, 0, $w, $h);
+            imagealphablending($image, true);
+        } else {
+            $image = $imageHandler->createFromImage($path);
+        }
         if (!$image instanceof GdImage) {
             throw new \Exception('Failed to create image resource.');
         }

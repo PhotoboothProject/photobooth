@@ -374,7 +374,6 @@ final class AiQueueService
             }
 
             if ($useInMemory && isset($res['outputBytes'])) {
-                GalleryPublisher::saveRawFrameToTmp($res['outputBytes'], (string) $state['sourceFile'], $theme, $index);
                 $transformedBytes[] = $res['outputBytes'];
             } else {
                 $transformedPaths[] = $res['outputPath'];
@@ -430,6 +429,10 @@ final class AiQueueService
             if ($gallery === null) {
                 return $this->finish($state, 'failed', 'PUBLISH_FAILED');
             }
+            // Write raw AI collage frames only after publish succeeds so canceled/failed jobs leave no orphans in data/tmp.
+            foreach ($transformedBytes as $frameIndex => $frameBytes) {
+                GalleryPublisher::saveRawFrameToTmp($frameBytes, (string) $state['sourceFile'], $theme, $frameIndex);
+            }
             $state['outputFile'] = $gallery;
             $state['profileId'] = $lastProfileId;
             $state['durationMs'] = $totalDurationMs;
@@ -478,7 +481,7 @@ final class AiQueueService
      * @param array<string, mixed> $state
      * @param array<string, mixed> $theme
      * @param list<array<string, mixed>> $chain
-     * @return array{ok: true, outputPath: string, profileId: string, durationMs: int, usedFallback: bool}|array{ok: false, errorCode: string}
+     * @return array{ok: true, outputBytes?: string, outputPath?: string, profileId: string, durationMs: int, usedFallback: bool}|array{ok: false, errorCode: string}
      */
     private function runChainForImage(
         array &$state,

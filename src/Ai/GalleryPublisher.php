@@ -301,6 +301,9 @@ final class GalleryPublisher
             $images[] = $gd;
         }
         $collageConfig = CollageConfigFactory::fromConfig($config);
+        // Match Collage::createCollage() ($preview = false): do not re-apply pictureFlip/pictureRotation to AI frames.
+        $collageConfig->pictureFlip = 'off';
+        $collageConfig->pictureRotation = '0';
         $rendered = Collage::renderCollagePreview($config, $images, null, $collageConfig, compositeText: true);
 
         return ($rendered !== false && $rendered[0] instanceof GdImage) ? $rendered[0] : null;
