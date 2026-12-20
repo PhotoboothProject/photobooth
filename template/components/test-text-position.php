@@ -136,7 +136,7 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
         }
         ?>
         <?php if ($aiTestThemes !== []): ?>
-            <div class="flex flex-wrap items-center gap-2 mt-4" data-ai-test data-endpoint="<?=htmlspecialchars(PathUtility::getPublicPath('api/ai/test.php'))?>" data-csrf="<?=htmlspecialchars($_SESSION['csrf'])?>" data-error="<?=htmlspecialchars($languageService->translate('error'))?>" data-busy="<?=htmlspecialchars($languageService->translate('busy'))?>">
+            <div class="flex flex-wrap items-center gap-2 mt-4" data-ai-test data-ai-style="<?=htmlspecialchars($positionPage)?>" data-endpoint="<?=htmlspecialchars(PathUtility::getPublicPath('api/ai/test.php'))?>" data-csrf="<?=htmlspecialchars($_SESSION['csrf'])?>" data-error="<?=htmlspecialchars($languageService->translate('error'))?>" data-busy="<?=htmlspecialchars($languageService->translate('busy'))?>">
                 <select class="border rounded px-2 py-2" data-ai-theme aria-label="<?=htmlspecialchars($languageService->translate('testAiTheme'))?>">
                     <?php foreach ($aiTestThemes as $aiTheme): ?>
                         <option value="<?=htmlspecialchars((string) $aiTheme['id'])?>"><?=htmlspecialchars((string) $aiTheme['name'])?></option>

@@ -19,6 +19,7 @@ final class AiConfiguration
                 ->booleanNode('enable_collage')->defaultValue(false)->end()
                 ->booleanNode('apply_frame_to_result')->defaultValue(false)->end()
                 ->booleanNode('auto_apply')->defaultValue(false)->end()
+                ->scalarNode('auto_apply_notice')->defaultValue('')->end()
                 ->enumNode('provider')
                     ->values(['gemini', 'openai', 'openai_compatible', 'openrouter', 'replicate', 'comfyui', 'dry_run'])
                     ->defaultValue('gemini')

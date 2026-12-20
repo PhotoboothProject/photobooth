@@ -41,58 +41,20 @@ final class GalleryPublisher
 
         $handler = new Image();
         $isCollage = $sourceStyle === 'collage';
-        if (!$isCollage) {
-            $flip = (string) ($config['picture']['flip'] ?? 'off');
-            if ($flip === 'flip-horizontal') {
-                imageflip($image, IMG_FLIP_HORIZONTAL);
-            } elseif ($flip === 'flip-vertical') {
-                imageflip($image, IMG_FLIP_VERTICAL);
-            } elseif ($flip === 'flip-both') {
-                imageflip($image, IMG_FLIP_BOTH);
-            }
-
-            $rotation = (int) ($config['picture']['rotation'] ?? 0);
-            if ($rotation !== 0) {
-                $rotated = $handler->rotateResizeImage(image: $image, degrees: $rotation);
-                if ($rotated instanceof GdImage) {
-                    $image = $rotated;
-                }
-            }
-
-            if (!empty($config['picture']['polaroid_effect'])) {
-                $handler->polaroidRotation = (int) ($config['picture']['polaroid_rotation'] ?? 0);
-                $polaroid = $handler->effectPolaroid($image);
-                if ($polaroid instanceof GdImage) {
-                    $image = $polaroid;
-                }
-            }
-        }
-        $shouldApplyFrame = $isCollage
-            ? ($config['collage']['take_frame'] ?? 'off') === 'once'
-            : !empty($config['picture']['take_frame']);
-        $frame = trim((string) ($isCollage ? ($config['collage']['frame'] ?? '') : ($config['picture']['frame'] ?? '')));
-        if ($applyFrame && $shouldApplyFrame && $frame !== '') {
-            $resolvedFrame = self::resolveFramePath($frame);
-            if ($resolvedFrame !== null) {
-                $handler->framePath = $resolvedFrame;
-                $handler->frameExtend = !$isCollage && (bool) $config['picture']['extend_by_frame'];
-                if ($handler->frameExtend) {
-                    $handler->frameExtendLeft = (int) $config['picture']['frame_left_percentage'];
-                    $handler->frameExtendRight = (int) $config['picture']['frame_right_percentage'];
-                    $handler->frameExtendBottom = (int) $config['picture']['frame_bottom_percentage'];
-                    $handler->frameExtendTop = (int) $config['picture']['frame_top_percentage'];
-                }
-                $image = $handler->applyFrame($image);
-            }
-        }
+        $image = self::applyPostProcessing($image, $handler, $config, $applyFrame, $sourceStyle);
 
         if (!$isCollage && !empty($config['textonpicture']['enabled'])) {
             $scale = 1.0;
             $sourcePath = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . basename($sourceFile);
             if (is_file($sourcePath)) {
                 $origSize = @getimagesize($sourcePath);
-                if (is_array($origSize) && $origSize[0] > 0) {
-                    $scale = imagesx($image) / (int) $origSize[0];
+                if (is_array($origSize)) {
+                    $scale = self::computeTextScale(
+                        imagesx($image),
+                        (int) $origSize[0],
+                        (int) $origSize[1],
+                        (int) ($config['picture']['rotation'] ?? 0),
+                    );
                 }
             }
             try {
@@ -150,6 +112,84 @@ final class GalleryPublisher
         }
 
         return $name;
+    }
+
+    /**
+     * Computes textonpicture scale relative to the source image width after rotation.
+     */
+    public static function computeTextScale(int $resultWidth, int $origWidth, int $origHeight, int $rotation): float
+    {
+        $divisor = ($rotation % 180) !== 0 ? $origHeight : $origWidth;
+        if ($resultWidth <= 0 || $divisor <= 0) {
+            return 1.0;
+        }
+
+        return $resultWidth / $divisor;
+    }
+
+    /**
+     * Applies configured Photobooth post-processing (flip, rotation, polaroid, frame) to an AI result image.
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function applyPostProcessing(
+        GdImage $image,
+        Image $handler,
+        array $config,
+        bool $applyFrame,
+        string $sourceStyle = 'photo',
+        ?string $frameOverride = null,
+    ): GdImage {
+        $isCollage = $sourceStyle === 'collage';
+        if (!$isCollage) {
+            $flip = (string) ($config['picture']['flip'] ?? 'off');
+            if ($flip === 'flip-horizontal') {
+                imageflip($image, IMG_FLIP_HORIZONTAL);
+            } elseif ($flip === 'flip-vertical') {
+                imageflip($image, IMG_FLIP_VERTICAL);
+            } elseif ($flip === 'flip-both') {
+                imageflip($image, IMG_FLIP_BOTH);
+            }
+
+            $rotation = (int) ($config['picture']['rotation'] ?? 0);
+            if ($rotation !== 0) {
+                $rotated = $handler->rotateResizeImage(image: $image, degrees: $rotation);
+                if ($rotated instanceof GdImage) {
+                    $image = $rotated;
+                }
+            }
+
+            if (!empty($config['picture']['polaroid_effect'])) {
+                $handler->polaroidRotation = (int) ($config['picture']['polaroid_rotation'] ?? 0);
+                $polaroid = $handler->effectPolaroid($image);
+                if ($polaroid instanceof GdImage) {
+                    $image = $polaroid;
+                }
+            }
+        }
+
+        $shouldApplyFrame = $isCollage
+            ? ($config['collage']['take_frame'] ?? 'off') === 'once'
+            : !empty($config['picture']['take_frame']);
+        $frame = trim((string) ($isCollage ? ($config['collage']['frame'] ?? '') : ($config['picture']['frame'] ?? '')));
+        if ($applyFrame && $shouldApplyFrame && ($frameOverride !== null || $frame !== '')) {
+            $resolvedFrame = ($frameOverride !== null && is_file($frameOverride))
+                ? $frameOverride
+                : self::resolveFramePath($frame);
+            if ($resolvedFrame !== null) {
+                $handler->framePath = $resolvedFrame;
+                $handler->frameExtend = !$isCollage && (bool) ($config['picture']['extend_by_frame'] ?? false);
+                if ($handler->frameExtend) {
+                    $handler->frameExtendLeft = (int) ($config['picture']['frame_left_percentage'] ?? 0);
+                    $handler->frameExtendRight = (int) ($config['picture']['frame_right_percentage'] ?? 0);
+                    $handler->frameExtendBottom = (int) ($config['picture']['frame_bottom_percentage'] ?? 0);
+                    $handler->frameExtendTop = (int) ($config['picture']['frame_top_percentage'] ?? 0);
+                }
+                $image = $handler->applyFrame($image);
+            }
+        }
+
+        return $image;
     }
 
     /**

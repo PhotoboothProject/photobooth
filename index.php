@@ -101,7 +101,7 @@ if (
     echo '<div id="aiThemeModal" class="modal ai-theme-modal is-hidden rotarygroup" data-ai-theme-picker role="dialog" aria-modal="true" aria-labelledby="aiThemeModalTitle">';
     echo '<div class="modal-inner ai-theme-modal__inner">';
     echo '<div class="modal-body ai-theme-modal__body">';
-    echo '<h3 id="aiThemeModalTitle">' . $aiEsc($aiLang->translate('ai:open_picker')) . '</h3>';
+    echo '<h3 id="aiThemeModalTitle">' . $aiEsc($aiLang->translate('ai:modal_title')) . '</h3>';
     echo '<div class="ai-theme-grid" data-ai-sidenav-list></div>';
     echo '<p class="ai-theme-notice">' . $aiEsc($aiLang->translate('ai:privacy_notice')) . '</p>';
     echo '</div>';

@@ -6,6 +6,7 @@
         return;
     }
     const status = document.querySelector('[data-preview-status]');
+    const previewLoading = document.querySelector('[data-preview-loading]');
     const buttons = box.querySelectorAll('button');
     let original = null;
     let lastGenerated = null;
@@ -23,11 +24,23 @@
         });
     };
 
-    const setBusy = (busy) => {
+    const setBusy = (busy, clearStatus = true) => {
         buttons.forEach((button) => {
             button.disabled = busy;
         });
-        if (status) {
+        if (busy) {
+            image.setAttribute('aria-busy', 'true');
+        } else {
+            image.removeAttribute('aria-busy');
+        }
+        if (previewLoading) {
+            const label = previewLoading.querySelector('span[role="status"]');
+            if (label && busy) {
+                label.textContent = box.dataset.busy || previewLoading.dataset.busy || '';
+            }
+            previewLoading.hidden = !busy;
+        }
+        if (status && (busy || clearStatus)) {
             status.textContent = busy ? box.dataset.busy : '';
         }
     };
@@ -39,14 +52,23 @@
             if (image.src !== lastGenerated) {
                 original = image.src;
             }
+            const demoImageInput = box.closest('form')?.querySelector('input[name="demo_image"]');
+            const demoImage = demoImageInput ? demoImageInput.value : '';
+            const style = box.dataset.aiStyle || '';
+            const payload = {
+                csrf: box.dataset.csrf,
+                themeId: box.querySelector('[data-ai-theme]').value,
+                style,
+            };
+            if (demoImage) {
+                payload.demoImage = demoImage;
+            } else if (style !== 'collage') {
+                payload.source = await toDataUrl(original);
+            }
             const response = await window.fetch(box.dataset.endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    csrf: box.dataset.csrf,
-                    themeId: box.querySelector('[data-ai-theme]').value,
-                    source: await toDataUrl(original),
-                }),
+                body: JSON.stringify(payload),
             });
             let data = null;
             try {
@@ -63,15 +85,10 @@
             if (status) {
                 status.textContent = `${box.dataset.error}: ${error.message}`;
             }
+            setBusy(false, false);
             return;
-        } finally {
-            buttons.forEach((button) => {
-                button.disabled = false;
-            });
         }
-        if (status) {
-            status.textContent = '';
-        }
+        setBusy(false);
     });
 
     box.querySelector('[data-ai-original]').addEventListener('click', () => {

@@ -1598,6 +1598,14 @@ return [
             'data-theme-field' => 'true',
             'value' => $config['ai']['auto_apply'] ?? false,
         ],
+        'ai_auto_apply_notice' => [
+            'view' => 'basic',
+            'type' => 'input',
+            'name' => 'ai[auto_apply_notice]',
+            'placeholder' => htmlspecialchars($languageService->translate('ai:start_auto_apply_notice')),
+            'data-theme-field' => 'true',
+            'value' => htmlentities((string) ($config['ai']['auto_apply_notice'] ?? '')),
+        ],
         'ai_active_themes' => [
             'view' => 'basic',
             'type' => 'multi-select',
