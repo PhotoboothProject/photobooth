@@ -98,20 +98,25 @@ if ($style === 'collage') {
                 prompt: PromptExpander::expand($rawPrompt, $index, $collageSeed),
                 negativePrompt: PromptExpander::expand($rawNegativePrompt, $index, $collageSeed),
                 timeoutSeconds: $timeout,
-                providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
+                providerOptions: ['aiOutputDir' => ''],
             );
             $result = $adapter->transform($job, $profile);
-            if (is_string($result->outputImagePath)) {
-                $tempFiles[] = $result->outputImagePath;
-            }
-            if (!$result->ok || $result->outputImagePath === null || !is_file($result->outputImagePath)) {
+            $rawFrameBytes = $result->outputImageBytes;
+            if (!$result->ok || $rawFrameBytes === null || $rawFrameBytes === '') {
                 $responseStatus = 422;
                 $responsePayload = ['ok' => false, 'errorCode' => $result->errorCode ?? 'ERROR', 'message' => (string) ($result->errorMessage ?? '')];
                 $transformedPaths = [];
                 break;
             }
+            $gdFrame = @imagecreatefromstring($rawFrameBytes);
+            if (!$gdFrame instanceof \GdImage) {
+                $responseStatus = 422;
+                $responsePayload = ['ok' => false, 'errorCode' => 'UNSUPPORTED_MIME'];
+                $transformedPaths = [];
+                break;
+            }
             AiRuntime::incrementUsage();
-            $transformedPaths[] = $result->outputImagePath;
+            $transformedPaths[] = $gdFrame;
         }
 
         if ($transformedPaths !== []) {

@@ -329,7 +329,9 @@ final class AiQueueService
         }
 
         /** @var list<string> $transformedPaths */
+        $useInMemory = $this->aiOutputDir === '';
         $transformedPaths = [];
+        $transformedBytes = [];
         $totalDurationMs = 0;
         $anyFallback = false;
         $lastProfileId = '';
@@ -352,7 +354,7 @@ final class AiQueueService
                 return $this->finish($state, 'failed', 'BUDGET_EXCEEDED');
             }
 
-            $collageDir = $this->aiOutputDir !== '' ? $this->aiOutputDir : $this->store->dir();
+            $collageDir = $useInMemory ? null : $this->aiOutputDir;
             $normalized = $this->store->dir() . DIRECTORY_SEPARATOR . $jobId . '_' . $index . '_in.jpg';
             $input = ImageNormalizer::normalize($singleSourcePath, $normalized) ?? $singleSourcePath;
             try {
@@ -371,7 +373,12 @@ final class AiQueueService
                 return $this->finish($state, 'failed', $res['errorCode']);
             }
 
-            $transformedPaths[] = $res['outputPath'];
+            if ($useInMemory && isset($res['outputBytes'])) {
+                GalleryPublisher::saveRawFrameToTmp($res['outputBytes'], (string) $state['sourceFile'], $theme, $index);
+                $transformedBytes[] = $res['outputBytes'];
+            } else {
+                $transformedPaths[] = $res['outputPath'];
+            }
             $totalDurationMs += $res['durationMs'];
             $anyFallback = $anyFallback || $res['usedFallback'];
             $lastProfileId = $res['profileId'];
@@ -414,7 +421,23 @@ final class AiQueueService
             return $canceled;
         }
 
-        $collageDir = $this->aiOutputDir !== '' ? $this->aiOutputDir : $this->store->dir();
+        if ($useInMemory) {
+            $collageImage = GalleryPublisher::assembleCollageFromBytes($transformedBytes, (bool) $state['applyFrameToResult']);
+            if ($collageImage === null) {
+                return $this->finish($state, 'failed', 'PUBLISH_FAILED');
+            }
+            $gallery = GalleryPublisher::publishGdImage($collageImage, (string) $state['sourceFile'], $theme, false, 'collage');
+            if ($gallery === null) {
+                return $this->finish($state, 'failed', 'PUBLISH_FAILED');
+            }
+            $state['outputFile'] = $gallery;
+            $state['profileId'] = $lastProfileId;
+            $state['durationMs'] = $totalDurationMs;
+
+            return $this->finish($state, $anyFallback ? 'fallback' : 'completed', null);
+        }
+
+        $collageDir = $this->aiOutputDir;
         if (!is_dir($collageDir)) {
             @mkdir($collageDir, 0o775, true);
         }

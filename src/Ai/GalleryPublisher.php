@@ -7,6 +7,7 @@ namespace Photobooth\Ai;
 use GdImage;
 use Photobooth\Collage;
 use Photobooth\Enum\FolderEnum;
+use Photobooth\Factory\CollageConfigFactory;
 use Photobooth\Image;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\DatabaseManagerService;
@@ -42,11 +43,23 @@ final class GalleryPublisher
      */
     public static function publishBytes(string $raw, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle = 'photo'): ?string
     {
-        $config = ConfigurationService::getInstance()->getConfiguration();
         $image = @imagecreatefromstring($raw);
         if (!$image instanceof GdImage) {
             return null;
         }
+
+        return self::publishGdImage($image, $sourceFile, $theme, $applyFrame, $sourceStyle);
+    }
+
+    /**
+     * Publishes an in-memory GD image directly to data/tmp (if keep_original), data/images, and data/thumbs.
+     *
+     * @param array<string, mixed> $theme
+     * @return string|null File name inside the images folder, or null on failure.
+     */
+    public static function publishGdImage(GdImage $image, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle = 'photo'): ?string
+    {
+        $config = ConfigurationService::getInstance()->getConfiguration();
 
         $slug = preg_replace('/[^a-z0-9-]/', '', strtolower((string) ($theme['slug'] ?? $theme['id'] ?? 'theme'))) ?: 'theme';
         $name = pathinfo($sourceFile, PATHINFO_FILENAME) . '_ai_' . $slug . '.jpg';
@@ -57,13 +70,13 @@ final class GalleryPublisher
         $handler = new Image();
         $handler->jpegQuality = (int) $config['jpeg_quality']['image'];
         $permissions = (string) ($config['picture']['permissions'] ?? '');
-        if (!empty($config['picture']['keep_original'])) {
+        $isCollage = $sourceStyle === 'collage';
+        if (!$isCollage && !empty($config['picture']['keep_original'])) {
             $tmpTarget = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $name;
             if ($handler->saveJpeg($image, $tmpTarget) && $permissions !== '') {
                 @chmod($tmpTarget, (int) octdec($permissions));
             }
         }
-        $isCollage = $sourceStyle === 'collage';
         $image = self::applyPostProcessing($image, $handler, $config, $applyFrame, $sourceStyle);
 
         if (!$isCollage && !empty($config['textonpicture']['enabled'])) {
@@ -233,6 +246,64 @@ final class GalleryPublisher
         }
 
         return Collage::createCollage($config, $transformedPaths, $destPath);
+    }
+
+    /**
+     * Saves a single raw AI collage frame directly into data/tmp as <base>-<index>_ai_<slug>.jpg when keep_original is enabled.
+     *
+     * @param array<string, mixed> $theme
+     */
+    public static function saveRawFrameToTmp(string $raw, string $sourceFile, array $theme, int $index): void
+    {
+        $config = ConfigurationService::getInstance()->getConfiguration();
+        if (empty($config['picture']['keep_original'])) {
+            return;
+        }
+        $image = @imagecreatefromstring($raw);
+        if (!$image instanceof GdImage) {
+            return;
+        }
+        $slug = preg_replace('/[^a-z0-9-]/', '', strtolower((string) ($theme['slug'] ?? $theme['id'] ?? 'theme'))) ?: 'theme';
+        $name = pathinfo($sourceFile, PATHINFO_FILENAME) . '-' . $index . '_ai_' . $slug . '.jpg';
+        $tmpTarget = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $name;
+        $handler = new Image();
+        $handler->jpegQuality = (int) $config['jpeg_quality']['image'];
+        $permissions = (string) ($config['picture']['permissions'] ?? '');
+        if ($handler->saveJpeg($image, $tmpTarget) && $permissions !== '') {
+            @chmod($tmpTarget, (int) octdec($permissions));
+        }
+    }
+
+    /**
+     * Assembles transformed single collage photos from in-memory bytes directly into a GdImage.
+     *
+     * @param list<string> $rawImages
+     */
+    public static function assembleCollageFromBytes(array $rawImages, bool $applyFrame): ?GdImage
+    {
+        $config = ConfigurationService::getInstance()->getConfiguration();
+        if (!$applyFrame) {
+            $config['collage']['take_frame'] = 'off';
+        } elseif (trim((string) ($config['collage']['frame'] ?? '')) !== '') {
+            $resolved = self::resolveFramePath(trim((string) $config['collage']['frame']));
+            if ($resolved !== null) {
+                $config['collage']['frame'] = $resolved;
+            } else {
+                $config['collage']['take_frame'] = 'off';
+            }
+        }
+        $images = [];
+        foreach ($rawImages as $bytes) {
+            $gd = @imagecreatefromstring($bytes);
+            if (!$gd instanceof GdImage) {
+                return null;
+            }
+            $images[] = $gd;
+        }
+        $collageConfig = CollageConfigFactory::fromConfig($config);
+        $rendered = Collage::renderCollagePreview($config, $images, null, $collageConfig, compositeText: true);
+
+        return ($rendered !== false && $rendered[0] instanceof GdImage) ? $rendered[0] : null;
     }
 
     /**
