@@ -51,6 +51,7 @@ Clicking the **Load models** refresh icon next to `ai[model]` queries the select
 Use **Admin Panel -> AI -> Theme Prompt Manager** (`http://localhost/admin/ai/`) to manage prompts and themes separately from global settings:
 
 - Create and edit themes in a modal (name, unique slug, prompt up to 1,500 characters, negative prompt up to 500 characters, enabled toggle).
+- Use `{Option A|Option B|Option C}` spintax groups in prompts or negative prompts for automatic variety. Each single generation picks a random option per group, and collages rotate through options from a random starting offset so frames within the same collage differ.
 - Generate preview images directly in the modal from a demo image (counts toward the event usage counter and shows provider text output or errors in the modal).
 - Reorder themes via drag-and-drop, toggle active state, duplicate, or delete themes.
 - Import and export themes as JSON (`data/ai/themes.json`).

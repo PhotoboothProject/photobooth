@@ -514,6 +514,91 @@ class AiQueueServiceTest extends TestCase
         $this->assertIsArray($usage);
         $this->assertSame(3, $usage['eventCount'] ?? null);
     }
+
+    public function testCollageRotatesSpintaxPromptsAcrossFrames(): void
+    {
+        foreach (['spin.jpg', 'spin-0.jpg', 'spin-1.jpg', 'spin-2.jpg'] as $fileName) {
+            copy($this->dir . '/tmp/a.jpg', $this->dir . '/tmp/' . $fileName);
+        }
+        file_put_contents($this->dir . '/themes.json', json_encode(['themes' => [
+            [
+                'id' => 'western',
+                'name' => 'W',
+                'slug' => 'western',
+                'enabled' => true,
+                'prompt' => 'Wild West scene at {saloon|canyon|ranch}',
+                'negativePrompt' => 'no {crowd|bystanders|extra people}',
+                'profileIds' => ['rec'],
+            ],
+        ]]));
+
+        $seenPrompts = [];
+        $seenNegatives = [];
+        $out = $this->dir . '/out';
+        $registry = new ProviderRegistry();
+        $registry->register(new class ($seenPrompts, $seenNegatives, $out) implements AiProviderInterface {
+            /**
+             * @param list<string> $seenPrompts
+             * @param list<string> $seenNegatives
+             */
+            public function __construct(
+                private array &$seenPrompts,
+                private array &$seenNegatives,
+                private string $out,
+            ) {}
+
+            public function driver(): string
+            {
+                return 'recorder';
+            }
+
+            public function transform(AiJob $job, array $providerConfig): AiResult
+            {
+                $this->seenPrompts[] = $job->prompt;
+                $this->seenNegatives[] = $job->negativePrompt;
+                if (!is_dir($this->out)) {
+                    mkdir($this->out, 0o775, true);
+                }
+                $target = $this->out . '/' . $job->jobId . '.jpg';
+                copy($job->sourceImagePath, $target);
+
+                return new AiResult(ok: true, status: 'completed', outputImagePath: $target);
+            }
+
+            public function testConnection(array $providerConfig): array
+            {
+                return ['ok' => true, 'message' => 'ok'];
+            }
+        });
+
+        $service = new AiQueueService(
+            store: new AiJobStore($this->dir . '/jobs'),
+            sourceRootDir: $this->dir . '/tmp',
+            aiOutputDir: $out,
+            providerConfigs: [['id' => 'rec', 'driver' => 'recorder', 'label' => 'R', 'enabled' => true]],
+            themeManager: new ThemeManager($this->dir . '/themes.json'),
+            registry: $registry,
+            publisher: static fn (): string => 'published_spin.jpg',
+            collageAssembler: static fn (array $transformedPaths, string $destPath, bool $applyFrame): bool => copy($transformedPaths[0], $destPath),
+        );
+
+        $job = $service->enqueue('o1', 'western', 'spin.jpg', 'spin-1', false, 'collage');
+        $result = $service->process($job['jobId']);
+
+        $this->assertIsArray($result);
+        $this->assertSame('completed', $result['status']);
+        $this->assertCount(3, $seenPrompts);
+        $this->assertCount(3, array_unique($seenPrompts));
+        $this->assertCount(3, array_unique($seenNegatives));
+        foreach ($seenPrompts as $prompt) {
+            $this->assertStringNotContainsString('{', $prompt);
+            $this->assertStringNotContainsString('|', $prompt);
+        }
+        foreach ($seenNegatives as $neg) {
+            $this->assertStringNotContainsString('{', $neg);
+            $this->assertStringNotContainsString('|', $neg);
+        }
+    }
 }
 
 

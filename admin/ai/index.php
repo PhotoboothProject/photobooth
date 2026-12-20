@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/admin_boot.php';
 use Photobooth\Ai\AiJob;
 use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\AiSchema;
+use Photobooth\Ai\PromptExpander;
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\AssetService;
@@ -180,8 +181,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 clientRequestId: 'preview_' . $themeId,
                 sourceImagePath: $sourcePath,
                 themeId: $themeId,
-                prompt: (string) ($targetTheme['prompt'] ?? ''),
-                negativePrompt: (string) ($targetTheme['negativePrompt'] ?? ''),
+                prompt: PromptExpander::expand((string) ($targetTheme['prompt'] ?? '')),
+                negativePrompt: PromptExpander::expand((string) ($targetTheme['negativePrompt'] ?? '')),
                 timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
                 providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
             );
@@ -652,6 +653,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                     maxlength="<?= AiSchema::PROMPT_MAX ?>"
                     class="w-full px-3 py-2 rounded border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-brand-1"
                 ><?= aiAdminEscape($themeForm['prompt'] ?? '') ?></textarea>
+                <p class="mt-1 text-xs text-gray-500">Varianten-Syntax: <code>{Option A|Option B|Option C}</code> (wird pro Bild zufällig gewählt, bei Collagen rotiert).</p>
             </div>
 
             <div class="md:col-span-2">

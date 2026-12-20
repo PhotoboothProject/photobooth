@@ -319,6 +319,7 @@ final class AiQueueService
         $totalDurationMs = 0;
         $anyFallback = false;
         $lastProfileId = '';
+        $collageSeed = random_int(0, PHP_INT_MAX);
 
         foreach ($collageSources as $index => $singleSourcePath) {
             $latest = $this->store->read($jobId);
@@ -340,7 +341,7 @@ final class AiQueueService
             $normalized = $this->store->dir() . DIRECTORY_SEPARATOR . $jobId . '_' . $index . '_in.jpg';
             $input = ImageNormalizer::normalize($singleSourcePath, $normalized) ?? $singleSourcePath;
             try {
-                $res = $this->runChainForImage($state, $theme, $chain, $input, $deadline, $jobId . '_p' . $index);
+                $res = $this->runChainForImage($state, $theme, $chain, $input, $deadline, $jobId . '_p' . $index, $index, $collageSeed);
             } finally {
                 @unlink($normalized);
             }
@@ -422,11 +423,21 @@ final class AiQueueService
      * @param list<array<string, mixed>> $chain
      * @return array{ok: true, outputPath: string, profileId: string, durationMs: int, usedFallback: bool}|array{ok: false, errorCode: string}
      */
-    private function runChainForImage(array &$state, array $theme, array $chain, string $input, float $deadline, string $callJobId = ''): array
-    {
+    private function runChainForImage(
+        array &$state,
+        array $theme,
+        array $chain,
+        string $input,
+        float $deadline,
+        string $callJobId = '',
+        ?int $variantIndex = null,
+        ?int $variantSeed = null,
+    ): array {
         $jobId = (string) $state['jobId'];
         $adapterJobId = $callJobId !== '' ? $callJobId : $jobId;
         $lastError = 'PROVIDER_ERROR';
+        $resolvedPrompt = PromptExpander::expand((string) ($theme['prompt'] ?? ''), $variantIndex, $variantSeed);
+        $resolvedNegative = PromptExpander::expand((string) ($theme['negativePrompt'] ?? ''), $variantIndex, $variantSeed);
 
         foreach (array_slice($chain, 0, 2) as $index => $profile) {
             $driver = $this->drivers[(string) ($profile['driver'] ?? '')] ?? null;
@@ -448,8 +459,8 @@ final class AiQueueService
                     clientRequestId: (string) $state['clientRequestId'],
                     sourceImagePath: $input,
                     themeId: (string) $state['themeId'],
-                    prompt: (string) ($theme['prompt'] ?? ''),
-                    negativePrompt: (string) ($theme['negativePrompt'] ?? ''),
+                    prompt: $resolvedPrompt,
+                    negativePrompt: $resolvedNegative,
                     applyFrameToResult: (bool) $state['applyFrameToResult'],
                     timeoutSeconds: $timeout,
                     providerOptions: ['aiOutputDir' => $this->aiOutputDir],

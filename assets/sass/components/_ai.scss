@@ -83,13 +83,14 @@
     justify-content: center;
     overflow: hidden;
     font-size: 2rem;
-  }
 
-  &__preview {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
+    img.ai-theme-card__preview {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      margin: 0;
+    }
   }
 
   &__label {
