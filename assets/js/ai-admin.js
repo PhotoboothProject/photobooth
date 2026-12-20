@@ -72,7 +72,6 @@
     const slugInput = document.getElementById('theme-slug');
     const promptInput = document.getElementById('theme-prompt');
     const negativeInput = document.getElementById('theme-negative-prompt');
-    const enabledInput = document.getElementById('theme-enabled');
     const previewWrapper = document.getElementById('theme-preview-wrapper');
     const previewImage = document.getElementById('theme-preview-image');
     const modalFeedback = document.getElementById('ai-modal-feedback');
@@ -170,9 +169,6 @@
             negativeInput.value = theme && theme.negativePrompt ? theme.negativePrompt : '';
             negativeInput.dispatchEvent(new Event('input'));
         }
-        if (enabledInput) {
-            enabledInput.checked = theme ? Boolean(theme.enabled) : true;
-        }
         if (previewWrapper && previewImage) {
             const url = theme && theme.previewUrl ? theme.previewUrl : '';
             if (url) {
@@ -190,9 +186,6 @@
                 el.classList.toggle('bg-gray-100', isReadOnly);
             }
         });
-        if (enabledInput) {
-            enabledInput.disabled = isReadOnly;
-        }
         const saveBtn = document.getElementById('ai-modal-save-btn');
         const genPreviewBtn = document.getElementById('ai-modal-generate-btn');
         if (saveBtn) {
@@ -230,7 +223,6 @@
                 slug: btn.dataset.slug || '',
                 prompt: btn.dataset.prompt || '',
                 negativePrompt: btn.dataset.negativePrompt || '',
-                enabled: btn.dataset.enabled === '1',
                 previewUrl: btn.dataset.previewUrl || '',
             }, btn.dataset.readonly === '1');
         });
@@ -315,26 +307,6 @@
             }
         });
     }
-
-    // Theme enabled toggle
-    document.querySelectorAll('.ai-theme-toggle').forEach((checkbox) => {
-        checkbox.addEventListener('change', async () => {
-            const themeId = checkbox.dataset.themeId || '';
-            const enabled = checkbox.checked;
-            try {
-                const data = await postAdminAction('toggle_theme', { themeId, enabled });
-                if (!data || !data.ok) {
-                    checkbox.checked = !enabled;
-                    setStatus(root.dataset.msgToggleError || 'Toggle failed.', 'error');
-                } else if (data.autoTriggered) {
-                    setStatus('Auto-Theme wird im Hintergrund aktualisiert…', 'info');
-                }
-            } catch {
-                checkbox.checked = !enabled;
-                setStatus(root.dataset.msgToggleError || 'Toggle failed.', 'error');
-            }
-        });
-    });
 
     // Drag-and-drop theme reordering
     const tbody = document.getElementById('ai-themes-tbody');

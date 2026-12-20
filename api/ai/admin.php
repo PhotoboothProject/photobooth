@@ -5,7 +5,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../lib/boot.php';
 
 use Photobooth\Ai\AiRuntime;
-use Photobooth\Ai\AiSchema;
 use Photobooth\Ai\ModelListingProviderInterface;
 use Photobooth\Ai\PromptGenerator;
 use Photobooth\Service\ConfigurationService;
@@ -145,32 +144,6 @@ if ($action === 'reorder_themes') {
     $ids = array_values(array_filter(array_map('strval', $orderedIds), static fn (string $s): bool => $s !== ''));
     $configStore->reorderThemes($ids);
     aiAdminRespond(200, ['ok' => true]);
-}
-
-if ($action === 'toggle_theme') {
-    $themeId = (string) ($input['themeId'] ?? '');
-    $enabled = filter_var($input['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
-    $target = null;
-    foreach ($configStore->themes() as $theme) {
-        if (($theme['id'] ?? null) === $themeId) {
-            $target = $theme;
-            break;
-        }
-    }
-    if ($target === null) {
-        aiAdminRespond(404, ['ok' => false, 'errorCode' => 'THEME_NOT_FOUND']);
-    }
-    $target['enabled'] = $enabled;
-    $isSystem = $themeId === AiSchema::AUTO_THEME_ID;
-    $errors = $configStore->saveTheme($target, $isSystem);
-    if ($errors !== []) {
-        aiAdminRespond(422, ['ok' => false, 'errors' => $errors]);
-    }
-    $autoTriggered = false;
-    if ($isSystem && $enabled) {
-        $autoTriggered = AiRuntime::autoThemeService()->triggerIfNeeded($config);
-    }
-    aiAdminRespond(200, ['ok' => true, 'autoTriggered' => $autoTriggered]);
 }
 
 aiAdminRespond(400, ['ok' => false, 'errorCode' => 'UNKNOWN_ACTION']);

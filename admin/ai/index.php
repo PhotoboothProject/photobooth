@@ -99,7 +99,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             'modelOverride' => is_string($existingTheme['modelOverride'] ?? null) ? $existingTheme['modelOverride'] : '',
             'previewImage' => (string) ($existingTheme['previewImage'] ?? ''),
             'sortOrder' => isset($existingTheme['sortOrder']) ? (int) $existingTheme['sortOrder'] : (count($configStore->themes()) + 1) * 10,
-            'enabled' => !empty($_POST['enabled']),
+            'enabled' => true,
         ];
 
         $errors = $configStore->saveTheme($themeInput);
@@ -470,7 +470,6 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                             <th class="py-2 pr-3 w-16"><?= aiAdminEscape($t('ai:col_preview')) ?></th>
                                             <th class="py-2 pr-3"><?= aiAdminEscape($t('ai:col_name')) ?></th>
                                             <th class="py-2 pr-3"><?= aiAdminEscape($t('ai:col_slug')) ?></th>
-                                            <th class="py-2 pr-3 w-20"><?= aiAdminEscape($t('ai:col_enabled')) ?></th>
                                             <th class="py-2 pr-3 text-right"><?= aiAdminEscape($t('ai:col_actions')) ?></th>
                                         </tr>
                                     </thead>
@@ -482,8 +481,8 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                             $tName = (string) ($theme['name'] ?? '');
                                             $tPrompt = (string) ($theme['prompt'] ?? '');
                                             $tNegative = (string) ($theme['negativePrompt'] ?? '');
-                                            $tEnabled = !empty($theme['enabled']);
                                             $isSystem = $tid === AiSchema::AUTO_THEME_ID || !empty($theme['system']);
+                                            $isAutoActive = $isSystem && AutoThemeService::isActiveInConfig($config);
                                             $autoStatus = (string) ($theme['autoStatus'] ?? 'idle');
                                             $autoError = (string) ($theme['autoError'] ?? '');
                                             $autoHash = (string) ($theme['autoSourceHash'] ?? '');
@@ -527,7 +526,6 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         data-slug="<?= aiAdminEscape($tSlug) ?>"
                                                         data-prompt="<?= aiAdminEscape($tPrompt) ?>"
                                                         data-negative-prompt="<?= aiAdminEscape($tNegative) ?>"
-                                                        data-enabled="<?= $tEnabled ? '1' : '0' ?>"
                                                         data-readonly="<?= $isSystem ? '1' : '0' ?>"
                                                         data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) : '' ?>"
                                                     >
@@ -554,21 +552,12 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                             <div class="text-xs text-amber-700 mt-0.5"><i class="fa fa-spinner fa-spin mr-1"></i>Wird im Hintergrund generiert…</div>
                                                         <?php elseif ($autoStatus === 'error' && $autoError !== ''): ?>
                                                             <div class="text-xs text-red-700 mt-0.5"><?= aiAdminEscape($autoError) ?></div>
-                                                        <?php elseif ($tEnabled && $autoHash !== $currentAutoHash): ?>
+                                                        <?php elseif ($isAutoActive && $autoHash !== $currentAutoHash): ?>
                                                             <div class="text-xs text-amber-700 mt-0.5">Event-Texte geändert (nicht aktuell)</div>
                                                         <?php endif; ?>
                                                     <?php endif; ?>
                                                 </td>
                                                 <td class="py-3 pr-3 font-mono text-xs text-gray-600"><?= aiAdminEscape($tSlug) ?></td>
-                                                <td class="py-3 pr-3">
-                                                    <input
-                                                        type="checkbox"
-                                                        class="ai-theme-toggle w-4 h-4 accent-brand-1 cursor-pointer"
-                                                        data-theme-id="<?= aiAdminEscape($tid) ?>"
-                                                        aria-label="<?= aiAdminEscape($t('ai:col_enabled') . ': ' . $tName) ?>"
-                                                        <?= $tEnabled ? 'checked' : '' ?>
-                                                    >
-                                                </td>
                                                 <td class="py-3 pr-3 text-right whitespace-nowrap space-x-1">
                                                     <button
                                                         type="button"
@@ -578,7 +567,6 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         data-slug="<?= aiAdminEscape($tSlug) ?>"
                                                         data-prompt="<?= aiAdminEscape($tPrompt) ?>"
                                                         data-negative-prompt="<?= aiAdminEscape($tNegative) ?>"
-                                                        data-enabled="<?= $tEnabled ? '1' : '0' ?>"
                                                         data-readonly="<?= $isSystem ? '1' : '0' ?>"
                                                         data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) : '' ?>"
                                                     ><?= aiAdminEscape($isSystem ? 'Ansehen' : $t('ai:action_edit')) ?></button>
@@ -728,20 +716,6 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                     maxlength="<?= AiSchema::NEGATIVE_PROMPT_MAX ?>"
                     class="w-full px-3 py-2 rounded border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-brand-1"
                 ><?= aiAdminEscape($themeForm['negativePrompt'] ?? '') ?></textarea>
-            </div>
-
-            <div class="md:col-span-2">
-                <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
-                    <input
-                        id="theme-enabled"
-                        type="checkbox"
-                        name="enabled"
-                        value="1"
-                        class="w-4 h-4 accent-brand-1"
-                        <?= !empty($themeForm['enabled']) ? 'checked' : '' ?>
-                    >
-                    <span><?= aiAdminEscape($t('ai:col_enabled')) ?></span>
-                </label>
             </div>
 
             <div class="md:col-span-2 flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-gray-200">

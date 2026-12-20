@@ -60,6 +60,26 @@ final class AutoThemeService
     }
 
     /**
+     * Returns true when `event-auto` is active according to `ai[active_themes]`
+     * (empty list means all themes are active).
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function isActiveInConfig(array $config): bool
+    {
+        $raw = $config['ai']['active_themes'] ?? [];
+        if (!is_array($raw)) {
+            return true;
+        }
+        $active = array_values(array_filter(array_map('strval', $raw), static fn (string $v): bool => $v !== ''));
+        if ($active === []) {
+            return true;
+        }
+
+        return in_array(AiSchema::AUTO_THEME_ID, $active, true);
+    }
+
+    /**
      * Ensures the protected `event-auto` theme exists in `themes.json`.
      *
      * @return array<string, mixed>
@@ -68,6 +88,11 @@ final class AutoThemeService
     {
         $existing = $this->find();
         if ($existing !== null) {
+            if (empty($existing['enabled'])) {
+                $existing['enabled'] = true;
+                $this->store->saveTheme($existing, true);
+            }
+
             return $existing;
         }
 
@@ -75,7 +100,7 @@ final class AutoThemeService
             'id' => AiSchema::AUTO_THEME_ID,
             'slug' => AiSchema::AUTO_THEME_ID,
             'name' => self::DEFAULT_NAME,
-            'enabled' => false,
+            'enabled' => true,
             'prompt' => self::DEFAULT_PROMPT,
             'negativePrompt' => self::DEFAULT_NEGATIVE_PROMPT,
             'profileIds' => [],
@@ -96,10 +121,10 @@ final class AutoThemeService
     public function needsRegeneration(array $config, bool $force = false): bool
     {
         $theme = $this->find();
-        if ($theme === null || empty($theme['enabled'])) {
+        if ($theme === null) {
             return false;
         }
-        if (!$force && empty($config['ai']['enabled'])) {
+        if (!$force && (empty($config['ai']['enabled']) || !self::isActiveInConfig($config))) {
             return false;
         }
         if ($force) {

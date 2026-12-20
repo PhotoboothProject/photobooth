@@ -95,7 +95,7 @@ final class AutoThemeServiceTest extends TestCase
         $theme = $service->ensureExists();
         self::assertSame(AiSchema::AUTO_THEME_ID, $theme['id']);
         self::assertTrue($theme['system']);
-        self::assertFalse($theme['enabled']);
+        self::assertTrue($theme['enabled']);
         self::assertSame('idle', $theme['autoStatus']);
 
         $saveErrors = $store->saveTheme([
@@ -162,18 +162,19 @@ final class AutoThemeServiceTest extends TestCase
         );
 
         $cfg = $this->baseConfig();
-        // Disabled by default -> does not trigger.
-        self::assertFalse($service->triggerIfNeeded($cfg));
+        // Not selected in ai.active_themes -> does not trigger.
+        $cfgExcluded = $cfg;
+        $cfgExcluded['ai']['active_themes'] = ['western'];
+        self::assertFalse($service->triggerIfNeeded($cfgExcluded));
         self::assertSame(0, $launched);
 
-        // Enable system theme -> triggers regeneration.
-        $theme = $service->ensureExists();
-        $theme['enabled'] = true;
-        self::assertSame([], $store->saveTheme($theme, true));
-        self::assertTrue($service->triggerIfNeeded($cfg));
+        // Explicitly included in ai.active_themes -> triggers regeneration.
+        $cfgIncluded = $cfg;
+        $cfgIncluded['ai']['active_themes'] = ['western', AiSchema::AUTO_THEME_ID];
+        self::assertTrue($service->triggerIfNeeded($cfgIncluded));
         self::assertSame(1, $launched);
 
-        // Regenerate updates name, prompt, preview, hash, and clears status.
+        // Empty active_themes means all themes active -> also triggers regeneration.
         $res = $service->regenerate($cfg);
         self::assertTrue($res['ok']);
         $updated = $service->ensureExists();

@@ -169,7 +169,7 @@ final class AiConfigStore
             $copy['id'] = $copy['slug'] = $candidate;
             $nameSuffix = ' (' . ($n - 1) . ')';
             $copy['name'] = rtrim(mb_substr((string) $theme['name'], 0, AiSchema::NAME_MAX - mb_strlen($nameSuffix))) . $nameSuffix;
-            $copy['enabled'] = false;
+            $copy['enabled'] = true;
             unset($copy['sortOrder']);
 
             return $this->saveTheme($copy) === [] ? $copy['id'] : null;
