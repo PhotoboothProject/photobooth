@@ -171,8 +171,21 @@ PROMPT;
         }
 
         $decoded = json_decode($res['body'], true);
-        $text = is_array($decoded) ? ($decoded['candidates'][0]['content']['parts'][0]['text'] ?? null) : null;
-        if (!is_string($text) || trim($text) === '') {
+        $parts = is_array($decoded) ? ($decoded['candidates'][0]['content']['parts'] ?? null) : null;
+        $chunks = [];
+        if (is_array($parts)) {
+            foreach ($parts as $part) {
+                if (!is_array($part) || !empty($part['thought'])) {
+                    continue;
+                }
+                $partText = $part['text'] ?? null;
+                if (is_string($partText) && trim($partText) !== '') {
+                    $chunks[] = $partText;
+                }
+            }
+        }
+        $text = implode("\n", $chunks);
+        if (trim($text) === '') {
             return ['ok' => false, 'message' => 'Provider returned no text response.'];
         }
 

@@ -76,7 +76,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if ($action === 'save_theme' || $action === 'save_and_preview') {
         $existingTheme = null;
         $themeId = trim((string) ($_POST['id'] ?? ''));
-        if ($themeId === AiSchema::AUTO_THEME_ID) {
+        $postedSlug = trim((string) ($_POST['slug'] ?? ''));
+        if ($themeId === AiSchema::AUTO_THEME_ID || $postedSlug === AiSchema::AUTO_THEME_ID) {
             $feedback = ['ok' => false, 'message' => 'System-Auto-Theme kann nicht bearbeitet werden.'];
             $redirectAfterPost = false;
         } else {
@@ -390,7 +391,6 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                 data-csrf="<?= aiAdminEscape($csrfToken) ?>"
                 data-msg-reorder-saved="<?= aiAdminEscape($t('ai:reorder_saved')) ?>"
                 data-msg-reorder-error="<?= aiAdminEscape($t('ai:error_reorder_failed')) ?>"
-                data-msg-toggle-error="<?= aiAdminEscape($t('ai:error_toggle_failed')) ?>"
                 data-msg-generating="<?= aiAdminEscape($t('ai:status_running')) ?>"
                 data-heading-new="<?= aiAdminEscape($t('ai:theme_new_heading')) ?>"
                 data-heading-edit="<?= aiAdminEscape($t('ai:theme_edit_heading')) ?>"

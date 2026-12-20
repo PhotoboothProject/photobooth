@@ -119,4 +119,39 @@ final class PromptGeneratorTest extends TestCase
         $this->assertFalse($res['ok']);
         $this->assertStringContainsString('does not support text prompt generation', (string) $res['message']);
     }
+
+    public function testGeminiSkipsThoughtParts(): void
+    {
+        $http = static fn (): array => [
+            'status' => 200,
+            'body' => json_encode([
+                'candidates' => [
+                    [
+                        'content' => [
+                            'parts' => [
+                                ['thought' => true, 'text' => 'Let me think carefully...'],
+                                ['text' => json_encode([
+                                    'name' => 'Disco Night',
+                                    'slug' => 'disco-night',
+                                    'prompt' => 'Edit this photo into a {retro|neon|gold} disco night. No other people in the background.',
+                                    'negativePrompt' => 'crowd, overexposed',
+                                ], JSON_THROW_ON_ERROR)],
+                            ],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+            'error' => null,
+            'timedOut' => false,
+        ];
+
+        $generator = new PromptGenerator($http, static fn (): ?string => null);
+        $result = $generator->generate([
+            'ai' => ['provider' => 'gemini', 'api_key' => 'k', 'text_model' => 'gemini-flash-latest'],
+        ]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('Disco Night', $result['name']);
+        $this->assertSame('disco-night', $result['slug']);
+    }
 }
