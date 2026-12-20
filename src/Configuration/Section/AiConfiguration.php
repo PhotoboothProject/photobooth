@@ -72,4 +72,3 @@ final class AiConfiguration
         return count($activeThemes) === 1;
     }
 }
-

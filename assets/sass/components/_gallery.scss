@@ -47,10 +47,21 @@
   }
 
   &-actions {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-items: center;
     align-items: center;
-    gap: 0.75rem;
+    row-gap: 0.5rem;
+    column-gap: 0.75rem;
+
+    > .button,
+    > .button-link {
+      grid-column: 1 / -1;
+    }
+
+    > span[role='status']:first-of-type:last-of-type {
+      grid-column: 1 / -1;
+    }
   }
 
   &-body {
@@ -69,13 +80,6 @@
       font-style: var(--gallery-title-style, normal);
     }
   }
-}
-
-.gallery-counters {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
 }
 
 #gallery-print-count,

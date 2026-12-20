@@ -115,7 +115,9 @@ final class GalleryPublisher
         $thumbResource = $handler->resizeImage($image, (int) substr((string) $config['picture']['thumb_size'], 0, -2));
         if ($thumbResource instanceof GdImage) {
             $handler->jpegQuality = (int) $config['jpeg_quality']['thumb'];
-            $handler->saveJpeg($thumbResource, $thumb);
+            if ($handler->saveJpeg($thumbResource, $thumb) && $permissions !== '') {
+                @chmod($thumb, (int) octdec($permissions));
+            }
         }
 
         if (!$existed && !empty($config['database']['enabled'])) {
@@ -155,6 +157,8 @@ final class GalleryPublisher
             $resolved = self::resolveFramePath(trim((string) $config['collage']['frame']));
             if ($resolved !== null) {
                 $config['collage']['frame'] = $resolved;
+            } else {
+                $config['collage']['take_frame'] = 'off';
             }
         }
 
@@ -187,6 +191,8 @@ final class GalleryPublisher
                     || $candidate === 'demoframes'
                 ) {
                     $dir = $candidate;
+                } else {
+                    return null;
                 }
             }
             try {
@@ -199,7 +205,7 @@ final class GalleryPublisher
         }
 
         if (PathUtility::isUrl($frame)) {
-            return (new UrlGuard())->check($frame) === null ? $frame : null;
+            return (new UrlGuard())->check($frame, false) === null ? $frame : null;
         }
 
         $abs = PathUtility::getAbsolutePath($frame);

@@ -21,5 +21,6 @@ final readonly class AiJob
         public bool $applyFrameToResult = false,
         public int $timeoutSeconds = 45,
         public array $providerOptions = [],
-    ) {}
+    ) {
+    }
 }

@@ -202,7 +202,6 @@ final class AutoThemeService
             $theme['name'] = $name !== '' ? mb_substr($name, 0, AiSchema::NAME_MAX) : self::DEFAULT_NAME;
             $theme['prompt'] = mb_substr(trim((string) $gen['prompt']), 0, AiSchema::PROMPT_MAX);
             $theme['negativePrompt'] = mb_substr(trim((string) ($gen['negativePrompt'] ?? '')), 0, AiSchema::NEGATIVE_PROMPT_MAX);
-            $theme['autoSourceHash'] = self::sourceHash($config);
 
             if ($this->previewGenerator !== null) {
                 $preview = ($this->previewGenerator)($theme, $config);
@@ -218,9 +217,13 @@ final class AutoThemeService
                 }
             }
 
+            $theme['autoSourceHash'] = self::sourceHash($config);
             $theme['autoStatus'] = 'idle';
             $theme['autoError'] = '';
-            $this->store->saveTheme($theme, true);
+            $saveErrors = $this->store->saveTheme($theme, true);
+            if ($saveErrors !== []) {
+                return ['ok' => false, 'theme' => $theme, 'message' => 'Failed to save auto-theme: ' . implode(', ', $saveErrors)];
+            }
 
             return ['ok' => true, 'theme' => $theme];
         } finally {

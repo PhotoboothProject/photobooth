@@ -74,7 +74,8 @@ final class AiQueueService
             }
         }
         $this->drivers = $reg->all();
-        $this->launcher = $launcher ?? static function (string $jobId): void {};
+        $this->launcher = $launcher ?? static function (string $jobId): void {
+        };
     }
 
     /**
@@ -310,9 +311,20 @@ final class AiQueueService
         $jobId = (string) $state['jobId'];
         $total = count($collageSources);
         $deadline = microtime(true) + max($this->jobDeadlineSeconds, $total * 45);
-        $state['progress'] = ['completed' => 0, 'total' => $total];
-        $state['updatedAt'] = time();
-        $this->store->write($state);
+        $initCanceled = $this->withStateLock($jobId, function () use ($jobId, $total, &$state): ?array {
+            $current = $this->store->read($jobId);
+            if ($current !== null && ($current['status'] ?? '') === 'canceled') {
+                return $current;
+            }
+            $state['progress'] = ['completed' => 0, 'total' => $total];
+            $state['updatedAt'] = time();
+            $this->store->write($state);
+
+            return null;
+        });
+        if ($initCanceled !== null) {
+            return $initCanceled;
+        }
 
         /** @var list<string> $transformedPaths */
         $transformedPaths = [];
@@ -363,9 +375,24 @@ final class AiQueueService
             if ($index > 0) {
                 $this->countUsage();
             }
-            $state['progress']['completed'] = $index + 1;
-            $state['updatedAt'] = time();
-            $this->store->write($state);
+            $stepCanceled = $this->withStateLock($jobId, function () use ($jobId, $index, &$state): ?array {
+                $current = $this->store->read($jobId);
+                if ($current !== null && ($current['status'] ?? '') === 'canceled') {
+                    return $current;
+                }
+                $state['progress']['completed'] = $index + 1;
+                $state['updatedAt'] = time();
+                $this->store->write($state);
+
+                return null;
+            });
+            if ($stepCanceled !== null) {
+                foreach ($transformedPaths as $p) {
+                    @unlink($p);
+                }
+
+                return $stepCanceled;
+            }
         }
 
         $canceled = $this->withStateLock($jobId, function () use ($jobId): ?array {
@@ -384,6 +411,9 @@ final class AiQueueService
             return $canceled;
         }
 
+        if (!is_dir($this->aiOutputDir)) {
+            @mkdir($this->aiOutputDir, 0o775, true);
+        }
         $assembledPath = $this->aiOutputDir . DIRECTORY_SEPARATOR . $jobId . '_collage.jpg';
         $assembler = $this->collageAssembler;
         $assembledOk = $assembler !== null && $assembler($transformedPaths, $assembledPath, (bool) $state['applyFrameToResult']);
@@ -560,9 +590,10 @@ final class AiQueueService
                 if (is_file($stateLock)) {
                     @unlink($stateLock);
                 }
-                $normalized = $this->store->dir() . DIRECTORY_SEPARATOR . $id . '_in.jpg';
-                if (is_file($normalized)) {
-                    @unlink($normalized);
+                foreach (glob($this->store->dir() . DIRECTORY_SEPARATOR . $id . '*_in.jpg') ?: [] as $normalized) {
+                    if (is_file($normalized)) {
+                        @unlink($normalized);
+                    }
                 }
                 $removed++;
             }
@@ -766,30 +797,7 @@ final class AiQueueService
 
     private function countUsage(): void
     {
-        $dir = $this->store->dir();
-        if (!is_dir($dir) && !mkdir($dir, 0o775, true) && !is_dir($dir)) {
-            return;
-        }
-        $lock = fopen($dir . DIRECTORY_SEPARATOR . 'usage.lock', 'c+');
-        if ($lock === false) {
-            return;
-        }
-        try {
-            if (!flock($lock, LOCK_EX)) {
-                return;
-            }
-            $usage = $this->readUsage();
-            $usage['dayCount']++;
-            $usage['eventCount']++;
-            $file = $dir . DIRECTORY_SEPARATOR . 'usage.json';
-            $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            if (file_put_contents($tmp, json_encode($usage, JSON_THROW_ON_ERROR)) === false || !rename($tmp, $file)) {
-                @unlink($tmp);
-            }
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
-        }
+        $this->store->incrementUsage();
     }
 
     /**
@@ -797,14 +805,6 @@ final class AiQueueService
      */
     private function readUsage(): array
     {
-        $file = $this->store->dir() . DIRECTORY_SEPARATOR . 'usage.json';
-        $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
-        $data = is_array($data) ? $data : [];
-        $today = date('Y-m-d');
-        $dayCount = ($data['day'] ?? '') === $today ? (int) ($data['dayCount'] ?? 0) : 0;
-
-        return ['day' => $today, 'dayCount' => $dayCount, 'eventCount' => (int) ($data['eventCount'] ?? 0)];
+        return $this->store->readUsage();
     }
 }
-
-

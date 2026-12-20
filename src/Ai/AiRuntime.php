@@ -50,7 +50,11 @@ final class AiRuntime
             return $profiles;
         }
 
-        $decoded = json_decode((string) file_get_contents(self::profilesFile()), true);
+        $profilesFile = self::profilesFile();
+        if (!is_file($profilesFile)) {
+            return [];
+        }
+        $decoded = json_decode((string) @file_get_contents($profilesFile), true);
         $profiles = is_array($decoded) ? ($decoded['providers'] ?? $decoded['profiles'] ?? $decoded) : [];
 
         return is_array($profiles) ? array_values(array_filter($profiles, 'is_array')) : [];
@@ -134,46 +138,12 @@ final class AiRuntime
      */
     public static function usage(): array
     {
-        $file = self::store()->dir() . DIRECTORY_SEPARATOR . 'usage.json';
-        $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
-        $data = is_array($data) ? $data : [];
-        $today = date('Y-m-d');
-        $dayCount = ($data['day'] ?? '') === $today ? (int) ($data['dayCount'] ?? 0) : 0;
-
-        return [
-            'day' => $today,
-            'dayCount' => $dayCount,
-            'eventCount' => (int) ($data['eventCount'] ?? 0),
-        ];
+        return self::store()->readUsage();
     }
 
     public static function incrementUsage(): void
     {
-        $dir = self::store()->dir();
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            return;
-        }
-        $lockPath = $dir . DIRECTORY_SEPARATOR . 'usage.lock';
-        $lock = fopen($lockPath, 'c+');
-        if ($lock === false) {
-            return;
-        }
-        try {
-            if (!flock($lock, LOCK_EX)) {
-                return;
-            }
-            $file = $dir . DIRECTORY_SEPARATOR . 'usage.json';
-            $usage = self::usage();
-            $usage['dayCount']++;
-            $usage['eventCount']++;
-            $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            if (file_put_contents($tmp, json_encode($usage, JSON_THROW_ON_ERROR)) === false || !rename($tmp, $file)) {
-                @unlink($tmp);
-            }
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
-        }
+        self::store()->incrementUsage();
     }
 
     /**
@@ -181,7 +151,11 @@ final class AiRuntime
      */
     public static function service(array $settings = [], bool $launch = true): AiQueueService
     {
-        $configTimeout = max(1, (int) (ConfigurationService::getInstance()->getConfiguration()['ai']['timeout_seconds'] ?? 40));
+        $aiConfig = ConfigurationService::getInstance()->getConfiguration()['ai'] ?? [];
+        $configTimeout = max(1, (int) ($aiConfig['timeout_seconds'] ?? 40));
+        if (!array_key_exists('maxJobsPerEvent', $settings)) {
+            $settings['maxJobsPerEvent'] = (int) ($aiConfig['max_jobs_per_event'] ?? 0);
+        }
 
         return new AiQueueService(
             store: self::store(),
@@ -217,17 +191,29 @@ final class AiRuntime
             }
 
             $adapter = self::registry()->get($profile['driver']);
+            $profileForCall = $profile;
+            if (!empty($theme['modelOverride'])) {
+                $profileForCall['model'] = (string) $theme['modelOverride'];
+            }
+            $normalizedPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'autopreview_in_' . bin2hex(random_bytes(6)) . '.jpg';
+            $inputPath = ImageNormalizer::normalize($sourcePath, $normalizedPath) ?? $sourcePath;
             $job = new AiJob(
                 jobId: 'autopreview_' . bin2hex(random_bytes(6)),
                 clientRequestId: 'autopreview_' . AiSchema::AUTO_THEME_ID,
-                sourceImagePath: $sourcePath,
+                sourceImagePath: $inputPath,
                 themeId: AiSchema::AUTO_THEME_ID,
                 prompt: PromptExpander::expand((string) ($theme['prompt'] ?? '')),
                 negativePrompt: PromptExpander::expand((string) ($theme['negativePrompt'] ?? '')),
                 timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
                 providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
             );
-            $result = $adapter->transform($job, $profile);
+            try {
+                $result = $adapter->transform($job, $profileForCall);
+            } finally {
+                if (is_file($normalizedPath)) {
+                    @unlink($normalizedPath);
+                }
+            }
             if (!$result->ok || $result->outputImagePath === null || !is_file($result->outputImagePath)) {
                 return ['ok' => false, 'message' => ($result->errorCode ?? 'ERROR') . ($result->errorMessage ? ': ' . $result->errorMessage : '')];
             }
@@ -298,18 +284,27 @@ final class AiRuntime
     private static function spawnWorker(string $arg): void
     {
         $script = dirname(__DIR__, 2) . '/bin/ai-worker.php';
-        $php = PHP_SAPI === 'cli' && PHP_BINARY !== '' ? PHP_BINARY : (PHP_OS_FAMILY === 'Windows' ? PHP_BINDIR . '\\php.exe' : 'php');
-        if (PHP_OS_FAMILY === 'Windows' && !is_file($php)) {
-            $php = 'php';
+        if (PHP_SAPI === 'cli' && PHP_BINARY !== '') {
+            $php = PHP_BINARY;
+        } elseif (PHP_OS_FAMILY === 'Windows') {
+            $candidate = PHP_BINDIR . '\\php.exe';
+            $php = is_file($candidate) ? $candidate : 'php';
+        } else {
+            $candidate = PHP_BINDIR . '/php';
+            $php = is_file($candidate) && is_executable($candidate) ? $candidate : 'php';
         }
 
         if (PHP_OS_FAMILY === 'Windows') {
             $cmd = 'cmd /c start /B "" ' . escapeshellarg($php) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($arg) . ' > NUL 2>&1';
-            $proc = proc_open($cmd, [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null, null, ['bypass_shell' => true]);
+            $proc = proc_open(
+                $cmd,
+                [['file', 'NUL', 'r'], ['file', 'NUL', 'w'], ['file', 'NUL', 'w']],
+                $pipes,
+                null,
+                null,
+                ['bypass_shell' => true],
+            );
             if (is_resource($proc)) {
-                foreach ($pipes as $pipe) {
-                    fclose($pipe);
-                }
                 proc_close($proc);
             }
 

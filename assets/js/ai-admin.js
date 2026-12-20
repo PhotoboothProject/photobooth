@@ -38,13 +38,26 @@
     async function postAdminAction(action, payload) {
         const res = await fetch(adminApi, {
             method: 'POST',
+            credentials: 'same-origin',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRF-Token': csrfToken,
             },
             body: JSON.stringify(Object.assign({ action, csrf: csrfToken }, payload)),
         });
-        return res.json();
+        let data = null;
+        try {
+            data = await res.json();
+        } catch {
+            // Non-JSON error body (e.g. 502/504 HTML)
+        }
+        if (!res.ok) {
+            return {
+                ok: false,
+                message: (data && data.message) || 'HTTP ' + res.status,
+            };
+        }
+        return data || { ok: false, message: 'Invalid JSON response.' };
     }
 
     function bindCounter(inputId, counterId) {

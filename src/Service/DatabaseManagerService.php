@@ -119,7 +119,7 @@ class DatabaseManagerService
      */
     private function writeDatabaseAtomically(string $encoded): void
     {
-        $tmpFile = $this->databaseFile . '.tmp.' . getmypid();
+        $tmpFile = $this->databaseFile . '.tmp.' . bin2hex(random_bytes(4));
         if (file_put_contents($tmpFile, $encoded) === false) {
             @unlink($tmpFile);
             throw new \Exception('Failed to write database temp file: ' . $tmpFile);
@@ -283,9 +283,9 @@ class DatabaseManagerService
                 throw new \Exception('Error: Failed to encode filenames to JSON.');
             }
 
-            if (file_put_contents($this->databaseFile, $jsonData) === false) {
-                throw new \Exception('Error: Failed to write data to database.');
-            }
+            $this->withLock(function () use ($jsonData): void {
+                $this->writeDatabaseAtomically($jsonData);
+            });
 
             return 'success';
         } catch (\Exception $e) {

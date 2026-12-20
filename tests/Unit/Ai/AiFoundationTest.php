@@ -43,6 +43,11 @@ class AiFoundationTest extends TestCase
             'ipv4-mapped ipv6 hex loopback http' => ['http://[::ffff:7f00:1]:8188', null],
             'ipv4-mapped ipv6 metadata' => ['https://[::ffff:169.254.169.254]/latest', 'SSRF_BLOCKED'],
             'ipv4-mapped ipv6 private' => ['https://[::ffff:10.0.0.1]/api', 'SSRF_BLOCKED'],
+            'nat64 metadata' => ['https://[64:ff9b::169.254.169.254]/latest', 'SSRF_BLOCKED'],
+            'nat64 local prefix' => ['https://[64:ff9b:1::8.8.8.8]/api', 'SSRF_BLOCKED'],
+            'ipv4-compatible ipv6 metadata' => ['https://[::169.254.169.254]/latest', 'SSRF_BLOCKED'],
+            'ipv4-compatible ipv6 private' => ['https://[::10.0.0.1]/api', 'SSRF_BLOCKED'],
+            'cgnat ip' => ['https://100.64.0.1/api', 'SSRF_BLOCKED'],
             'private ip' => ['https://192.168.1.10', 'SSRF_BLOCKED'],
             'private via dns' => ['https://internal.example.com', 'SSRF_BLOCKED'],
             'metadata' => ['https://meta.example.com', 'SSRF_BLOCKED'],
@@ -54,14 +59,32 @@ class AiFoundationTest extends TestCase
         ];
     }
 
+    public function testUrlGuardBlocksLoopbackWhenDisallowed(): void
+    {
+        $guard = $this->guard();
+        $this->assertSame('SSRF_BLOCKED', $guard->check('http://127.0.0.1:8080/api/settings.php', false));
+        $this->assertSame('SSRF_BLOCKED', $guard->check('http://localhost:8080/api/settings.php', false));
+        $this->assertSame('SSRF_BLOCKED', $guard->check('http://[::1]:8080/', false));
+    }
+
+    public function testSettingsEndpointScrubsAiApiKey(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 3) . '/api/settings.php');
+        $this->assertStringContainsString("\$config['ai']['api_key'] = 'secret';", $source);
+    }
+
     public function testApiKeyMissingAndSet(): void
     {
-        putenv(ApiKey::ENV_NAME . '=');
-        $this->assertNull(ApiKey::get());
-        $this->assertFalse(ApiKey::isSet());
-        putenv(ApiKey::ENV_NAME . '=secret');
-        $this->assertSame('secret', ApiKey::get());
-        putenv(ApiKey::ENV_NAME);
+        $prev = getenv(ApiKey::ENV_NAME);
+        try {
+            putenv(ApiKey::ENV_NAME . '=');
+            $this->assertNull(ApiKey::get());
+            $this->assertFalse(ApiKey::isSet());
+            putenv(ApiKey::ENV_NAME . '=secret');
+            $this->assertSame('secret', ApiKey::get());
+        } finally {
+            putenv($prev === false ? ApiKey::ENV_NAME : ApiKey::ENV_NAME . '=' . $prev);
+        }
     }
 
     public function testProfileValid(): void
@@ -121,7 +144,7 @@ class AiFoundationTest extends TestCase
         $this->assertSame([], AiSchema::validateProfile($valid));
         $this->assertSame('INVALID_EDITS_PATH', AiSchema::validateProfile($base + ['editsPath' => 'v1/images/edits'])['editsPath']);
         $this->assertSame('INVALID_EDITS_PATH', AiSchema::validateProfile($base + ['editsPath' => '/https://evil'])['editsPath']);
-        $this->assertSame('INVALID_EDITS_PATH', AiSchema::validateProfile($base + ['editsPath' => "/a\\b"])['editsPath']);
+        $this->assertSame('INVALID_EDITS_PATH', AiSchema::validateProfile($base + ['editsPath' => '/a\\b'])['editsPath']);
         $this->assertSame('INVALID_EDITS_PATH', AiSchema::validateProfile($base + ['editsPath' => "/a\r\nb"])['editsPath']);
         $this->assertSame('INVALID_AUTH_HEADER', AiSchema::validateProfile($base + ['authHeader' => "X-Key\r\nEvil"])['authHeader']);
         $this->assertSame('INVALID_AUTH_PREFIX', AiSchema::validateProfile($base + ['authPrefix' => "Bearer\r\n"])['authPrefix']);

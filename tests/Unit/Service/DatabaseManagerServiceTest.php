@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Photobooth\Tests\Unit\Service;
 
+use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\DatabaseManagerService;
 use PHPUnit\Framework\TestCase;
 
@@ -12,9 +13,13 @@ final class DatabaseManagerServiceTest extends TestCase
     private string $tmpDir;
     private string $originalDbFile;
     private DatabaseManagerService $db;
+    private mixed $previousDbGlobal = null;
+    private mixed $previousConfigGlobal = null;
 
     protected function setUp(): void
     {
+        $this->previousDbGlobal = $GLOBALS[DatabaseManagerService::class] ?? null;
+        $this->previousConfigGlobal = $GLOBALS[ConfigurationService::class] ?? null;
         $this->tmpDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pb_db_test_' . bin2hex(random_bytes(4));
         mkdir($this->tmpDir, 0775, true);
         $this->db = DatabaseManagerService::getInstance();
@@ -25,6 +30,16 @@ final class DatabaseManagerServiceTest extends TestCase
     protected function tearDown(): void
     {
         $this->db->databaseFile = $this->originalDbFile;
+        if ($this->previousDbGlobal === null) {
+            unset($GLOBALS[DatabaseManagerService::class]);
+        } else {
+            $GLOBALS[DatabaseManagerService::class] = $this->previousDbGlobal;
+        }
+        if ($this->previousConfigGlobal === null) {
+            unset($GLOBALS[ConfigurationService::class]);
+        } else {
+            $GLOBALS[ConfigurationService::class] = $this->previousConfigGlobal;
+        }
         if (is_dir($this->tmpDir)) {
             foreach (glob($this->tmpDir . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
                 @unlink($file);

@@ -38,28 +38,52 @@ final class AdminInputTest extends TestCase
 
     public function testRenderInputDoesNotDoubleEncodeExistingEntities(): void
     {
-        $html = AdminInput::renderInput([
-            'type' => 'input',
-            'name' => 'textonpicture[line1]',
-            'value' => htmlentities("Lina\u{2019}s 18th"),
-            'placeholder' => htmlentities("Lina\u{2019}s Party"),
-        ], 'textonpicture:line1');
+        $previous = $GLOBALS[LanguageService::class] ?? null;
+        $language = $this->createStub(LanguageService::class);
+        $language->method('translate')->willReturnArgument(0);
+        $GLOBALS[LanguageService::class] = $language;
+        try {
+            $html = AdminInput::renderInput([
+                'type' => 'input',
+                'name' => 'textonpicture[line1]',
+                'value' => htmlentities("Lina\u{2019}s 18th"),
+                'placeholder' => htmlentities("Lina\u{2019}s Party"),
+            ], 'textonpicture:line1');
 
-        self::assertStringContainsString('value="Lina&rsquo;s 18th"', $html);
-        self::assertStringNotContainsString('&amp;rsquo;', $html);
-        self::assertStringContainsString('placeholder="Lina&rsquo;s Party"', $html);
+            self::assertStringContainsString('value="Lina&rsquo;s 18th"', $html);
+            self::assertStringNotContainsString('&amp;rsquo;', $html);
+            self::assertStringContainsString('placeholder="Lina&rsquo;s Party"', $html);
+        } finally {
+            if ($previous === null) {
+                unset($GLOBALS[LanguageService::class]);
+            } else {
+                $GLOBALS[LanguageService::class] = $previous;
+            }
+        }
     }
 
     public function testRenderInputStillEscapesRawQuotesAndTags(): void
     {
-        $html = AdminInput::renderInput([
-            'type' => 'input',
-            'name' => 'test[field]',
-            'value' => 'a"b<script>',
-            'placeholder' => '',
-        ], 'test:field');
+        $previous = $GLOBALS[LanguageService::class] ?? null;
+        $language = $this->createStub(LanguageService::class);
+        $language->method('translate')->willReturnArgument(0);
+        $GLOBALS[LanguageService::class] = $language;
+        try {
+            $html = AdminInput::renderInput([
+                'type' => 'input',
+                'name' => 'test[field]',
+                'value' => 'a"b<script>',
+                'placeholder' => '',
+            ], 'test:field');
 
-        self::assertStringContainsString('value="a&quot;b&lt;script&gt;"', $html);
-        self::assertStringNotContainsString('<script>', $html);
+            self::assertStringContainsString('value="a&quot;b&lt;script&gt;"', $html);
+            self::assertStringNotContainsString('<script>', $html);
+        } finally {
+            if ($previous === null) {
+                unset($GLOBALS[LanguageService::class]);
+            } else {
+                $GLOBALS[LanguageService::class] = $previous;
+            }
+        }
     }
 }

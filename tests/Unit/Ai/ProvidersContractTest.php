@@ -20,6 +20,7 @@ class ProvidersContractTest extends TestCase
 
     private string $dir;
     private string $source;
+    private string|false $previousApiKey = false;
 
     protected function setUp(): void
     {
@@ -28,12 +29,13 @@ class ProvidersContractTest extends TestCase
         $this->source = $this->dir . '/src.jpg';
         $img = imagecreatetruecolor(8, 8);
         imagejpeg($img, $this->source);
+        $this->previousApiKey = getenv(ApiKey::ENV_NAME);
         putenv(ApiKey::ENV_NAME . '=test-secret-key');
     }
 
     protected function tearDown(): void
     {
-        putenv(ApiKey::ENV_NAME);
+        putenv($this->previousApiKey === false ? ApiKey::ENV_NAME : ApiKey::ENV_NAME . '=' . $this->previousApiKey);
         if (is_dir($this->dir)) {
             $iterator = new \RecursiveIteratorIterator(
                 new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS),
@@ -397,7 +399,8 @@ class ProvidersContractTest extends TestCase
                 return ['status' => 200, 'body' => 'JPGDATA', 'error' => null, 'timedOut' => false];
             },
             $this->publicGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
 
         $result = $adapter->transform($this->job(), ['id' => 'rep-ver', 'model' => 'owner/model:abc123version']);
@@ -411,14 +414,16 @@ class ProvidersContractTest extends TestCase
 
     public function testReplicateMissingKeyModelAndSsrfBlocks(): void
     {
-        $adapter = new ReplicateAdapter(fn (): array => $this->okJson([]), $this->publicGuard(), static function (): void {});
+        $adapter = new ReplicateAdapter(fn (): array => $this->okJson([]), $this->publicGuard(), static function (): void {
+        });
         $this->assertSame('NOT_CONFIGURED', $adapter->transform($this->job(), ['id' => 'r', 'model' => ''])->errorCode);
 
         putenv(ApiKey::ENV_NAME . '=');
         $this->assertSame('NOT_CONFIGURED', $adapter->transform($this->job(), ['id' => 'r', 'model' => 'owner/name'])->errorCode);
         putenv(ApiKey::ENV_NAME . '=test-secret-key');
 
-        $blockedBase = new ReplicateAdapter(fn (): array => $this->okJson([]), $this->blockedGuard(), static function (): void {});
+        $blockedBase = new ReplicateAdapter(fn (): array => $this->okJson([]), $this->blockedGuard(), static function (): void {
+        });
         $this->assertSame(
             'SSRF_BLOCKED',
             $blockedBase->transform($this->job(), ['id' => 'r', 'model' => 'owner/name', 'baseUrl' => 'https://internal.local'])->errorCode,
@@ -427,14 +432,16 @@ class ProvidersContractTest extends TestCase
         $blockedPoll = new ReplicateAdapter(
             fn (): array => $this->okJson(['id' => 'p1', 'status' => 'starting', 'urls' => ['get' => 'http://10.0.0.1/poll']], 201),
             $this->publicGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('SSRF_BLOCKED', $blockedPoll->transform($this->job(), ['id' => 'r', 'model' => 'owner/name'])->errorCode);
 
         $blockedOutput = new ReplicateAdapter(
             fn (): array => $this->okJson(['id' => 'p1', 'status' => 'succeeded', 'output' => 'http://169.254.169.254/secret'], 201),
             $this->publicGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('SSRF_BLOCKED', $blockedOutput->transform($this->job(), ['id' => 'r', 'model' => 'owner/name'])->errorCode);
     }
@@ -462,7 +469,8 @@ class ProvidersContractTest extends TestCase
                     ], 201);
                 },
                 $this->publicGuard(),
-                static function (): void {},
+                static function (): void {
+                },
             );
 
             $result = $adapter->transform($this->job(), ['id' => 'r', 'model' => 'owner/name']);
@@ -477,21 +485,24 @@ class ProvidersContractTest extends TestCase
         $rate = new ReplicateAdapter(
             static fn (): array => ['status' => 429, 'body' => '', 'error' => null, 'timedOut' => false],
             $this->publicGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('PROVIDER_RATE_LIMIT', $rate->transform($this->job(), ['id' => 'r', 'model' => 'owner/name'])->errorCode);
 
         $timedOutHttp = new ReplicateAdapter(
             static fn (): array => ['status' => 0, 'body' => '', 'error' => 'Timed out', 'timedOut' => true],
             $this->publicGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('PROVIDER_TIMEOUT', $timedOutHttp->transform($this->job(), ['id' => 'r', 'model' => 'owner/name'])->errorCode);
 
         $pollTimeout = new ReplicateAdapter(
             fn (): array => $this->okJson(['id' => 'p-loop', 'status' => 'processing'], 200),
             $this->publicGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame(
             'PROVIDER_TIMEOUT',
@@ -501,14 +512,16 @@ class ProvidersContractTest extends TestCase
         $failed = new ReplicateAdapter(
             fn (): array => $this->okJson(['id' => 'p-fail', 'status' => 'failed', 'error' => 'boom'], 200),
             $this->publicGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('PROVIDER_ERROR', $failed->transform($this->job(), ['id' => 'r', 'model' => 'owner/name'])->errorCode);
 
         $canceled = new ReplicateAdapter(
             fn (): array => $this->okJson(['id' => 'p-cancel', 'status' => 'canceled'], 200),
             $this->publicGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('PROVIDER_ERROR', $canceled->transform($this->job(), ['id' => 'r', 'model' => 'owner/name'])->errorCode);
 
@@ -536,7 +549,7 @@ class ProvidersContractTest extends TestCase
         $historyCalls = 0;
         $sleeps = [];
         $prompt = "Retro \"saloon\" portrait\nwith \\backslash\\ and neon lights";
-        $negative = "blurry \"text\"";
+        $negative = 'blurry "text"';
 
         $adapter = new ComfyUiAdapter(
             function (string $method, string $url, array $headers, array|string|null $body) use (&$calls, &$historyCalls): array {
@@ -677,7 +690,8 @@ class ProvidersContractTest extends TestCase
                 return ['status' => 200, 'body' => self::PNG_BYTES, 'error' => null, 'timedOut' => false];
             },
             $this->publicGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $repResult = $replicate->transform($traversalJob, ['id' => 'rep-safe', 'model' => 'owner/name']);
         $this->assertTrue($repResult->ok);
@@ -706,7 +720,8 @@ class ProvidersContractTest extends TestCase
                 return ['status' => 200, 'body' => self::PNG_BYTES, 'error' => null, 'timedOut' => false];
             },
             new UrlGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $comfyResult = $comfy->transform($traversalJob, ['id' => 'comfy-safe']);
         $this->assertTrue($comfyResult->ok);
@@ -734,14 +749,16 @@ class ProvidersContractTest extends TestCase
         $rate = new ComfyUiAdapter(
             static fn (): array => ['status' => 429, 'body' => '', 'error' => null, 'timedOut' => false],
             new UrlGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('PROVIDER_RATE_LIMIT', $rate->transform($this->job(), ['id' => 'c'])->errorCode);
 
         $timeoutHttp = new ComfyUiAdapter(
             static fn (): array => ['status' => 0, 'body' => '', 'error' => 'Timed out', 'timedOut' => true],
             new UrlGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('PROVIDER_TIMEOUT', $timeoutHttp->transform($this->job(), ['id' => 'c'])->errorCode);
 
@@ -757,7 +774,8 @@ class ProvidersContractTest extends TestCase
                 return $this->okJson([]);
             },
             new UrlGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('PROVIDER_TIMEOUT', $pollTimeout->transform($this->job(), ['id' => 'c', 'timeoutSeconds' => 5])->errorCode);
 
@@ -773,7 +791,8 @@ class ProvidersContractTest extends TestCase
                 return $this->okJson(['pid-err' => ['status' => ['status_str' => 'error']]]);
             },
             new UrlGuard(),
-            static function (): void {},
+            static function (): void {
+            },
         );
         $this->assertSame('PROVIDER_ERROR', $execError->transform($this->job(), ['id' => 'c'])->errorCode);
     }
@@ -983,5 +1002,68 @@ class ProvidersContractTest extends TestCase
         $conn = $adapter->testConnection([]);
         $this->assertTrue($conn['ok']);
         $this->assertSame('Restbudget: $3.45 / $5.00', $conn['message']);
+    }
+
+    public function testComfyUiInjectsConfiguredModelAndFailsFastWhenCompletedWithoutImages(): void
+    {
+        $queuedBody = '';
+        $historyCalls = 0;
+        $adapter = new ComfyUiAdapter(
+            function (string $method, string $url, array $headers, array|string|null $body) use (&$queuedBody, &$historyCalls): array {
+                if (str_ends_with($url, '/upload/image')) {
+                    return $this->okJson(['name' => 'in.jpg']);
+                }
+                if (str_ends_with($url, '/prompt')) {
+                    $queuedBody = is_string($body) ? $body : '';
+
+                    return $this->okJson(['prompt_id' => 'pid-noimg']);
+                }
+                if (str_contains($url, '/history/pid-noimg')) {
+                    $historyCalls++;
+
+                    return $this->okJson(['pid-noimg' => ['status' => ['completed' => true, 'status_str' => 'success'], 'outputs' => []]]);
+                }
+
+                return ['status' => 404, 'body' => '', 'error' => null, 'timedOut' => false];
+            },
+            new UrlGuard(),
+            static function (): void {
+            },
+        );
+
+        $res = $adapter->transform($this->job(), ['id' => 'c', 'model' => 'sdxl-custom.safetensors']);
+        $this->assertFalse($res->ok);
+        $this->assertSame('PROVIDER_ERROR', $res->errorCode);
+        $this->assertSame(1, $historyCalls);
+        $this->assertStringContainsString('sdxl-custom.safetensors', $queuedBody);
+    }
+
+    public function testCloudAdaptersBlockLoopbackDownloadUrlsAndMapDownloadRateLimit(): void
+    {
+        $openRouterLoopback = new OpenRouterAdapter(
+            fn (): array => $this->okJson(['data' => [['url' => 'http://127.0.0.1:8080/api/settings.php']]]),
+            $this->publicGuard(),
+        );
+        $this->assertSame('SSRF_BLOCKED', $openRouterLoopback->transform($this->job(), ['id' => 'or', 'model' => 'm'])->errorCode);
+
+        $openRouterRate = new OpenRouterAdapter(
+            function (string $method): array {
+                if ($method === 'POST') {
+                    return $this->okJson(['data' => [['url' => 'https://cdn.example.com/out.png']]]);
+                }
+
+                return ['status' => 429, 'body' => '', 'error' => null, 'timedOut' => false];
+            },
+            $this->publicGuard(),
+        );
+        $this->assertSame('PROVIDER_RATE_LIMIT', $openRouterRate->transform($this->job(), ['id' => 'or', 'model' => 'm'])->errorCode);
+
+        $replicateLoopback = new ReplicateAdapter(
+            fn (): array => $this->okJson(['id' => 'p1', 'status' => 'succeeded', 'output' => 'http://127.0.0.1:8080/secret'], 201),
+            $this->publicGuard(),
+            static function (): void {
+            },
+        );
+        $this->assertSame('SSRF_BLOCKED', $replicateLoopback->transform($this->job(), ['id' => 'r', 'model' => 'owner/name'])->errorCode);
     }
 }

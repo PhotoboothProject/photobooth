@@ -218,7 +218,9 @@ class AiQueueServiceTest extends TestCase
         $calls = 0;
         $registry = new ProviderRegistry();
         $registry->register(new class ($calls, $out) implements AiProviderInterface {
-            public function __construct(private int &$calls, private string $out) {}
+            public function __construct(private int &$calls, private string $out)
+            {
+            }
 
             public function driver(): string
             {
@@ -346,7 +348,9 @@ class AiQueueServiceTest extends TestCase
         $service = null;
         $registry = new ProviderRegistry();
         $registry->register(new class ($service, $out) implements AiProviderInterface {
-            public function __construct(private ?AiQueueService &$service, private string $out) {}
+            public function __construct(private ?AiQueueService &$service, private string $out)
+            {
+            }
 
             public function driver(): string
             {
@@ -542,7 +546,8 @@ class AiQueueServiceTest extends TestCase
 
             public function __construct(
                 private string $out,
-            ) {}
+            ) {
+            }
 
             public function driver(): string
             {
@@ -597,7 +602,79 @@ class AiQueueServiceTest extends TestCase
             $this->assertStringNotContainsString('|', $neg);
         }
     }
+
+    public function testCollageCancelDuringTransformIsNotOverwrittenByProgressUpdate(): void
+    {
+        copy($this->dir . '/tmp/a.jpg', $this->dir . '/tmp/colc.jpg');
+        copy($this->dir . '/tmp/a.jpg', $this->dir . '/tmp/colc-0.jpg');
+        copy($this->dir . '/tmp/a.jpg', $this->dir . '/tmp/colc-1.jpg');
+
+        $out = $this->dir . '/ai-out';
+        $store = new AiJobStore($this->dir . '/jobs');
+        $registry = new ProviderRegistry();
+        $cancelingProvider = new class ($out, $store) implements AiProviderInterface {
+            public int $calls = 0;
+
+            public function __construct(
+                private readonly string $out,
+                private readonly AiJobStore $store,
+            ) {
+            }
+
+            public function driver(): string
+            {
+                return 'canceling';
+            }
+
+            public function transform(AiJob $job, array $providerConfig): AiResult
+            {
+                $this->calls++;
+                if (!is_dir($this->out)) {
+                    mkdir($this->out, 0o775, true);
+                }
+                $target = $this->out . '/' . $job->jobId . '.jpg';
+                copy($job->sourceImagePath, $target);
+                // Simulate user canceling the job while frame 0 is being transformed.
+                $baseId = explode('_p', $job->jobId)[0];
+                $current = $this->store->read($baseId);
+                if ($current !== null) {
+                    $current['status'] = 'canceled';
+                    $current['errorCode'] = 'CANCELED';
+                    $this->store->write($current);
+                }
+
+                return new AiResult(ok: true, status: 'completed', outputImagePath: $target);
+            }
+
+            public function testConnection(array $providerConfig): array
+            {
+                return ['ok' => true, 'message' => 'ok'];
+            }
+        };
+        $registry->register($cancelingProvider);
+
+        $published = false;
+        $service = new AiQueueService(
+            store: $store,
+            sourceRootDir: $this->dir . '/tmp',
+            aiOutputDir: $out,
+            providerConfigs: [['id' => 'dry', 'driver' => 'canceling', 'label' => 'C', 'enabled' => true]],
+            themeManager: new ThemeManager($this->dir . '/themes.json'),
+            registry: $registry,
+            publisher: static function () use (&$published): string {
+                $published = true;
+
+                return 'should_not_publish.jpg';
+            },
+            collageAssembler: static fn (array $transformedPaths, string $destPath): bool => copy($transformedPaths[0], $destPath),
+        );
+
+        $job = $service->enqueue('o1', 'western', 'colc.jpg', 'colc-1', false, 'collage');
+        $result = $service->process($job['jobId']);
+
+        $this->assertIsArray($result);
+        $this->assertSame('canceled', $result['status']);
+        $this->assertSame(1, $cancelingProvider->calls);
+        $this->assertFalse($published);
+    }
 }
-
-
-

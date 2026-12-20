@@ -75,4 +75,3 @@ function aiSettings(): array
         'maxJobsPerEvent' => (int) ($config['ai']['max_jobs_per_event'] ?? 0),
     ];
 }
-

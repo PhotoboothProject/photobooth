@@ -11,7 +11,8 @@ final class ThemeManager
 {
     public function __construct(
         private readonly string $themesFilePath,
-    ) {}
+    ) {
+    }
 
     /**
      * @return array<int, array<string, mixed>>

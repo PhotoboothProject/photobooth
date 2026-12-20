@@ -97,7 +97,7 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
                 'image' => new \CURLFile($job->sourceImagePath, $mimeType, basename($job->sourceImagePath)),
                 'overwrite' => 'true',
             ],
-            $this->remainingSeconds($deadline),
+            AdapterHelper::remainingSeconds($deadline),
         );
         $uploadData = $this->decodeJsonResponse($uploadRes, $providerId, $start, 'ComfyUI upload');
         if ($uploadData instanceof AiResult) {
@@ -108,11 +108,19 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
             : basename($job->sourceImagePath);
 
         // 2. Replace placeholders safely within decoded JSON string values.
-        $populatedWorkflow = $this->replacePlaceholders($workflow, [
+        $model = trim((string) ($providerConfig['model'] ?? ''));
+        $replacements = [
             '{{IMAGE}}' => $uploadedName,
             '{{PROMPT}}' => $job->prompt,
             '{{NEGATIVE_PROMPT}}' => $job->negativePrompt,
-        ]);
+        ];
+        if ($model !== '') {
+            $replacements['{{MODEL}}'] = $model;
+        }
+        $populatedWorkflow = $this->replacePlaceholders($workflow, $replacements);
+        if ($model !== '' && is_array($populatedWorkflow) && !str_contains($rawWorkflow, '{{MODEL}}')) {
+            $populatedWorkflow = $this->applyCheckpointModel($populatedWorkflow, $model);
+        }
 
         try {
             $queueBody = json_encode(['prompt' => $populatedWorkflow], JSON_THROW_ON_ERROR);
@@ -126,7 +134,7 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
             $baseUrl . '/prompt',
             array_merge(['Content-Type: application/json'], $authHeaders),
             $queueBody,
-            $this->remainingSeconds($deadline),
+            AdapterHelper::remainingSeconds($deadline),
         );
         $queueData = $this->decodeJsonResponse($queueRes, $providerId, $start, 'ComfyUI queue');
         if ($queueData instanceof AiResult) {
@@ -146,12 +154,16 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
                 if (hrtime(true) >= $deadline || $sleptUs >= $pollBudgetUs) {
                     return $this->fail($providerId, $start, 'PROVIDER_TIMEOUT', 'ComfyUI generation timed out.');
                 }
-                ($this->sleeper)(self::POLL_INTERVAL_US);
+                $sleepUs = min(self::POLL_INTERVAL_US, max(0, (int) (($deadline - hrtime(true)) / 1000)));
+                ($this->sleeper)($sleepUs);
                 $sleptUs += self::POLL_INTERVAL_US;
+                if (hrtime(true) >= $deadline) {
+                    return $this->fail($providerId, $start, 'PROVIDER_TIMEOUT', 'ComfyUI generation timed out.');
+                }
             }
             $firstPoll = false;
 
-            $historyRes = ($this->http)('GET', $historyUrl, $authHeaders, null, $this->remainingSeconds($deadline));
+            $historyRes = ($this->http)('GET', $historyUrl, $authHeaders, null, AdapterHelper::remainingSeconds($deadline));
             $historyData = $this->decodeJsonResponse($historyRes, $providerId, $start, 'ComfyUI history');
             if ($historyData instanceof AiResult) {
                 return $historyData;
@@ -163,18 +175,27 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
             }
 
             $item = $historyData[$promptId] ?? null;
-            if (is_array($item) && strtolower((string) ($item['status']['status_str'] ?? '')) === 'error') {
-                return $this->fail($providerId, $start, 'PROVIDER_ERROR', 'ComfyUI reported a workflow execution error.');
+            if (is_array($item)) {
+                $statusStr = strtolower((string) ($item['status']['status_str'] ?? ''));
+                if ($statusStr === 'error') {
+                    return $this->fail($providerId, $start, 'PROVIDER_ERROR', 'ComfyUI reported a workflow execution error.');
+                }
+                if (($item['status']['completed'] ?? false) === true || $statusStr === 'success') {
+                    return $this->fail($providerId, $start, 'PROVIDER_ERROR', 'ComfyUI workflow completed without producing an output image.');
+                }
             }
         }
 
         // 5. Download output image via /view.
+        if (hrtime(true) >= $deadline) {
+            return $this->fail($providerId, $start, 'PROVIDER_TIMEOUT', 'ComfyUI generation timed out.');
+        }
         $viewQuery = http_build_query([
             'filename' => $imageEntry['filename'],
             'subfolder' => $imageEntry['subfolder'],
             'type' => $imageEntry['type'],
         ]);
-        $viewRes = ($this->http)('GET', $baseUrl . '/view?' . $viewQuery, $authHeaders, null, $this->remainingSeconds($deadline));
+        $viewRes = ($this->http)('GET', $baseUrl . '/view?' . $viewQuery, $authHeaders, null, AdapterHelper::remainingSeconds($deadline));
         if ($viewRes['error'] !== null) {
             return $this->fail(
                 $providerId,
@@ -190,16 +211,13 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
             return $this->fail($providerId, $start, 'PROVIDER_ERROR', sprintf('ComfyUI view failed (HTTP %d).', $viewRes['status']));
         }
 
-        $outputDir = (string) ($job->providerOptions['aiOutputDir'] ?? $providerConfig['outputDir'] ?? '');
-        if ($outputDir === '') {
-            $outputDir = dirname($job->sourceImagePath);
-        }
+        $outputDir = AdapterHelper::resolveOutputDir($job, $providerConfig);
         if (!is_dir($outputDir) && !mkdir($outputDir, 0o775, true) && !is_dir($outputDir)) {
             return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to create AI output directory.');
         }
 
-        [$outMime, $ext] = $this->detectMimeAndExtension($viewRes['body'], $imageEntry['filename']);
-        $targetPath = $this->buildOutputPath($outputDir, $job->jobId, $job->themeId, $ext);
+        [$outMime, $ext] = AdapterHelper::detectMimeAndExtension($viewRes['body'], $imageEntry['filename']);
+        $targetPath = AdapterHelper::buildOutputPath($outputDir, $job->jobId, $job->themeId, $ext);
         if ($targetPath === null) {
             return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to resolve safe AI output path.');
         }
@@ -213,7 +231,7 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
             outputImagePath: $targetPath,
             mimeType: $outMime,
             usedProviderId: $providerId,
-            durationMs: $this->elapsedMs($start),
+            durationMs: AdapterHelper::elapsedMs($start),
             providerRequestId: $promptId,
         );
     }
@@ -245,9 +263,7 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
      */
     private function resolveBaseUrl(array $providerConfig): string
     {
-        $configured = trim((string) ($providerConfig['baseUrl'] ?? ''));
-
-        return rtrim($configured !== '' ? $configured : self::DEFAULT_BASE_URL, '/');
+        return AdapterHelper::resolveBaseUrl($providerConfig, self::DEFAULT_BASE_URL);
     }
 
     /**
@@ -301,35 +317,24 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
         return $candidateReal;
     }
 
-    private function buildOutputPath(string $outputDir, string $jobId, string $themeId, string $ext): ?string
+    /**
+     * @param array<mixed> $workflow
+     * @return array<mixed>
+     */
+    private function applyCheckpointModel(array $workflow, string $model): array
     {
-        $realOutputDir = realpath($outputDir);
-        if ($realOutputDir === false) {
-            return null;
+        foreach ($workflow as $nodeId => $node) {
+            if (
+                is_array($node)
+                && ($node['class_type'] ?? null) === 'CheckpointLoaderSimple'
+                && is_array($node['inputs'] ?? null)
+                && array_key_exists('ckpt_name', $node['inputs'])
+            ) {
+                $workflow[$nodeId]['inputs']['ckpt_name'] = $model;
+            }
         }
 
-        $safeJobId = basename(str_replace(['/', '\\', "\0"], DIRECTORY_SEPARATOR, $jobId));
-        $safeJobId = preg_replace('/[^A-Za-z0-9_-]/', '', $safeJobId) ?? '';
-        if ($safeJobId === '') {
-            $safeJobId = 'job';
-        }
-
-        $safeTheme = preg_replace('/[^a-z0-9_-]/', '', strtolower($themeId)) ?? '';
-        if ($safeTheme === '') {
-            $safeTheme = 'theme';
-        }
-
-        $filename = sprintf('%s_%s.%s', $safeJobId, $safeTheme, $ext);
-        if ($filename !== basename($filename) || str_contains($filename, '/') || str_contains($filename, '\\') || str_contains($filename, "\0")) {
-            return null;
-        }
-
-        $targetPath = rtrim($realOutputDir, '/\\') . DIRECTORY_SEPARATOR . $filename;
-        if (dirname($targetPath) !== $realOutputDir) {
-            return null;
-        }
-
-        return $targetPath;
+        return $workflow;
     }
 
     /**
@@ -505,53 +510,8 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
         return $models;
     }
 
-    /**
-     * @return array{0: string, 1: string}
-     */
-    private function detectMimeAndExtension(string $bytes, string $hint): array
-    {
-        if (str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
-            return ['image/png', 'png'];
-        }
-        if (str_starts_with($bytes, "\xFF\xD8\xFF")) {
-            return ['image/jpeg', 'jpg'];
-        }
-        if (strlen($bytes) >= 12 && str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP') {
-            return ['image/webp', 'webp'];
-        }
-        if (str_starts_with($bytes, 'GIF8')) {
-            return ['image/gif', 'gif'];
-        }
-
-        $ext = strtolower(pathinfo($hint, PATHINFO_EXTENSION));
-
-        return match ($ext) {
-            'jpg', 'jpeg' => ['image/jpeg', 'jpg'],
-            'webp' => ['image/webp', 'webp'],
-            'gif' => ['image/gif', 'gif'],
-            default => ['image/png', 'png'],
-        };
-    }
-
-    private function remainingSeconds(int $deadlineNs): int
-    {
-        return max(1, (int) ceil(($deadlineNs - hrtime(true)) / 1_000_000_000));
-    }
-
     private function fail(string $providerId, int $startNs, string $code, string $message): AiResult
     {
-        return new AiResult(
-            ok: false,
-            status: 'failed',
-            usedProviderId: $providerId,
-            durationMs: $this->elapsedMs($startNs),
-            errorCode: $code,
-            errorMessage: $message,
-        );
-    }
-
-    private function elapsedMs(int $startNs): int
-    {
-        return (int) ((hrtime(true) - $startNs) / 1_000_000);
+        return AdapterHelper::fail($providerId, $startNs, $code, $message);
     }
 }

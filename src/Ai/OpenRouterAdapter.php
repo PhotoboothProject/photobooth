@@ -83,6 +83,7 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
         }
 
         $timeout = max(5, (int) ($providerConfig['timeoutSeconds'] ?? $job->timeoutSeconds));
+        $deadline = $start + ($timeout * 1_000_000_000);
         $headers = [
             'Content-Type: application/json',
             'Authorization: Bearer ' . $apiKey,
@@ -127,13 +128,19 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
             $imageBytes = $decodedBytes;
         } elseif (is_string($item['url'] ?? null) && $item['url'] !== '') {
             $downloadUrl = $item['url'];
-            if ($this->urlGuard->check($downloadUrl) !== null) {
+            if ($this->urlGuard->check($downloadUrl, false) !== null) {
                 return $this->fail($providerId, $start, 'SSRF_BLOCKED', 'OpenRouter output URL is not allowed.');
             }
+            if (hrtime(true) >= $deadline) {
+                return $this->fail($providerId, $start, 'PROVIDER_TIMEOUT', 'OpenRouter image download deadline exceeded.');
+            }
             $hint = $downloadUrl;
-            $downloadRes = ($this->http)('GET', $downloadUrl, [], null, $timeout);
+            $downloadRes = ($this->http)('GET', $downloadUrl, [], null, AdapterHelper::remainingSeconds($deadline));
             if ($downloadRes['timedOut']) {
                 return $this->fail($providerId, $start, 'PROVIDER_TIMEOUT', 'OpenRouter image download timed out.');
+            }
+            if ($downloadRes['status'] === 429 || $downloadRes['status'] === 503) {
+                return $this->fail($providerId, $start, 'PROVIDER_RATE_LIMIT', 'OpenRouter image download rate limited.');
             }
             if ($downloadRes['error'] !== null || $downloadRes['status'] < 200 || $downloadRes['status'] >= 300 || $downloadRes['body'] === '') {
                 return $this->fail($providerId, $start, 'PROVIDER_ERROR', 'Failed to download OpenRouter output image.');
@@ -145,25 +152,16 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
             return $this->fail($providerId, $start, 'PROVIDER_ERROR', 'OpenRouter response contained neither b64_json nor url.');
         }
 
-        [$outMime, $outExt] = $this->detectMimeAndExtension($imageBytes, $hint);
-        $outDir = is_string($job->providerOptions['aiOutputDir'] ?? null) && $job->providerOptions['aiOutputDir'] !== ''
-            ? $job->providerOptions['aiOutputDir']
-            : sys_get_temp_dir();
+        [$outMime, $outExt] = AdapterHelper::detectMimeAndExtension($imageBytes, $hint);
+        $outDir = AdapterHelper::resolveOutputDir($job, $providerConfig);
         if (!is_dir($outDir) && !mkdir($outDir, 0o775, true) && !is_dir($outDir)) {
-            return $this->fail($providerId, $start, 'WRITE_FAILED', 'Failed to create AI output directory.');
+            return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Failed to create AI output directory.');
         }
 
-        $safeJobId = basename(str_replace(['/', '\\', "\0"], DIRECTORY_SEPARATOR, $job->jobId));
-        $safeJobId = preg_replace('/[^A-Za-z0-9_-]/', '', $safeJobId) ?? '';
-        if ($safeJobId === '') {
-            $safeJobId = 'job';
+        $outputPath = AdapterHelper::buildOutputPath($outDir, $job->jobId, $job->themeId, $outExt);
+        if ($outputPath === null) {
+            return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to resolve safe AI output path.');
         }
-        $safeThemeId = basename(str_replace(['/', '\\', "\0"], DIRECTORY_SEPARATOR, $job->themeId));
-        $safeThemeId = preg_replace('/[^A-Za-z0-9_-]/', '', $safeThemeId) ?? '';
-        if ($safeThemeId === '') {
-            $safeThemeId = 'theme';
-        }
-        $outputPath = rtrim($outDir, '/\\') . DIRECTORY_SEPARATOR . $safeJobId . '_' . $safeThemeId . '.' . $outExt;
         if (file_put_contents($outputPath, $imageBytes) === false) {
             return $this->fail($providerId, $start, 'WRITE_FAILED', 'Failed to write AI output image.');
         }
@@ -174,7 +172,7 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
             outputImagePath: $outputPath,
             mimeType: $outMime,
             usedProviderId: $providerId,
-            durationMs: $this->elapsedMs($start),
+            durationMs: AdapterHelper::elapsedMs($start),
         );
     }
 
@@ -322,9 +320,7 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
      */
     private function resolveBaseUrl(array $providerConfig): string
     {
-        $configured = trim((string) ($providerConfig['baseUrl'] ?? ''));
-
-        return rtrim($configured !== '' ? $configured : self::DEFAULT_BASE_URL, '/');
+        return AdapterHelper::resolveBaseUrl($providerConfig, self::DEFAULT_BASE_URL);
     }
 
     private function supportsImageInput(mixed $modalities): bool
@@ -353,49 +349,8 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
             || str_contains($lower, 'policy');
     }
 
-    /**
-     * @return array{0: string, 1: string}
-     */
-    private function detectMimeAndExtension(string $bytes, string $hint): array
-    {
-        if (str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
-            return ['image/png', 'png'];
-        }
-        if (str_starts_with($bytes, "\xFF\xD8\xFF")) {
-            return ['image/jpeg', 'jpg'];
-        }
-        if (strlen($bytes) >= 12 && str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP') {
-            return ['image/webp', 'webp'];
-        }
-        if (str_starts_with($bytes, 'GIF8')) {
-            return ['image/gif', 'gif'];
-        }
-
-        $path = (string) parse_url($hint, PHP_URL_PATH);
-        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-
-        return match ($ext) {
-            'jpg', 'jpeg' => ['image/jpeg', 'jpg'],
-            'webp' => ['image/webp', 'webp'],
-            'gif' => ['image/gif', 'gif'],
-            default => ['image/png', 'png'],
-        };
-    }
-
     private function fail(string $providerId, int $startNs, string $code, string $message): AiResult
     {
-        return new AiResult(
-            ok: false,
-            status: 'failed',
-            usedProviderId: $providerId,
-            durationMs: $this->elapsedMs($startNs),
-            errorCode: $code,
-            errorMessage: $message,
-        );
-    }
-
-    private function elapsedMs(int $startNs): int
-    {
-        return (int) ((hrtime(true) - $startNs) / 1_000_000);
+        return AdapterHelper::fail($providerId, $startNs, $code, $message);
     }
 }

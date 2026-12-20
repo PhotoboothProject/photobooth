@@ -10,6 +10,7 @@ use Photobooth\Ai\AiJob;
 use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\AiSchema;
 use Photobooth\Ai\AutoThemeService;
+use Photobooth\Ai\ImageNormalizer;
 use Photobooth\Ai\PromptExpander;
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Service\ApplicationService;
@@ -81,50 +82,52 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $feedback = ['ok' => false, 'message' => 'System-Auto-Theme kann nicht bearbeitet werden.'];
             $redirectAfterPost = false;
         } else {
-        if ($themeId !== '') {
-            foreach ($configStore->themes() as $candidate) {
-                if (($candidate['id'] ?? null) === $themeId) {
-                    $existingTheme = $candidate;
-                    break;
+            if ($themeId !== '') {
+                foreach ($configStore->themes() as $candidate) {
+                    if (($candidate['id'] ?? null) === $themeId) {
+                        $existingTheme = $candidate;
+                        break;
+                    }
                 }
             }
-        }
 
-        $themeInput = [
-            'id' => $themeId,
-            'name' => trim((string) ($_POST['name'] ?? '')),
-            'slug' => trim((string) ($_POST['slug'] ?? '')),
-            'prompt' => trim((string) ($_POST['prompt'] ?? '')),
-            'negativePrompt' => trim((string) ($_POST['negativePrompt'] ?? '')),
-            'profileIds' => is_array($existingTheme['profileIds'] ?? null) ? array_values(array_map('strval', $existingTheme['profileIds'])) : [],
-            'modelOverride' => is_string($existingTheme['modelOverride'] ?? null) ? $existingTheme['modelOverride'] : '',
-            'previewImage' => (string) ($existingTheme['previewImage'] ?? ''),
-            'sortOrder' => isset($existingTheme['sortOrder']) ? (int) $existingTheme['sortOrder'] : (count($configStore->themes()) + 1) * 10,
-            'enabled' => true,
-        ];
-
-        $errors = $configStore->saveTheme($themeInput);
-        if ($errors !== []) {
-            $feedback = [
-                'ok' => false,
-                'message' => $t('ai:error_validation') . ' ' . aiAdminFormatErrors($errors),
+            $themeInput = [
+                'id' => $themeId,
+                'name' => trim((string) ($_POST['name'] ?? '')),
+                'slug' => trim((string) ($_POST['slug'] ?? '')),
+                'prompt' => trim((string) ($_POST['prompt'] ?? '')),
+                'negativePrompt' => trim((string) ($_POST['negativePrompt'] ?? '')),
+                'profileIds' => is_array($existingTheme['profileIds'] ?? null) ? array_values(array_map('strval', $existingTheme['profileIds'])) : [],
+                'modelOverride' => is_string($existingTheme['modelOverride'] ?? null) ? $existingTheme['modelOverride'] : '',
+                'previewImage' => (string) ($existingTheme['previewImage'] ?? ''),
+                'enabled' => true,
             ];
-            $editTheme = $themeInput;
-            $redirectAfterPost = false;
-        } elseif ($action === 'save_theme') {
-            $feedback = ['ok' => true, 'message' => $t('ai:theme_saved')];
-        } else {
-            // save_and_preview: find saved theme (by slug if newly created) and generate preview
-            $targetTheme = null;
-            foreach ($configStore->themes() as $savedCandidate) {
-                if (($savedCandidate['slug'] ?? null) === $themeInput['slug']) {
-                    $targetTheme = $savedCandidate;
-                    break;
-                }
+            if (isset($existingTheme['sortOrder'])) {
+                $themeInput['sortOrder'] = (int) $existingTheme['sortOrder'];
             }
-            $action = 'generate_preview';
-            $_POST['theme_id'] = (string) ($targetTheme['id'] ?? '');
-        }
+
+            $errors = $configStore->saveTheme($themeInput);
+            if ($errors !== []) {
+                $feedback = [
+                    'ok' => false,
+                    'message' => $t('ai:error_validation') . ' ' . aiAdminFormatErrors($errors),
+                ];
+                $editTheme = $themeInput;
+                $redirectAfterPost = false;
+            } elseif ($action === 'save_theme') {
+                $feedback = ['ok' => true, 'message' => $t('ai:theme_saved')];
+            } else {
+                // save_and_preview: find saved theme (by slug if newly created) and generate preview
+                $targetTheme = null;
+                foreach ($configStore->themes() as $savedCandidate) {
+                    if (($savedCandidate['slug'] ?? null) === $themeInput['slug']) {
+                        $targetTheme = $savedCandidate;
+                        break;
+                    }
+                }
+                $action = 'generate_preview';
+                $_POST['theme_id'] = (string) ($targetTheme['id'] ?? '');
+            }
         }
     }
 
@@ -166,102 +169,114 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         $targetTheme = null;
         if ($action === 'generate_preview') {
-        foreach ($configStore->themes() as $existingTheme) {
-            if (($existingTheme['id'] ?? null) === $themeId) {
-                $targetTheme = $existingTheme;
-                break;
+            foreach ($configStore->themes() as $existingTheme) {
+                if (($existingTheme['id'] ?? null) === $themeId) {
+                    $targetTheme = $existingTheme;
+                    break;
+                }
             }
-        }
-        $profiles = AiRuntime::profiles();
-        $profile = $profiles[0] ?? null;
-        try {
-            $demoImages = ImageUtility::getDemoImages(1, true, false);
-            $sourcePath = $demoImages[0] ?? '';
-        } catch (\Throwable) {
-            $sourcePath = '';
-        }
+            $profiles = AiRuntime::profiles();
+            $profile = $profiles[0] ?? null;
+            try {
+                $demoImages = ImageUtility::getDemoImages(1, true, false);
+                $sourcePath = $demoImages[0] ?? '';
+            } catch (\Throwable) {
+                $sourcePath = '';
+            }
 
-        if ($targetTheme === null) {
-            $feedback = ['ok' => false, 'message' => $t('ai:error_theme_not_found')];
-        } elseif ($profile === null || !is_string($profile['driver'] ?? null) || !AiRuntime::registry()->has($profile['driver'])) {
-            $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate') . ' (no provider)'];
-            $editTheme = $targetTheme;
-        } elseif ($sourcePath === '' || !is_file($sourcePath)) {
-            $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate') . ' (no demo image)'];
-            $editTheme = $targetTheme;
-        } else {
-            $driver = $profile['driver'];
-            $adapter = AiRuntime::registry()->get($driver);
-            $job = new AiJob(
-                jobId: 'preview_' . bin2hex(random_bytes(6)),
-                clientRequestId: 'preview_' . $themeId,
-                sourceImagePath: $sourcePath,
-                themeId: $themeId,
-                prompt: PromptExpander::expand((string) ($targetTheme['prompt'] ?? '')),
-                negativePrompt: PromptExpander::expand((string) ($targetTheme['negativePrompt'] ?? '')),
-                timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
-                providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
-            );
-            $result = $adapter->transform($job, $profile);
-            if (!$result->ok || $result->outputImagePath === null || !is_file($result->outputImagePath)) {
-                $feedback = [
-                    'ok' => false,
-                    'message' => $t('ai:error_preview_generate') . ' (' . ($result->errorCode ?? 'ERROR') . ($result->errorMessage ? ': ' . $result->errorMessage : '') . ')',
-                ];
+            if ($targetTheme === null) {
+                $feedback = ['ok' => false, 'message' => $t('ai:error_theme_not_found')];
+            } elseif ($profile === null || !is_string($profile['driver'] ?? null) || !AiRuntime::registry()->has($profile['driver'])) {
+                $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate') . ' (no provider)'];
+                $editTheme = $targetTheme;
+            } elseif ($sourcePath === '' || !is_file($sourcePath)) {
+                $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate') . ' (no demo image)'];
                 $editTheme = $targetTheme;
             } else {
-                $previewDir = FolderEnum::DATA->absolute() . '/ai/previews';
-                $finfo = new finfo(FILEINFO_MIME_TYPE);
-                $mime = $finfo->file($result->outputImagePath);
-                if (!is_string($mime) || !isset(AI_ALLOWED_PREVIEW_MIMES[$mime])) {
-                    @unlink($result->outputImagePath);
-                    $feedback = ['ok' => false, 'message' => $t('ai:error_preview_invalid')];
-                    $editTheme = $targetTheme;
-                } elseif (!is_dir($previewDir) && !mkdir($previewDir, 0775, true) && !is_dir($previewDir)) {
-                    @unlink($result->outputImagePath);
-                    $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate')];
+                $driver = $profile['driver'];
+                $adapter = AiRuntime::registry()->get($driver);
+                $profileForCall = $profile;
+                if (!empty($targetTheme['modelOverride'])) {
+                    $profileForCall['model'] = (string) $targetTheme['modelOverride'];
+                }
+                $normalizedPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'preview_in_' . bin2hex(random_bytes(6)) . '.jpg';
+                $inputPath = ImageNormalizer::normalize($sourcePath, $normalizedPath) ?? $sourcePath;
+                $job = new AiJob(
+                    jobId: 'preview_' . bin2hex(random_bytes(6)),
+                    clientRequestId: 'preview_' . $themeId,
+                    sourceImagePath: $inputPath,
+                    themeId: $themeId,
+                    prompt: PromptExpander::expand((string) ($targetTheme['prompt'] ?? '')),
+                    negativePrompt: PromptExpander::expand((string) ($targetTheme['negativePrompt'] ?? '')),
+                    timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
+                    providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
+                );
+                try {
+                    $result = $adapter->transform($job, $profileForCall);
+                } finally {
+                    if (is_file($normalizedPath)) {
+                        @unlink($normalizedPath);
+                    }
+                }
+                if (!$result->ok || $result->outputImagePath === null || !is_file($result->outputImagePath)) {
+                    $feedback = [
+                        'ok' => false,
+                        'message' => $t('ai:error_preview_generate') . ' (' . ($result->errorCode ?? 'ERROR') . ($result->errorMessage ? ': ' . $result->errorMessage : '') . ')',
+                    ];
                     $editTheme = $targetTheme;
                 } else {
-                    $ext = AI_ALLOWED_PREVIEW_MIMES[$mime];
-                    $newFilename = bin2hex(random_bytes(8)) . '.' . $ext;
-                    $destPath = $previewDir . '/' . $newFilename;
-                    if (!copy($result->outputImagePath, $destPath)) {
+                    $previewDir = FolderEnum::DATA->absolute() . '/ai/previews';
+                    $finfo = new finfo(FILEINFO_MIME_TYPE);
+                    $mime = $finfo->file($result->outputImagePath);
+                    if (!is_string($mime) || !isset(AI_ALLOWED_PREVIEW_MIMES[$mime])) {
+                        @unlink($result->outputImagePath);
+                        $feedback = ['ok' => false, 'message' => $t('ai:error_preview_invalid')];
+                        $editTheme = $targetTheme;
+                    } elseif (!is_dir($previewDir) && !mkdir($previewDir, 0775, true) && !is_dir($previewDir)) {
                         @unlink($result->outputImagePath);
                         $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate')];
                         $editTheme = $targetTheme;
                     } else {
-                        $oldPreview = basename((string) ($targetTheme['previewImage'] ?? ''));
-                        $targetTheme['previewImage'] = $newFilename;
-                        $saveErrors = $configStore->saveTheme($targetTheme);
-                        @unlink($result->outputImagePath);
-                        if ($saveErrors !== []) {
-                            @unlink($destPath);
-                            $feedback = ['ok' => false, 'message' => $t('ai:error_validation') . ' ' . aiAdminFormatErrors($saveErrors)];
+                        $ext = AI_ALLOWED_PREVIEW_MIMES[$mime];
+                        $newFilename = bin2hex(random_bytes(8)) . '.' . $ext;
+                        $destPath = $previewDir . '/' . $newFilename;
+                        if (!copy($result->outputImagePath, $destPath)) {
+                            @unlink($result->outputImagePath);
+                            $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate')];
+                            $editTheme = $targetTheme;
                         } else {
-                            if ($oldPreview !== '' && $oldPreview !== $newFilename) {
-                                $stillUsed = false;
-                                foreach ($configStore->themes() as $remainingTheme) {
-                                    if (basename((string) ($remainingTheme['previewImage'] ?? '')) === $oldPreview) {
-                                        $stillUsed = true;
-                                        break;
+                            $oldPreview = basename((string) ($targetTheme['previewImage'] ?? ''));
+                            $targetTheme['previewImage'] = $newFilename;
+                            $saveErrors = $configStore->saveTheme($targetTheme);
+                            @unlink($result->outputImagePath);
+                            if ($saveErrors !== []) {
+                                @unlink($destPath);
+                                $feedback = ['ok' => false, 'message' => $t('ai:error_validation') . ' ' . aiAdminFormatErrors($saveErrors)];
+                            } else {
+                                if ($oldPreview !== '' && $oldPreview !== $newFilename) {
+                                    $stillUsed = false;
+                                    foreach ($configStore->themes() as $remainingTheme) {
+                                        if (basename((string) ($remainingTheme['previewImage'] ?? '')) === $oldPreview) {
+                                            $stillUsed = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!$stillUsed && is_file($previewDir . '/' . $oldPreview)) {
+                                        @unlink($previewDir . '/' . $oldPreview);
                                     }
                                 }
-                                if (!$stillUsed && is_file($previewDir . '/' . $oldPreview)) {
-                                    @unlink($previewDir . '/' . $oldPreview);
+                                AiRuntime::incrementUsage();
+                                $msg = $t('ai:preview_generated');
+                                if ($result->text !== null && trim($result->text) !== '') {
+                                    $msg .= ' ' . trim($result->text);
                                 }
+                                $feedback = ['ok' => true, 'message' => $msg];
+                                $editTheme = $targetTheme;
                             }
-                            AiRuntime::incrementUsage();
-                            $msg = $t('ai:preview_generated');
-                            if ($result->text !== null && trim($result->text) !== '') {
-                                $msg .= ' ' . trim($result->text);
-                            }
-                            $feedback = ['ok' => true, 'message' => $msg];
-                            $editTheme = $targetTheme;
                         }
                     }
                 }
             }
-        }
         }
     } elseif ($action === 'duplicate_theme') {
         $themeId = (string) ($_POST['theme_id'] ?? '');
@@ -368,6 +383,7 @@ $themeForm = $editTheme ?? [
     'enabled' => true,
 ];
 $isEditingTheme = $editTheme !== null && (string) ($themeForm['id'] ?? '') !== '';
+$isReadOnlyTheme = $isEditingTheme && ((string) ($themeForm['id'] ?? '') === AiSchema::AUTO_THEME_ID || !empty($themeForm['system']));
 $modalOpen = $editTheme !== null;
 $modalPreviewFile = basename((string) ($themeForm['previewImage'] ?? ''));
 $modalHasPreview = $modalPreviewFile !== '' && is_file($previewRootDir . '/' . $modalPreviewFile);
@@ -662,7 +678,8 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                     required
                     maxlength="<?= AiSchema::NAME_MAX ?>"
                     value="<?= aiAdminEscape($themeForm['name'] ?? '') ?>"
-                    class="w-full h-10 px-3 rounded border border-gray-300 bg-white text-gray-900 focus:outline-none focus:border-brand-1"
+                    <?= $isReadOnlyTheme ? 'readonly' : '' ?>
+                    class="w-full h-10 px-3 rounded border border-gray-300 <?= $isReadOnlyTheme ? 'bg-gray-100' : 'bg-white' ?> text-gray-900 focus:outline-none focus:border-brand-1"
                 >
             </div>
 
@@ -675,7 +692,8 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                     required
                     pattern="[a-z0-9][a-z0-9-]{0,63}"
                     value="<?= aiAdminEscape($themeForm['slug'] ?? '') ?>"
-                    class="w-full h-10 px-3 rounded border border-gray-300 bg-white text-gray-900 font-mono text-sm focus:outline-none focus:border-brand-1"
+                    <?= $isReadOnlyTheme ? 'readonly' : '' ?>
+                    class="w-full h-10 px-3 rounded border border-gray-300 <?= $isReadOnlyTheme ? 'bg-gray-100' : 'bg-white' ?> text-gray-900 font-mono text-sm focus:outline-none focus:border-brand-1"
                 >
             </div>
 
@@ -687,7 +705,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                             type="button"
                             id="ai-generate-prompt-btn"
                             title="Erzeugt Prompt &amp; Negativ-Prompt aus Event- und Startseiten-Texten"
-                            class="px-2.5 py-1 rounded border border-brand-1 text-brand-1 text-xs font-medium hover:bg-brand-1 hover:text-white transition cursor-pointer inline-flex items-center gap-1.5"
+                            class="<?= $isReadOnlyTheme ? 'hidden ' : '' ?>px-2.5 py-1 rounded border border-brand-1 text-brand-1 text-xs font-medium hover:bg-brand-1 hover:text-white transition cursor-pointer inline-flex items-center gap-1.5"
                         >
                             <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
                             <span>Prompt per KI generieren</span>
@@ -701,7 +719,8 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                     rows="4"
                     required
                     maxlength="<?= AiSchema::PROMPT_MAX ?>"
-                    class="w-full px-3 py-2 rounded border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-brand-1"
+                    <?= $isReadOnlyTheme ? 'readonly' : '' ?>
+                    class="w-full px-3 py-2 rounded border border-gray-300 <?= $isReadOnlyTheme ? 'bg-gray-100' : 'bg-white' ?> text-gray-900 text-sm focus:outline-none focus:border-brand-1"
                 ><?= aiAdminEscape($themeForm['prompt'] ?? '') ?></textarea>
                 <p class="mt-1 text-xs text-gray-500">Varianten-Syntax: <code>{Option A|Option B|Option C}</code> (wird pro Bild zufällig gewählt, bei Collagen rotiert).</p>
             </div>
@@ -716,7 +735,8 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                     name="negativePrompt"
                     rows="2"
                     maxlength="<?= AiSchema::NEGATIVE_PROMPT_MAX ?>"
-                    class="w-full px-3 py-2 rounded border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-brand-1"
+                    <?= $isReadOnlyTheme ? 'readonly' : '' ?>
+                    class="w-full px-3 py-2 rounded border border-gray-300 <?= $isReadOnlyTheme ? 'bg-gray-100' : 'bg-white' ?> text-gray-900 text-sm focus:outline-none focus:border-brand-1"
                 ><?= aiAdminEscape($themeForm['negativePrompt'] ?? '') ?></textarea>
             </div>
 
@@ -726,14 +746,14 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                     name="action"
                     value="save_theme"
                     id="ai-modal-save-btn"
-                    class="order-3 h-12 px-6 rounded-full bg-brand-1 text-white font-bold hover:opacity-90 transition cursor-pointer"
+                    class="<?= $isReadOnlyTheme ? 'hidden ' : '' ?>order-3 h-12 px-6 rounded-full bg-brand-1 text-white font-bold hover:opacity-90 transition cursor-pointer"
                 ><?= aiAdminEscape($t('ai:action_save')) ?></button>
                 <button
                     type="submit"
                     name="action"
                     value="save_and_preview"
                     id="ai-modal-generate-btn"
-                    class="order-2 h-12 px-5 rounded-full border-2 border-green-600 text-green-700 font-bold hover:bg-green-600 hover:text-white transition cursor-pointer"
+                    class="<?= $isReadOnlyTheme ? 'hidden ' : '' ?>order-2 h-12 px-5 rounded-full border-2 border-green-600 text-green-700 font-bold hover:bg-green-600 hover:text-white transition cursor-pointer"
                 ><?= aiAdminEscape($t('ai:action_generate_preview')) ?></button>
                 <button
                     type="button"

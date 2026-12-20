@@ -48,9 +48,9 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
             return $this->fail($providerId, $start, 'NOT_CONFIGURED', 'No model configured for this provider profile.');
         }
 
-        $baseUrl = rtrim((string) ($providerConfig['baseUrl'] ?? self::DEFAULT_BASE_URL), '/');
+        $baseUrl = AdapterHelper::resolveBaseUrl($providerConfig, self::DEFAULT_BASE_URL);
         if ($this->urlGuard->check($baseUrl) !== null) {
-            return $this->fail($providerId, $start, 'SSRF_BLOCKED', 'Provider baseUrl is not allowed.');
+            return AdapterHelper::fail($providerId, $start, 'SSRF_BLOCKED', 'Provider baseUrl is not allowed.');
         }
 
         if (!is_file($job->sourceImagePath) || !is_readable($job->sourceImagePath)) {
@@ -165,28 +165,28 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
             return $this->fail($providerId, $start, 'PROVIDER_ERROR', $msg);
         }
 
-        $outputDir = (string) ($job->providerOptions['aiOutputDir'] ?? $providerConfig['outputDir'] ?? '');
-        if ($outputDir === '') {
-            $outputDir = dirname($job->sourceImagePath);
-        }
+        $outputDir = AdapterHelper::resolveOutputDir($job, $providerConfig);
         if (!is_dir($outputDir) && !mkdir($outputDir, 0o775, true) && !is_dir($outputDir)) {
-            return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to create AI output directory.');
+            return AdapterHelper::fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to create AI output directory.');
         }
 
-        $ext = $outMime === 'image/png' ? 'png' : ($outMime === 'image/webp' ? 'webp' : 'jpg');
-        $targetPath = $this->buildOutputPath($outputDir, $job->jobId, $job->themeId, $ext);
-        if ($targetPath === null) {
-            return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to resolve safe AI output path.');
-        }
         $decodedBytes = base64_decode($outBase64, true);
-        if ($decodedBytes === false || file_put_contents($targetPath, $decodedBytes) === false) {
-            return $this->fail($providerId, $start, 'WRITE_FAILED', 'Failed to save Gemini output image.');
+        if ($decodedBytes === false || $decodedBytes === '') {
+            return AdapterHelper::fail($providerId, $start, 'PROVIDER_ERROR', 'Gemini returned invalid base64 image data.');
+        }
+        [$resolvedMime, $ext] = AdapterHelper::detectMimeAndExtension($decodedBytes, $outMime ?? 'image/jpeg');
+        $targetPath = AdapterHelper::buildOutputPath($outputDir, $job->jobId, $job->themeId, $ext);
+        if ($targetPath === null) {
+            return AdapterHelper::fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to resolve safe AI output path.');
+        }
+        if (file_put_contents($targetPath, $decodedBytes) === false) {
+            return AdapterHelper::fail($providerId, $start, 'WRITE_FAILED', 'Failed to save Gemini output image.');
         }
 
-        $durationMs = $this->elapsedMs($start);
+        $durationMs = AdapterHelper::elapsedMs($start);
         $this->logDebug('Gemini image generated', [
             'model' => $model,
-            'mimeType' => $outMime ?? 'image/jpeg',
+            'mimeType' => $resolvedMime,
             'bytes' => strlen($decodedBytes),
             'durationMs' => $durationMs,
         ]);
@@ -195,7 +195,7 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
             ok: true,
             status: 'completed',
             outputImagePath: $targetPath,
-            mimeType: $outMime ?? 'image/jpeg',
+            mimeType: $resolvedMime,
             usedProviderId: $providerId,
             durationMs: $durationMs,
             providerRequestId: isset($decoded['responseId']) ? (string) $decoded['responseId'] : null,
@@ -219,7 +219,7 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
             return ['ok' => false, 'message' => 'No model configured.'];
         }
 
-        $baseUrl = rtrim((string) ($providerConfig['baseUrl'] ?? self::DEFAULT_BASE_URL), '/');
+        $baseUrl = AdapterHelper::resolveBaseUrl($providerConfig, self::DEFAULT_BASE_URL);
         if ($this->urlGuard->check($baseUrl) !== null) {
             return ['ok' => false, 'message' => 'Base URL blocked by SSRF policy.'];
         }
@@ -248,12 +248,12 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
             return ['ok' => false, 'models' => [], 'message' => 'PHOTOBOOTH_AI_API_KEY is not set.'];
         }
 
-        $baseUrl = rtrim((string) ($providerConfig['baseUrl'] ?? self::DEFAULT_BASE_URL), '/');
+        $baseUrl = AdapterHelper::resolveBaseUrl($providerConfig, self::DEFAULT_BASE_URL);
         if ($this->urlGuard->check($baseUrl) !== null) {
             return ['ok' => false, 'models' => [], 'message' => 'Base URL blocked by SSRF policy.'];
         }
 
-        $response = ($this->http)('GET', $baseUrl . '/models', ['x-goog-api-key: ' . $apiKey], null, 10);
+        $response = ($this->http)('GET', $baseUrl . '/models?pageSize=1000', ['x-goog-api-key: ' . $apiKey], null, 10);
         if ($response['error'] !== null) {
             return ['ok' => false, 'models' => [], 'message' => 'Connection error: ' . $response['error']];
         }
@@ -355,47 +355,9 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
         return [null, null];
     }
 
-    private function buildOutputPath(string $outputDir, string $jobId, string $themeId, string $ext): ?string
-    {
-        $realOutputDir = realpath($outputDir);
-        if ($realOutputDir === false) {
-            return null;
-        }
-
-        $safeJobId = basename(str_replace(['/', '\\', "\0"], DIRECTORY_SEPARATOR, $jobId));
-        $safeJobId = preg_replace('/[^A-Za-z0-9_-]/', '', $safeJobId) ?? '';
-        if ($safeJobId === '') {
-            $safeJobId = 'job';
-        }
-
-        $safeTheme = preg_replace('/[^a-z0-9_-]/', '', strtolower($themeId)) ?? '';
-        if ($safeTheme === '') {
-            $safeTheme = 'theme';
-        }
-
-        $filename = sprintf('%s_%s.%s', $safeJobId, $safeTheme, $ext);
-        if ($filename !== basename($filename) || str_contains($filename, '/') || str_contains($filename, '\\') || str_contains($filename, "\0")) {
-            return null;
-        }
-
-        $targetPath = rtrim($realOutputDir, '/\\') . DIRECTORY_SEPARATOR . $filename;
-        if (dirname($targetPath) !== $realOutputDir) {
-            return null;
-        }
-
-        return $targetPath;
-    }
-
     private function fail(string $providerId, int $startNs, string $code, string $message): AiResult
     {
-        return new AiResult(
-            ok: false,
-            status: 'failed',
-            usedProviderId: $providerId,
-            durationMs: $this->elapsedMs($startNs),
-            errorCode: $code,
-            errorMessage: $message,
-        );
+        return AdapterHelper::fail($providerId, $startNs, $code, $message);
     }
 
     /**
@@ -417,18 +379,13 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
                 continue;
             }
             foreach ($parts as $part) {
-                if (is_array($part) && isset($part['text']) && is_string($part['text']) && trim($part['text']) !== '') {
+                if (is_array($part) && empty($part['thought']) && isset($part['text']) && is_string($part['text']) && trim($part['text']) !== '') {
                     $texts[] = trim($part['text']);
                 }
             }
         }
 
         return $texts !== [] ? implode(' ', $texts) : null;
-    }
-
-    private function elapsedMs(int $startNs): int
-    {
-        return (int) ((hrtime(true) - $startNs) / 1_000_000);
     }
 
     /**

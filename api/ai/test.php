@@ -6,6 +6,7 @@ require_once __DIR__ . '/common.inc.php';
 
 use Photobooth\Ai\AiJob;
 use Photobooth\Ai\AiRuntime;
+use Photobooth\Ai\ImageNormalizer;
 use Photobooth\Ai\PromptExpander;
 
 /**
@@ -37,6 +38,9 @@ $profile = AiRuntime::profiles()[0] ?? null;
 if ($profile === null || !is_string($profile['driver'] ?? null) || !AiRuntime::registry()->has($profile['driver'])) {
     aiRespond(422, ['ok' => false, 'errorCode' => 'NOT_CONFIGURED']);
 }
+if (!empty($theme['modelOverride'])) {
+    $profile['model'] = (string) $theme['modelOverride'];
+}
 
 $bytes = base64_decode($m[2], true);
 $srcMime = $bytes !== false ? (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes) : false;
@@ -48,35 +52,51 @@ if ($sourcePath === false) {
     aiRespond(500, ['ok' => false, 'errorCode' => 'TEMP_FILE_FAILED']);
 }
 
+$normalizedPath = $sourcePath . '_norm.jpg';
 $outputPath = null;
+$responseStatus = 500;
+$responsePayload = ['ok' => false, 'errorCode' => 'ERROR'];
 try {
     if (file_put_contents($sourcePath, $bytes) === false) {
-        aiRespond(500, ['ok' => false, 'errorCode' => 'TEMP_FILE_FAILED']);
+        $responseStatus = 500;
+        $responsePayload = ['ok' => false, 'errorCode' => 'TEMP_FILE_FAILED'];
+    } else {
+        $inputPath = ImageNormalizer::normalize($sourcePath, $normalizedPath) ?? $sourcePath;
+        $job = new AiJob(
+            jobId: 'aitest_' . bin2hex(random_bytes(6)),
+            clientRequestId: 'aitest_' . bin2hex(random_bytes(6)),
+            sourceImagePath: $inputPath,
+            themeId: $themeId,
+            prompt: PromptExpander::expand((string) ($theme['prompt'] ?? '')),
+            negativePrompt: PromptExpander::expand((string) ($theme['negativePrompt'] ?? '')),
+            timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
+            providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
+        );
+        $result = AiRuntime::registry()->get($profile['driver'])->transform($job, $profile);
+        $outputPath = $result->outputImagePath;
+        if (!$result->ok || $outputPath === null || !is_file($outputPath)) {
+            $responseStatus = 422;
+            $responsePayload = ['ok' => false, 'errorCode' => $result->errorCode ?? 'ERROR', 'message' => (string) ($result->errorMessage ?? '')];
+        } else {
+            $mime = (new finfo(FILEINFO_MIME_TYPE))->file($outputPath);
+            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                $responseStatus = 422;
+                $responsePayload = ['ok' => false, 'errorCode' => 'UNSUPPORTED_MIME'];
+            } else {
+                AiRuntime::incrementUsage();
+                $responseStatus = 200;
+                $responsePayload = ['ok' => true, 'image' => 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($outputPath))];
+            }
+        }
     }
-    $job = new AiJob(
-        jobId: 'aitest_' . bin2hex(random_bytes(6)),
-        clientRequestId: 'aitest_' . bin2hex(random_bytes(6)),
-        sourceImagePath: $sourcePath,
-        themeId: $themeId,
-        prompt: PromptExpander::expand((string) ($theme['prompt'] ?? '')),
-        negativePrompt: PromptExpander::expand((string) ($theme['negativePrompt'] ?? '')),
-        timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
-        providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
-    );
-    $result = AiRuntime::registry()->get($profile['driver'])->transform($job, $profile);
-    $outputPath = $result->outputImagePath;
-    if (!$result->ok || $outputPath === null || !is_file($outputPath)) {
-        aiRespond(422, ['ok' => false, 'errorCode' => $result->errorCode ?? 'ERROR', 'message' => (string) ($result->errorMessage ?? '')]);
-    }
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($outputPath);
-    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
-        aiRespond(422, ['ok' => false, 'errorCode' => 'UNSUPPORTED_MIME']);
-    }
-    AiRuntime::incrementUsage();
-    aiRespond(200, ['ok' => true, 'image' => 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($outputPath))]);
 } finally {
     @unlink($sourcePath);
-    if (is_string($outputPath)) {
+    if (is_file($normalizedPath)) {
+        @unlink($normalizedPath);
+    }
+    if (is_string($outputPath) && is_file($outputPath)) {
         @unlink($outputPath);
     }
 }
+
+aiRespond($responseStatus, $responsePayload);

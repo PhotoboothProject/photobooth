@@ -202,8 +202,9 @@ PROMPT;
         if ($baseUrl === '') {
             return ['ok' => false, 'message' => 'Base URL (ai[base_url]) is not configured.'];
         }
+        $endpoint = str_ends_with($baseUrl, '/v1') ? $baseUrl . '/chat/completions' : $baseUrl . '/v1/chat/completions';
 
-        return $this->callChatCompletions($baseUrl . '/v1/chat/completions', $metaPrompt, $apiKey, $textModel, $timeout, false);
+        return $this->callChatCompletions($endpoint, $metaPrompt, $apiKey, $textModel, $timeout, false);
     }
 
     /**

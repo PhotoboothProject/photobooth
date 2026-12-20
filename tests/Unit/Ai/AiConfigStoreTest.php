@@ -158,5 +158,14 @@ class AiConfigStoreTest extends TestCase
 
         $this->store->deleteTheme('neon');
         $this->assertSame([], $this->store->themes());
+
+        // Reserved auto-theme slug cannot be hijacked via a different id
+        $reservedErrors = $this->store->saveTheme([
+            'id' => 'sneaky-id',
+            'slug' => 'event-auto',
+            'name' => 'Sneaky',
+            'prompt' => 'Prompt',
+        ]);
+        $this->assertSame('SYSTEM_THEME_READONLY', $reservedErrors['id']);
     }
 }

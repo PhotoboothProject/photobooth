@@ -15,6 +15,7 @@ class GeminiAndDryRunTest extends TestCase
 {
     private string $dir;
     private string $source;
+    private string|false $previousApiKey = false;
 
     protected function setUp(): void
     {
@@ -23,12 +24,13 @@ class GeminiAndDryRunTest extends TestCase
         $this->source = $this->dir . '/src.jpg';
         $img = imagecreatetruecolor(8, 8);
         imagejpeg($img, $this->source);
+        $this->previousApiKey = getenv(ApiKey::ENV_NAME);
         putenv(ApiKey::ENV_NAME . '=test-key');
     }
 
     protected function tearDown(): void
     {
-        putenv(ApiKey::ENV_NAME);
+        putenv($this->previousApiKey === false ? ApiKey::ENV_NAME : ApiKey::ENV_NAME . '=' . $this->previousApiKey);
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST) as $f) {
             $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
         }
@@ -119,9 +121,11 @@ class GeminiAndDryRunTest extends TestCase
 
     public function testGeminiListModelsAndTestConnection(): void
     {
+        $seenUrls = [];
         $adapter = new GeminiImageAdapter(
-            static function (string $method, string $url): array {
-                if (str_ends_with($url, '/models')) {
+            static function (string $method, string $url) use (&$seenUrls): array {
+                $seenUrls[] = $url;
+                if (str_contains($url, '/models?')) {
                     return ['status' => 200, 'body' => '{"models":[{"name":"models/b"},{"name":"models/a"}]}', 'error' => null, 'timedOut' => false];
                 }
 
@@ -129,12 +133,47 @@ class GeminiAndDryRunTest extends TestCase
             },
             $this->publicGuard(),
         );
-        $list = $adapter->listModels(['model' => 'a']);
+        $list = $adapter->listModels(['model' => 'a', 'baseUrl' => '']);
         $this->assertTrue($list['ok']);
         $this->assertSame(['a', 'b'], $list['models']);
+        $this->assertStringContainsString('pageSize=1000', $seenUrls[0] ?? '');
 
-        $conn = $adapter->testConnection(['model' => 'a']);
+        $conn = $adapter->testConnection(['model' => 'a', 'baseUrl' => '']);
         $this->assertTrue($conn['ok']);
+    }
+
+    public function testGeminiRejectsWhitespaceBase64AndSkipsThoughtTextAndHandlesEmptyBaseUrl(): void
+    {
+        $emptyB64Payload = json_encode([
+            'candidates' => [[
+                'content' => ['parts' => [['inlineData' => ['mimeType' => 'image/png', 'data' => '   ']]]],
+            ]],
+        ], JSON_THROW_ON_ERROR);
+        $emptyAdapter = new GeminiImageAdapter(
+            static fn (): array => ['status' => 200, 'body' => $emptyB64Payload, 'error' => null, 'timedOut' => false],
+            $this->publicGuard(),
+        );
+        $emptyResult = $emptyAdapter->transform($this->job(), ['id' => 'g1', 'model' => 'm', 'baseUrl' => '']);
+        $this->assertFalse($emptyResult->ok);
+        $this->assertSame('PROVIDER_ERROR', $emptyResult->errorCode);
+
+        $thoughtPayload = json_encode([
+            'candidates' => [[
+                'content' => ['parts' => [
+                    ['thought' => true, 'text' => 'secret reasoning'],
+                    ['text' => 'visible note'],
+                    ['inlineData' => ['mimeType' => 'IMAGE/PNG', 'data' => base64_encode("\x89PNG\r\n\x1a\nDATA")]],
+                ]],
+            ]],
+        ], JSON_THROW_ON_ERROR);
+        $thoughtAdapter = new GeminiImageAdapter(
+            static fn (): array => ['status' => 200, 'body' => $thoughtPayload, 'error' => null, 'timedOut' => false],
+            $this->publicGuard(),
+        );
+        $okResult = $thoughtAdapter->transform($this->job(), ['id' => 'g1', 'model' => 'm', 'baseUrl' => '']);
+        $this->assertTrue($okResult->ok);
+        $this->assertSame('visible note', $okResult->text);
+        $this->assertSame('image/png', $okResult->mimeType);
     }
 
     public function testDryRunCopiesFileAndKeepsOriginal(): void

@@ -57,7 +57,7 @@ Use **Admin Panel -> AI -> Theme Prompt Manager** (`http://localhost/admin/ai/`)
 - **Protected Auto-Theme (`event-auto`):** A built-in system theme that can be included/excluded via **Admin -> AI -> Active themes (`ai[active_themes]`)** and reordered, but not edited, duplicated, or deleted. When active alongside `ai[enabled]`, saving changed event/start screen texts automatically regenerates its prompt and preview image in the background via `bin/ai-worker.php --auto-theme`. You can also inspect it read-only or trigger **Neu generieren** manually in `admin/ai/`.
 - Use `{Option A|Option B|Option C}` spintax groups in prompts or negative prompts for automatic variety. Each single generation picks a random option per group, and collages rotate through options from a random starting offset so frames within the same collage differ.
 - Generate preview images directly in the modal from a demo image (counts toward the event usage counter and shows provider text output or errors in the modal).
-- Reorder themes via drag-and-drop, toggle active state, duplicate, or delete themes.
+- Reorder themes via drag-and-drop, duplicate, or delete themes.
 - Import and export themes as JSON (`data/ai/themes.json`).
 - Uses Post/Redirect/Get (`303 See Other`) with session flash feedback so reloading the page does not repeat the last action.
 
@@ -65,7 +65,7 @@ Use **Admin Panel -> AI -> Theme Prompt Manager** (`http://localhost/admin/ai/`)
 
 ## Creating Theme Prompts with an AI Assistant
 
-You can generate ready-to-import theme definitions with ChatGPT, Gemini, or Claude. Keep these five rules in mind:
+You can generate ready-to-import theme definitions with ChatGPT, Gemini, or Claude. Keep these six rules in mind:
 
 1. Start prompts with **`Edit this photo...`** so image-to-image models preserve the original capture instead of inventing a new scene.
 2. Require **identity and species fidelity** (never replace a person, change gender, or turn a mascot/animal into a human).

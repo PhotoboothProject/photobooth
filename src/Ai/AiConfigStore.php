@@ -17,7 +17,8 @@ final class AiConfigStore
         private readonly string $dataDir,
         private readonly string $templateDir,
         private readonly ?UrlGuard $guard = null,
-    ) {}
+    ) {
+    }
 
     /**
      * @return list<array<string, mixed>>
@@ -49,33 +50,38 @@ final class AiConfigStore
         if ($errors !== []) {
             return $errors;
         }
-        $profiles = $this->profiles();
-        $found = false;
-        foreach ($profiles as $i => $existing) {
-            if (($existing['id'] ?? null) === $profile['id']) {
-                $profiles[$i] = $profile;
-                $found = true;
-            }
-        }
-        if (!$found) {
-            $profiles[] = $profile;
-        }
-        $this->write('profiles.json', ['profiles' => $profiles]);
 
-        return [];
+        return $this->withLock(function () use ($profile): array {
+            $profiles = $this->profiles();
+            $found = false;
+            foreach ($profiles as $i => $existing) {
+                if (($existing['id'] ?? null) === $profile['id']) {
+                    $profiles[$i] = $profile;
+                    $found = true;
+                }
+            }
+            if (!$found) {
+                $profiles[] = $profile;
+            }
+            $this->write('profiles.json', ['profiles' => $profiles]);
+
+            return [];
+        });
     }
 
     public function deleteProfile(string $id): void
     {
-        $profiles = array_values(array_filter($this->profiles(), static fn (array $p): bool => ($p['id'] ?? null) !== $id));
-        $this->write('profiles.json', ['profiles' => $profiles]);
-        $themes = $this->themes();
-        foreach ($themes as $i => $theme) {
-            if (is_array($theme['profileIds'] ?? null)) {
-                $themes[$i]['profileIds'] = array_values(array_filter($theme['profileIds'], static fn ($p): bool => $p !== $id));
+        $this->withLock(function () use ($id): void {
+            $profiles = array_values(array_filter($this->profiles(), static fn (array $p): bool => ($p['id'] ?? null) !== $id));
+            $this->write('profiles.json', ['profiles' => $profiles]);
+            $themes = $this->themes();
+            foreach ($themes as $i => $theme) {
+                if (is_array($theme['profileIds'] ?? null)) {
+                    $themes[$i]['profileIds'] = array_values(array_filter($theme['profileIds'], static fn ($p): bool => $p !== $id));
+                }
             }
-        }
-        $this->write('themes.json', ['themes' => $themes]);
+            $this->write('themes.json', ['themes' => $themes]);
+        });
     }
 
     /**
@@ -85,45 +91,51 @@ final class AiConfigStore
     public function saveTheme(array $theme, bool $allowSystem = false): array
     {
         $theme = $this->cleanTheme($theme);
-        if (($theme['id'] ?? null) === AiSchema::AUTO_THEME_ID && !$allowSystem) {
+        if (
+            (($theme['id'] ?? null) === AiSchema::AUTO_THEME_ID || ($theme['slug'] ?? null) === AiSchema::AUTO_THEME_ID)
+            && !$allowSystem
+        ) {
             return ['id' => 'SYSTEM_THEME_READONLY'];
         }
-        $themes = $this->themes();
-        $others = [];
-        foreach ($themes as $existing) {
-            if (($existing['id'] ?? null) !== $theme['id']) {
-                $others[] = (string) ($existing['slug'] ?? '');
-            }
-        }
-        $errors = AiSchema::validateTheme($theme, $others);
-        if ($errors !== []) {
-            return $errors;
-        }
-        $knownProfiles = array_map(static fn (array $p): string => (string) ($p['id'] ?? ''), $this->profiles());
-        foreach ($theme['profileIds'] as $profileId) {
-            if (!in_array($profileId, $knownProfiles, true)) {
-                return ['profileIds' => 'UNKNOWN_PROFILE'];
-            }
-        }
-        $found = false;
-        foreach ($themes as $i => $existing) {
-            if (($existing['id'] ?? null) === $theme['id']) {
-                if (!isset($theme['sortOrder']) && isset($existing['sortOrder'])) {
-                    $theme['sortOrder'] = (int) $existing['sortOrder'];
-                }
-                $themes[$i] = $theme;
-                $found = true;
-            }
-        }
-        if (!$found) {
-            if (!isset($theme['sortOrder'])) {
-                $theme['sortOrder'] = $themes === [] ? 10 : max(array_map(static fn (array $t): int => (int) ($t['sortOrder'] ?? 0), $themes)) + 10;
-            }
-            $themes[] = $theme;
-        }
-        $this->write('themes.json', ['themes' => $themes]);
 
-        return [];
+        return $this->withLock(function () use ($theme): array {
+            $themes = $this->themes();
+            $others = [];
+            foreach ($themes as $existing) {
+                if (($existing['id'] ?? null) !== $theme['id']) {
+                    $others[] = (string) ($existing['slug'] ?? '');
+                }
+            }
+            $errors = AiSchema::validateTheme($theme, $others);
+            if ($errors !== []) {
+                return $errors;
+            }
+            $knownProfiles = array_map(static fn (array $p): string => (string) ($p['id'] ?? ''), $this->profiles());
+            foreach ($theme['profileIds'] as $profileId) {
+                if (!in_array($profileId, $knownProfiles, true)) {
+                    return ['profileIds' => 'UNKNOWN_PROFILE'];
+                }
+            }
+            $found = false;
+            foreach ($themes as $i => $existing) {
+                if (($existing['id'] ?? null) === $theme['id']) {
+                    if (!isset($theme['sortOrder']) && isset($existing['sortOrder'])) {
+                        $theme['sortOrder'] = (int) $existing['sortOrder'];
+                    }
+                    $themes[$i] = $theme;
+                    $found = true;
+                }
+            }
+            if (!$found) {
+                if (!isset($theme['sortOrder'])) {
+                    $theme['sortOrder'] = $themes === [] ? 10 : max(array_map(static fn (array $t): int => (int) ($t['sortOrder'] ?? 0), $themes)) + 10;
+                }
+                $themes[] = $theme;
+            }
+            $this->write('themes.json', ['themes' => $themes]);
+
+            return [];
+        });
     }
 
     public function deleteTheme(string $id): void
@@ -131,8 +143,10 @@ final class AiConfigStore
         if ($id === AiSchema::AUTO_THEME_ID) {
             return;
         }
-        $themes = array_values(array_filter($this->themes(), static fn (array $t): bool => ($t['id'] ?? null) !== $id));
-        $this->write('themes.json', ['themes' => $themes]);
+        $this->withLock(function () use ($id): void {
+            $themes = array_values(array_filter($this->themes(), static fn (array $t): bool => ($t['id'] ?? null) !== $id));
+            $this->write('themes.json', ['themes' => $themes]);
+        });
     }
 
     /**
@@ -140,12 +154,14 @@ final class AiConfigStore
      */
     public function reorderThemes(array $orderedIds): void
     {
-        $themes = $this->themes();
-        foreach ($themes as $i => $theme) {
-            $position = array_search($theme['id'] ?? '', $orderedIds, true);
-            $themes[$i]['sortOrder'] = $position === false ? 1000 + $i : ((int) $position + 1) * 10;
-        }
-        $this->write('themes.json', ['themes' => $themes]);
+        $this->withLock(function () use ($orderedIds): void {
+            $themes = $this->themes();
+            foreach ($themes as $i => $theme) {
+                $position = array_search($theme['id'] ?? '', $orderedIds, true);
+                $themes[$i]['sortOrder'] = $position === false ? 1000 + $i : ((int) $position + 1) * 10;
+            }
+            $this->write('themes.json', ['themes' => $themes]);
+        });
     }
 
     public function duplicateTheme(string $id): ?string
@@ -190,44 +206,47 @@ final class AiConfigStore
         if (!is_array($themes)) {
             return ['_' => ['themes' => 'INVALID_DOCUMENT']];
         }
-        $knownProfiles = array_map(static fn (array $p): string => (string) ($p['id'] ?? ''), $this->profiles());
-        $clean = [];
-        $errors = [];
-        $slugs = [];
-        foreach ($themes as $theme) {
-            if (!is_array($theme)) {
-                return ['_' => ['themes' => 'INVALID_DOCUMENT']];
+
+        return $this->withLock(function () use ($themes): array {
+            $knownProfiles = array_map(static fn (array $p): string => (string) ($p['id'] ?? ''), $this->profiles());
+            $clean = [];
+            $errors = [];
+            $slugs = [];
+            foreach ($themes as $theme) {
+                if (!is_array($theme)) {
+                    return ['_' => ['themes' => 'INVALID_DOCUMENT']];
+                }
+                $theme = $this->cleanTheme($theme);
+                if (($theme['id'] ?? null) === AiSchema::AUTO_THEME_ID || ($theme['slug'] ?? null) === AiSchema::AUTO_THEME_ID) {
+                    continue;
+                }
+                $themeErrors = AiSchema::validateTheme($theme, $slugs);
+                if (!isset($themeErrors['profileIds'])) {
+                    foreach ($theme['profileIds'] as $profileId) {
+                        if (!in_array($profileId, $knownProfiles, true)) {
+                            $themeErrors['profileIds'] = 'UNKNOWN_PROFILE';
+                            break;
+                        }
+                    }
+                }
+                if ($themeErrors !== []) {
+                    $errors[(string) ($theme['slug'] ?: '?')] = $themeErrors;
+                }
+                $slugs[] = $theme['slug'];
+                $clean[] = $theme;
             }
-            $theme = $this->cleanTheme($theme);
-            if (($theme['id'] ?? null) === AiSchema::AUTO_THEME_ID) {
-                continue;
-            }
-            $themeErrors = AiSchema::validateTheme($theme, $slugs);
-            if (!isset($themeErrors['profileIds'])) {
-                foreach ($theme['profileIds'] as $profileId) {
-                    if (!in_array($profileId, $knownProfiles, true)) {
-                        $themeErrors['profileIds'] = 'UNKNOWN_PROFILE';
+            if ($errors === []) {
+                foreach ($this->themes() as $existing) {
+                    if (($existing['id'] ?? null) === AiSchema::AUTO_THEME_ID) {
+                        array_unshift($clean, $existing);
                         break;
                     }
                 }
+                $this->write('themes.json', ['themes' => $clean]);
             }
-            if ($themeErrors !== []) {
-                $errors[(string) ($theme['slug'] ?: '?')] = $themeErrors;
-            }
-            $slugs[] = $theme['slug'];
-            $clean[] = $theme;
-        }
-        if ($errors === []) {
-            foreach ($this->themes() as $existing) {
-                if (($existing['id'] ?? null) === AiSchema::AUTO_THEME_ID) {
-                    array_unshift($clean, $existing);
-                    break;
-                }
-            }
-            $this->write('themes.json', ['themes' => $clean]);
-        }
 
-        return $errors;
+            return $errors;
+        });
     }
 
     /**
@@ -332,6 +351,31 @@ final class AiConfigStore
         }
 
         return [];
+    }
+
+    /**
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    private function withLock(callable $callback): mixed
+    {
+        if (!is_dir($this->dataDir) && !mkdir($this->dataDir, 0o775, true) && !is_dir($this->dataDir)) {
+            throw new RuntimeException('Unable to create AI data directory.');
+        }
+        $lock = fopen($this->dataDir . DIRECTORY_SEPARATOR . 'config.lock', 'c+');
+        if ($lock === false || !flock($lock, LOCK_EX)) {
+            if (is_resource($lock)) {
+                fclose($lock);
+            }
+            throw new RuntimeException('Unable to lock AI configuration.');
+        }
+        try {
+            return $callback();
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
     }
 
     /**

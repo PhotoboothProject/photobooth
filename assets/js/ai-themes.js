@@ -62,7 +62,7 @@
 
     let aiLoaderActive = false;
 
-    function setProgressVisible(visible) {
+    function setProgressVisible(visible, restoreStage = true) {
         const loader = document.querySelector('[data-stage="loader"]');
         if (!loader) {
             return;
@@ -104,6 +104,9 @@
             }
         } else if (aiLoaderActive) {
             aiLoaderActive = false;
+            if (!restoreStage) {
+                return;
+            }
             loader.classList.remove('stage--active');
             if (message) {
                 message.textContent = '';
@@ -362,10 +365,11 @@
         }
     }
 
-    function cancelActiveJob() {
+    function cancelActiveJob(options = {}) {
+        const restoreStage = options.restoreStage !== false;
         const jobToCancel = activeJobId;
         activeJobId = null;
-        setProgressVisible(false);
+        setProgressVisible(false, restoreStage);
         activePollId += 1;
         updateKeepButton();
         if (jobToCancel) {
@@ -486,29 +490,53 @@
         }
 
         const clientRequestId = 'ai_' + originalFile + '_' + themeId + '_' + Date.now();
-        const headers = { 'Content-Type': 'application/json' };
-        if (token) {
-            headers['X-CSRF-Token'] = token;
-        }
+        const requestBody = JSON.stringify({
+            themeId,
+            sourceFile: originalFile,
+            sourceStyle: currentStyle || 'photo',
+            clientRequestId,
+        });
 
         let job;
         try {
-            const res = await fetch(apiBase + '/ai/transform.php', {
-                method: 'POST',
-                headers,
-                credentials: 'same-origin',
-                body: JSON.stringify({
-                    themeId,
-                    sourceFile: originalFile,
-                    sourceStyle: currentStyle || 'photo',
-                    clientRequestId,
-                }),
-            });
-            const data = await res.json();
+            const sendTransform = async (currentToken) => {
+                const headers = { 'Content-Type': 'application/json' };
+                if (currentToken) {
+                    headers['X-CSRF-Token'] = currentToken;
+                }
+                const res = await fetch(apiBase + '/ai/transform.php', {
+                    method: 'POST',
+                    headers,
+                    credentials: 'same-origin',
+                    body: requestBody,
+                });
+                let data = null;
+                try {
+                    data = await res.json();
+                } catch {
+                    // Non-JSON error body
+                }
+                return { res, data };
+            };
+
+            let { res, data } = await sendTransform(token);
+            if (res.status === 403 && data && data.errorCode === 'CSRF_INVALID' && myPollId === activePollId) {
+                csrfToken = '';
+                const freshToken = await fetchCsrfToken();
+                if (myPollId !== activePollId) {
+                    return;
+                }
+                if (freshToken) {
+                    ({ res, data } = await sendTransform(freshToken));
+                }
+            }
             if (myPollId !== activePollId) {
+                if (data && data.job && data.job.jobId) {
+                    cancelRemoteJob(String(data.job.jobId));
+                }
                 return;
             }
-            if (!data || !data.ok || !data.job || !data.job.jobId || data.job.status === 'failed') {
+            if (!res.ok || !data || !data.ok || !data.job || !data.job.jobId || data.job.status === 'failed') {
                 setProgressVisible(false);
                 setStatus(getLabel('error', ''), true);
                 updateKeepButton();
@@ -572,12 +600,16 @@
         const imgName = stageEl.getAttribute('data-img') || '';
         const style = stageEl.getAttribute('data-style') || '';
         if (!imgName) {
-            cancelActiveJob();
             currentOriginal = '';
             currentStyle = '';
             activeThemeId = null;
+            cancelActiveJob({ restoreStage: false });
             setPickerOpen(false);
-            setStatus('', false);
+            if (statusEl) {
+                statusEl.textContent = '';
+                statusEl.classList.add('is-hidden');
+                statusEl.classList.remove('ai-theme-status--error');
+            }
             updateActiveCardHighlight();
             updateKeepButton();
             return;

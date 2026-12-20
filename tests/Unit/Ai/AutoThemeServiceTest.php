@@ -175,6 +175,9 @@ final class AutoThemeServiceTest extends TestCase
         self::assertSame(1, $launched);
 
         // Empty active_themes means all themes active -> also triggers regeneration.
+        self::assertTrue($service->triggerIfNeeded($cfg));
+        self::assertSame(2, $launched);
+
         $res = $service->regenerate($cfg);
         self::assertTrue($res['ok']);
         $updated = $service->ensureExists();
@@ -189,7 +192,7 @@ final class AutoThemeServiceTest extends TestCase
         // Changed event text -> triggers again.
         $changed = $this->baseConfig('Tims Party');
         self::assertTrue($service->triggerIfNeeded($changed));
-        self::assertSame(2, $launched);
+        self::assertSame(3, $launched);
     }
 
     public function testRegenerateRecordsErrorStatusOnFailure(): void
@@ -206,5 +209,24 @@ final class AutoThemeServiceTest extends TestCase
         $theme = $service->ensureExists();
         self::assertSame('error', $theme['autoStatus']);
         self::assertSame('Boom', $theme['autoError']);
+    }
+
+    public function testPreviewFailureDoesNotAdvanceSourceHash(): void
+    {
+        $store = $this->store();
+        $service = new AutoThemeService(
+            store: $store,
+            promptGenerator: $this->fakePromptGenerator('Linas Party'),
+            previewGenerator: static fn (): array => ['ok' => false, 'message' => 'Preview down'],
+            lockFile: $this->dir . '/auto.lock',
+        );
+
+        $cfg = $this->baseConfig();
+        $res = $service->regenerate($cfg);
+        self::assertFalse($res['ok']);
+        $theme = $service->ensureExists();
+        self::assertSame('error', $theme['autoStatus']);
+        self::assertSame('', $theme['autoSourceHash']);
+        self::assertTrue($service->needsRegeneration($cfg));
     }
 }

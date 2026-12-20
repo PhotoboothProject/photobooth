@@ -458,11 +458,16 @@ $(function () {
                     headers,
                     body: JSON.stringify(payload),
                 });
+                let data = null;
+                try {
+                    data = await res.json();
+                } catch {
+                    // Non-JSON error body
+                }
                 if (!res.ok) {
-                    setLoadStatus('HTTP ' + res.status, 'text-xs text-red-600');
+                    setLoadStatus((data && data.message) || 'HTTP ' + res.status, 'text-xs text-red-600');
                     return;
                 }
-                const data = await res.json();
                 if (!data || !data.ok || !Array.isArray(data.models) || data.models.length === 0) {
                     setLoadStatus((data && data.message) || 'Keine Modelle erhalten.', 'text-xs text-red-600');
                     return;
@@ -508,7 +513,7 @@ $(function () {
     }
 
     // Enforce single active AI theme when ai[auto_apply] is enabled
-    const aiAutoApplyCheckbox = document.querySelector('input[name="ai[auto_apply]"]');
+    const aiAutoApplyCheckbox = document.querySelector('input[type="checkbox"][name="ai[auto_apply]"]');
     const aiActiveThemesSelect = document.querySelector('select[name="ai[active_themes][]"]');
     if (aiAutoApplyCheckbox && aiActiveThemesSelect) {
         const hintText =

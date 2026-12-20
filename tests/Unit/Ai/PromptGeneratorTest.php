@@ -4,11 +4,24 @@ declare(strict_types=1);
 
 namespace Photobooth\Tests\Unit\Ai;
 
+use Photobooth\Ai\ApiKey;
 use Photobooth\Ai\PromptGenerator;
 use PHPUnit\Framework\TestCase;
 
 final class PromptGeneratorTest extends TestCase
 {
+    private string|false $previousApiKey = false;
+
+    protected function setUp(): void
+    {
+        $this->previousApiKey = getenv(ApiKey::ENV_NAME);
+        putenv(ApiKey::ENV_NAME . '=');
+    }
+
+    protected function tearDown(): void
+    {
+        putenv($this->previousApiKey === false ? ApiKey::ENV_NAME : ApiKey::ENV_NAME . '=' . $this->previousApiKey);
+    }
     public function testGeminiDecodesEntitiesParsesFencedJsonAndUsesTextModel(): void
     {
         $seen = [];
@@ -155,5 +168,36 @@ final class PromptGeneratorTest extends TestCase
         $this->assertTrue($result['ok']);
         $this->assertSame('Disco Night', $result['name'] ?? null);
         $this->assertSame('disco-night', $result['slug'] ?? null);
+    }
+
+    public function testOpenAiCompatibleDoesNotDuplicateV1Path(): void
+    {
+        /** @var list<string> $seenUrls */
+        $seenUrls = [];
+        $http = static function (string $method, string $url) use (&$seenUrls): array {
+            $seenUrls[] = $url;
+
+            return [
+                'status' => 200,
+                'body' => json_encode([
+                    'choices' => [['message' => ['content' => json_encode(['name' => 'Party', 'slug' => 'party', 'prompt' => 'Edit this photo...'])]]],
+                ], JSON_THROW_ON_ERROR),
+                'error' => null,
+                'timedOut' => false,
+            ];
+        };
+
+        $generator = new PromptGenerator($http, static fn (): ?string => null);
+        $res1 = $generator->generate([
+            'ai' => ['provider' => 'openai_compatible', 'api_key' => 'k', 'text_model' => 'gpt-4o-mini', 'base_url' => 'https://proxy.example.com/v1'],
+        ]);
+        $res2 = $generator->generate([
+            'ai' => ['provider' => 'openai_compatible', 'api_key' => 'k', 'text_model' => 'gpt-4o-mini', 'base_url' => 'https://proxy.example.com'],
+        ]);
+
+        $this->assertTrue($res1['ok']);
+        $this->assertTrue($res2['ok']);
+        $this->assertSame('https://proxy.example.com/v1/chat/completions', $seenUrls[0]);
+        $this->assertSame('https://proxy.example.com/v1/chat/completions', $seenUrls[1]);
     }
 }

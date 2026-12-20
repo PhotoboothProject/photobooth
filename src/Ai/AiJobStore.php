@@ -14,7 +14,9 @@ final class AiJobStore
 {
     public const ID_PATTERN = '/^ai_[a-f0-9]{12}$/';
 
-    public function __construct(private readonly string $dir) {}
+    public function __construct(private readonly string $dir)
+    {
+    }
 
     public static function isValidId(string $jobId): bool
     {
@@ -68,8 +70,8 @@ final class AiJobStore
             throw new RuntimeException('Invalid AI job id.');
         }
         $tmp = $this->path($jobId) . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        file_put_contents($tmp, json_encode($state, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
-        if (!rename($tmp, $this->path($jobId))) {
+        $written = file_put_contents($tmp, json_encode($state, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+        if ($written === false || !rename($tmp, $this->path($jobId))) {
             @unlink($tmp);
             throw new RuntimeException('Unable to write AI job state.');
         }
@@ -114,6 +116,51 @@ final class AiJobStore
             if (is_file($file)) {
                 @unlink($file);
             }
+        }
+    }
+
+    /**
+     * @return array{day: string, dayCount: int, eventCount: int}
+     */
+    public function readUsage(): array
+    {
+        $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
+        $data = is_file($file) ? json_decode((string) @file_get_contents($file), true) : null;
+        $data = is_array($data) ? $data : [];
+        $today = date('Y-m-d');
+        $dayCount = ($data['day'] ?? '') === $today ? (int) ($data['dayCount'] ?? 0) : 0;
+
+        return [
+            'day' => $today,
+            'dayCount' => $dayCount,
+            'eventCount' => (int) ($data['eventCount'] ?? 0),
+        ];
+    }
+
+    public function incrementUsage(): void
+    {
+        if (!is_dir($this->dir) && !mkdir($this->dir, 0o775, true) && !is_dir($this->dir)) {
+            return;
+        }
+        $lock = fopen($this->dir . DIRECTORY_SEPARATOR . 'usage.lock', 'c+');
+        if ($lock === false) {
+            return;
+        }
+        try {
+            if (!flock($lock, LOCK_EX)) {
+                return;
+            }
+            $usage = $this->readUsage();
+            $usage['dayCount']++;
+            $usage['eventCount']++;
+            $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
+            $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+            if (file_put_contents($tmp, json_encode($usage, JSON_THROW_ON_ERROR)) === false || !rename($tmp, $file)) {
+                @unlink($tmp);
+            }
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
     }
 
