@@ -133,10 +133,17 @@
         statusEl.classList.toggle('ai-theme-status--error', Boolean(isError));
     }
 
+    function keepAlive() {
+        if (typeof photoBooth !== 'undefined' && typeof photoBooth.resetTimeOut === 'function') {
+            photoBooth.resetTimeOut();
+        }
+    }
+
     function setPickerOpen(open) {
         if (!pickerEl || !openBtn) {
             return;
         }
+        keepAlive();
         pickerEl.classList.toggle('is-hidden', !open);
         openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
         if (typeof rotaryController !== 'undefined' && typeof rotaryController.focusSet === 'function') {
@@ -687,6 +694,10 @@
             navCloseBtn.addEventListener('click', () => setPickerOpen(false));
         }
         if (pickerEl) {
+            // Restart the auto-reload timer while the user interacts with the picker.
+            ['scroll', 'wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'].forEach((type) => {
+                pickerEl.addEventListener(type, keepAlive, { passive: true, capture: true });
+            });
             pickerEl.addEventListener('click', (ev) => {
                 if (ev.target === pickerEl) {
                     setPickerOpen(false);

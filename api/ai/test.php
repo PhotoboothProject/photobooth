@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/common.inc.php';
+
+use Photobooth\Ai\AiJob;
+use Photobooth\Ai\AiRuntime;
+use Photobooth\Ai\PromptExpander;
+
+/**
+ * Admin test pages: transform the currently shown preview (data URL) with a theme.
+ * Nothing is published or stored; the result is returned as data URL.
+ */
+$input = aiReadPost();
+
+/** @var array<string, mixed> $config */
+if (!empty($config['login']['enabled']) && empty($_SESSION['auth'])) {
+    aiRespond(401, ['ok' => false, 'errorCode' => 'UNAUTHORIZED']);
+}
+
+$themeId = (string) ($input['themeId'] ?? '');
+$source = (string) ($input['source'] ?? '');
+if ($themeId === '' || !preg_match('#^data:image/(jpeg|png);base64,([A-Za-z0-9+/=]+)$#', $source, $m) || strlen($source) > 20_000_000) {
+    aiRespond(400, ['ok' => false, 'errorCode' => 'MISSING_PARAMS']);
+}
+
+$activeFilter = is_array($config['ai']['active_themes'] ?? null)
+    ? array_values(array_filter(array_map('strval', $config['ai']['active_themes']), static fn (string $v): bool => $v !== ''))
+    : [];
+$theme = AiRuntime::themeManager()->findById($themeId);
+if ($theme === null || empty($theme['enabled']) || ($activeFilter !== [] && !in_array($themeId, $activeFilter, true))) {
+    aiRespond(404, ['ok' => false, 'errorCode' => 'THEME_NOT_FOUND']);
+}
+
+$profile = AiRuntime::profiles()[0] ?? null;
+if ($profile === null || !is_string($profile['driver'] ?? null) || !AiRuntime::registry()->has($profile['driver'])) {
+    aiRespond(422, ['ok' => false, 'errorCode' => 'NOT_CONFIGURED']);
+}
+
+$bytes = base64_decode($m[2], true);
+$sourcePath = tempnam(sys_get_temp_dir(), 'aitest_');
+if ($bytes === false || $sourcePath === false || file_put_contents($sourcePath, $bytes) === false) {
+    aiRespond(400, ['ok' => false, 'errorCode' => 'INVALID_IMAGE']);
+}
+
+$outputPath = null;
+try {
+    $job = new AiJob(
+        jobId: 'aitest_' . bin2hex(random_bytes(6)),
+        clientRequestId: 'aitest_' . bin2hex(random_bytes(6)),
+        sourceImagePath: $sourcePath,
+        themeId: $themeId,
+        prompt: PromptExpander::expand((string) ($theme['prompt'] ?? '')),
+        negativePrompt: PromptExpander::expand((string) ($theme['negativePrompt'] ?? '')),
+        timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
+        providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
+    );
+    $result = AiRuntime::registry()->get($profile['driver'])->transform($job, $profile);
+    $outputPath = $result->outputImagePath;
+    if (!$result->ok || $outputPath === null || !is_file($outputPath)) {
+        aiRespond(422, ['ok' => false, 'errorCode' => $result->errorCode ?? 'ERROR', 'message' => (string) ($result->errorMessage ?? '')]);
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($outputPath);
+    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+        aiRespond(422, ['ok' => false, 'errorCode' => 'UNSUPPORTED_MIME']);
+    }
+    AiRuntime::incrementUsage();
+    aiRespond(200, ['ok' => true, 'image' => 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($outputPath))]);
+} finally {
+    @unlink($sourcePath);
+    if (is_string($outputPath)) {
+        @unlink($outputPath);
+    }
+}
