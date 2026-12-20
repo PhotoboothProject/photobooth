@@ -61,7 +61,7 @@ if ($eventTitleLines === []) {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="<?= htmlspecialchars($config['colors']['status_bar'] ?? '#000000') ?>">
-    <title><?= htmlspecialchars($pageTitle) ?></title>
+    <title><?= htmlspecialchars(html_entity_decode((string) $pageTitle, ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></title>
     <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="%23<?= ltrim(htmlspecialchars($config['colors']['primary'] ?? '222222'), '#') ?>"/><circle cx="32" cy="32" r="14" fill="white"/><circle cx="32" cy="32" r="6" fill="%23<?= ltrim(htmlspecialchars($config['colors']['secondary'] ?? '555555'), '#') ?>"/></svg>'>
     <style>
         :root {
@@ -185,7 +185,7 @@ if ($eventTitleLines === []) {
         <div class="viewer__inner">
             <header class="viewer__title">
                 <?php foreach ($eventTitleLines as $line): ?>
-                    <span><?= htmlspecialchars($line) ?></span>
+                    <span><?= htmlspecialchars(html_entity_decode((string) $line, ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></span>
                 <?php endforeach; ?>
             </header>
             <div class="viewer__accent"></div>
