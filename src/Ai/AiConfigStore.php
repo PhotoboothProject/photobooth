@@ -82,9 +82,12 @@ final class AiConfigStore
      * @param array<string, mixed> $theme
      * @return array<string, string> errors (empty on success)
      */
-    public function saveTheme(array $theme): array
+    public function saveTheme(array $theme, bool $allowSystem = false): array
     {
         $theme = $this->cleanTheme($theme);
+        if (($theme['id'] ?? null) === AiSchema::AUTO_THEME_ID && !$allowSystem) {
+            return ['id' => 'SYSTEM_THEME_READONLY'];
+        }
         $themes = $this->themes();
         $others = [];
         foreach ($themes as $existing) {
@@ -113,7 +116,9 @@ final class AiConfigStore
             }
         }
         if (!$found) {
-            $theme['sortOrder'] = $themes === [] ? 10 : max(array_map(static fn (array $t): int => (int) ($t['sortOrder'] ?? 0), $themes)) + 10;
+            if (!isset($theme['sortOrder'])) {
+                $theme['sortOrder'] = $themes === [] ? 10 : max(array_map(static fn (array $t): int => (int) ($t['sortOrder'] ?? 0), $themes)) + 10;
+            }
             $themes[] = $theme;
         }
         $this->write('themes.json', ['themes' => $themes]);
@@ -123,6 +128,9 @@ final class AiConfigStore
 
     public function deleteTheme(string $id): void
     {
+        if ($id === AiSchema::AUTO_THEME_ID) {
+            return;
+        }
         $themes = array_values(array_filter($this->themes(), static fn (array $t): bool => ($t['id'] ?? null) !== $id));
         $this->write('themes.json', ['themes' => $themes]);
     }
@@ -142,6 +150,9 @@ final class AiConfigStore
 
     public function duplicateTheme(string $id): ?string
     {
+        if ($id === AiSchema::AUTO_THEME_ID) {
+            return null;
+        }
         foreach ($this->themes() as $theme) {
             if (($theme['id'] ?? null) !== $id) {
                 continue;
@@ -188,6 +199,9 @@ final class AiConfigStore
                 return ['_' => ['themes' => 'INVALID_DOCUMENT']];
             }
             $theme = $this->cleanTheme($theme);
+            if (($theme['id'] ?? null) === AiSchema::AUTO_THEME_ID) {
+                continue;
+            }
             $themeErrors = AiSchema::validateTheme($theme, $slugs);
             if (!isset($themeErrors['profileIds'])) {
                 foreach ($theme['profileIds'] as $profileId) {
@@ -204,6 +218,12 @@ final class AiConfigStore
             $clean[] = $theme;
         }
         if ($errors === []) {
+            foreach ($this->themes() as $existing) {
+                if (($existing['id'] ?? null) === AiSchema::AUTO_THEME_ID) {
+                    array_unshift($clean, $existing);
+                    break;
+                }
+            }
             $this->write('themes.json', ['themes' => $clean]);
         }
 
@@ -276,6 +296,12 @@ final class AiConfigStore
         }
         if (isset($theme['sortOrder']) && is_numeric($theme['sortOrder'])) {
             $clean['sortOrder'] = (int) $theme['sortOrder'];
+        }
+        if (!empty($theme['system']) || $id === AiSchema::AUTO_THEME_ID) {
+            $clean['system'] = true;
+            $clean['autoSourceHash'] = is_string($theme['autoSourceHash'] ?? null) ? $theme['autoSourceHash'] : '';
+            $clean['autoStatus'] = is_string($theme['autoStatus'] ?? null) ? $theme['autoStatus'] : 'idle';
+            $clean['autoError'] = is_string($theme['autoError'] ?? null) ? $theme['autoError'] : '';
         }
 
         return $clean;

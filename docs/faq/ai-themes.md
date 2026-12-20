@@ -53,6 +53,7 @@ Use **Admin Panel -> AI -> Theme Prompt Manager** (`http://localhost/admin/ai/`)
 
 - Create and edit themes in a modal (name, unique slug, prompt up to 1,500 characters, negative prompt up to 500 characters, enabled toggle).
 - Click **Prompt per KI generieren** inside the modal to generate `prompt` and `negativePrompt` directly from your configured event and start screen texts (uses `ai[text_model]`, or `ai[model]` fallback on Gemini).
+- **Protected Auto-Theme (`event-auto`):** A built-in system theme (disabled by default) that can be enabled/disabled and reordered, but not edited, duplicated, or deleted. When enabled alongside `ai[enabled]`, saving changed event/start screen texts automatically regenerates its prompt and preview image in the background via `bin/ai-worker.php --auto-theme`. You can also inspect it read-only or trigger **Neu generieren** manually in `admin/ai/`.
 - Use `{Option A|Option B|Option C}` spintax groups in prompts or negative prompts for automatic variety. Each single generation picks a random option per group, and collages rotate through options from a random starting offset so frames within the same collage differ.
 - Generate preview images directly in the modal from a demo image (counts toward the event usage counter and shows provider text output or errors in the modal).
 - Reorder themes via drag-and-drop, toggle active state, duplicate, or delete themes.

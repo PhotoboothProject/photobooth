@@ -448,6 +448,11 @@ if ($action === 'reset') {
             ]);
             exit;
         }
+        try {
+            \Photobooth\Ai\AiRuntime::autoThemeService()->triggerIfNeeded($configurationService->getConfiguration());
+        } catch (\Throwable) {
+            // Never block saving admin settings if background auto-theme trigger fails.
+        }
         $logger->debug('New config saved.');
         echo json_encode([
             'status' => 'success',

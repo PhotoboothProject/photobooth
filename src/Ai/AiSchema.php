@@ -10,6 +10,7 @@ namespace Photobooth\Ai;
 final class AiSchema
 {
     public const DRIVERS = ['gemini', 'openai', 'openai_compatible', 'openrouter', 'replicate', 'comfyui', 'dry_run'];
+    public const AUTO_THEME_ID = 'event-auto';
     public const NAME_MAX = 40;
     public const PROMPT_MAX = 1500;
     public const NEGATIVE_PROMPT_MAX = 500;

@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/admin_boot.php';
 use Photobooth\Ai\AiJob;
 use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\AiSchema;
+use Photobooth\Ai\AutoThemeService;
 use Photobooth\Ai\PromptExpander;
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Service\ApplicationService;
@@ -53,6 +54,8 @@ $languageService = LanguageService::getInstance();
 $t = static fn (string $key): string => $languageService->translate($key);
 
 $configStore = AiRuntime::configStore();
+AiRuntime::autoThemeService()->ensureExists();
+$currentAutoHash = AutoThemeService::sourceHash($config);
 $selfUrl = PathUtility::getPublicPath('admin/ai/');
 $feedback = null;
 if (isset($_SESSION['ai_admin_flash']) && is_array($_SESSION['ai_admin_flash'])) {
@@ -73,6 +76,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if ($action === 'save_theme' || $action === 'save_and_preview') {
         $existingTheme = null;
         $themeId = trim((string) ($_POST['id'] ?? ''));
+        if ($themeId === AiSchema::AUTO_THEME_ID) {
+            $feedback = ['ok' => false, 'message' => 'System-Auto-Theme kann nicht bearbeitet werden.'];
+            $redirectAfterPost = false;
+        } else {
         if ($themeId !== '') {
             foreach ($configStore->themes() as $candidate) {
                 if (($candidate['id'] ?? null) === $themeId) {
@@ -117,11 +124,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $action = 'generate_preview';
             $_POST['theme_id'] = (string) ($targetTheme['id'] ?? '');
         }
+        }
     }
 
     if ($action === 'delete_theme') {
         $themeId = (string) ($_POST['theme_id'] ?? '');
-        if ($themeId !== '') {
+        if ($themeId === AiSchema::AUTO_THEME_ID) {
+            $feedback = ['ok' => false, 'message' => 'System-Auto-Theme kann nicht gelöscht werden.'];
+        } elseif ($themeId !== '') {
             $previewToRemove = '';
             foreach ($configStore->themes() as $existingTheme) {
                 if (($existingTheme['id'] ?? null) === $themeId) {
@@ -149,7 +159,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
     } elseif ($action === 'generate_preview') {
         $themeId = (string) ($_POST['theme_id'] ?? '');
+        if ($themeId === AiSchema::AUTO_THEME_ID) {
+            $feedback = ['ok' => false, 'message' => 'System-Auto-Theme wird über „Neu generieren“ aktualisiert.'];
+            $action = '';
+        }
         $targetTheme = null;
+        if ($action === 'generate_preview') {
         foreach ($configStore->themes() as $existingTheme) {
             if (($existingTheme['id'] ?? null) === $themeId) {
                 $targetTheme = $existingTheme;
@@ -246,9 +261,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 }
             }
         }
+        }
     } elseif ($action === 'duplicate_theme') {
         $themeId = (string) ($_POST['theme_id'] ?? '');
-        if ($themeId !== '' && $configStore->duplicateTheme($themeId) !== null) {
+        if ($themeId === AiSchema::AUTO_THEME_ID) {
+            $feedback = ['ok' => false, 'message' => 'System-Auto-Theme kann nicht dupliziert werden.'];
+        } elseif ($themeId !== '' && $configStore->duplicateTheme($themeId) !== null) {
             $feedback = ['ok' => true, 'message' => $t('ai:theme_duplicated')];
         } else {
             $feedback = ['ok' => false, 'message' => $t('ai:error_theme_not_found')];
@@ -465,6 +483,10 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                             $tPrompt = (string) ($theme['prompt'] ?? '');
                                             $tNegative = (string) ($theme['negativePrompt'] ?? '');
                                             $tEnabled = !empty($theme['enabled']);
+                                            $isSystem = $tid === AiSchema::AUTO_THEME_ID || !empty($theme['system']);
+                                            $autoStatus = (string) ($theme['autoStatus'] ?? 'idle');
+                                            $autoError = (string) ($theme['autoError'] ?? '');
+                                            $autoHash = (string) ($theme['autoSourceHash'] ?? '');
                                             $tPreview = basename((string) ($theme['previewImage'] ?? ''));
                                             $hasPreview = $tPreview !== '' && is_file($previewRootDir . '/' . $tPreview);
                                             ?>
@@ -499,13 +521,14 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                     <button
                                                         type="button"
                                                         class="ai-theme-edit-btn cursor-pointer rounded focus:outline-none focus:ring-2 focus:ring-brand-1"
-                                                        title="<?= aiAdminEscape($t('ai:action_edit')) ?>"
+                                                        title="<?= aiAdminEscape($isSystem ? 'Ansehen' : $t('ai:action_edit')) ?>"
                                                         data-id="<?= aiAdminEscape($tid) ?>"
                                                         data-name="<?= aiAdminEscape($tName) ?>"
                                                         data-slug="<?= aiAdminEscape($tSlug) ?>"
                                                         data-prompt="<?= aiAdminEscape($tPrompt) ?>"
                                                         data-negative-prompt="<?= aiAdminEscape($tNegative) ?>"
                                                         data-enabled="<?= $tEnabled ? '1' : '0' ?>"
+                                                        data-readonly="<?= $isSystem ? '1' : '0' ?>"
                                                         data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) : '' ?>"
                                                     >
                                                         <?php if ($hasPreview): ?>
@@ -519,7 +542,23 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         <?php endif; ?>
                                                     </button>
                                                 </td>
-                                                <td class="py-3 pr-3 font-medium text-gray-900"><?= aiAdminEscape($tName) ?></td>
+                                                <td class="py-3 pr-3 font-medium text-gray-900">
+                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                        <span><?= aiAdminEscape($tName) ?></span>
+                                                        <?php if ($isSystem): ?>
+                                                            <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-semibold uppercase tracking-wide">Auto</span>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                    <?php if ($isSystem): ?>
+                                                        <?php if ($autoStatus === 'generating'): ?>
+                                                            <div class="text-xs text-amber-700 mt-0.5"><i class="fa fa-spinner fa-spin mr-1"></i>Wird im Hintergrund generiert…</div>
+                                                        <?php elseif ($autoStatus === 'error' && $autoError !== ''): ?>
+                                                            <div class="text-xs text-red-700 mt-0.5"><?= aiAdminEscape($autoError) ?></div>
+                                                        <?php elseif ($tEnabled && $autoHash !== $currentAutoHash): ?>
+                                                            <div class="text-xs text-amber-700 mt-0.5">Event-Texte geändert (nicht aktuell)</div>
+                                                        <?php endif; ?>
+                                                    <?php endif; ?>
+                                                </td>
                                                 <td class="py-3 pr-3 font-mono text-xs text-gray-600"><?= aiAdminEscape($tSlug) ?></td>
                                                 <td class="py-3 pr-3">
                                                     <input
@@ -540,26 +579,35 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         data-prompt="<?= aiAdminEscape($tPrompt) ?>"
                                                         data-negative-prompt="<?= aiAdminEscape($tNegative) ?>"
                                                         data-enabled="<?= $tEnabled ? '1' : '0' ?>"
+                                                        data-readonly="<?= $isSystem ? '1' : '0' ?>"
                                                         data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) : '' ?>"
-                                                    ><?= aiAdminEscape($t('ai:action_edit')) ?></button>
-                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline">
-                                                        <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
-                                                        <input type="hidden" name="action" value="duplicate_theme">
-                                                        <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
+                                                    ><?= aiAdminEscape($isSystem ? 'Ansehen' : $t('ai:action_edit')) ?></button>
+                                                    <?php if ($isSystem): ?>
                                                         <button
-                                                            type="submit"
-                                                            class="px-3 py-1 rounded-full border border-gray-400 text-gray-700 hover:bg-gray-200 transition text-xs font-semibold cursor-pointer"
-                                                        ><?= aiAdminEscape($t('ai:action_duplicate')) ?></button>
-                                                    </form>
-                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline" data-confirm="<?= aiAdminEscape($t('ai:confirm_delete_theme')) ?>">
-                                                        <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
-                                                        <input type="hidden" name="action" value="delete_theme">
-                                                        <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
-                                                        <button
-                                                            type="submit"
-                                                            class="px-3 py-1 rounded-full border border-red-500 text-red-600 hover:bg-red-500 hover:text-white transition text-xs font-semibold cursor-pointer"
-                                                        ><?= aiAdminEscape($t('ai:action_delete')) ?></button>
-                                                    </form>
+                                                            type="button"
+                                                            data-regenerate-auto-theme
+                                                            class="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-green-600 text-green-700 hover:bg-green-600 hover:text-white transition text-xs font-semibold cursor-pointer"
+                                                        ><i class="fa fa-sync" aria-hidden="true"></i><span>Neu generieren</span></button>
+                                                    <?php else: ?>
+                                                        <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline">
+                                                            <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
+                                                            <input type="hidden" name="action" value="duplicate_theme">
+                                                            <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
+                                                            <button
+                                                                type="submit"
+                                                                class="px-3 py-1 rounded-full border border-gray-400 text-gray-700 hover:bg-gray-200 transition text-xs font-semibold cursor-pointer"
+                                                            ><?= aiAdminEscape($t('ai:action_duplicate')) ?></button>
+                                                        </form>
+                                                        <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline" data-confirm="<?= aiAdminEscape($t('ai:confirm_delete_theme')) ?>">
+                                                            <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
+                                                            <input type="hidden" name="action" value="delete_theme">
+                                                            <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
+                                                            <button
+                                                                type="submit"
+                                                                class="px-3 py-1 rounded-full border border-red-500 text-red-600 hover:bg-red-500 hover:text-white transition text-xs font-semibold cursor-pointer"
+                                                            ><?= aiAdminEscape($t('ai:action_delete')) ?></button>
+                                                        </form>
+                                                    <?php endif; ?>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>
@@ -701,6 +749,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                     type="submit"
                     name="action"
                     value="save_theme"
+                    id="ai-modal-save-btn"
                     class="order-3 h-12 px-6 rounded-full bg-brand-1 text-white font-bold hover:opacity-90 transition cursor-pointer"
                 ><?= aiAdminEscape($t('ai:action_save')) ?></button>
                 <button

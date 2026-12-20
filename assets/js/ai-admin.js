@@ -140,15 +140,18 @@
         });
     }
 
-    function openThemeModal(theme) {
+    function openThemeModal(theme, readOnly) {
         if (!modal) {
             return;
         }
+        const isReadOnly = Boolean(readOnly);
         const isEdit = Boolean(theme && theme.id);
         if (modalTitle) {
-            modalTitle.textContent = isEdit
-                ? root.dataset.headingEdit || 'Edit theme'
-                : root.dataset.headingNew || 'New theme';
+            modalTitle.textContent = isReadOnly
+                ? ((theme && theme.name ? theme.name : 'Auto-Theme') + ' (Auto)')
+                : (isEdit
+                    ? root.dataset.headingEdit || 'Edit theme'
+                    : root.dataset.headingNew || 'New theme');
         }
         if (idInput) {
             idInput.value = theme && theme.id ? theme.id : '';
@@ -181,9 +184,29 @@
                 previewWrapper.classList.add('hidden');
             }
         }
+        [nameInput, slugInput, promptInput, negativeInput].forEach((el) => {
+            if (el) {
+                el.readOnly = isReadOnly;
+                el.classList.toggle('bg-gray-100', isReadOnly);
+            }
+        });
+        if (enabledInput) {
+            enabledInput.disabled = isReadOnly;
+        }
+        const saveBtn = document.getElementById('ai-modal-save-btn');
+        const genPreviewBtn = document.getElementById('ai-modal-generate-btn');
+        if (saveBtn) {
+            saveBtn.classList.toggle('hidden', isReadOnly);
+        }
+        if (genPreviewBtn) {
+            genPreviewBtn.classList.toggle('hidden', isReadOnly);
+        }
+        if (generatePromptBtn) {
+            generatePromptBtn.classList.toggle('hidden', isReadOnly);
+        }
         setModalFeedback('', 'info');
         modal.classList.remove('hidden');
-        if (nameInput) {
+        if (nameInput && !isReadOnly) {
             nameInput.focus();
         }
     }
@@ -209,7 +232,35 @@
                 negativePrompt: btn.dataset.negativePrompt || '',
                 enabled: btn.dataset.enabled === '1',
                 previewUrl: btn.dataset.previewUrl || '',
-            });
+            }, btn.dataset.readonly === '1');
+        });
+    });
+
+    document.querySelectorAll('[data-regenerate-auto-theme]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const icon = btn.querySelector('i');
+            const origClass = icon ? icon.className : '';
+            btn.disabled = true;
+            if (icon) {
+                icon.className = 'fa fa-spinner fa-spin';
+            }
+            setStatus('Auto-Theme (Prompt + Vorschau) wird neu generiert…', 'info');
+            try {
+                const res = await postAdminAction('regenerate_auto_theme', {});
+                if (res && res.ok) {
+                    setStatus('Auto-Theme aktualisiert.', 'ok');
+                    window.location.reload();
+                } else {
+                    setStatus((res && res.message) ? String(res.message) : 'Auto-Theme-Generierung fehlgeschlagen.', 'error');
+                }
+            } catch {
+                setStatus('Auto-Theme-Generierung fehlgeschlagen (Netzwerkfehler).', 'error');
+            } finally {
+                btn.disabled = false;
+                if (icon) {
+                    icon.className = origClass;
+                }
+            }
         });
     });
 
@@ -275,6 +326,8 @@
                 if (!data || !data.ok) {
                     checkbox.checked = !enabled;
                     setStatus(root.dataset.msgToggleError || 'Toggle failed.', 'error');
+                } else if (data.autoTriggered) {
+                    setStatus('Auto-Theme wird im Hintergrund aktualisiert…', 'info');
                 }
             } catch {
                 checkbox.checked = !enabled;

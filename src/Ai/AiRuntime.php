@@ -6,6 +6,7 @@ namespace Photobooth\Ai;
 
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Service\ConfigurationService;
+use Photobooth\Utility\ImageUtility;
 
 /**
  * Wires the AI services to Photobooth paths and starts the background worker.
@@ -197,6 +198,87 @@ final class AiRuntime
         );
     }
 
+    public static function autoThemeService(): AutoThemeService
+    {
+        $previewGenerator = static function (array $theme): array {
+            $profiles = self::profiles();
+            $profile = $profiles[0] ?? null;
+            if ($profile === null || !is_string($profile['driver'] ?? null) || !self::registry()->has($profile['driver'])) {
+                return ['ok' => false, 'message' => 'No AI image provider configured for preview generation.'];
+            }
+            try {
+                $demoImages = ImageUtility::getDemoImages(1);
+                $sourcePath = $demoImages[0] ?? '';
+            } catch (\Throwable) {
+                $sourcePath = '';
+            }
+            if ($sourcePath === '' || !is_file($sourcePath)) {
+                return ['ok' => false, 'message' => 'No demo image found for preview generation.'];
+            }
+
+            $adapter = self::registry()->get($profile['driver']);
+            $job = new AiJob(
+                jobId: 'autopreview_' . bin2hex(random_bytes(6)),
+                clientRequestId: 'autopreview_' . AiSchema::AUTO_THEME_ID,
+                sourceImagePath: $sourcePath,
+                themeId: AiSchema::AUTO_THEME_ID,
+                prompt: PromptExpander::expand((string) ($theme['prompt'] ?? '')),
+                negativePrompt: PromptExpander::expand((string) ($theme['negativePrompt'] ?? '')),
+                timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
+                providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
+            );
+            $result = $adapter->transform($job, $profile);
+            if (!$result->ok || $result->outputImagePath === null || !is_file($result->outputImagePath)) {
+                return ['ok' => false, 'message' => ($result->errorCode ?? 'ERROR') . ($result->errorMessage ? ': ' . $result->errorMessage : '')];
+            }
+
+            $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+            $finfo = new \finfo(FILEINFO_MIME_TYPE);
+            $mime = $finfo->file($result->outputImagePath);
+            if (!is_string($mime) || !isset($allowed[$mime])) {
+                @unlink($result->outputImagePath);
+
+                return ['ok' => false, 'message' => 'Unsupported preview image MIME type.'];
+            }
+
+            $previewDir = FolderEnum::DATA->absolute() . '/ai/previews';
+            if (!is_dir($previewDir) && !@mkdir($previewDir, 0o775, true) && !is_dir($previewDir)) {
+                @unlink($result->outputImagePath);
+
+                return ['ok' => false, 'message' => 'Preview directory could not be created.'];
+            }
+            $fileName = bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
+            $destPath = $previewDir . '/' . $fileName;
+            if (!@rename($result->outputImagePath, $destPath)) {
+                $copied = @copy($result->outputImagePath, $destPath);
+                @unlink($result->outputImagePath);
+                if (!$copied) {
+                    return ['ok' => false, 'message' => 'Preview image could not be saved.'];
+                }
+            }
+
+            $oldPreview = basename((string) ($theme['previewImage'] ?? ''));
+            if ($oldPreview !== '' && $oldPreview !== $fileName) {
+                $oldPath = $previewDir . '/' . $oldPreview;
+                if (is_file($oldPath)) {
+                    @unlink($oldPath);
+                }
+            }
+
+            self::incrementUsage();
+
+            return ['ok' => true, 'previewImage' => $fileName];
+        };
+
+        return new AutoThemeService(
+            store: self::configStore(),
+            promptGenerator: new PromptGenerator(),
+            previewGenerator: $previewGenerator,
+            launcher: [self::class, 'launchAutoThemeWorker'],
+            lockFile: FolderEnum::VAR->absolute() . '/ai-jobs/auto-theme.lock',
+        );
+    }
+
     /**
      * Starts bin/ai-worker.php detached (POSIX and Windows).
      */
@@ -205,6 +287,16 @@ final class AiRuntime
         if (!AiJobStore::isValidId($jobId)) {
             return;
         }
+        self::spawnWorker($jobId);
+    }
+
+    public static function launchAutoThemeWorker(): void
+    {
+        self::spawnWorker('--auto-theme');
+    }
+
+    private static function spawnWorker(string $arg): void
+    {
         $script = dirname(__DIR__, 2) . '/bin/ai-worker.php';
         $php = PHP_SAPI === 'cli' && PHP_BINARY !== '' ? PHP_BINARY : (PHP_OS_FAMILY === 'Windows' ? PHP_BINDIR . '\\php.exe' : 'php');
         if (PHP_OS_FAMILY === 'Windows' && !is_file($php)) {
@@ -212,7 +304,7 @@ final class AiRuntime
         }
 
         if (PHP_OS_FAMILY === 'Windows') {
-            $cmd = 'cmd /c start /B "" ' . escapeshellarg($php) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($jobId) . ' > NUL 2>&1';
+            $cmd = 'cmd /c start /B "" ' . escapeshellarg($php) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($arg) . ' > NUL 2>&1';
             $proc = proc_open($cmd, [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null, null, ['bypass_shell' => true]);
             if (is_resource($proc)) {
                 foreach ($pipes as $pipe) {
@@ -224,6 +316,6 @@ final class AiRuntime
             return;
         }
 
-        exec(escapeshellarg($php) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($jobId) . ' < /dev/null > /dev/null 2>&1 &');
+        exec(escapeshellarg($php) . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($arg) . ' < /dev/null > /dev/null 2>&1 &');
     }
 }

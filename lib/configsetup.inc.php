@@ -105,6 +105,7 @@ if (is_file($mailDb)) {
 $printManager = PrintManagerService::getInstance();
 $printDbCount = $printManager->getPrintCountFromDB() ?? 0;
 $aiUsage = \Photobooth\Ai\AiRuntime::usage();
+\Photobooth\Ai\AiRuntime::autoThemeService()->ensureExists();
 $aiThemeOptions = [];
 foreach (\Photobooth\Ai\AiRuntime::configStore()->themes() as $aiTheme) {
     $aiThemeId = (string) ($aiTheme['id'] ?? '');
