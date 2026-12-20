@@ -1,0 +1,30 @@
+{
+  "themes": [
+    {
+      "id": "geburtstag-lustig",
+      "name": "Geburtstag Lustig",
+      "slug": "geburtstag-lustig",
+      "enabled": true,
+      "sortOrder": 140,
+      "profileIds": [
+        "gemini-primary",
+        "dry-run-local"
+      ],
+      "prompt": "Edit this photo into an over-the-top, hilarious birthday party photo booth scene. Keep the exact subject(s) from the original photo unchanged in identity, species, face, and pose (never replace an animal or person with someone else). Add silly birthday props like {oversized glittery party hats, colorful feather boas, and translucent star sunglasses|sparkly mini crowns, goofy polka-dot bow ties, and birthday-cake headbands|shiny foil necklaces, oversized clear party glasses, and confetti poppers} where they naturally fit. Set the scene in {a rainbow balloon explosion backdrop with metallic streamers|a retro disco dancefloor packed with balloons and shimmer curtains|a giant sprinkles-and-cupcakes party room|a bright neon shimmer wall with a confetti cannon burst}, accented with {floating confetti, curly ribbons, and flying sprinkles|glossy balloons, soap bubbles, and playful streamers|star foil balloons and joyful flash bursts}. Lit by {bright party flash lighting|warm disco rim lights and crisp fill|radiant fairy lights and flattering soft fill}. Enhance photo quality with balanced exposure, natural flattering skin tones, clean white balance, crisp facial detail, and rich contrast. No other people in the background.",
+      "negativePrompt": "replaced subject, different person, gender swap, human replacing animal, deformed faces, hidden eyes behind opaque glasses, extra limbs, missing persons, extra people, background people, crowd, bystanders, overexposed, underexposed, harsh flash shadows, muddy lighting, plastic skin, garbled numbers, readable text, watermark, cartoon"
+    },
+    {
+      "id": "hochzeit-romantik",
+      "name": "Hochzeit Romantisch",
+      "slug": "hochzeit-romantik",
+      "enabled": true,
+      "sortOrder": 160,
+      "profileIds": [
+        "gemini-primary",
+        "dry-run-local"
+      ],
+      "prompt": "Edit this photo into a timeless, magical wedding celebration portrait. Keep the exact subject(s) from the original photo unchanged in identity, species, face, expression, hairstyle, and outfit (never replace an animal or person with someone else). Surround the scene with {lush white and blush floral arches with soft sage greenery|an enchanted garden pavilion draped in ivory silk and blooming roses|a romantic vineyard terrace illuminated by strings of warm Edison bulbs|a serene lakeside wooden pier framed by pastel wildflowers and candles}, accented with {floating flower petals and glowing handheld sparklers in the background|soft falling rose petals and warm golden fairy-light curtains|gentle floating lanterns and dreamy champagne-colored bokeh|delicate white blossoms and shimmering twilight sparkles}. Lit by {golden-hour cinematic bokeh|warm romantic sunset glow|soft dreamy twilight fairy lighting|bright airy pastel afternoon light}. Enhance photo quality with balanced exposure, natural flattering skin tones, clean white balance, crisp facial detail, and rich contrast. No other people in the background.",
+      "negativePrompt": "replaced subject, different person, gender swap, human replacing animal, deformed faces, extra limbs, missing persons, extra people, background people, crowd, bystanders, added wedding veil, altered outfits, text, watermark, overexposed, underexposed, harsh flash shadows, muddy lighting, plastic skin"
+    }
+  ]
+}
