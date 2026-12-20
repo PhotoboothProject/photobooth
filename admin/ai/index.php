@@ -552,6 +552,8 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                             <div class="text-xs text-amber-700 mt-0.5"><i class="fa fa-spinner fa-spin mr-1"></i>Wird im Hintergrund generiert…</div>
                                                         <?php elseif ($autoStatus === 'error' && $autoError !== ''): ?>
                                                             <div class="text-xs text-red-700 mt-0.5"><?= aiAdminEscape($autoError) ?></div>
+                                                        <?php elseif ($autoHash === ''): ?>
+                                                            <div class="text-xs text-gray-600 mt-0.5">Noch nicht generiert</div>
                                                         <?php elseif ($isAutoActive && $autoHash !== $currentAutoHash): ?>
                                                             <div class="text-xs text-amber-700 mt-0.5">Event-Texte geändert (nicht aktuell)</div>
                                                         <?php endif; ?>
