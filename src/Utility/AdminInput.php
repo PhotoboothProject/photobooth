@@ -41,8 +41,8 @@ class AdminInput
         $attributes = self::buildAttributes($setting);
         $type = htmlspecialchars((string) ($setting['type'] ?? 'text'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $name = htmlspecialchars((string) ($setting['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $value = htmlspecialchars((string) ($setting['value'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $placeholder = htmlspecialchars((string) ($setting['placeholder'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $value = htmlspecialchars((string) ($setting['value'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+        $placeholder = htmlspecialchars((string) ($setting['placeholder'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 
         return self::renderHeadline($label) . '
             <input
