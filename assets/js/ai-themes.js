@@ -322,6 +322,9 @@
 
             target.appendChild(item);
         });
+
+        const cols = Math.min(4, Math.max(1, target.children.length));
+        target.style.setProperty('--ai-cols', String(cols));
     }
 
     async function cancelRemoteJob(jobId) {
