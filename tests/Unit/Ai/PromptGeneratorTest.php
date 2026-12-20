@@ -48,10 +48,12 @@ final class PromptGeneratorTest extends TestCase
         ]);
 
         $this->assertTrue($result['ok']);
-        $this->assertSame('gemini-2.5-flash', $result['model']);
-        $this->assertSame(40, mb_strlen((string) $result['name']));
-        $this->assertSame('lina-18th', $result['slug']);
+        $this->assertSame('gemini-2.5-flash', $result['model'] ?? null);
+        $this->assertSame(40, mb_strlen((string) ($result['name'] ?? '')));
+        $this->assertSame('lina-18th', $result['slug'] ?? null);
+        $this->assertIsString($seen['url'] ?? null);
         $this->assertStringContainsString('gemini-2.5-flash:generateContent', $seen['url']);
+        $this->assertIsArray($seen['headers'] ?? null);
         $this->assertContains('x-goog-api-key: test-key-123', $seen['headers']);
         $this->assertIsString($seen['body']);
         $decodedBody = json_decode($seen['body'], true);
@@ -72,7 +74,7 @@ final class PromptGeneratorTest extends TestCase
             'ai' => ['provider' => 'openai', 'api_key' => 'sk-test', 'model' => 'gpt-image-1', 'text_model' => ''],
         ]);
         $this->assertFalse($missing['ok']);
-        $this->assertStringContainsString('text_model', (string) $missing['message']);
+        $this->assertStringContainsString('text_model', (string) ($missing['message'] ?? ''));
 
         $seenUrl = '';
         $okGen = new PromptGenerator(
@@ -103,7 +105,7 @@ final class PromptGeneratorTest extends TestCase
         ]);
         $this->assertTrue($res['ok']);
         $this->assertSame('https://openrouter.ai/api/v1/chat/completions', $seenUrl);
-        $this->assertSame('gala', $res['slug']);
+        $this->assertSame('gala', $res['slug'] ?? null);
     }
 
     public function testNonTextProviderReturnsError(): void
@@ -117,7 +119,7 @@ final class PromptGeneratorTest extends TestCase
         ]);
 
         $this->assertFalse($res['ok']);
-        $this->assertStringContainsString('does not support text prompt generation', (string) $res['message']);
+        $this->assertStringContainsString('does not support text prompt generation', (string) ($res['message'] ?? ''));
     }
 
     public function testGeminiSkipsThoughtParts(): void
@@ -151,7 +153,7 @@ final class PromptGeneratorTest extends TestCase
         ]);
 
         $this->assertTrue($result['ok']);
-        $this->assertSame('Disco Night', $result['name']);
-        $this->assertSame('disco-night', $result['slug']);
+        $this->assertSame('Disco Night', $result['name'] ?? null);
+        $this->assertSame('disco-night', $result['slug'] ?? null);
     }
 }

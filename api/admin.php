@@ -440,11 +440,7 @@ if ($action === 'reset') {
                 $newConfig['ai'][$aiCacheKey] = $config['ai'][$aiCacheKey];
             }
         }
-        $aiActiveThemes = array_values(array_filter(
-            is_array($newConfig['ai']['active_themes'] ?? null) ? $newConfig['ai']['active_themes'] : [],
-            static fn (mixed $v): bool => is_string($v) && trim($v) !== ''
-        ));
-        if (!empty($newConfig['ai']['enabled']) && !empty($newConfig['ai']['auto_apply']) && count($aiActiveThemes) !== 1) {
+        if (!\Photobooth\Configuration\Section\AiConfiguration::isAutoApplySelectionValid(is_array($newConfig['ai'] ?? null) ? $newConfig['ai'] : [])) {
             http_response_code(422);
             echo json_encode([
                 'status' => 'error',

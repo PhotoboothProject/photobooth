@@ -34,4 +34,14 @@ final class AiConfigurationTest extends TestCase
         self::assertSame(['gemini-2.5-flash-image', 'gemini-3-pro-image'], $configured['cached_models']);
         self::assertSame('gemini', $configured['cached_models_provider']);
     }
+
+    public function testAutoApplySelectionValidation(): void
+    {
+        self::assertTrue(AiConfiguration::isAutoApplySelectionValid(['enabled' => false, 'auto_apply' => true, 'active_themes' => []]));
+        self::assertTrue(AiConfiguration::isAutoApplySelectionValid(['enabled' => true, 'auto_apply' => false, 'active_themes' => ['a', 'b']]));
+        self::assertFalse(AiConfiguration::isAutoApplySelectionValid(['enabled' => true, 'auto_apply' => true, 'active_themes' => []]));
+        self::assertFalse(AiConfiguration::isAutoApplySelectionValid(['enabled' => true, 'auto_apply' => true, 'active_themes' => ['  ', '']]));
+        self::assertFalse(AiConfiguration::isAutoApplySelectionValid(['enabled' => true, 'auto_apply' => true, 'active_themes' => ['a', 'b']]));
+        self::assertTrue(AiConfiguration::isAutoApplySelectionValid(['enabled' => true, 'auto_apply' => true, 'active_themes' => ['a']]));
+    }
 }

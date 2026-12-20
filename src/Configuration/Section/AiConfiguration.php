@@ -55,5 +55,21 @@ final class AiConfiguration
                 ->scalarNode('cached_models_base_url')->defaultValue('')->end()
             ->end();
     }
+
+    /**
+     * @param array<string, mixed> $aiConfig
+     */
+    public static function isAutoApplySelectionValid(array $aiConfig): bool
+    {
+        if (empty($aiConfig['enabled']) || empty($aiConfig['auto_apply'])) {
+            return true;
+        }
+        $activeThemes = array_values(array_filter(
+            is_array($aiConfig['active_themes'] ?? null) ? $aiConfig['active_themes'] : [],
+            static fn (mixed $v): bool => is_string($v) && trim($v) !== ''
+        ));
+
+        return count($activeThemes) === 1;
+    }
 }
 

@@ -390,6 +390,7 @@
             if (pollId !== activePollId) {
                 return null;
             }
+            keepAlive();
             try {
                 const res = await fetch(apiBase + '/ai/status.php?jobId=' + encodeURIComponent(jobId), {
                     cache: 'no-store',
@@ -477,6 +478,7 @@
         const myPollId = activePollId;
         setStatus(getLabel('queued', ''), false);
         setProgressVisible(true);
+        keepAlive();
 
         const token = await fetchCsrfToken();
         if (myPollId !== activePollId) {

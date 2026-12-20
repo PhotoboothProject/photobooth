@@ -39,13 +39,20 @@ if ($profile === null || !is_string($profile['driver'] ?? null) || !AiRuntime::r
 }
 
 $bytes = base64_decode($m[2], true);
-$sourcePath = tempnam(sys_get_temp_dir(), 'aitest_');
-if ($bytes === false || $sourcePath === false || file_put_contents($sourcePath, $bytes) === false) {
+$srcMime = $bytes !== false ? (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes) : false;
+if ($bytes === false || !in_array($srcMime, ['image/jpeg', 'image/png'], true)) {
     aiRespond(400, ['ok' => false, 'errorCode' => 'INVALID_IMAGE']);
+}
+$sourcePath = tempnam(sys_get_temp_dir(), 'aitest_');
+if ($sourcePath === false) {
+    aiRespond(500, ['ok' => false, 'errorCode' => 'TEMP_FILE_FAILED']);
 }
 
 $outputPath = null;
 try {
+    if (file_put_contents($sourcePath, $bytes) === false) {
+        aiRespond(500, ['ok' => false, 'errorCode' => 'TEMP_FILE_FAILED']);
+    }
     $job = new AiJob(
         jobId: 'aitest_' . bin2hex(random_bytes(6)),
         clientRequestId: 'aitest_' . bin2hex(random_bytes(6)),

@@ -532,18 +532,15 @@ class AiQueueServiceTest extends TestCase
             ],
         ]]));
 
-        $seenPrompts = [];
-        $seenNegatives = [];
         $out = $this->dir . '/out';
         $registry = new ProviderRegistry();
-        $registry->register(new class ($seenPrompts, $seenNegatives, $out) implements AiProviderInterface {
-            /**
-             * @param list<string> $seenPrompts
-             * @param list<string> $seenNegatives
-             */
+        $recorder = new class ($out) implements AiProviderInterface {
+            /** @var list<string> */
+            public array $seenPrompts = [];
+            /** @var list<string> */
+            public array $seenNegatives = [];
+
             public function __construct(
-                private array &$seenPrompts,
-                private array &$seenNegatives,
                 private string $out,
             ) {}
 
@@ -569,7 +566,8 @@ class AiQueueServiceTest extends TestCase
             {
                 return ['ok' => true, 'message' => 'ok'];
             }
-        });
+        };
+        $registry->register($recorder);
 
         $service = new AiQueueService(
             store: new AiJobStore($this->dir . '/jobs'),
@@ -587,14 +585,14 @@ class AiQueueServiceTest extends TestCase
 
         $this->assertIsArray($result);
         $this->assertSame('completed', $result['status']);
-        $this->assertCount(3, $seenPrompts);
-        $this->assertCount(3, array_unique($seenPrompts));
-        $this->assertCount(3, array_unique($seenNegatives));
-        foreach ($seenPrompts as $prompt) {
+        $this->assertCount(3, $recorder->seenPrompts);
+        $this->assertCount(3, array_unique($recorder->seenPrompts));
+        $this->assertCount(3, array_unique($recorder->seenNegatives));
+        foreach ($recorder->seenPrompts as $prompt) {
             $this->assertStringNotContainsString('{', $prompt);
             $this->assertStringNotContainsString('|', $prompt);
         }
-        foreach ($seenNegatives as $neg) {
+        foreach ($recorder->seenNegatives as $neg) {
             $this->assertStringNotContainsString('{', $neg);
             $this->assertStringNotContainsString('|', $neg);
         }

@@ -8,6 +8,7 @@
     const status = document.querySelector('[data-preview-status]');
     const buttons = box.querySelectorAll('button');
     let original = null;
+    let lastGenerated = null;
 
     const toDataUrl = async (src) => {
         if (src.startsWith('data:')) {
@@ -35,7 +36,9 @@
         setBusy(true);
         try {
             // Always transform the original, so repeated clicks do not compound.
-            original ??= image.src;
+            if (image.src !== lastGenerated) {
+                original = image.src;
+            }
             const response = await window.fetch(box.dataset.endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -45,10 +48,16 @@
                     source: await toDataUrl(original),
                 }),
             });
-            const data = await response.json();
-            if (!data.ok) {
-                throw new Error(data.message || data.errorCode || box.dataset.error);
+            let data = null;
+            try {
+                data = await response.json();
+            } catch {
+                // Non-JSON error response (e.g. 502/504 HTML)
             }
+            if (!response.ok || !data || !data.ok) {
+                throw new Error((data && (data.message || data.errorCode)) || `HTTP ${response.status}`);
+            }
+            lastGenerated = data.image;
             image.src = data.image;
         } catch (error) {
             if (status) {
@@ -66,9 +75,10 @@
     });
 
     box.querySelector('[data-ai-original]').addEventListener('click', () => {
-        if (original !== null) {
+        if (original !== null && image.src === lastGenerated) {
             image.src = original;
-            original = null;
         }
+        original = null;
+        lastGenerated = null;
     });
 })();
