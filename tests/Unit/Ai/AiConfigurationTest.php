@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Photobooth\Tests\Unit\Ai;
+
+use Photobooth\Configuration\Section\AiConfiguration;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Processor;
+
+final class AiConfigurationTest extends TestCase
+{
+    public function testCachedModelsDefaultsAndValues(): void
+    {
+        $processor = new Processor();
+        $tree = AiConfiguration::getNode()->getNode(true);
+
+        $defaults = $processor->process($tree, []);
+        self::assertSame([], $defaults['cached_models']);
+        self::assertSame('', $defaults['cached_models_provider']);
+        self::assertSame('', $defaults['cached_models_base_url']);
+
+        $configured = $processor->process($tree, [[
+            'cached_models' => ['gemini-2.5-flash-image', 'gemini-3-pro-image'],
+            'cached_models_provider' => 'gemini',
+            'cached_models_base_url' => '',
+        ]]);
+        self::assertSame(['gemini-2.5-flash-image', 'gemini-3-pro-image'], $configured['cached_models']);
+        self::assertSame('gemini', $configured['cached_models_provider']);
+    }
+}

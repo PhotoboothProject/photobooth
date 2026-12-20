@@ -59,6 +59,7 @@ if ($action === 'reset') {
     $resetOptions = [
         'remove_media' => (bool) ($data['reset']['remove_media'] ?? false),
         'remove_print_db' => (bool) ($data['reset']['remove_print_db'] ?? false),
+        'remove_ai_usage' => (bool) ($data['reset']['remove_ai_usage'] ?? false),
         'remove_mail_db' => (bool) ($data['reset']['remove_mail_db'] ?? false),
         'remove_config' => (bool) ($data['reset']['remove_config'] ?? false),
     ];
@@ -87,11 +88,24 @@ if ($action === 'reset') {
         }
         $filesystem->remove(glob(FolderEnum::TEST->absolute() . DIRECTORY_SEPARATOR . '*-text.png') ?: []);
 
-        // delete db.txt
+        $aiDir = FolderEnum::DATA->absolute() . DIRECTORY_SEPARATOR . 'ai' . DIRECTORY_SEPARATOR . 'results';
+        if (is_dir($aiDir)) {
+            $aiFiles = (new Finder())->files()->in($aiDir)->name(['*.jpg', '*.jpeg', '*.png', '*.webp']);
+            foreach ($aiFiles as $file) {
+                $logger->info($file->getRealPath() . ' deleted.');
+                $filesystem->remove($file->getRealPath());
+            }
+        }
+        $aiJobsDir = FolderEnum::VAR->absolute() . DIRECTORY_SEPARATOR . 'ai-jobs';
+        if (is_dir($aiJobsDir)) {
+            foreach (['ai_*.json', 'ai_*.tmp', 'ai_*_in.jpg'] as $pattern) {
+                $filesystem->remove(glob($aiJobsDir . DIRECTORY_SEPARATOR . $pattern) ?: []);
+            }
+        }
+
+        // delete db.txt under lock and remove lock file
         $database = DatabaseManagerService::getInstance();
-        if (is_file($database->databaseFile)) {
-            // delete file
-            unlink($database->databaseFile);
+        if ($database->clearDB()) {
             $logger->debug($database->databaseFile . ' deleted.');
         }
 
@@ -112,6 +126,28 @@ if ($action === 'reset') {
         }
         if ($printManager->removePrintCounter()) {
             $logger->info('print.count deleted.');
+        }
+    }
+
+    // Reset AI usage counters
+    if ($resetOptions['remove_ai_usage']) {
+        $logger->info('Reset AI usage counters.');
+        $aiJobsDir = FolderEnum::VAR->absolute() . DIRECTORY_SEPARATOR . 'ai-jobs';
+        $aiLockFile = $aiJobsDir . DIRECTORY_SEPARATOR . 'usage.lock';
+        $aiUsageFile = $aiJobsDir . DIRECTORY_SEPARATOR . 'usage.json';
+        if (is_dir($aiJobsDir)) {
+            $lock = fopen($aiLockFile, 'c+');
+            if ($lock !== false) {
+                try {
+                    if (flock($lock, LOCK_EX) && is_file($aiUsageFile)) {
+                        unlink($aiUsageFile);
+                        $logger->debug($aiUsageFile . ' deleted.');
+                    }
+                } finally {
+                    flock($lock, LOCK_UN);
+                    fclose($lock);
+                }
+            }
         }
     }
 
@@ -399,6 +435,11 @@ if ($action === 'reset') {
             unset($newConfig['textonpicture']['relative_position']);
         }
         $newConfig['textoncollage']['layout_text_positions'] = ThemeService::mergeCollageTextPositions($config['textoncollage']['layout_text_positions'], $captionSettings);
+        foreach (['cached_models', 'cached_models_provider', 'cached_models_base_url'] as $aiCacheKey) {
+            if (!array_key_exists($aiCacheKey, $newConfig['ai'] ?? []) && isset($config['ai'][$aiCacheKey])) {
+                $newConfig['ai'][$aiCacheKey] = $config['ai'][$aiCacheKey];
+            }
+        }
         if (!$configurationService->update($newConfig, $expectedRevision)) {
             http_response_code(409);
             echo json_encode([

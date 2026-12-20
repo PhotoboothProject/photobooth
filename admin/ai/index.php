@@ -1,0 +1,708 @@
+<?php
+
+declare(strict_types=1);
+
+/** @var array<string, mixed> $config */
+
+require_once dirname(__DIR__) . '/admin_boot.php';
+
+use Photobooth\Ai\AiJob;
+use Photobooth\Ai\AiRuntime;
+use Photobooth\Ai\AiSchema;
+use Photobooth\Enum\FolderEnum;
+use Photobooth\Service\ApplicationService;
+use Photobooth\Service\AssetService;
+use Photobooth\Service\LanguageService;
+use Photobooth\Utility\ImageUtility;
+use Photobooth\Utility\PathUtility;
+
+const AI_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+const AI_ALLOWED_PREVIEW_MIMES = [
+    'image/jpeg' => 'jpg',
+    'image/png' => 'png',
+    'image/webp' => 'webp',
+];
+
+function aiAdminEscape(mixed $value): string
+{
+    if (is_bool($value)) {
+        $value = $value ? '1' : '0';
+    }
+    if (!is_scalar($value) && $value !== null) {
+        $value = '';
+    }
+
+    return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/**
+ * @param array<string, string> $errors
+ */
+function aiAdminFormatErrors(array $errors): string
+{
+    $parts = [];
+    foreach ($errors as $field => $code) {
+        $parts[] = $field . ': ' . $code;
+    }
+
+    return implode(', ', $parts);
+}
+
+$languageService = LanguageService::getInstance();
+$t = static fn (string $key): string => $languageService->translate($key);
+
+$configStore = AiRuntime::configStore();
+$selfUrl = PathUtility::getPublicPath('admin/ai/');
+$feedback = null;
+if (isset($_SESSION['ai_admin_flash']) && is_array($_SESSION['ai_admin_flash'])) {
+    $feedback = [
+        'ok' => (bool) ($_SESSION['ai_admin_flash']['ok'] ?? false),
+        'message' => (string) ($_SESSION['ai_admin_flash']['message'] ?? ''),
+    ];
+    unset($_SESSION['ai_admin_flash']);
+}
+/** @var array<string, mixed>|null $editTheme */
+$editTheme = null;
+$redirectAfterPost = true;
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    checkCsrfOrFail($_POST);
+    $action = (string) ($_POST['action'] ?? '');
+
+    if ($action === 'save_theme' || $action === 'save_and_preview') {
+        $existingTheme = null;
+        $themeId = trim((string) ($_POST['id'] ?? ''));
+        if ($themeId !== '') {
+            foreach ($configStore->themes() as $candidate) {
+                if (($candidate['id'] ?? null) === $themeId) {
+                    $existingTheme = $candidate;
+                    break;
+                }
+            }
+        }
+
+        $themeInput = [
+            'id' => $themeId,
+            'name' => trim((string) ($_POST['name'] ?? '')),
+            'slug' => trim((string) ($_POST['slug'] ?? '')),
+            'prompt' => trim((string) ($_POST['prompt'] ?? '')),
+            'negativePrompt' => trim((string) ($_POST['negativePrompt'] ?? '')),
+            'profileIds' => is_array($existingTheme['profileIds'] ?? null) ? array_values(array_map('strval', $existingTheme['profileIds'])) : [],
+            'modelOverride' => is_string($existingTheme['modelOverride'] ?? null) ? $existingTheme['modelOverride'] : '',
+            'previewImage' => (string) ($existingTheme['previewImage'] ?? ''),
+            'sortOrder' => isset($existingTheme['sortOrder']) ? (int) $existingTheme['sortOrder'] : (count($configStore->themes()) + 1) * 10,
+            'enabled' => !empty($_POST['enabled']),
+        ];
+
+        $errors = $configStore->saveTheme($themeInput);
+        if ($errors !== []) {
+            $feedback = [
+                'ok' => false,
+                'message' => $t('ai:error_validation') . ' ' . aiAdminFormatErrors($errors),
+            ];
+            $editTheme = $themeInput;
+            $redirectAfterPost = false;
+        } elseif ($action === 'save_theme') {
+            $feedback = ['ok' => true, 'message' => $t('ai:theme_saved')];
+        } else {
+            // save_and_preview: find saved theme (by slug if newly created) and generate preview
+            $targetTheme = null;
+            foreach ($configStore->themes() as $savedCandidate) {
+                if (($savedCandidate['slug'] ?? null) === $themeInput['slug']) {
+                    $targetTheme = $savedCandidate;
+                    break;
+                }
+            }
+            $action = 'generate_preview';
+            $_POST['theme_id'] = (string) ($targetTheme['id'] ?? '');
+        }
+    }
+
+    if ($action === 'delete_theme') {
+        $themeId = (string) ($_POST['theme_id'] ?? '');
+        if ($themeId !== '') {
+            $previewToRemove = '';
+            foreach ($configStore->themes() as $existingTheme) {
+                if (($existingTheme['id'] ?? null) === $themeId) {
+                    $previewToRemove = basename((string) ($existingTheme['previewImage'] ?? ''));
+                    break;
+                }
+            }
+            $configStore->deleteTheme($themeId);
+            if ($previewToRemove !== '') {
+                $stillUsed = false;
+                foreach ($configStore->themes() as $remainingTheme) {
+                    if (basename((string) ($remainingTheme['previewImage'] ?? '')) === $previewToRemove) {
+                        $stillUsed = true;
+                        break;
+                    }
+                }
+                if (!$stillUsed) {
+                    $previewPath = FolderEnum::DATA->absolute() . '/ai/previews/' . $previewToRemove;
+                    if (is_file($previewPath)) {
+                        @unlink($previewPath);
+                    }
+                }
+            }
+            $feedback = ['ok' => true, 'message' => $t('ai:theme_deleted')];
+        }
+    } elseif ($action === 'generate_preview') {
+        $themeId = (string) ($_POST['theme_id'] ?? '');
+        $targetTheme = null;
+        foreach ($configStore->themes() as $existingTheme) {
+            if (($existingTheme['id'] ?? null) === $themeId) {
+                $targetTheme = $existingTheme;
+                break;
+            }
+        }
+        $profiles = AiRuntime::profiles();
+        $profile = $profiles[0] ?? null;
+        try {
+            $demoImages = ImageUtility::getDemoImages(1);
+            $sourcePath = $demoImages[0] ?? '';
+        } catch (\Throwable) {
+            $sourcePath = '';
+        }
+
+        if ($targetTheme === null) {
+            $feedback = ['ok' => false, 'message' => $t('ai:error_theme_not_found')];
+        } elseif ($profile === null || !is_string($profile['driver'] ?? null) || !AiRuntime::registry()->has($profile['driver'])) {
+            $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate') . ' (no provider)'];
+            $editTheme = $targetTheme;
+        } elseif ($sourcePath === '' || !is_file($sourcePath)) {
+            $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate') . ' (no demo image)'];
+            $editTheme = $targetTheme;
+        } else {
+            $driver = $profile['driver'];
+            $adapter = AiRuntime::registry()->get($driver);
+            $job = new AiJob(
+                jobId: 'preview_' . bin2hex(random_bytes(6)),
+                clientRequestId: 'preview_' . $themeId,
+                sourceImagePath: $sourcePath,
+                themeId: $themeId,
+                prompt: (string) ($targetTheme['prompt'] ?? ''),
+                negativePrompt: (string) ($targetTheme['negativePrompt'] ?? ''),
+                timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
+                providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
+            );
+            $result = $adapter->transform($job, $profile);
+            if (!$result->ok || $result->outputImagePath === null || !is_file($result->outputImagePath)) {
+                $feedback = [
+                    'ok' => false,
+                    'message' => $t('ai:error_preview_generate') . ' (' . ($result->errorCode ?? 'ERROR') . ($result->errorMessage ? ': ' . $result->errorMessage : '') . ')',
+                ];
+                $editTheme = $targetTheme;
+            } else {
+                $previewDir = FolderEnum::DATA->absolute() . '/ai/previews';
+                $finfo = new finfo(FILEINFO_MIME_TYPE);
+                $mime = $finfo->file($result->outputImagePath);
+                if (!is_string($mime) || !isset(AI_ALLOWED_PREVIEW_MIMES[$mime])) {
+                    @unlink($result->outputImagePath);
+                    $feedback = ['ok' => false, 'message' => $t('ai:error_preview_invalid')];
+                    $editTheme = $targetTheme;
+                } elseif (!is_dir($previewDir) && !mkdir($previewDir, 0775, true) && !is_dir($previewDir)) {
+                    @unlink($result->outputImagePath);
+                    $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate')];
+                    $editTheme = $targetTheme;
+                } else {
+                    $ext = AI_ALLOWED_PREVIEW_MIMES[$mime];
+                    $newFilename = bin2hex(random_bytes(8)) . '.' . $ext;
+                    $destPath = $previewDir . '/' . $newFilename;
+                    if (!copy($result->outputImagePath, $destPath)) {
+                        @unlink($result->outputImagePath);
+                        $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate')];
+                        $editTheme = $targetTheme;
+                    } else {
+                        $oldPreview = basename((string) ($targetTheme['previewImage'] ?? ''));
+                        $targetTheme['previewImage'] = $newFilename;
+                        $saveErrors = $configStore->saveTheme($targetTheme);
+                        @unlink($result->outputImagePath);
+                        if ($saveErrors !== []) {
+                            @unlink($destPath);
+                            $feedback = ['ok' => false, 'message' => $t('ai:error_validation') . ' ' . aiAdminFormatErrors($saveErrors)];
+                        } else {
+                            if ($oldPreview !== '' && $oldPreview !== $newFilename) {
+                                $stillUsed = false;
+                                foreach ($configStore->themes() as $remainingTheme) {
+                                    if (basename((string) ($remainingTheme['previewImage'] ?? '')) === $oldPreview) {
+                                        $stillUsed = true;
+                                        break;
+                                    }
+                                }
+                                if (!$stillUsed && is_file($previewDir . '/' . $oldPreview)) {
+                                    @unlink($previewDir . '/' . $oldPreview);
+                                }
+                            }
+                            AiRuntime::incrementUsage();
+                            $msg = $t('ai:preview_generated');
+                            if ($result->text !== null && trim($result->text) !== '') {
+                                $msg .= ' ' . trim($result->text);
+                            }
+                            $feedback = ['ok' => true, 'message' => $msg];
+                            $editTheme = $targetTheme;
+                        }
+                    }
+                }
+            }
+        }
+    } elseif ($action === 'duplicate_theme') {
+        $themeId = (string) ($_POST['theme_id'] ?? '');
+        if ($themeId !== '' && $configStore->duplicateTheme($themeId) !== null) {
+            $feedback = ['ok' => true, 'message' => $t('ai:theme_duplicated')];
+        } else {
+            $feedback = ['ok' => false, 'message' => $t('ai:error_theme_not_found')];
+        }
+    } elseif ($action === 'move_theme') {
+        $themeId = (string) ($_POST['theme_id'] ?? '');
+        $direction = (string) ($_POST['direction'] ?? '');
+        $orderedThemes = $configStore->themes();
+        $ids = array_values(array_map(static fn (array $th): string => (string) ($th['id'] ?? ''), $orderedThemes));
+        $idx = array_search($themeId, $ids, true);
+        if ($idx !== false) {
+            if ($direction === 'up' && $idx > 0) {
+                $swap = $ids[$idx - 1];
+                $ids[$idx - 1] = $ids[$idx];
+                $ids[$idx] = $swap;
+                $configStore->reorderThemes($ids);
+                $feedback = ['ok' => true, 'message' => $t('ai:reorder_saved')];
+            } elseif ($direction === 'down' && $idx < count($ids) - 1) {
+                $swap = $ids[$idx + 1];
+                $ids[$idx + 1] = $ids[$idx];
+                $ids[$idx] = $swap;
+                $configStore->reorderThemes($ids);
+                $feedback = ['ok' => true, 'message' => $t('ai:reorder_saved')];
+            }
+        }
+    } elseif ($action === 'import_themes') {
+        $file = $_FILES['themes_import'] ?? null;
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            $feedback = ['ok' => false, 'message' => $t('ai:error_import_upload')];
+        } else {
+            $tmpName = (string) ($file['tmp_name'] ?? '');
+            $size = (int) ($file['size'] ?? 0);
+            if ($tmpName === '' || !is_uploaded_file($tmpName) || $size <= 0 || $size > AI_IMPORT_MAX_BYTES) {
+                $feedback = ['ok' => false, 'message' => $t('ai:error_import_upload')];
+            } else {
+                $rawJson = (string) file_get_contents($tmpName);
+                try {
+                    $decoded = json_decode($rawJson, true, 512, JSON_THROW_ON_ERROR);
+                    if (!is_array($decoded)) {
+                        $feedback = ['ok' => false, 'message' => $t('ai:error_import_invalid_json')];
+                    } else {
+                        $importErrors = $configStore->importThemes($decoded);
+                        if ($importErrors === []) {
+                            $feedback = ['ok' => true, 'message' => $t('ai:themes_imported')];
+                        } else {
+                            $summary = [];
+                            foreach ($importErrors as $slugKey => $fieldErrors) {
+                                $summary[] = $slugKey . ' (' . aiAdminFormatErrors($fieldErrors) . ')';
+                            }
+                            $feedback = [
+                                'ok' => false,
+                                'message' => $t('ai:error_import_validation') . ' ' . implode('; ', $summary),
+                            ];
+                        }
+                    }
+                } catch (JsonException) {
+                    $feedback = ['ok' => false, 'message' => $t('ai:error_import_invalid_json')];
+                }
+            }
+        }
+    }
+
+    if ($redirectAfterPost && $feedback !== null) {
+        $_SESSION['ai_admin_flash'] = $feedback;
+        $targetUrl = $selfUrl;
+        if ($editTheme !== null && is_string($editTheme['id'] ?? null) && $editTheme['id'] !== '') {
+            $targetUrl .= '?edit_theme=' . rawurlencode($editTheme['id']);
+        }
+        header('Location: ' . $targetUrl, true, 303);
+        exit;
+    }
+}
+
+$themes = $configStore->themes();
+
+if ($editTheme === null && isset($_GET['edit_theme']) && is_string($_GET['edit_theme'])) {
+    $wantedThemeId = $_GET['edit_theme'];
+    foreach ($themes as $candidate) {
+        if (($candidate['id'] ?? null) === $wantedThemeId) {
+            $editTheme = $candidate;
+            break;
+        }
+    }
+}
+
+$csrfToken = (string) ($_SESSION['csrf'] ?? '');
+$adminApiUrl = PathUtility::getPublicPath('api/ai/admin.php');
+$exportUrl = PathUtility::getPublicPath('api/ai/admin.php?action=export_themes');
+$adminHomeUrl = PathUtility::getPublicPath('admin/#ai');
+$previewRootDir = FolderEnum::DATA->absolute() . '/ai/previews';
+
+$themeForm = $editTheme ?? [
+    'id' => '',
+    'name' => '',
+    'slug' => '',
+    'prompt' => '',
+    'negativePrompt' => '',
+    'enabled' => true,
+];
+$isEditingTheme = $editTheme !== null && (string) ($themeForm['id'] ?? '') !== '';
+$modalOpen = $editTheme !== null;
+$modalPreviewFile = basename((string) ($themeForm['previewImage'] ?? ''));
+$modalHasPreview = $modalPreviewFile !== '' && is_file($previewRootDir . '/' . $modalPreviewFile);
+$modalPreviewUrl = $modalHasPreview ? PathUtility::getPublicPath('data/ai/previews/' . $modalPreviewFile) : '';
+
+$pageTitle = $t('ai:admin_title') . ' - ' . ApplicationService::getInstance()->getTitle();
+include PathUtility::getAbsolutePath('admin/components/head.admin.php');
+include PathUtility::getAbsolutePath('admin/helper/index.php');
+$assetService = AssetService::getInstance();
+$secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
+?>
+<script src="<?= aiAdminEscape($assetService->getUrl('resources/js/ai-admin.js')) ?>" defer></script>
+
+<div class="w-full h-full flex flex-col bg-brand-1 overflow-hidden fixed top-0 left-0">
+    <div class="max-w-[2000px] mx-auto w-full h-full flex flex-col overflow-hidden">
+        <div class="w-full h-full flex flex-1 flex-col mt-5 overflow-hidden">
+            <div
+                id="ai-admin-root"
+                class="flex flex-1 flex-col bg-content-1 rounded-xl ml-5 mr-5 mb-5 overflow-hidden"
+                data-admin-api="<?= aiAdminEscape($adminApiUrl) ?>"
+                data-csrf="<?= aiAdminEscape($csrfToken) ?>"
+                data-msg-reorder-saved="<?= aiAdminEscape($t('ai:reorder_saved')) ?>"
+                data-msg-reorder-error="<?= aiAdminEscape($t('ai:error_reorder_failed')) ?>"
+                data-msg-toggle-error="<?= aiAdminEscape($t('ai:error_toggle_failed')) ?>"
+                data-msg-generating="<?= aiAdminEscape($t('ai:status_running')) ?>"
+                data-heading-new="<?= aiAdminEscape($t('ai:theme_new_heading')) ?>"
+                data-heading-edit="<?= aiAdminEscape($t('ai:theme_edit_heading')) ?>"
+            >
+                <!-- Header -->
+                <div class="px-4 lg:px-8 py-5 border-b border-gray-300 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h1 class="text-2xl font-bold text-brand-1"><?= aiAdminEscape($t('ai:admin_title')) ?></h1>
+                        <p class="text-sm text-gray-600 mt-1"><?= aiAdminEscape($t('ai:admin_subtitle')) ?></p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <a
+                            href="<?= aiAdminEscape($exportUrl) ?>"
+                            class="<?= aiAdminEscape($secondaryBtnClasses) ?> text-sm"
+                        >
+                            <i class="fa fa-download mr-2"></i><?= aiAdminEscape($t('ai:export_themes')) ?>
+                        </a>
+                        <a
+                            href="<?= aiAdminEscape($adminHomeUrl) ?>"
+                            class="h-12 px-5 rounded-full bg-brand-1 text-white flex items-center justify-center font-bold hover:opacity-90 transition text-sm"
+                        >
+                            <i class="fa fa-arrow-left mr-2"></i><?= aiAdminEscape($t('ai:back_to_admin')) ?>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Scrollable Content -->
+                <div class="w-full flex flex-1 flex-col px-4 lg:px-8 py-5 space-y-6 overflow-x-hidden overflow-y-auto">
+                    <?php if ($feedback !== null && !$modalOpen): ?>
+                        <div role="status" class="p-4 rounded-xl border text-sm font-medium <?= $feedback['ok'] ? 'bg-green-100 border-green-400 text-green-900' : 'bg-red-100 border-red-400 text-red-900' ?>">
+                            <?= aiAdminEscape($feedback['message']) ?>
+                        </div>
+                    <?php endif; ?>
+                    <div id="ai-admin-status" role="status" class="hidden p-4 rounded-xl border text-sm font-medium bg-gray-100 border-gray-300 text-gray-900"></div>
+
+                    <!-- Themes List -->
+                    <section class="bg-white shadow-xl rounded-xl p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <h2 class="text-xl font-semibold text-brand-1"><?= aiAdminEscape($t('ai:themes_heading')) ?></h2>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <button
+                                    type="button"
+                                    id="ai-theme-new-btn"
+                                    class="h-10 px-5 rounded-full bg-brand-1 text-white text-xs font-bold hover:opacity-90 transition cursor-pointer"
+                                >
+                                    <i class="fa fa-plus mr-2"></i><?= aiAdminEscape($t('ai:theme_new_heading')) ?>
+                                </button>
+                                <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2" data-confirm="<?= aiAdminEscape($t('ai:import_themes')) ?>?">
+                                    <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
+                                    <input type="hidden" name="action" value="import_themes">
+                                    <label class="text-xs font-medium text-gray-700 cursor-pointer">
+                                        <span class="sr-only"><?= aiAdminEscape($t('ai:import_themes')) ?></span>
+                                        <input
+                                            type="file"
+                                            name="themes_import"
+                                            accept=".json,application/json"
+                                            class="text-xs text-gray-700 file:mr-2 file:py-1.5 file:px-3 file:rounded-full file:border file:border-brand-1 file:text-xs file:font-semibold file:bg-white file:text-brand-1 hover:file:bg-brand-1 hover:file:text-white"
+                                            required
+                                        >
+                                    </label>
+                                    <button type="submit" class="px-4 py-1.5 rounded-full border border-brand-1 text-brand-1 text-xs font-bold hover:bg-brand-1 hover:text-white transition cursor-pointer">
+                                        <?= aiAdminEscape($t('ai:import_themes')) ?>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <?php if ($themes === []): ?>
+                            <p class="text-sm text-gray-600"><?= aiAdminEscape($t('ai:themes_empty')) ?></p>
+                        <?php else: ?>
+                            <p class="text-xs text-gray-500"><?= aiAdminEscape($t('ai:themes_drag_hint')) ?></p>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-sm text-left border-collapse">
+                                    <thead>
+                                        <tr class="border-b border-gray-300 text-gray-600 text-xs uppercase">
+                                            <th class="py-2 pr-3 w-24"><?= aiAdminEscape($t('ai:col_order')) ?></th>
+                                            <th class="py-2 pr-3 w-16"><?= aiAdminEscape($t('ai:col_preview')) ?></th>
+                                            <th class="py-2 pr-3"><?= aiAdminEscape($t('ai:col_name')) ?></th>
+                                            <th class="py-2 pr-3"><?= aiAdminEscape($t('ai:col_slug')) ?></th>
+                                            <th class="py-2 pr-3 w-20"><?= aiAdminEscape($t('ai:col_enabled')) ?></th>
+                                            <th class="py-2 pr-3 text-right"><?= aiAdminEscape($t('ai:col_actions')) ?></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ai-themes-tbody">
+                                        <?php foreach ($themes as $idx => $theme): ?>
+                                            <?php
+                                            $tid = (string) ($theme['id'] ?? '');
+                                            $tSlug = (string) ($theme['slug'] ?? '');
+                                            $tName = (string) ($theme['name'] ?? '');
+                                            $tPrompt = (string) ($theme['prompt'] ?? '');
+                                            $tNegative = (string) ($theme['negativePrompt'] ?? '');
+                                            $tEnabled = !empty($theme['enabled']);
+                                            $tPreview = basename((string) ($theme['previewImage'] ?? ''));
+                                            $hasPreview = $tPreview !== '' && is_file($previewRootDir . '/' . $tPreview);
+                                            ?>
+                                            <tr class="border-b border-gray-200 hover:bg-gray-50 cursor-move" draggable="true" data-theme-id="<?= aiAdminEscape($tid) ?>">
+                                                <td class="py-3 pr-3 whitespace-nowrap">
+                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline">
+                                                        <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
+                                                        <input type="hidden" name="action" value="move_theme">
+                                                        <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
+                                                        <input type="hidden" name="direction" value="up">
+                                                        <button
+                                                            type="submit"
+                                                            aria-label="<?= aiAdminEscape($t('ai:move_up')) ?>"
+                                                            class="w-7 h-7 rounded border border-gray-300 text-gray-700 hover:bg-gray-200 disabled:opacity-40 cursor-pointer"
+                                                            <?= $idx === 0 ? 'disabled' : '' ?>
+                                                        ><i class="fa fa-arrow-up text-xs"></i></button>
+                                                    </form>
+                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline ml-1">
+                                                        <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
+                                                        <input type="hidden" name="action" value="move_theme">
+                                                        <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
+                                                        <input type="hidden" name="direction" value="down">
+                                                        <button
+                                                            type="submit"
+                                                            aria-label="<?= aiAdminEscape($t('ai:move_down')) ?>"
+                                                            class="w-7 h-7 rounded border border-gray-300 text-gray-700 hover:bg-gray-200 disabled:opacity-40 cursor-pointer"
+                                                            <?= $idx === count($themes) - 1 ? 'disabled' : '' ?>
+                                                        ><i class="fa fa-arrow-down text-xs"></i></button>
+                                                    </form>
+                                                </td>
+                                                <td class="py-3 pr-3">
+                                                    <button
+                                                        type="button"
+                                                        class="ai-theme-edit-btn cursor-pointer rounded focus:outline-none focus:ring-2 focus:ring-brand-1"
+                                                        title="<?= aiAdminEscape($t('ai:action_edit')) ?>"
+                                                        data-id="<?= aiAdminEscape($tid) ?>"
+                                                        data-name="<?= aiAdminEscape($tName) ?>"
+                                                        data-slug="<?= aiAdminEscape($tSlug) ?>"
+                                                        data-prompt="<?= aiAdminEscape($tPrompt) ?>"
+                                                        data-negative-prompt="<?= aiAdminEscape($tNegative) ?>"
+                                                        data-enabled="<?= $tEnabled ? '1' : '0' ?>"
+                                                        data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) : '' ?>"
+                                                    >
+                                                        <?php if ($hasPreview): ?>
+                                                            <img
+                                                                src="<?= aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) ?>"
+                                                                alt="<?= aiAdminEscape($tName) ?>"
+                                                                class="w-12 h-12 object-cover rounded border border-gray-300 hover:border-brand-1 transition"
+                                                            >
+                                                        <?php else: ?>
+                                                            <span class="inline-flex items-center justify-center w-12 h-12 rounded bg-gray-100 border border-gray-300 text-gray-400 text-xs hover:border-brand-1 transition">-</span>
+                                                        <?php endif; ?>
+                                                    </button>
+                                                </td>
+                                                <td class="py-3 pr-3 font-medium text-gray-900"><?= aiAdminEscape($tName) ?></td>
+                                                <td class="py-3 pr-3 font-mono text-xs text-gray-600"><?= aiAdminEscape($tSlug) ?></td>
+                                                <td class="py-3 pr-3">
+                                                    <input
+                                                        type="checkbox"
+                                                        class="ai-theme-toggle w-4 h-4 accent-brand-1 cursor-pointer"
+                                                        data-theme-id="<?= aiAdminEscape($tid) ?>"
+                                                        aria-label="<?= aiAdminEscape($t('ai:col_enabled') . ': ' . $tName) ?>"
+                                                        <?= $tEnabled ? 'checked' : '' ?>
+                                                    >
+                                                </td>
+                                                <td class="py-3 pr-3 text-right whitespace-nowrap space-x-1">
+                                                    <button
+                                                        type="button"
+                                                        class="ai-theme-edit-btn inline-flex items-center px-3 py-1 rounded-full border border-brand-1 text-brand-1 hover:bg-brand-1 hover:text-white transition text-xs font-semibold cursor-pointer"
+                                                        data-id="<?= aiAdminEscape($tid) ?>"
+                                                        data-name="<?= aiAdminEscape($tName) ?>"
+                                                        data-slug="<?= aiAdminEscape($tSlug) ?>"
+                                                        data-prompt="<?= aiAdminEscape($tPrompt) ?>"
+                                                        data-negative-prompt="<?= aiAdminEscape($tNegative) ?>"
+                                                        data-enabled="<?= $tEnabled ? '1' : '0' ?>"
+                                                        data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) : '' ?>"
+                                                    ><?= aiAdminEscape($t('ai:action_edit')) ?></button>
+                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline">
+                                                        <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
+                                                        <input type="hidden" name="action" value="duplicate_theme">
+                                                        <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
+                                                        <button
+                                                            type="submit"
+                                                            class="px-3 py-1 rounded-full border border-gray-400 text-gray-700 hover:bg-gray-200 transition text-xs font-semibold cursor-pointer"
+                                                        ><?= aiAdminEscape($t('ai:action_duplicate')) ?></button>
+                                                    </form>
+                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline" data-confirm="<?= aiAdminEscape($t('ai:confirm_delete_theme')) ?>">
+                                                        <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
+                                                        <input type="hidden" name="action" value="delete_theme">
+                                                        <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
+                                                        <button
+                                                            type="submit"
+                                                            class="px-3 py-1 rounded-full border border-red-500 text-red-600 hover:bg-red-500 hover:text-white transition text-xs font-semibold cursor-pointer"
+                                                        ><?= aiAdminEscape($t('ai:action_delete')) ?></button>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Theme Create / Edit Modal -->
+<div
+    id="ai-theme-modal"
+    class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 <?= $modalOpen ? '' : 'hidden' ?>"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ai-theme-modal-title"
+>
+    <div class="bg-white shadow-2xl rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-4">
+        <div class="flex items-center justify-between gap-4 border-b border-gray-200 pb-3">
+            <h2 id="ai-theme-modal-title" class="text-xl font-semibold text-brand-1">
+                <?= aiAdminEscape($isEditingTheme ? $t('ai:theme_edit_heading') : $t('ai:theme_new_heading')) ?>
+            </h2>
+            <button
+                type="button"
+                id="ai-theme-modal-close"
+                aria-label="<?= aiAdminEscape($t('ai:action_cancel')) ?>"
+                class="w-8 h-8 rounded-full border border-gray-300 text-gray-700 hover:bg-gray-100 cursor-pointer flex items-center justify-center"
+            ><i class="fa fa-times"></i></button>
+        </div>
+
+        <?php if ($modalOpen && $feedback !== null): ?>
+            <div role="status" class="p-3 rounded-lg border text-sm font-medium <?= $feedback['ok'] ? 'bg-green-100 border-green-400 text-green-900' : 'bg-red-100 border-red-400 text-red-900' ?>">
+                <?= aiAdminEscape($feedback['message']) ?>
+            </div>
+        <?php endif; ?>
+
+        <form id="ai-theme-form" method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
+            <input type="hidden" id="theme-id" name="id" value="<?= aiAdminEscape($themeForm['id'] ?? '') ?>">
+
+            <div id="theme-preview-wrapper" class="md:col-span-2 <?= $modalHasPreview ? '' : 'hidden' ?>">
+                <img
+                    id="theme-preview-image"
+                    src="<?= aiAdminEscape($modalPreviewUrl) ?>"
+                    alt="<?= aiAdminEscape($themeForm['name'] ?? '') ?>"
+                    class="w-full max-h-64 object-cover rounded-lg border border-gray-300 bg-gray-100"
+                >
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="theme-name"><?= aiAdminEscape($t('ai:theme_name')) ?></label>
+                <input
+                    id="theme-name"
+                    type="text"
+                    name="name"
+                    required
+                    maxlength="<?= AiSchema::NAME_MAX ?>"
+                    value="<?= aiAdminEscape($themeForm['name'] ?? '') ?>"
+                    class="w-full h-10 px-3 rounded border border-gray-300 bg-white text-gray-900 focus:outline-none focus:border-brand-1"
+                >
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="theme-slug"><?= aiAdminEscape($t('ai:theme_slug')) ?></label>
+                <input
+                    id="theme-slug"
+                    type="text"
+                    name="slug"
+                    required
+                    pattern="[a-z0-9][a-z0-9-]{0,63}"
+                    value="<?= aiAdminEscape($themeForm['slug'] ?? '') ?>"
+                    class="w-full h-10 px-3 rounded border border-gray-300 bg-white text-gray-900 font-mono text-sm focus:outline-none focus:border-brand-1"
+                >
+            </div>
+
+            <div class="md:col-span-2">
+                <div class="flex items-center justify-between mb-1">
+                    <label class="text-sm font-medium text-gray-700" for="theme-prompt"><?= aiAdminEscape($t('ai:theme_prompt')) ?></label>
+                    <span id="theme-prompt-counter" class="text-xs text-gray-500">0 / <?= AiSchema::PROMPT_MAX ?></span>
+                </div>
+                <textarea
+                    id="theme-prompt"
+                    name="prompt"
+                    rows="4"
+                    required
+                    maxlength="<?= AiSchema::PROMPT_MAX ?>"
+                    class="w-full px-3 py-2 rounded border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-brand-1"
+                ><?= aiAdminEscape($themeForm['prompt'] ?? '') ?></textarea>
+            </div>
+
+            <div class="md:col-span-2">
+                <div class="flex items-center justify-between mb-1">
+                    <label class="text-sm font-medium text-gray-700" for="theme-negative-prompt"><?= aiAdminEscape($t('ai:theme_negative_prompt')) ?></label>
+                    <span id="theme-negative-counter" class="text-xs text-gray-500">0 / <?= AiSchema::NEGATIVE_PROMPT_MAX ?></span>
+                </div>
+                <textarea
+                    id="theme-negative-prompt"
+                    name="negativePrompt"
+                    rows="2"
+                    maxlength="<?= AiSchema::NEGATIVE_PROMPT_MAX ?>"
+                    class="w-full px-3 py-2 rounded border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-brand-1"
+                ><?= aiAdminEscape($themeForm['negativePrompt'] ?? '') ?></textarea>
+            </div>
+
+            <div class="md:col-span-2">
+                <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+                    <input
+                        id="theme-enabled"
+                        type="checkbox"
+                        name="enabled"
+                        value="1"
+                        class="w-4 h-4 accent-brand-1"
+                        <?= !empty($themeForm['enabled']) ? 'checked' : '' ?>
+                    >
+                    <span><?= aiAdminEscape($t('ai:col_enabled')) ?></span>
+                </label>
+            </div>
+
+            <div class="md:col-span-2 flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-gray-200">
+                <button
+                    type="submit"
+                    name="action"
+                    value="save_theme"
+                    class="order-3 h-12 px-6 rounded-full bg-brand-1 text-white font-bold hover:opacity-90 transition cursor-pointer"
+                ><?= aiAdminEscape($t('ai:action_save')) ?></button>
+                <button
+                    type="submit"
+                    name="action"
+                    value="save_and_preview"
+                    id="ai-modal-generate-btn"
+                    class="order-2 h-12 px-5 rounded-full border-2 border-green-600 text-green-700 font-bold hover:bg-green-600 hover:text-white transition cursor-pointer"
+                ><?= aiAdminEscape($t('ai:action_generate_preview')) ?></button>
+                <button
+                    type="button"
+                    id="ai-theme-modal-cancel"
+                    class="order-1 <?= aiAdminEscape($secondaryBtnClasses) ?>"
+                ><?= aiAdminEscape($t('ai:action_cancel')) ?></button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php include PathUtility::getAbsolutePath('admin/components/footer.admin.php'); ?>

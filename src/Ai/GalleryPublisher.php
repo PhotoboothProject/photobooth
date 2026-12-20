@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Photobooth\Ai;
+
+use GdImage;
+use Photobooth\Collage;
+use Photobooth\Enum\FolderEnum;
+use Photobooth\Image;
+use Photobooth\Service\ConfigurationService;
+use Photobooth\Service\DatabaseManagerService;
+use Photobooth\Utility\ImageUtility;
+use Photobooth\Utility\PathUtility;
+
+/**
+ * Registers an AI result as a normal gallery image (images, thumbs, database), so QR, print and mail work unchanged.
+ */
+final class GalleryPublisher
+{
+    /**
+     * @param array<string, mixed> $theme
+     * @return string|null File name inside the images folder, or null on failure.
+     */
+    public static function publish(string $aiFile, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle = 'photo'): ?string
+    {
+        $config = ConfigurationService::getInstance()->getConfiguration();
+        $raw = @file_get_contents($aiFile);
+        $image = $raw === false ? false : @imagecreatefromstring($raw);
+        if (!$image instanceof GdImage) {
+            return null;
+        }
+
+        $slug = preg_replace('/[^a-z0-9-]/', '', strtolower((string) ($theme['slug'] ?? $theme['id'] ?? 'theme'))) ?: 'theme';
+        $name = pathinfo($sourceFile, PATHINFO_FILENAME) . '_ai_' . $slug . '.jpg';
+        $target = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $name;
+        $thumb = FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR . $name;
+        $existed = is_file($target);
+
+        $handler = new Image();
+        $isCollage = $sourceStyle === 'collage';
+        $shouldApplyFrame = $isCollage
+            ? ($config['collage']['take_frame'] ?? 'off') === 'once'
+            : !empty($config['picture']['take_frame']);
+        $frame = trim((string) ($isCollage ? ($config['collage']['frame'] ?? '') : ($config['picture']['frame'] ?? '')));
+        if ($applyFrame && $shouldApplyFrame && $frame !== '') {
+            $resolvedFrame = self::resolveFramePath($frame);
+            if ($resolvedFrame !== null) {
+                $handler->framePath = $resolvedFrame;
+                $handler->frameExtend = !$isCollage && (bool) $config['picture']['extend_by_frame'];
+                if ($handler->frameExtend) {
+                    $handler->frameExtendLeft = (int) $config['picture']['frame_left_percentage'];
+                    $handler->frameExtendRight = (int) $config['picture']['frame_right_percentage'];
+                    $handler->frameExtendBottom = (int) $config['picture']['frame_bottom_percentage'];
+                    $handler->frameExtendTop = (int) $config['picture']['frame_top_percentage'];
+                }
+                $image = $handler->applyFrame($image);
+            }
+        }
+
+        $handler->jpegQuality = (int) $config['jpeg_quality']['image'];
+        if (!$handler->saveJpeg($image, $target)) {
+            return null;
+        }
+        $permissions = (string) ($config['picture']['permissions'] ?? '');
+        if ($permissions !== '') {
+            @chmod($target, (int) octdec($permissions));
+        }
+        $thumbResource = $handler->resizeImage($image, (int) substr((string) $config['picture']['thumb_size'], 0, -2));
+        if ($thumbResource instanceof GdImage) {
+            $handler->jpegQuality = (int) $config['jpeg_quality']['thumb'];
+            $handler->saveJpeg($thumbResource, $thumb);
+        }
+
+        if (!$existed && !empty($config['database']['enabled'])) {
+            DatabaseManagerService::getInstance()->appendContentToDB($name);
+        }
+
+        return $name;
+    }
+
+    /**
+     * Assembles transformed single collage photos using the configured Photobooth collage layout.
+     *
+     * @param list<string> $transformedPaths
+     */
+    public static function assembleCollage(array $transformedPaths, string $destPath, bool $applyFrame): bool
+    {
+        $config = ConfigurationService::getInstance()->getConfiguration();
+        if (!$applyFrame) {
+            $config['collage']['take_frame'] = 'off';
+        } elseif (trim((string) ($config['collage']['frame'] ?? '')) !== '') {
+            $resolved = self::resolveFramePath(trim((string) $config['collage']['frame']));
+            if ($resolved !== null) {
+                $config['collage']['frame'] = $resolved;
+            }
+        }
+
+        return Collage::createCollage($config, $transformedPaths, $destPath);
+    }
+
+    /**
+     * Resolves a configured frame path for CLI/worker context (including api/randomImg.php?dir=...).
+     */
+    private static function resolveFramePath(string $frame): ?string
+    {
+        if (str_contains($frame, 'api/randomImg.php')) {
+            $query = parse_url($frame, PHP_URL_QUERY);
+            $params = [];
+            if (is_string($query)) {
+                parse_str($query, $params);
+            }
+            $dir = 'demoframes';
+            if (isset($params['dir']) && is_string($params['dir']) && $params['dir'] !== '') {
+                $normalized = str_replace('\\', '/', $params['dir']);
+                $segments = explode('/', $normalized);
+                if (in_array('..', $segments, true)) {
+                    return null;
+                }
+                $candidate = trim($normalized, '/');
+                if (
+                    str_starts_with($candidate, 'private/')
+                    || str_starts_with($candidate, 'resources/')
+                    || str_starts_with($candidate, 'data/')
+                    || $candidate === 'demoframes'
+                ) {
+                    $dir = $candidate;
+                }
+            }
+            try {
+                $resolved = ImageUtility::getRandomImageFromPath($dir);
+            } catch (\Throwable) {
+                return null;
+            }
+
+            return $resolved !== '' && is_file($resolved) ? $resolved : null;
+        }
+
+        if (PathUtility::isUrl($frame)) {
+            return (new UrlGuard())->check($frame) === null ? $frame : null;
+        }
+
+        $abs = PathUtility::getAbsolutePath($frame);
+
+        return is_file($abs) ? $abs : null;
+    }
+}

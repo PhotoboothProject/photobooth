@@ -124,7 +124,7 @@ const photoBooth = (function () {
         loaderButtonBar.empty();
         loaderMessage.empty();
         loaderMessage.removeClass('stage-message--error');
-        resultPage.removeAttr('style data-img');
+        resultPage.removeAttr('style data-img data-style');
         resultPage.removeClass('stage--active');
         gallery.removeClass('gallery--open');
         gallery.find('.gallery__inner').hide();
@@ -1285,10 +1285,10 @@ const photoBooth = (function () {
         body.appendChild(text);
     };
 
-    api.renderPic = function (filename, files) {
+    api.renderPic = function (filename, files, options = {}) {
         api.filename = filename;
 
-        if (config.print.auto && config.filters.enabled === false) {
+        if (config.print.auto && config.filters.enabled === false && !options.skipAutoPrint) {
             setTimeout(function () {
                 photoboothTools.printImage(filename, 1, () => {
                     remoteBuzzerClient.inProgress(false);
@@ -1360,6 +1360,7 @@ const photoBooth = (function () {
                 '--stage-background-image': `url(${imageUrl})`
             });
             resultPage.attr('data-img', filename);
+            resultPage.attr('data-style', api.photoStyle || '');
             resultPage.addClass('stage--active');
 
             loader.removeClass('stage--active showBackgroundImage');
@@ -1392,7 +1393,7 @@ const photoBooth = (function () {
                 }
             }
 
-            if (!filternav.hasClass('sidenav--open')) {
+            if (!$('.sidenav.sidenav--open').length && !$('#aiThemeModal:not(.is-hidden)').length) {
                 rotaryController.focusSet(resultPage);
             }
 
@@ -1417,7 +1418,7 @@ const photoBooth = (function () {
             photoboothPreview.startVideo(CameraDisplayMode.INIT);
         }
 
-        if (config.commands.post_photo) {
+        if (config.commands.post_photo && !options.skipPostCommand) {
             api.shellCommand('post-command', filename);
         }
 
@@ -1582,7 +1583,7 @@ const photoBooth = (function () {
             photoboothTools.console.logDev('Ignoring filter click: processing in progress.');
             return;
         }
-        $('.sidenav').find('.sidenav-list-item--active').removeClass('sidenav-list-item--active');
+        filternav.find('.sidenav-list-item--active').removeClass('sidenav-list-item--active');
         $(this).addClass('sidenav-list-item--active');
 
         imgFilter = $(this).data('filter');

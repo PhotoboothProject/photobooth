@@ -117,6 +117,254 @@ $(function () {
         return false;
     });
 
+    $('#ai-manager').on('click', function (ev) {
+        ev.preventDefault();
+        window.open('../admin/ai/');
+
+        return false;
+    });
+
+    // Enhance ai[model] box with inline icon refresh button + real <select> dropdown
+    const aiModelInput = document.querySelector('input[name="ai[model]"]');
+    if (aiModelInput && aiModelInput.parentElement) {
+        const box = aiModelInput.parentElement;
+        const labelText = (typeof photoboothTools !== 'undefined' && photoboothTools.translations && photoboothTools.translations['ai:ai_load_models']) || 'Modelle laden';
+
+        const fieldRow = document.createElement('div');
+        fieldRow.className = 'flex items-center gap-2 w-full mt-auto';
+
+        const select = document.createElement('select');
+        select.id = 'ai-model-select';
+        select.className = 'hidden flex-1 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm';
+
+        aiModelInput.classList.add('flex-1', 'min-w-0');
+        aiModelInput.classList.remove('mt-auto');
+
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.id = 'ai-load-models';
+        loadBtn.title = labelText;
+        loadBtn.setAttribute('aria-label', labelText);
+        loadBtn.className = 'shrink-0 w-10 h-10 rounded-md border-2 border-brand-1 text-brand-1 flex items-center justify-center hover:bg-brand-1 hover:text-white transition cursor-pointer';
+        loadBtn.innerHTML = '<i class="fa fa-sync" aria-hidden="true"></i>';
+
+        const loadIcon = loadBtn.querySelector('i');
+
+        fieldRow.appendChild(aiModelInput);
+        fieldRow.appendChild(select);
+        fieldRow.appendChild(loadBtn);
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'mt-1 flex items-center justify-between gap-2 min-h-[1rem]';
+
+        const status = document.createElement('span');
+        status.className = 'text-xs text-gray-600';
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'hidden text-xs text-gray-600 underline cursor-pointer shrink-0';
+        toggleBtn.textContent = 'Freitext';
+
+        metaRow.appendChild(status);
+        metaRow.appendChild(toggleBtn);
+        box.appendChild(fieldRow);
+        box.appendChild(metaRow);
+
+        function useDropdown(active) {
+            select.classList.toggle('hidden', !active);
+            aiModelInput.classList.toggle('hidden', active);
+            toggleBtn.classList.toggle('hidden', !select.options.length);
+            toggleBtn.textContent = active ? 'Freitext' : 'Dropdown';
+        }
+
+        select.addEventListener('change', () => {
+            aiModelInput.value = select.value;
+            aiModelInput.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+
+        toggleBtn.addEventListener('click', () => {
+            const showingDropdown = !select.classList.contains('hidden');
+            useDropdown(!showingDropdown);
+        });
+
+        const providerSelect = document.querySelector('select[name="ai[provider]"]');
+        const baseUrlInput = document.querySelector('input[name="ai[base_url]"]');
+        const isImageModel = (id) => /image|imagen|gpt-image|dall/i.test(id);
+
+        const normalizeBaseUrl = (val) => String(val || '').trim().replace(/\/+$/, '');
+        let cachedModels = [];
+        let cachedProvider = aiModelInput.dataset.cachedModelsProvider || '';
+        let cachedBaseUrl = normalizeBaseUrl(aiModelInput.dataset.cachedModelsBaseUrl);
+        try {
+            const parsed = JSON.parse(aiModelInput.dataset.cachedModels || '[]');
+            if (Array.isArray(parsed)) {
+                cachedModels = parsed.map((id) => String(id)).filter(Boolean);
+            }
+        } catch {
+            cachedModels = [];
+        }
+
+        function readCache() {
+            const driver = providerSelect ? String(providerSelect.value || '') : '';
+            const baseUrl = baseUrlInput ? normalizeBaseUrl(baseUrlInput.value) : '';
+            if (cachedModels.length > 0 && cachedProvider === driver && cachedBaseUrl === baseUrl) {
+                return cachedModels;
+            }
+            return null;
+        }
+
+        function writeCache(ids, driver, baseUrl) {
+            cachedModels = ids;
+            cachedProvider = String(driver || '');
+            cachedBaseUrl = normalizeBaseUrl(baseUrl);
+            aiModelInput.dataset.cachedModels = JSON.stringify(cachedModels);
+            aiModelInput.dataset.cachedModelsProvider = cachedProvider;
+            aiModelInput.dataset.cachedModelsBaseUrl = cachedBaseUrl;
+        }
+
+        function populateModels(ids, fromCache) {
+            const imageIds = ids.filter(isImageModel);
+            const otherIds = ids.filter((id) => !isImageModel(id));
+            const currentVal = aiModelInput.value.trim();
+
+            select.innerHTML = '';
+            if (imageIds.length > 0) {
+                const grp = document.createElement('optgroup');
+                grp.label = 'Bild-Modelle';
+                imageIds.forEach((id) => {
+                    const opt = document.createElement('option');
+                    opt.value = id;
+                    opt.textContent = id;
+                    grp.appendChild(opt);
+                });
+                select.appendChild(grp);
+            }
+            if (otherIds.length > 0) {
+                const grp = document.createElement('optgroup');
+                grp.label = 'Weitere Modelle';
+                otherIds.forEach((id) => {
+                    const opt = document.createElement('option');
+                    opt.value = id;
+                    opt.textContent = id;
+                    grp.appendChild(opt);
+                });
+                select.appendChild(grp);
+            }
+
+            if (currentVal && ids.includes(currentVal)) {
+                select.value = currentVal;
+                useDropdown(true);
+            } else if (!fromCache && !currentVal && imageIds.length > 0) {
+                select.value = imageIds[0];
+                aiModelInput.value = imageIds[0];
+                aiModelInput.dispatchEvent(new Event('change', { bubbles: true }));
+                useDropdown(true);
+            } else if (!fromCache && !currentVal && select.options.length > 0) {
+                aiModelInput.value = select.value;
+                aiModelInput.dispatchEvent(new Event('change', { bubbles: true }));
+                useDropdown(true);
+            } else if (!fromCache) {
+                useDropdown(true);
+            } else {
+                useDropdown(!currentVal);
+            }
+
+            status.textContent = ids.length + ' Modelle' + (fromCache ? ' (zwischengespeichert)' : ' geladen') + (imageIds.length ? ' (' + imageIds.length + ' Bild-Modelle)' : '');
+            status.className = fromCache ? 'text-xs text-gray-600' : 'text-xs text-green-700';
+        }
+
+        function restoreFromCache() {
+            const cached = readCache();
+            if (cached) {
+                populateModels(cached, true);
+            } else {
+                select.innerHTML = '';
+                useDropdown(false);
+                status.textContent = '';
+            }
+        }
+
+        if (providerSelect) {
+            providerSelect.addEventListener('change', restoreFromCache);
+        }
+        if (baseUrlInput) {
+            baseUrlInput.addEventListener('change', restoreFromCache);
+        }
+        restoreFromCache();
+
+        loadBtn.addEventListener('click', async (ev) => {
+            ev.preventDefault();
+            const driver = $('select[name="ai[provider]"]').val() || '';
+            const baseUrl = $('input[name="ai[base_url]"]').val() || '';
+            if (!driver) {
+                return;
+            }
+            loadBtn.disabled = true;
+            if (loadIcon) {
+                loadIcon.classList.add('fa-spin');
+            }
+            status.textContent = '';
+            status.className = 'text-xs text-gray-600';
+            try {
+                const payload = {
+                    action: 'list_models',
+                    driver: String(driver),
+                    baseUrl: String(baseUrl),
+                };
+                if (typeof csrf !== 'undefined') {
+                    payload.csrf = csrf.token;
+                }
+                const headers = { 'Content-Type': 'application/json' };
+                if (typeof csrf !== 'undefined') {
+                    headers['X-CSRF-Token'] = csrf.token;
+                }
+                const apiUrl =
+                    typeof environment !== 'undefined' && environment && environment.publicFolders && environment.publicFolders.api
+                        ? String(environment.publicFolders.api).replace(/\/+$/, '') + '/ai/admin.php'
+                        : '../api/ai/admin.php';
+                const res = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify(payload),
+                });
+                if (!res.ok) {
+                    status.textContent = 'HTTP ' + res.status;
+                    status.className = 'text-xs text-red-600';
+                    return;
+                }
+                const data = await res.json();
+                if (!data || !data.ok || !Array.isArray(data.models) || data.models.length === 0) {
+                    status.textContent = (data && data.message) || 'Keine Modelle erhalten.';
+                    status.className = 'text-xs text-red-600';
+                    return;
+                }
+
+                const ids = data.models
+                    .map((m) => String(m && m.id ? m.id : m))
+                    .filter(Boolean);
+                writeCache(ids, driver, baseUrl);
+                if (typeof data.configurationRevision === 'string' && data.configurationRevision !== '') {
+                    const revInput = document.querySelector('input[name="configuration_revision"]');
+                    if (revInput) {
+                        revInput.value = data.configurationRevision;
+                    }
+                }
+                populateModels(ids, false);
+                if (typeof data.budgetSummary === 'string' && data.budgetSummary !== '') {
+                    status.textContent += ' · ' + data.budgetSummary;
+                }
+            } catch {
+                status.textContent = 'Modelle konnten nicht geladen werden.';
+                status.className = 'text-xs text-red-600';
+            } finally {
+                loadBtn.disabled = false;
+                if (loadIcon) {
+                    loadIcon.classList.remove('fa-spin');
+                }
+            }
+        });
+    }
+
     $('#test-connection').on('click', function (e) {
         e.preventDefault();
         const elem = $(this);
