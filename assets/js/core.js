@@ -1288,7 +1288,16 @@ const photoBooth = (function () {
     api.renderPic = function (filename, files, options = {}) {
         api.filename = filename;
 
-        if (config.print.auto && config.filters.enabled === false && !options.skipAutoPrint) {
+        const aiBar = document.querySelector('[data-ai-theme-bar]');
+        const aiAutoForStyle =
+            aiBar !== null &&
+            aiBar.getAttribute('data-auto-apply') === '1' &&
+            ((api.photoStyle === 'collage' && aiBar.getAttribute('data-enable-collage') === '1') ||
+                ((api.photoStyle === '' || api.photoStyle === 'photo') &&
+                    aiBar.getAttribute('data-enable-picture') !== '0'));
+        const deferAutoPrintForAi = !options.fromAi && aiAutoForStyle && !photoboothTools.isVideoFile(filename);
+
+        if (config.print.auto && config.filters.enabled === false && !options.skipAutoPrint && !deferAutoPrintForAi) {
             setTimeout(function () {
                 photoboothTools.printImage(filename, 1, () => {
                     remoteBuzzerClient.inProgress(false);

@@ -1591,6 +1591,13 @@ return [
             'placeholder' => '0',
             'value' => $config['ai']['max_jobs_per_event'] ?? 0,
         ],
+        'ai_auto_apply' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'ai[auto_apply]',
+            'data-theme-field' => 'true',
+            'value' => $config['ai']['auto_apply'] ?? false,
+        ],
         'ai_active_themes' => [
             'view' => 'basic',
             'type' => 'multi-select',

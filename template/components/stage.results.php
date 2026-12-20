@@ -16,9 +16,16 @@ $languageService = LanguageService::getInstance();
 $esc = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
 if ($aiUiVisible) {
+    $aiActiveThemes = array_values(array_filter(
+        is_array($config['ai']['active_themes'] ?? null) ? $config['ai']['active_themes'] : [],
+        static fn (mixed $v): bool => is_string($v) && trim($v) !== ''
+    ));
+    $aiAutoApply = !empty($config['ai']['auto_apply']) && count($aiActiveThemes) === 1;
     $dataAttrs = [
         'data-enable-picture' => $aiEnablePicture ? '1' : '0',
         'data-enable-collage' => $aiEnableCollage ? '1' : '0',
+        'data-auto-apply' => $aiAutoApply ? '1' : '0',
+        'data-auto-theme-id' => $aiAutoApply ? trim($aiActiveThemes[0]) : '',
         'data-previews-url' => PathUtility::getPublicPath('data/ai/previews'),
         'data-label-loading' => $languageService->translate('ai:status_loading'),
         'data-label-queued' => $languageService->translate('ai:status_queued'),

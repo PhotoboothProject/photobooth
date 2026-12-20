@@ -16,6 +16,7 @@ Open **Admin Panel -> AI** (directly after *Magic Greenscreen*) to configure the
 | `enable_picture` | Shows the AI button on single photo results (default: enabled, event-scoped). |
 | `enable_collage` | Shows the AI button on collage results (default: disabled, event-scoped). |
 | `apply_frame_to_result` | Applies the configured frame to the AI result (event-scoped). |
+| `auto_apply` | Automatically applies the selected AI theme after every capture (requires exactly 1 active theme in `active_themes`, event-scoped). When auto-print (`print[auto]`) is enabled, the finished AI result is printed instead of the original; on error, cancel, timeout, or fallback no auto-print is triggered. |
 | `active_themes` | Multi-select of themes offered in the kiosk. Leave empty to show all enabled themes (event-scoped). |
 | `provider` | Active provider: `gemini`, `openrouter`, `openai`, `openai_compatible`, `replicate`, `comfyui`, or `dry_run`. |
 | `api_key` | Masked API key stored in `config/my.config.inc.php`. An explicit `PHOTOBOOTH_AI_API_KEY` environment variable overrides the config value. |

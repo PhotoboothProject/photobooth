@@ -507,6 +507,51 @@ $(function () {
         }
     }
 
+    // Enforce single active AI theme when ai[auto_apply] is enabled
+    const aiAutoApplyCheckbox = document.querySelector('input[name="ai[auto_apply]"]');
+    const aiActiveThemesSelect = document.querySelector('select[name="ai[active_themes][]"]');
+    if (aiAutoApplyCheckbox && aiActiveThemesSelect) {
+        const hintText =
+            (typeof photoboothTools !== 'undefined' &&
+                typeof photoboothTools.getTranslation === 'function' &&
+                photoboothTools.getTranslation('ai:auto_apply_single_theme_required')) ||
+            'Bei aktiviertem Auto-KI muss genau 1 aktives Theme ausgewählt sein.';
+        const hintEl = document.createElement('span');
+        hintEl.className = 'text-xs text-gray-600 mt-1 hidden';
+        hintEl.textContent = hintText;
+        aiActiveThemesSelect.insertAdjacentElement('afterend', hintEl);
+
+        const getSelectedValues = () =>
+            Array.from(aiActiveThemesSelect.selectedOptions)
+                .map((opt) => opt.value)
+                .filter((val) => val !== '');
+
+        const keepSingleSelection = (keepValue) => {
+            Array.from(aiActiveThemesSelect.options).forEach((opt) => {
+                opt.selected = opt.value === keepValue;
+            });
+        };
+
+        let prevSelected = getSelectedValues();
+
+        const syncAutoApplyState = (preferNew) => {
+            const isAuto = Boolean(aiAutoApplyCheckbox.checked);
+            hintEl.classList.toggle('hidden', !isAuto);
+            const current = getSelectedValues();
+            if (isAuto && current.length > 1) {
+                const keepValue = preferNew
+                    ? current.find((val) => !prevSelected.includes(val)) || current[0]
+                    : current[0];
+                keepSingleSelection(keepValue);
+            }
+            prevSelected = getSelectedValues();
+        };
+
+        aiAutoApplyCheckbox.addEventListener('change', () => syncAutoApplyState(false));
+        aiActiveThemesSelect.addEventListener('change', () => syncAutoApplyState(true));
+        syncAutoApplyState(false);
+    }
+
     $('#test-connection').on('click', function (e) {
         e.preventDefault();
         const elem = $(this);

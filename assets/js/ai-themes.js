@@ -31,6 +31,9 @@
     let currentStyle = '';
     let enablePicture = true;
     let enableCollage = false;
+    let autoApply = false;
+    let autoThemeId = '';
+    const autoTriggeredOriginals = new Set();
     let configuredTimeoutSec = 40;
     let activeThemeId = null;
     let activeJobId = null;
@@ -180,12 +183,16 @@
         });
     }
 
-    function renderResultPic(filename) {
+    function renderResultPic(filename, renderOptions = {}) {
         if (!filename) {
             return;
         }
         if (typeof photoBooth !== 'undefined' && typeof photoBooth.renderPic === 'function') {
-            photoBooth.renderPic(filename, [filename], { skipAutoPrint: true, skipPostCommand: true });
+            photoBooth.renderPic(filename, [filename], {
+                skipAutoPrint: renderOptions.allowAutoPrint ? false : true,
+                skipPostCommand: true,
+                fromAi: Boolean(renderOptions.fromAi),
+            });
         }
     }
 
@@ -425,7 +432,7 @@
         return { status: 'timeout' };
     }
 
-    function finishWithOutput(originalFile, themeId, job) {
+    function finishWithOutput(originalFile, themeId, job, autoTriggered = false) {
         const outputFile = job && job.outputFile ? String(job.outputFile) : '';
         if (!outputFile) {
             setStatus(getLabel('error', ''), true);
@@ -435,7 +442,10 @@
         getCacheForOriginal(originalFile).set(themeId, outputFile);
         activeThemeId = themeId;
         updateActiveCardHighlight();
-        renderResultPic(outputFile);
+        renderResultPic(outputFile, {
+            allowAutoPrint: Boolean(autoTriggered) && job.status === 'completed',
+            fromAi: true,
+        });
         if (job.status === 'fallback') {
             setStatus(getLabel('fallback', ''), false);
         } else {
@@ -444,7 +454,8 @@
         updateKeepButton();
     }
 
-    async function selectTheme(themeId) {
+    async function selectTheme(themeId, options = {}) {
+        const autoTriggered = Boolean(options && options.autoTriggered);
         if (!currentOriginal) {
             return;
         }
@@ -513,7 +524,7 @@
 
         if (job.status === 'completed' || job.status === 'fallback') {
             setProgressVisible(false);
-            finishWithOutput(originalFile, themeId, job);
+            finishWithOutput(originalFile, themeId, job, autoTriggered);
             return;
         }
 
@@ -530,7 +541,7 @@
         setProgressVisible(false);
 
         if (finalJob.status === 'completed' || finalJob.status === 'fallback') {
-            finishWithOutput(originalFile, themeId, finalJob);
+            finishWithOutput(originalFile, themeId, finalJob, autoTriggered);
         } else if (finalJob.status === 'canceled') {
             setStatus(getLabel('canceled', ''), false);
         } else if (finalJob.status === 'timeout') {
@@ -602,6 +613,11 @@
             setPickerOpen(false);
             setStatus('', false);
             updateActiveCardHighlight();
+            if (autoApply && autoThemeId !== '' && !autoTriggeredOriginals.has(imgName)) {
+                autoTriggeredOriginals.add(imgName);
+                selectTheme(autoThemeId, { autoTriggered: true });
+                return;
+            }
         }
         updateKeepButton();
     }
@@ -676,6 +692,8 @@
         previewsUrl = barEl.getAttribute('data-previews-url') || '';
         enablePicture = barEl.getAttribute('data-enable-picture') !== '0';
         enableCollage = barEl.getAttribute('data-enable-collage') === '1';
+        autoApply = barEl.getAttribute('data-auto-apply') === '1';
+        autoThemeId = (barEl.getAttribute('data-auto-theme-id') || '').trim();
         configuredTimeoutSec = Math.max(1, parseInt(barEl.getAttribute('data-timeout-seconds') || '40', 10) || 40);
         openBtn = stageEl.querySelector('[data-ai-open-picker]');
         keepBtn = stageEl.querySelector('[data-ai-keep-original]');
