@@ -183,21 +183,21 @@ try {
             prompt: PromptExpander::expand((string) ($theme['prompt'] ?? '')),
             negativePrompt: PromptExpander::expand((string) ($theme['negativePrompt'] ?? '')),
             timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
-            providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
+            providerOptions: ['aiOutputDir' => ''],
         );
         $result = AiRuntime::registry()->get($profile['driver'])->transform($job, $profile);
-        $outputPath = $result->outputImagePath;
-        if (!$result->ok || $outputPath === null || !is_file($outputPath)) {
+        $rawBytes = $result->outputImageBytes;
+        if (!$result->ok || $rawBytes === null || $rawBytes === '') {
             $responseStatus = 422;
             $responsePayload = ['ok' => false, 'errorCode' => $result->errorCode ?? 'ERROR', 'message' => (string) ($result->errorMessage ?? '')];
         } else {
-            $mime = (new finfo(FILEINFO_MIME_TYPE))->file($outputPath);
+            $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($rawBytes);
             if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
                 $responseStatus = 422;
                 $responsePayload = ['ok' => false, 'errorCode' => 'UNSUPPORTED_MIME'];
             } else {
                 AiRuntime::incrementUsage();
-                $responseBytes = (string) file_get_contents($outputPath);
+                $responseBytes = $rawBytes;
                 $responseMime = $mime;
                 if ($style === 'photo') {
                     $gdImage = @imagecreatefromstring($responseBytes);

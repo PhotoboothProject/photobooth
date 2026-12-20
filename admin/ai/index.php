@@ -209,7 +209,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     prompt: PromptExpander::expand((string) ($targetTheme['prompt'] ?? '')),
                     negativePrompt: PromptExpander::expand((string) ($targetTheme['negativePrompt'] ?? '')),
                     timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
-                    providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
+                    providerOptions: ['aiOutputDir' => ''],
                 );
                 try {
                     $result = $adapter->transform($job, $profileForCall);
@@ -218,7 +218,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                         @unlink($normalizedPath);
                     }
                 }
-                if (!$result->ok || $result->outputImagePath === null || !is_file($result->outputImagePath)) {
+                $bytes = $result->outputImageBytes;
+                if (!$result->ok || $bytes === null || $bytes === '') {
                     $feedback = [
                         'ok' => false,
                         'message' => $t('ai:error_preview_generate') . ' (' . ($result->errorCode ?? 'ERROR') . ($result->errorMessage ? ': ' . $result->errorMessage : '') . ')',
@@ -227,28 +228,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 } else {
                     $previewDir = FolderEnum::PRIVATE->absolute() . '/ai/previews';
                     $finfo = new finfo(FILEINFO_MIME_TYPE);
-                    $mime = $finfo->file($result->outputImagePath);
+                    $mime = $finfo->buffer($bytes);
                     if (!is_string($mime) || !isset(AI_ALLOWED_PREVIEW_MIMES[$mime])) {
-                        @unlink($result->outputImagePath);
                         $feedback = ['ok' => false, 'message' => $t('ai:error_preview_invalid')];
                         $editTheme = $targetTheme;
                     } elseif (!is_dir($previewDir) && !mkdir($previewDir, 0775, true) && !is_dir($previewDir)) {
-                        @unlink($result->outputImagePath);
                         $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate')];
                         $editTheme = $targetTheme;
                     } else {
                         $ext = AI_ALLOWED_PREVIEW_MIMES[$mime];
                         $newFilename = bin2hex(random_bytes(8)) . '.' . $ext;
                         $destPath = $previewDir . '/' . $newFilename;
-                        if (!copy($result->outputImagePath, $destPath)) {
-                            @unlink($result->outputImagePath);
+                        if (file_put_contents($destPath, $bytes) === false) {
                             $feedback = ['ok' => false, 'message' => $t('ai:error_preview_generate')];
                             $editTheme = $targetTheme;
                         } else {
                             $oldPreview = basename((string) ($targetTheme['previewImage'] ?? ''));
                             $targetTheme['previewImage'] = $newFilename;
                             $saveErrors = $configStore->saveTheme($targetTheme);
-                            @unlink($result->outputImagePath);
                             if ($saveErrors !== []) {
                                 @unlink($destPath);
                                 $feedback = ['ok' => false, 'message' => $t('ai:error_validation') . ' ' . aiAdminFormatErrors($saveErrors)];

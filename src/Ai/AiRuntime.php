@@ -205,7 +205,7 @@ final class AiRuntime
                 prompt: PromptExpander::expand((string) ($theme['prompt'] ?? '')),
                 negativePrompt: PromptExpander::expand((string) ($theme['negativePrompt'] ?? '')),
                 timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
-                providerOptions: ['aiOutputDir' => sys_get_temp_dir()],
+                providerOptions: ['aiOutputDir' => ''],
             );
             try {
                 $result = $adapter->transform($job, $profileForCall);
@@ -214,33 +214,26 @@ final class AiRuntime
                     @unlink($normalizedPath);
                 }
             }
-            if (!$result->ok || $result->outputImagePath === null || !is_file($result->outputImagePath)) {
+            $bytes = $result->outputImageBytes;
+            if (!$result->ok || $bytes === null || $bytes === '') {
                 return ['ok' => false, 'message' => ($result->errorCode ?? 'ERROR') . ($result->errorMessage ? ': ' . $result->errorMessage : '')];
             }
 
             $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
             $finfo = new \finfo(FILEINFO_MIME_TYPE);
-            $mime = $finfo->file($result->outputImagePath);
+            $mime = $finfo->buffer($bytes);
             if (!is_string($mime) || !isset($allowed[$mime])) {
-                @unlink($result->outputImagePath);
-
                 return ['ok' => false, 'message' => 'Unsupported preview image MIME type.'];
             }
 
             $previewDir = FolderEnum::PRIVATE->absolute() . '/ai/previews';
             if (!is_dir($previewDir) && !@mkdir($previewDir, 0o775, true) && !is_dir($previewDir)) {
-                @unlink($result->outputImagePath);
-
                 return ['ok' => false, 'message' => 'Preview directory could not be created.'];
             }
             $fileName = bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
             $destPath = $previewDir . '/' . $fileName;
-            if (!@rename($result->outputImagePath, $destPath)) {
-                $copied = @copy($result->outputImagePath, $destPath);
-                @unlink($result->outputImagePath);
-                if (!$copied) {
-                    return ['ok' => false, 'message' => 'Preview image could not be saved.'];
-                }
+            if (file_put_contents($destPath, $bytes) === false) {
+                return ['ok' => false, 'message' => 'Preview image could not be saved.'];
             }
 
             $oldPreview = basename((string) ($theme['previewImage'] ?? ''));
