@@ -52,6 +52,14 @@ foreach ($paths as $path) {
             $filesToDelete[] = basename($matchedFile);
         }
     }
+    if (preg_match('/^(.+)_ai_([a-z0-9-]+)$/', $fileBaseName, $aiMatch) === 1) {
+        $aiMatches = glob($path . DIRECTORY_SEPARATOR . $aiMatch[1] . '-*_ai_' . $aiMatch[2] . '.jpg');
+        if ($aiMatches !== false) {
+            foreach ($aiMatches as $matchedFile) {
+                $filesToDelete[] = basename($matchedFile);
+            }
+        }
+    }
 }
 
 $filesToDelete = array_values(array_unique($filesToDelete));
