@@ -153,7 +153,17 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
         }
 
         [$outMime, $outExt] = AdapterHelper::detectMimeAndExtension($imageBytes, $hint);
-        $outDir = AdapterHelper::resolveOutputDir($job, $providerConfig);
+        $outDir = AdapterHelper::explicitOutputDir($job, $providerConfig);
+        if ($outDir === '') {
+            return new AiResult(
+                ok: true,
+                status: 'completed',
+                mimeType: $outMime,
+                usedProviderId: $providerId,
+                durationMs: AdapterHelper::elapsedMs($start),
+                outputImageBytes: $imageBytes,
+            );
+        }
         if (!is_dir($outDir) && !mkdir($outDir, 0o775, true) && !is_dir($outDir)) {
             return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Failed to create AI output directory.');
         }

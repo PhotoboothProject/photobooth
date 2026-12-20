@@ -165,16 +165,35 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
             return $this->fail($providerId, $start, 'PROVIDER_ERROR', $msg);
         }
 
-        $outputDir = AdapterHelper::resolveOutputDir($job, $providerConfig);
-        if (!is_dir($outputDir) && !mkdir($outputDir, 0o775, true) && !is_dir($outputDir)) {
-            return AdapterHelper::fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to create AI output directory.');
-        }
-
         $decodedBytes = base64_decode($outBase64, true);
         if ($decodedBytes === false || $decodedBytes === '') {
             return AdapterHelper::fail($providerId, $start, 'PROVIDER_ERROR', 'Gemini returned invalid base64 image data.');
         }
         [$resolvedMime, $ext] = AdapterHelper::detectMimeAndExtension($decodedBytes, $outMime ?? 'image/jpeg');
+        $outputDir = AdapterHelper::explicitOutputDir($job, $providerConfig);
+        if ($outputDir === '') {
+            $durationMs = AdapterHelper::elapsedMs($start);
+            $this->logDebug('Gemini image generated', [
+                'model' => $model,
+                'mimeType' => $resolvedMime,
+                'bytes' => strlen($decodedBytes),
+                'durationMs' => $durationMs,
+            ]);
+
+            return new AiResult(
+                ok: true,
+                status: 'completed',
+                mimeType: $resolvedMime,
+                usedProviderId: $providerId,
+                durationMs: $durationMs,
+                providerRequestId: isset($decoded['responseId']) ? (string) $decoded['responseId'] : null,
+                text: $this->extractResponseText($decoded),
+                outputImageBytes: $decodedBytes,
+            );
+        }
+        if (!is_dir($outputDir) && !mkdir($outputDir, 0o775, true) && !is_dir($outputDir)) {
+            return AdapterHelper::fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to create AI output directory.');
+        }
         $targetPath = AdapterHelper::buildOutputPath($outputDir, $job->jobId, $job->themeId, $ext);
         if ($targetPath === null) {
             return AdapterHelper::fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to resolve safe AI output path.');

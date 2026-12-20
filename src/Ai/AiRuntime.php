@@ -160,7 +160,7 @@ final class AiRuntime
         return new AiQueueService(
             store: self::store(),
             sourceRootDir: FolderEnum::TEMP->absolute(),
-            aiOutputDir: sys_get_temp_dir(),
+            aiOutputDir: '',
             providerConfigs: self::profiles(),
             themeManager: self::themeManager(),
             settings: $settings,

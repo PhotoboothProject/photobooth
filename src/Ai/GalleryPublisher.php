@@ -26,9 +26,24 @@ final class GalleryPublisher
      */
     public static function publish(string $aiFile, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle = 'photo'): ?string
     {
-        $config = ConfigurationService::getInstance()->getConfiguration();
         $raw = @file_get_contents($aiFile);
-        $image = $raw === false ? false : @imagecreatefromstring($raw);
+        if ($raw === false) {
+            return null;
+        }
+
+        return self::publishBytes($raw, $sourceFile, $theme, $applyFrame, $sourceStyle);
+    }
+
+    /**
+     * Publishes raw AI image bytes directly to data/tmp (if keep_original), data/images, and data/thumbs.
+     *
+     * @param array<string, mixed> $theme
+     * @return string|null File name inside the images folder, or null on failure.
+     */
+    public static function publishBytes(string $raw, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle = 'photo'): ?string
+    {
+        $config = ConfigurationService::getInstance()->getConfiguration();
+        $image = @imagecreatefromstring($raw);
         if (!$image instanceof GdImage) {
             return null;
         }

@@ -261,20 +261,32 @@ final class AiQueueService
                 return null;
             });
             if ($canceled !== null) {
-                @unlink($res['outputPath']);
+                if (isset($res['outputPath'])) {
+                    @unlink($res['outputPath']);
+                }
 
                 return $canceled;
             }
-            $state['outputFile'] = basename($res['outputPath']);
+            if (isset($res['outputPath'])) {
+                $state['outputFile'] = basename($res['outputPath']);
+            }
             if ($this->publisher !== null) {
                 $sourceStyle = (string) ($state['sourceStyle'] ?? 'photo');
-                $gallery = ($this->publisher)($res['outputPath'], (string) $state['sourceFile'], $theme, (bool) $state['applyFrameToResult'], $sourceStyle);
+                if (isset($res['outputBytes'])) {
+                    $gallery = GalleryPublisher::publishBytes($res['outputBytes'], (string) $state['sourceFile'], $theme, (bool) $state['applyFrameToResult'], $sourceStyle);
+                } else {
+                    $gallery = ($this->publisher)($res['outputPath'], (string) $state['sourceFile'], $theme, (bool) $state['applyFrameToResult'], $sourceStyle);
+                }
                 if ($gallery === null) {
-                    @unlink($res['outputPath']);
+                    if (isset($res['outputPath'])) {
+                        @unlink($res['outputPath']);
+                    }
 
                     return $this->finish($state, 'failed', 'PUBLISH_FAILED');
                 }
-                @unlink($res['outputPath']);
+                if (isset($res['outputPath'])) {
+                    @unlink($res['outputPath']);
+                }
                 $state['outputFile'] = $gallery;
             }
             $state['profileId'] = $res['profileId'];
@@ -340,10 +352,11 @@ final class AiQueueService
                 return $this->finish($state, 'failed', 'BUDGET_EXCEEDED');
             }
 
+            $collageDir = $this->aiOutputDir !== '' ? $this->aiOutputDir : $this->store->dir();
             $normalized = $this->store->dir() . DIRECTORY_SEPARATOR . $jobId . '_' . $index . '_in.jpg';
             $input = ImageNormalizer::normalize($singleSourcePath, $normalized) ?? $singleSourcePath;
             try {
-                $res = $this->runChainForImage($state, $theme, $chain, $input, $deadline, $jobId . '_p' . $index, $index, $collageSeed);
+                $res = $this->runChainForImage($state, $theme, $chain, $input, $deadline, $jobId . '_p' . $index, $index, $collageSeed, $collageDir);
             } finally {
                 @unlink($normalized);
             }
@@ -401,10 +414,11 @@ final class AiQueueService
             return $canceled;
         }
 
-        if (!is_dir($this->aiOutputDir)) {
-            @mkdir($this->aiOutputDir, 0o775, true);
+        $collageDir = $this->aiOutputDir !== '' ? $this->aiOutputDir : $this->store->dir();
+        if (!is_dir($collageDir)) {
+            @mkdir($collageDir, 0o775, true);
         }
-        $assembledPath = $this->aiOutputDir . DIRECTORY_SEPARATOR . $jobId . '_collage.jpg';
+        $assembledPath = $collageDir . DIRECTORY_SEPARATOR . $jobId . '_collage.jpg';
         $assembler = $this->collageAssembler;
         $assembledOk = $assembler !== null && $assembler($transformedPaths, $assembledPath, (bool) $state['applyFrameToResult']);
         foreach ($transformedPaths as $p) {
@@ -452,6 +466,7 @@ final class AiQueueService
         string $callJobId = '',
         ?int $variantIndex = null,
         ?int $variantSeed = null,
+        ?string $outputDirOverride = null,
     ): array {
         $jobId = (string) $state['jobId'];
         $adapterJobId = $callJobId !== '' ? $callJobId : $jobId;
@@ -483,7 +498,7 @@ final class AiQueueService
                     negativePrompt: $resolvedNegative,
                     applyFrameToResult: (bool) $state['applyFrameToResult'],
                     timeoutSeconds: $timeout,
-                    providerOptions: ['aiOutputDir' => $this->aiOutputDir],
+                    providerOptions: ['aiOutputDir' => $outputDirOverride ?? $this->aiOutputDir],
                 );
                 $profileForCall = $profile;
                 $profileForCall['timeoutSeconds'] = $timeout;
@@ -492,6 +507,15 @@ final class AiQueueService
                 }
                 $state['attempts'] = (int) $state['attempts'] + 1;
                 $result = $driver->transform($job, $profileForCall);
+                if ($result->ok && $result->outputImageBytes !== null && $result->outputImageBytes !== '') {
+                    return [
+                        'ok' => true,
+                        'outputBytes' => $result->outputImageBytes,
+                        'profileId' => (string) ($profile['id'] ?? ''),
+                        'durationMs' => $result->durationMs,
+                        'usedFallback' => $index > 0,
+                    ];
+                }
                 if ($result->ok && $result->outputImagePath !== null && is_file($result->outputImagePath)) {
                     return [
                         'ok' => true,

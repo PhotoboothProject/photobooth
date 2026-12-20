@@ -23,7 +23,24 @@ final class DryRunAdapter implements AiProviderInterface
             return AdapterHelper::fail($providerId, $start, 'SOURCE_NOT_FOUND', 'Source image from tmp/ is missing or unreadable.');
         }
 
-        $outputDir = AdapterHelper::resolveOutputDir($job, $providerConfig);
+        $outputDir = AdapterHelper::explicitOutputDir($job, $providerConfig);
+        if ($outputDir === '') {
+            $bytes = @file_get_contents($job->sourceImagePath);
+            if ($bytes === false || $bytes === '') {
+                return AdapterHelper::fail($providerId, $start, 'COPY_FAILED', 'Failed to read dry-run AI output image.');
+            }
+            $mime = mime_content_type($job->sourceImagePath) ?: 'image/jpeg';
+
+            return new AiResult(
+                ok: true,
+                status: 'completed',
+                mimeType: $mime,
+                usedProviderId: $providerId,
+                durationMs: AdapterHelper::elapsedMs($start),
+                providerRequestId: 'dry-run-' . $job->jobId,
+                outputImageBytes: $bytes,
+            );
+        }
         if (!is_dir($outputDir) && !mkdir($outputDir, 0o775, true) && !is_dir($outputDir)) {
             return AdapterHelper::fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to create AI output directory.');
         }

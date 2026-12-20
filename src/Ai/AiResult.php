@@ -17,6 +17,7 @@ final readonly class AiResult
         public ?string $errorCode = null,
         public ?string $errorMessage = null,
         public ?string $text = null,
+        public ?string $outputImageBytes = null,
     ) {
     }
 }

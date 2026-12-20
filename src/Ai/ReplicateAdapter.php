@@ -183,12 +183,23 @@ final class ReplicateAdapter implements AiProviderInterface, ModelListingProvide
             return $this->fail($providerId, $start, 'PROVIDER_ERROR', sprintf('Replicate output download failed (HTTP %d).', $download['status']));
         }
 
-        $outputDir = AdapterHelper::resolveOutputDir($job, $providerConfig);
+        [$outMime, $ext] = AdapterHelper::detectMimeAndExtension($download['body'], $outputUrl);
+        $outputDir = AdapterHelper::explicitOutputDir($job, $providerConfig);
+        if ($outputDir === '') {
+            return new AiResult(
+                ok: true,
+                status: 'completed',
+                mimeType: $outMime,
+                usedProviderId: $providerId,
+                durationMs: AdapterHelper::elapsedMs($start),
+                providerRequestId: $predictionId,
+                outputImageBytes: $download['body'],
+            );
+        }
         if (!is_dir($outputDir) && !mkdir($outputDir, 0o775, true) && !is_dir($outputDir)) {
             return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to create AI output directory.');
         }
 
-        [$outMime, $ext] = AdapterHelper::detectMimeAndExtension($download['body'], $outputUrl);
         $targetPath = AdapterHelper::buildOutputPath($outputDir, $job->jobId, $job->themeId, $ext);
         if ($targetPath === null) {
             return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to resolve safe AI output path.');

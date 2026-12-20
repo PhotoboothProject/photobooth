@@ -159,12 +159,22 @@ final class OpenAiCompatibleAdapter implements AiProviderInterface, ModelListing
             return $this->fail($providerId, $start, 'PROVIDER_ERROR', 'Response did not include data[0].b64_json or data[0].url.');
         }
 
-        $outputDir = AdapterHelper::resolveOutputDir($job, $providerConfig);
+        [$outMime, $ext] = AdapterHelper::detectMimeAndExtension($imageBytes, $hint);
+        $outputDir = AdapterHelper::explicitOutputDir($job, $providerConfig);
+        if ($outputDir === '') {
+            return new AiResult(
+                ok: true,
+                status: 'completed',
+                mimeType: $outMime,
+                usedProviderId: $providerId,
+                durationMs: AdapterHelper::elapsedMs($start),
+                outputImageBytes: $imageBytes,
+            );
+        }
         if (!is_dir($outputDir) && !mkdir($outputDir, 0o775, true) && !is_dir($outputDir)) {
             return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to create AI output directory.');
         }
 
-        [$outMime, $ext] = AdapterHelper::detectMimeAndExtension($imageBytes, $hint);
         $targetPath = AdapterHelper::buildOutputPath($outputDir, $job->jobId, $job->themeId, $ext);
         if ($targetPath === null) {
             return $this->fail($providerId, $start, 'OUTPUT_DIR_ERROR', 'Unable to resolve safe AI output path.');

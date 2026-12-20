@@ -22,6 +22,14 @@ final class AdapterHelper
     /**
      * @param array<string, mixed> $providerConfig
      */
+    public static function explicitOutputDir(AiJob $job, array $providerConfig): string
+    {
+        return trim((string) ($job->providerOptions['aiOutputDir'] ?? $providerConfig['outputDir'] ?? ''));
+    }
+
+    /**
+     * @param array<string, mixed> $providerConfig
+     */
     public static function resolveOutputDir(AiJob $job, array $providerConfig): string
     {
         $outputDir = (string) ($job->providerOptions['aiOutputDir'] ?? $providerConfig['outputDir'] ?? '');
