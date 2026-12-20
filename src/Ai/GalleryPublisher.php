@@ -40,6 +40,14 @@ final class GalleryPublisher
         $existed = is_file($target);
 
         $handler = new Image();
+        $handler->jpegQuality = (int) $config['jpeg_quality']['image'];
+        $permissions = (string) ($config['picture']['permissions'] ?? '');
+        if (!empty($config['picture']['keep_original'])) {
+            $tmpTarget = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $name;
+            if ($handler->saveJpeg($image, $tmpTarget) && $permissions !== '') {
+                @chmod($tmpTarget, (int) octdec($permissions));
+            }
+        }
         $isCollage = $sourceStyle === 'collage';
         $image = self::applyPostProcessing($image, $handler, $config, $applyFrame, $sourceStyle);
 
@@ -71,11 +79,9 @@ final class GalleryPublisher
             }
         }
 
-        $handler->jpegQuality = (int) $config['jpeg_quality']['image'];
         if (!$handler->saveJpeg($image, $target)) {
             return null;
         }
-        $permissions = (string) ($config['picture']['permissions'] ?? '');
         if ($permissions !== '') {
             @chmod($target, (int) octdec($permissions));
         }
