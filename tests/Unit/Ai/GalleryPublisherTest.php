@@ -6,6 +6,7 @@ namespace Photobooth\Tests\Unit\Ai;
 
 use Photobooth\Ai\AdapterHelper;
 use Photobooth\Ai\AiJob;
+use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\DryRunAdapter;
 use Photobooth\Ai\GalleryPublisher;
 use Photobooth\Collage;
@@ -95,5 +96,32 @@ final class GalleryPublisherTest extends TestCase
         $leftPixel = imagecolorat($imgs[0], 5, 50);
         self::assertSame(255, ($leftPixel >> 16) & 0xFF);
         self::assertSame(0, $leftPixel & 0xFF);
+    }
+
+    public function testAssembleCollageFromBytesReturnsGdImageWithoutTypeError(): void
+    {
+        $config = ConfigurationService::getInstance()->getConfiguration();
+        $collageConfig = CollageConfigFactory::fromConfig($config);
+        $rawImages = [];
+        for ($i = 0; $i < $collageConfig->collageLimit; $i++) {
+            $im = imagecreatetruecolor(80, 80);
+            self::assertInstanceOf(\GdImage::class, $im);
+            ob_start();
+            imagejpeg($im);
+            $bytes = ob_get_clean();
+            self::assertIsString($bytes);
+            $rawImages[] = $bytes;
+        }
+
+        $result = GalleryPublisher::assembleCollageFromBytes($rawImages, false);
+        self::assertInstanceOf(\GdImage::class, $result);
+    }
+
+    public function testConfigStoreMatchesRuntimePaths(): void
+    {
+        $store = AiRuntime::configStore();
+        $prop = new \ReflectionProperty($store, 'dataDir');
+        $dataDir = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, (string) $prop->getValue($store));
+        self::assertStringEndsWith('private' . DIRECTORY_SEPARATOR . 'ai', $dataDir);
     }
 }

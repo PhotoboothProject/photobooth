@@ -58,7 +58,7 @@ Use **Admin Panel -> AI -> Theme Prompt Manager** (`http://localhost/admin/ai/`)
 - Use `{Option A|Option B|Option C}` spintax groups in prompts or negative prompts for automatic variety. Each single generation picks a random option per group, and collages rotate through options from a random starting offset so frames within the same collage differ.
 - Generate preview images directly in the modal from a demo image (counts toward the event usage counter and shows provider text output or errors in the modal).
 - Reorder themes via drag-and-drop, duplicate, or delete themes.
-- Import and export themes as JSON (`data/ai/themes.json`).
+- Import and export themes as JSON (`private/ai/themes.json`).
 - Uses Post/Redirect/Get (`303 See Other`) with session flash feedback so reloading the page does not repeat the last action.
 
 ---

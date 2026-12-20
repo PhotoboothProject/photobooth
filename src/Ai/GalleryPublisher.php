@@ -71,10 +71,17 @@ final class GalleryPublisher
         $handler->jpegQuality = (int) $config['jpeg_quality']['image'];
         $permissions = (string) ($config['picture']['permissions'] ?? '');
         $isCollage = $sourceStyle === 'collage';
+        $rawImage = null;
         if (!$isCollage && !empty($config['picture']['keep_original'])) {
-            $tmpTarget = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $name;
-            if ($handler->saveJpeg($image, $tmpTarget) && $permissions !== '') {
-                @chmod($tmpTarget, (int) octdec($permissions));
+            $w = imagesx($image);
+            $h = imagesy($image);
+            $cloned = imagecreatetruecolor($w, $h);
+            if ($cloned instanceof GdImage) {
+                imagealphablending($cloned, false);
+                imagesavealpha($cloned, true);
+                imagecopy($cloned, $image, 0, 0, 0, 0, $w, $h);
+                imagealphablending($cloned, true);
+                $rawImage = $cloned;
             }
         }
         $image = self::applyPostProcessing($image, $handler, $config, $applyFrame, $sourceStyle);
@@ -112,6 +119,12 @@ final class GalleryPublisher
         }
         if ($permissions !== '') {
             @chmod($target, (int) octdec($permissions));
+        }
+        if ($rawImage instanceof GdImage) {
+            $tmpTarget = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $name;
+            if ($handler->saveJpeg($rawImage, $tmpTarget) && $permissions !== '') {
+                @chmod($tmpTarget, (int) octdec($permissions));
+            }
         }
         $thumbResource = $handler->resizeImage($image, (int) substr((string) $config['picture']['thumb_size'], 0, -2));
         if ($thumbResource instanceof GdImage) {
@@ -301,9 +314,9 @@ final class GalleryPublisher
             $images[] = $gd;
         }
         $collageConfig = CollageConfigFactory::fromConfig($config);
-        // Match Collage::createCollage() ($preview = false): do not re-apply pictureFlip/pictureRotation to AI frames.
+        // Disable flip/rotation so AI frames are placed as returned by the provider.
         $collageConfig->pictureFlip = 'off';
-        $collageConfig->pictureRotation = '0';
+        $collageConfig->pictureRotation = 0;
         $rendered = Collage::renderCollagePreview($config, $images, null, $collageConfig, compositeText: true);
 
         return ($rendered !== false && $rendered[0] instanceof GdImage) ? $rendered[0] : null;

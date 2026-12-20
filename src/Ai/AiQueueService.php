@@ -373,9 +373,19 @@ final class AiQueueService
                 return $this->finish($state, 'failed', $res['errorCode']);
             }
 
-            if ($useInMemory && isset($res['outputBytes'])) {
+            if ($useInMemory) {
+                if (!isset($res['outputBytes'])) {
+                    if (isset($res['outputPath'])) {
+                        @unlink($res['outputPath']);
+                    }
+
+                    return $this->finish($state, 'failed', 'PROVIDER_ERROR');
+                }
                 $transformedBytes[] = $res['outputBytes'];
             } else {
+                if (!isset($res['outputPath'])) {
+                    return $this->finish($state, 'failed', 'PROVIDER_ERROR');
+                }
                 $transformedPaths[] = $res['outputPath'];
             }
             $totalDurationMs += $res['durationMs'];
@@ -533,7 +543,8 @@ final class AiQueueService
                 }
                 $state['attempts'] = (int) $state['attempts'] + 1;
                 $result = $driver->transform($job, $profileForCall);
-                if ($result->ok && $result->outputImageBytes !== null && $result->outputImageBytes !== '') {
+                $expectInMemory = ($outputDirOverride ?? $this->aiOutputDir) === '';
+                if ($expectInMemory && $result->ok && $result->outputImageBytes !== null && $result->outputImageBytes !== '') {
                     return [
                         'ok' => true,
                         'outputBytes' => $result->outputImageBytes,
@@ -542,7 +553,7 @@ final class AiQueueService
                         'usedFallback' => $index > 0,
                     ];
                 }
-                if ($result->ok && $result->outputImagePath !== null && is_file($result->outputImagePath)) {
+                if (!$expectInMemory && $result->ok && $result->outputImagePath !== null && is_file($result->outputImagePath)) {
                     return [
                         'ok' => true,
                         'outputPath' => $result->outputImagePath,

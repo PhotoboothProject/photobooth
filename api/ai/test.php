@@ -108,6 +108,13 @@ if ($style === 'collage') {
                 $transformedPaths = [];
                 break;
             }
+            $frameMime = (new finfo(FILEINFO_MIME_TYPE))->buffer($rawFrameBytes);
+            if (!in_array($frameMime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                $responseStatus = 422;
+                $responsePayload = ['ok' => false, 'errorCode' => 'UNSUPPORTED_MIME'];
+                $transformedPaths = [];
+                break;
+            }
             $gdFrame = @imagecreatefromstring($rawFrameBytes);
             if (!$gdFrame instanceof \GdImage) {
                 $responseStatus = 422;
@@ -125,6 +132,8 @@ if ($style === 'collage') {
                 $previewConfig['collage']['take_frame'] = 'off';
             }
             $collageConfig = CollageConfigFactory::fromConfig($previewConfig);
+            $collageConfig->pictureFlip = 'off';
+            $collageConfig->pictureRotation = 0;
             $collageConfig->textOnCollageEnabled = 'disabled';
             $rendered = Collage::renderCollagePreview(
                 $previewConfig,
@@ -171,7 +180,6 @@ if ($sourcePath === false) {
 }
 
 $normalizedPath = $sourcePath . '_norm.jpg';
-$outputPath = null;
 $responseStatus = 500;
 $responsePayload = ['ok' => false, 'errorCode' => 'ERROR'];
 try {
@@ -240,9 +248,6 @@ try {
     @unlink($sourcePath);
     if (is_file($normalizedPath)) {
         @unlink($normalizedPath);
-    }
-    if (is_string($outputPath) && is_file($outputPath)) {
-        @unlink($outputPath);
     }
 }
 

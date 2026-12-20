@@ -114,7 +114,7 @@ final class AiRuntime
     public static function configStore(): AiConfigStore
     {
         return new AiConfigStore(
-            dataDir: FolderEnum::DATA->absolute() . '/ai',
+            dataDir: FolderEnum::PRIVATE->absolute() . '/ai',
             templateDir: dirname(__DIR__, 2) . '/config',
         );
     }

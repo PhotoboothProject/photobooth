@@ -52,11 +52,15 @@ foreach ($paths as $path) {
             $filesToDelete[] = basename($matchedFile);
         }
     }
-    if (preg_match('/^(.+)_ai_([a-z0-9-]+)$/', $fileBaseName, $aiMatch) === 1) {
+    if ($path === FolderEnum::TEMP->absolute() && preg_match('/^(.+)_ai_([a-z0-9-]+)$/', $fileBaseName, $aiMatch) === 1) {
+        $pattern = '/^' . preg_quote($aiMatch[1], '/') . '-\d+_ai_' . preg_quote($aiMatch[2], '/') . '\.jpg$/';
         $aiMatches = glob($path . DIRECTORY_SEPARATOR . $aiMatch[1] . '-*_ai_' . $aiMatch[2] . '.jpg');
         if ($aiMatches !== false) {
             foreach ($aiMatches as $matchedFile) {
-                $filesToDelete[] = basename($matchedFile);
+                $base = basename($matchedFile);
+                if (preg_match($pattern, $base) === 1) {
+                    $filesToDelete[] = $base;
+                }
             }
         }
     }
