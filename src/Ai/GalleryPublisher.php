@@ -58,6 +58,25 @@ final class GalleryPublisher
             }
         }
 
+        if (!$isCollage && !empty($config['textonpicture']['enabled'])) {
+            $scale = 1.0;
+            $sourcePath = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . basename($sourceFile);
+            if (is_file($sourcePath)) {
+                $origSize = @getimagesize($sourcePath);
+                if (is_array($origSize) && $origSize[0] > 0) {
+                    $scale = imagesx($image) / (int) $origSize[0];
+                }
+            }
+            try {
+                $withText = $handler->applyPhotoText($image, $config['textonpicture'], $scale);
+                if ($withText instanceof GdImage) {
+                    $image = $withText;
+                }
+            } catch (\Throwable) {
+                // Keep AI image if configured text font cannot be rendered.
+            }
+        }
+
         $handler->jpegQuality = (int) $config['jpeg_quality']['image'];
         if (!$handler->saveJpeg($image, $target)) {
             return null;
