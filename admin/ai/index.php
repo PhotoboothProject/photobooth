@@ -153,7 +153,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     }
                 }
                 if (!$stillUsed) {
-                    $previewPath = FolderEnum::DATA->absolute() . '/ai/previews/' . $previewToRemove;
+                    $previewPath = FolderEnum::PRIVATE->absolute() . '/ai/previews/' . $previewToRemove;
                     if (is_file($previewPath)) {
                         @unlink($previewPath);
                     }
@@ -225,7 +225,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     ];
                     $editTheme = $targetTheme;
                 } else {
-                    $previewDir = FolderEnum::DATA->absolute() . '/ai/previews';
+                    $previewDir = FolderEnum::PRIVATE->absolute() . '/ai/previews';
                     $finfo = new finfo(FILEINFO_MIME_TYPE);
                     $mime = $finfo->file($result->outputImagePath);
                     if (!is_string($mime) || !isset(AI_ALLOWED_PREVIEW_MIMES[$mime])) {
@@ -372,7 +372,7 @@ $csrfToken = (string) ($_SESSION['csrf'] ?? '');
 $adminApiUrl = PathUtility::getPublicPath('api/ai/admin.php');
 $exportUrl = PathUtility::getPublicPath('api/ai/admin.php?action=export_themes');
 $adminHomeUrl = PathUtility::getPublicPath('admin/#ai');
-$previewRootDir = FolderEnum::DATA->absolute() . '/ai/previews';
+$previewRootDir = FolderEnum::PRIVATE->absolute() . '/ai/previews';
 
 $themeForm = $editTheme ?? [
     'id' => '',
@@ -387,7 +387,7 @@ $isReadOnlyTheme = $isEditingTheme && ((string) ($themeForm['id'] ?? '') === AiS
 $modalOpen = $editTheme !== null;
 $modalPreviewFile = basename((string) ($themeForm['previewImage'] ?? ''));
 $modalHasPreview = $modalPreviewFile !== '' && is_file($previewRootDir . '/' . $modalPreviewFile);
-$modalPreviewUrl = $modalHasPreview ? PathUtility::getPublicPath('data/ai/previews/' . $modalPreviewFile) : '';
+$modalPreviewUrl = $modalHasPreview ? PathUtility::getPublicPath('private/ai/previews/' . $modalPreviewFile) : '';
 
 $pageTitle = $t('ai:admin_title') . ' - ' . ApplicationService::getInstance()->getTitle();
 include PathUtility::getAbsolutePath('admin/components/head.admin.php');
@@ -543,11 +543,11 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         data-prompt="<?= aiAdminEscape($tPrompt) ?>"
                                                         data-negative-prompt="<?= aiAdminEscape($tNegative) ?>"
                                                         data-readonly="<?= $isSystem ? '1' : '0' ?>"
-                                                        data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) : '' ?>"
+                                                        data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('private/ai/previews/' . $tPreview)) : '' ?>"
                                                     >
                                                         <?php if ($hasPreview): ?>
                                                             <img
-                                                                src="<?= aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) ?>"
+                                                                src="<?= aiAdminEscape(PathUtility::getPublicPath('private/ai/previews/' . $tPreview)) ?>"
                                                                 alt="<?= aiAdminEscape($tName) ?>"
                                                                 class="w-12 h-12 object-cover rounded border border-gray-300 hover:border-brand-1 transition"
                                                             >
@@ -586,7 +586,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         data-prompt="<?= aiAdminEscape($tPrompt) ?>"
                                                         data-negative-prompt="<?= aiAdminEscape($tNegative) ?>"
                                                         data-readonly="<?= $isSystem ? '1' : '0' ?>"
-                                                        data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('data/ai/previews/' . $tPreview)) : '' ?>"
+                                                        data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('private/ai/previews/' . $tPreview)) : '' ?>"
                                                     ><?= aiAdminEscape($isSystem ? 'Ansehen' : $t('ai:action_edit')) ?></button>
                                                     <?php if ($isSystem): ?>
                                                         <button

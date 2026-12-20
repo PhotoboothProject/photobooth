@@ -15,14 +15,14 @@ final class AiRuntime
 {
     public static function profilesFile(): string
     {
-        $custom = FolderEnum::DATA->absolute() . '/ai/profiles.json';
+        $custom = FolderEnum::PRIVATE->absolute() . '/ai/profiles.json';
 
         return is_file($custom) ? $custom : dirname(__DIR__, 2) . '/config/ai-providers.example.json';
     }
 
     public static function themesFile(): string
     {
-        $custom = FolderEnum::DATA->absolute() . '/ai/themes.json';
+        $custom = FolderEnum::PRIVATE->absolute() . '/ai/themes.json';
 
         return is_file($custom) ? $custom : dirname(__DIR__, 2) . '/config/ai-themes.example.json';
     }
@@ -160,7 +160,7 @@ final class AiRuntime
         return new AiQueueService(
             store: self::store(),
             sourceRootDir: FolderEnum::TEMP->absolute(),
-            aiOutputDir: FolderEnum::DATA->absolute() . '/ai/results',
+            aiOutputDir: sys_get_temp_dir(),
             providerConfigs: self::profiles(),
             themeManager: self::themeManager(),
             settings: $settings,
@@ -227,7 +227,7 @@ final class AiRuntime
                 return ['ok' => false, 'message' => 'Unsupported preview image MIME type.'];
             }
 
-            $previewDir = FolderEnum::DATA->absolute() . '/ai/previews';
+            $previewDir = FolderEnum::PRIVATE->absolute() . '/ai/previews';
             if (!is_dir($previewDir) && !@mkdir($previewDir, 0o775, true) && !is_dir($previewDir)) {
                 @unlink($result->outputImagePath);
 

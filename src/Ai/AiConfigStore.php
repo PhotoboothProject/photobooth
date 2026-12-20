@@ -8,7 +8,7 @@ use JsonException;
 use RuntimeException;
 
 /**
- * Admin-edited provider profiles and themes (data/ai/profiles.json, data/ai/themes.json).
+ * Admin-edited provider profiles and themes (private/ai/profiles.json, private/ai/themes.json).
  * Falls back to the versioned config/*.example.json templates until the admin saves something.
  */
 final class AiConfigStore

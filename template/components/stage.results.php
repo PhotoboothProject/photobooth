@@ -26,7 +26,7 @@ if ($aiUiVisible) {
         'data-enable-collage' => $aiEnableCollage ? '1' : '0',
         'data-auto-apply' => $aiAutoApply ? '1' : '0',
         'data-auto-theme-id' => $aiAutoApply ? trim($aiActiveThemes[0]) : '',
-        'data-previews-url' => PathUtility::getPublicPath('data/ai/previews'),
+        'data-previews-url' => PathUtility::getPublicPath('private/ai/previews'),
         'data-label-loading' => $languageService->translate('ai:status_loading'),
         'data-label-queued' => $languageService->translate('ai:status_queued'),
         'data-label-running' => $languageService->translate('ai:status_running'),
