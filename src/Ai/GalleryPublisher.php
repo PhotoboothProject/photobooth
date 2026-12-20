@@ -10,6 +10,7 @@ use Photobooth\Enum\FolderEnum;
 use Photobooth\Image;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\DatabaseManagerService;
+use Photobooth\Service\RemoteStorageService;
 use Photobooth\Utility\ImageUtility;
 use Photobooth\Utility\PathUtility;
 
@@ -39,6 +40,32 @@ final class GalleryPublisher
 
         $handler = new Image();
         $isCollage = $sourceStyle === 'collage';
+        if (!$isCollage) {
+            $flip = (string) ($config['picture']['flip'] ?? 'off');
+            if ($flip === 'flip-horizontal') {
+                imageflip($image, IMG_FLIP_HORIZONTAL);
+            } elseif ($flip === 'flip-vertical') {
+                imageflip($image, IMG_FLIP_VERTICAL);
+            } elseif ($flip === 'flip-both') {
+                imageflip($image, IMG_FLIP_BOTH);
+            }
+
+            $rotation = (int) ($config['picture']['rotation'] ?? 0);
+            if ($rotation !== 0) {
+                $rotated = $handler->rotateResizeImage(image: $image, degrees: $rotation);
+                if ($rotated instanceof GdImage) {
+                    $image = $rotated;
+                }
+            }
+
+            if (!empty($config['picture']['polaroid_effect'])) {
+                $handler->polaroidRotation = (int) ($config['picture']['polaroid_rotation'] ?? 0);
+                $polaroid = $handler->effectPolaroid($image);
+                if ($polaroid instanceof GdImage) {
+                    $image = $polaroid;
+                }
+            }
+        }
         $shouldApplyFrame = $isCollage
             ? ($config['collage']['take_frame'] ?? 'off') === 'once'
             : !empty($config['picture']['take_frame']);
@@ -93,6 +120,22 @@ final class GalleryPublisher
 
         if (!$existed && !empty($config['database']['enabled'])) {
             DatabaseManagerService::getInstance()->appendContentToDB($name);
+        }
+
+        if (!empty($config['ftp']['enabled'])) {
+            try {
+                $remoteStorage = RemoteStorageService::getInstance();
+                $folder = $remoteStorage->getStorageFolder();
+                $remoteStorage->write($folder . '/images/' . $name, (string) file_get_contents($target));
+                if (is_file($thumb)) {
+                    $remoteStorage->write($folder . '/thumbs/' . $name, (string) file_get_contents($thumb));
+                }
+                if (!empty($config['ftp']['create_webpage'])) {
+                    $remoteStorage->createWebpage();
+                }
+            } catch (\Throwable) {
+                // Keep local AI result if remote storage upload fails.
+            }
         }
 
         return $name;
