@@ -59,6 +59,51 @@ Use **Admin Panel -> AI -> Theme Prompt Manager** (`http://localhost/admin/ai/`)
 
 ---
 
+## Creating Theme Prompts with an AI Assistant
+
+You can generate ready-to-import theme definitions with ChatGPT, Gemini, or Claude. Keep these five rules in mind:
+
+1. Start prompts with **`Edit this photo...`** so image-to-image models preserve the original capture instead of inventing a new scene.
+2. Require **identity and species fidelity** (never replace a person, change gender, or turn a mascot/animal into a human).
+3. Explicitly forbid **extra people in the background** so guests do not end up with random strangers in their photo.
+4. Add **3–4 `{Option A|Option B|Option C}` spintax groups** (outfit/accessories, setting, lighting, details) so repeated generations and collage frames look varied.
+5. Respect the schema limits: `name` ≤ 40 chars, `slug` lowercase `[a-z0-9-]`, `prompt` ≤ 1,500 chars, `negativePrompt` ≤ 500 chars.
+
+### Copy-paste meta-prompt
+
+```text
+Create a Photobooth AI Theme JSON definition for: [YOUR EVENT OR THEME, e.g. 90s Neon Party, Pirate Ship, Oktoberfest].
+Display name language: [LANGUAGE, e.g. German or English].
+
+Return ONLY valid JSON matching this exact structure (ready to import in admin/ai/):
+{
+  "themes": [
+    {
+      "id": "lowercase-slug",
+      "slug": "lowercase-slug",
+      "name": "Short display name (max 40 chars)",
+      "enabled": true,
+      "prompt": "...",
+      "negativePrompt": "...",
+      "profileIds": [],
+      "sortOrder": 100
+    }
+  ]
+}
+
+Rules for the theme:
+- Write `prompt` and `negativePrompt` in English for best image-model quality.
+- Start `prompt` with "Edit this photo into ...".
+- Explicitly state: "Keep the exact subject(s) from the original photo unchanged in identity, species, face, and pose (never replace an animal or person with someone else)."
+- Include 3 to 4 non-nested spintax groups using `{option A|option B|option C}` syntax (e.g. accessories/outfits, scene/background, lighting/mood, fun props/details) with 3–5 concrete options each so repeated shots and collage frames look different.
+- Keep faces clearly visible (no closed helmets, no opaque sunglasses covering eyes).
+- End `prompt` with "No other people in the background."
+- Include in `negativePrompt`: `replaced subject, different person, gender swap, human replacing animal, deformed faces, hidden faces, extra limbs, missing persons, extra people, background people, crowd, bystanders, readable text, watermark, cartoon`.
+- Limits: `name` <= 40 chars, `prompt` <= 1500 chars, `negativePrompt` <= 500 chars, `id` and `slug` identical lowercase `[a-z0-9-]+`.
+```
+
+---
+
 ## Kiosk & Collage Behavior
 
 - **Theme picker:** If exactly **1** theme is active, tapping the **AI** button starts transforming immediately. If **2 or more** themes are active, the native `#aiThemeModal` modal opens with large preview cards and a privacy notice.
