@@ -88,14 +88,6 @@ if ($action === 'reset') {
         }
         $filesystem->remove(glob(FolderEnum::TEST->absolute() . DIRECTORY_SEPARATOR . '*-text.png') ?: []);
 
-        $aiDir = FolderEnum::DATA->absolute() . DIRECTORY_SEPARATOR . 'ai' . DIRECTORY_SEPARATOR . 'results';
-        if (is_dir($aiDir)) {
-            $aiFiles = (new Finder())->files()->in($aiDir)->name(['*.jpg', '*.jpeg', '*.png', '*.webp']);
-            foreach ($aiFiles as $file) {
-                $logger->info($file->getRealPath() . ' deleted.');
-                $filesystem->remove($file->getRealPath());
-            }
-        }
         $aiJobsDir = FolderEnum::VAR->absolute() . DIRECTORY_SEPARATOR . 'ai-jobs';
         if (is_dir($aiJobsDir)) {
             foreach (['ai_*.json', 'ai_*.tmp', 'ai_*_in.jpg'] as $pattern) {
