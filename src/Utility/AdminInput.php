@@ -39,14 +39,18 @@ class AdminInput
     public static function renderInput(array $setting, string $label): string
     {
         $attributes = self::buildAttributes($setting);
+        $type = htmlspecialchars((string) ($setting['type'] ?? 'text'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $name = htmlspecialchars((string) ($setting['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $value = htmlspecialchars((string) ($setting['value'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $placeholder = htmlspecialchars((string) ($setting['placeholder'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
         return self::renderHeadline($label) . '
             <input
                 class="w-full h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-3 mt-auto"
-                type="' . $setting['type'] . '"
-                name="' . $setting['name'] . '"
-                value="' . $setting['value'] . '"
-                placeholder="' . $setting['placeholder'] . '"
+                type="' . $type . '"
+                name="' . $name . '"
+                value="' . $value . '"
+                placeholder="' . $placeholder . '"
 				' . $attributes . '
             />
         ';
