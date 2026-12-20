@@ -175,7 +175,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $profiles = AiRuntime::profiles();
         $profile = $profiles[0] ?? null;
         try {
-            $demoImages = ImageUtility::getDemoImages(1);
+            $demoImages = ImageUtility::getDemoImages(1, true, false);
             $sourcePath = $demoImages[0] ?? '';
         } catch (\Throwable) {
             $sourcePath = '';

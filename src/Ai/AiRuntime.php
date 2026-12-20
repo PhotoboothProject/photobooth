@@ -207,7 +207,7 @@ final class AiRuntime
                 return ['ok' => false, 'message' => 'No AI image provider configured for preview generation.'];
             }
             try {
-                $demoImages = ImageUtility::getDemoImages(1);
+                $demoImages = ImageUtility::getDemoImages(1, true, false);
                 $sourcePath = $demoImages[0] ?? '';
             } catch (\Throwable) {
                 $sourcePath = '';
