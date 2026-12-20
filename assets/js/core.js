@@ -1513,6 +1513,7 @@ const photoBooth = (function () {
 
         gallery.addClass('gallery--open');
         photoboothTools.refreshGalleryPrintCount();
+        photoboothTools.refreshGalleryAiCount();
 
         setTimeout(() => {
             gallery.find('.gallery__inner').show();
@@ -1714,6 +1715,7 @@ const photoBooth = (function () {
                 $(this).addClass('hidden');
                 if (gallery.hasClass('gallery--open')) {
                     photoboothTools.refreshGalleryPrintCount();
+                    photoboothTools.refreshGalleryAiCount();
                 }
             } else {
                 photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));

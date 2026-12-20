@@ -715,6 +715,31 @@ const photoboothTools = (function () {
         });
     };
 
+    api.refreshGalleryAiCount = function () {
+        const counter = $('#gallery-ai-count');
+        if (!counter.length) {
+            return;
+        }
+        $.ajax({
+            method: 'GET',
+            url: environment.publicFolders.api + '/ai/themes.php',
+            cache: false,
+            success: (data) => {
+                const usage = data && data.usage;
+                if (!usage || typeof usage.maxJobsPerEvent !== 'number' || usage.maxJobsPerEvent <= 0) {
+                    return;
+                }
+                counter.find('.gallery-ai-count-value').text(String(usage.eventCount ?? 0) + ' / ' + String(usage.maxJobsPerEvent));
+                counter
+                    .toggleClass('error', usage.limitReached === true)
+                    .removeClass('warning');
+            },
+            error: () => {
+                counter.addClass('warning').removeClass('error');
+            }
+        });
+    };
+
     api.printImage = function (imageSrc, copies, cb) {
         if (api.isVideoFile(imageSrc)) {
             api.console.log('ERROR: An error occurred: attempt to print non printable file.');

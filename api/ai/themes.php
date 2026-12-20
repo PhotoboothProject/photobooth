@@ -26,4 +26,15 @@ foreach (AiRuntime::themeManager()->loadThemes(true) as $theme) {
     ];
 }
 
-aiRespond(200, ['ok' => true, 'themes' => $themes]);
+$usage = AiRuntime::usage();
+$maxJobs = (int) ($config['ai']['max_jobs_per_event'] ?? 0);
+
+aiRespond(200, [
+    'ok' => true,
+    'themes' => $themes,
+    'usage' => [
+        'eventCount' => $usage['eventCount'],
+        'maxJobsPerEvent' => $maxJobs,
+        'limitReached' => $maxJobs > 0 && $usage['eventCount'] >= $maxJobs,
+    ],
+]);
