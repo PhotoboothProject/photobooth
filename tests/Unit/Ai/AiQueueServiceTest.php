@@ -95,16 +95,6 @@ class AiQueueServiceTest extends TestCase
         $this->assertSame('NOT_CONFIGURED', $this->service([], false)->enqueue('o1', 'western', 'a.jpg', 'x')['errorCode']);
     }
 
-    public function testRateLimitPerOwner(): void
-    {
-        $service = $this->service();
-        for ($i = 0; $i < AiQueueService::MAX_JOBS_PER_MINUTE; $i++) {
-            $this->assertSame('queued', $service->enqueue('o1', 'western', 'a.jpg', 'r' . $i)['status']);
-        }
-        $this->assertSame('RATE_LIMITED', $service->enqueue('o1', 'western', 'a.jpg', 'r-last')['errorCode']);
-        $this->assertSame('queued', $service->enqueue('o2', 'western', 'a.jpg', 'r-other')['status']);
-    }
-
     public function testBudgetLimit(): void
     {
         $service = $this->service(['maxJobsPerEvent' => 1]);

@@ -458,8 +458,11 @@ if ($action === 'reset') {
         }
         try {
             \Photobooth\Ai\AiRuntime::autoThemeService()->triggerIfNeeded($configurationService->getConfiguration());
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
             // Never block saving admin settings if background auto-theme trigger fails.
+            $logger->warning('Background auto-theme trigger failed.', [
+                'error' => $exception->getMessage(),
+            ]);
         }
         $logger->debug('New config saved.');
         echo json_encode([

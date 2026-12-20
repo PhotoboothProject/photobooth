@@ -67,6 +67,28 @@ class AiFoundationTest extends TestCase
         $this->assertSame('SSRF_BLOCKED', $guard->check('http://[::1]:8080/', false));
     }
 
+    public function testUrlGuardResolveReturnsPinnedAddresses(): void
+    {
+        $guard = $this->guard([
+            'api.example.com' => ['93.184.216.34', '93.184.216.34'],
+            'internal.example.com' => ['10.0.0.5'],
+        ]);
+
+        $this->assertSame([
+            'error' => null,
+            'host' => 'api.example.com',
+            'port' => 443,
+            'ips' => ['93.184.216.34'],
+        ], $guard->resolve('https://api.example.com/v1'));
+
+        $this->assertSame([
+            'error' => 'SSRF_BLOCKED',
+            'host' => 'internal.example.com',
+            'port' => 8443,
+            'ips' => [],
+        ], $guard->resolve('https://internal.example.com:8443/v1'));
+    }
+
     public function testSettingsEndpointScrubsAiApiKey(): void
     {
         $source = (string) file_get_contents(dirname(__DIR__, 3) . '/api/settings.php');

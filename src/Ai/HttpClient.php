@@ -16,6 +16,11 @@ final class HttpClient
      */
     public static function request(string $method, string $url, array $headers, array|string|null $body, int $timeout): array
     {
+        $resolved = (new UrlGuard())->resolve($url, true);
+        if ($resolved['error'] !== null) {
+            return ['status' => 0, 'body' => '', 'error' => 'Blocked URL (' . $resolved['error'] . ').', 'timedOut' => false];
+        }
+
         $ch = curl_init($url);
         if ($ch === false) {
             return ['status' => 0, 'body' => '', 'error' => 'Failed to initialize cURL.', 'timedOut' => false];
@@ -43,6 +48,15 @@ final class HttpClient
                 return strlen($chunk);
             },
         ];
+        if (filter_var($resolved['host'], FILTER_VALIDATE_IP) === false && $resolved['ips'] !== []) {
+            $formattedIps = array_map(
+                static fn (string $ip): string => str_contains($ip, ':') ? '[' . $ip . ']' : $ip,
+                $resolved['ips'],
+            );
+            $options[CURLOPT_RESOLVE] = [
+                sprintf('%s:%d:%s', $resolved['host'], $resolved['port'], implode(',', $formattedIps)),
+            ];
+        }
         if ($body !== null) {
             $options[CURLOPT_POSTFIELDS] = $body;
         }

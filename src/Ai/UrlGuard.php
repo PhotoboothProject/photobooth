@@ -39,46 +39,59 @@ final class UrlGuard
      */
     public function check(string $url, bool $allowLoopback = true): ?string
     {
+        return $this->resolve($url, $allowLoopback)['error'];
+    }
+
+    /**
+     * Validates a URL and returns its resolved, normalized IPs so callers can pin them (e.g. CURLOPT_RESOLVE).
+     *
+     * @return array{error: ?string, host: string, port: int, ips: list<string>}
+     */
+    public function resolve(string $url, bool $allowLoopback = true): array
+    {
         $parts = parse_url($url);
         if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
-            return 'INVALID_URL';
+            return ['error' => 'INVALID_URL', 'host' => '', 'port' => 0, 'ips' => []];
         }
         if (isset($parts['user']) || isset($parts['pass'])) {
-            return 'SSRF_BLOCKED';
+            return ['error' => 'SSRF_BLOCKED', 'host' => '', 'port' => 0, 'ips' => []];
         }
 
         $scheme = strtolower($parts['scheme']);
         $host = strtolower(trim($parts['host'], '[]'));
+        $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
         if ($scheme !== 'http' && $scheme !== 'https') {
-            return 'SSRF_BLOCKED';
+            return ['error' => 'SSRF_BLOCKED', 'host' => $host, 'port' => $port, 'ips' => []];
         }
 
         $isLoopbackName = $host === 'localhost';
         $ips = $isLoopbackName ? ['127.0.0.1'] : (filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : ($this->resolver)($host));
         if ($ips === []) {
-            return 'SSRF_BLOCKED';
+            return ['error' => 'SSRF_BLOCKED', 'host' => $host, 'port' => $port, 'ips' => []];
         }
 
+        $normalizedIps = [];
         $allLoopback = true;
         foreach ($ips as $ip) {
             $ip = $this->normalizeIp($ip);
+            $normalizedIps[] = $ip;
             if ($this->isLoopback($ip)) {
                 if (!$allowLoopback) {
-                    return 'SSRF_BLOCKED';
+                    return ['error' => 'SSRF_BLOCKED', 'host' => $host, 'port' => $port, 'ips' => []];
                 }
                 continue;
             }
             $allLoopback = false;
             if (!$this->isPublic($ip)) {
-                return 'SSRF_BLOCKED';
+                return ['error' => 'SSRF_BLOCKED', 'host' => $host, 'port' => $port, 'ips' => []];
             }
         }
 
         if ($scheme === 'http' && !$allLoopback) {
-            return 'SSRF_BLOCKED';
+            return ['error' => 'SSRF_BLOCKED', 'host' => $host, 'port' => $port, 'ips' => []];
         }
 
-        return null;
+        return ['error' => null, 'host' => $host, 'port' => $port, 'ips' => array_values(array_unique($normalizedIps))];
     }
 
     public function isAllowed(string $url, bool $allowLoopback = true): bool

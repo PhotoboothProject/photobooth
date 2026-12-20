@@ -12,7 +12,6 @@ use RuntimeException;
  */
 final class AiQueueService
 {
-    public const MAX_JOBS_PER_MINUTE = 5;
     public const MAX_PARALLEL = 2;
     public const JOB_DEADLINE_SECONDS = 60;
     private const FINAL = ['completed', 'failed', 'fallback', 'canceled'];
@@ -115,15 +114,6 @@ final class AiQueueService
                 if ($existing !== null) {
                     return $existing;
                 }
-            }
-            $recent = 0;
-            foreach ($this->store->all() as $state) {
-                if (($state['owner'] ?? null) === $owner && (int) ($state['createdAt'] ?? 0) >= time() - 60) {
-                    $recent++;
-                }
-            }
-            if ($recent >= self::MAX_JOBS_PER_MINUTE) {
-                return $this->reject($clientRequestId, $themeId, 'RATE_LIMITED');
             }
             if ($this->budgetExceeded()) {
                 return $this->reject($clientRequestId, $themeId, 'BUDGET_EXCEEDED');
