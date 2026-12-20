@@ -68,7 +68,7 @@ class PathUtility
         }
 
         $absolutePath = $documentRoot . ltrim($path, DIRECTORY_SEPARATOR);
-        $absolutePath = preg_replace('#' . DIRECTORY_SEPARATOR . '+#', DIRECTORY_SEPARATOR, (string) realpath($absolutePath));
+        $absolutePath = preg_replace('#' . preg_quote(DIRECTORY_SEPARATOR, '#') . '+#', DIRECTORY_SEPARATOR, (string) realpath($absolutePath));
         if ($absolutePath && strpos($absolutePath, $documentRoot) === 0) {
             return $absolutePath;
         }
