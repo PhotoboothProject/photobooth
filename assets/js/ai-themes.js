@@ -140,7 +140,8 @@
     }
 
     function keepAlive() {
-        if (typeof photoBooth !== 'undefined' && typeof photoBooth.resetTimeOut === 'function') {
+        const hasResultImage = stageEl && Boolean(stageEl.getAttribute('data-img'));
+        if (hasResultImage && typeof photoBooth !== 'undefined' && typeof photoBooth.resetTimeOut === 'function') {
             photoBooth.resetTimeOut();
         }
     }
@@ -149,9 +150,12 @@
         if (!pickerEl || !openBtn) {
             return;
         }
-        keepAlive();
+        const wasOpen = !pickerEl.classList.contains('is-hidden');
         pickerEl.classList.toggle('is-hidden', !open);
         openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open || wasOpen) {
+            keepAlive();
+        }
         if (typeof rotaryController !== 'undefined' && typeof rotaryController.focusSet === 'function') {
             const target = open ? pickerEl : stageEl;
             if (target) {
