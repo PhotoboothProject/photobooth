@@ -1562,6 +1562,13 @@ return [
             'data-cached-models-provider' => htmlspecialchars((string) ($config['ai']['cached_models_provider'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
             'data-cached-models-base-url' => htmlspecialchars((string) ($config['ai']['cached_models_base_url'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
         ],
+        'ai_text_model' => [
+            'view' => 'advanced',
+            'type' => 'input',
+            'name' => 'ai[text_model]',
+            'placeholder' => 'gemini-2.5-flash',
+            'value' => $config['ai']['text_model'] ?? '',
+        ],
         'ai_base_url' => [
             'view' => 'advanced',
             'type' => 'input',

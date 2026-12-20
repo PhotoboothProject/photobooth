@@ -20,6 +20,7 @@ Open **Admin Panel -> AI** (directly after *Magic Greenscreen*) to configure the
 | `provider` | Active provider: `gemini`, `openrouter`, `openai`, `openai_compatible`, `replicate`, `comfyui`, or `dry_run`. |
 | `api_key` | Masked API key stored in `config/my.config.inc.php`. An explicit `PHOTOBOOTH_AI_API_KEY` environment variable overrides the config value. |
 | `model` | Free-text model ID (no hardcoded defaults). Use the inline **Load models** icon button to fetch available models into a dropdown. |
+| `text_model` | Optional text model ID used by the 1-click **Prompt per KI generieren** button in `admin/ai/` (reuses the cached provider model list as a dropdown). For Gemini, leaving it empty falls back to `model`; for OpenAI, OpenRouter, and OpenAI-compatible endpoints, select a chat/text model. |
 | `base_url` | Optional custom endpoint URL (for `openai_compatible`, `comfyui`, or custom gateways). |
 | `timeout_seconds` | Per-request timeout in seconds (default: `40`). |
 | `max_jobs_per_event` | Single counter-based job limit per event (`0` = unlimited). Live counter and reset live under **Admin -> Reset**. |
@@ -51,6 +52,7 @@ Clicking the **Load models** refresh icon next to `ai[model]` queries the select
 Use **Admin Panel -> AI -> Theme Prompt Manager** (`http://localhost/admin/ai/`) to manage prompts and themes separately from global settings:
 
 - Create and edit themes in a modal (name, unique slug, prompt up to 1,500 characters, negative prompt up to 500 characters, enabled toggle).
+- Click **Prompt per KI generieren** inside the modal to generate `prompt` and `negativePrompt` directly from your configured event and start screen texts (uses `ai[text_model]`, or `ai[model]` fallback on Gemini).
 - Use `{Option A|Option B|Option C}` spintax groups in prompts or negative prompts for automatic variety. Each single generation picks a random option per group, and collages rotate through options from a random starting offset so frames within the same collage differ.
 - Generate preview images directly in the modal from a demo image (counts toward the event usage counter and shows provider text output or errors in the modal).
 - Reorder themes via drag-and-drop, toggle active state, duplicate, or delete themes.

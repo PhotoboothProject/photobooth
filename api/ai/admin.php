@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../lib/boot.php';
 
 use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\ModelListingProviderInterface;
+use Photobooth\Ai\PromptGenerator;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\LoggerService;
 
@@ -121,6 +122,12 @@ if ($action === 'list_models') {
             $result['cacheSaved'] = false;
         }
     }
+    aiAdminRespond(200, $result);
+}
+
+if ($action === 'generate_theme_prompt') {
+    $topic = trim((string) ($input['topic'] ?? ''));
+    $result = (new PromptGenerator())->generate($config, $topic);
     aiAdminRespond(200, $result);
 }
 

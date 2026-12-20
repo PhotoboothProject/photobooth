@@ -75,6 +75,70 @@
     const enabledInput = document.getElementById('theme-enabled');
     const previewWrapper = document.getElementById('theme-preview-wrapper');
     const previewImage = document.getElementById('theme-preview-image');
+    const modalFeedback = document.getElementById('ai-modal-feedback');
+    const generatePromptBtn = document.getElementById('ai-generate-prompt-btn');
+
+    function setModalFeedback(message, kind) {
+        if (!modalFeedback) {
+            return;
+        }
+        if (!message) {
+            modalFeedback.textContent = '';
+            modalFeedback.className = 'hidden p-3 rounded-lg border text-sm font-medium';
+            return;
+        }
+        modalFeedback.textContent = message;
+        modalFeedback.className = 'p-3 rounded-lg border text-sm font-medium';
+        if (kind === 'ok') {
+            modalFeedback.classList.add('bg-green-100', 'border-green-400', 'text-green-900');
+        } else if (kind === 'error') {
+            modalFeedback.classList.add('bg-red-100', 'border-red-400', 'text-red-900');
+        } else {
+            modalFeedback.classList.add('bg-gray-100', 'border-gray-300', 'text-gray-900');
+        }
+    }
+
+    if (generatePromptBtn) {
+        generatePromptBtn.addEventListener('click', async () => {
+            const icon = generatePromptBtn.querySelector('i');
+            const origIconClass = icon ? icon.className : '';
+            generatePromptBtn.disabled = true;
+            if (icon) {
+                icon.className = 'fa fa-spinner fa-spin';
+            }
+            setModalFeedback('Generiere Prompt aus Event- und Startseiten-Texten…', 'info');
+            try {
+                const topic = nameInput ? nameInput.value.trim() : '';
+                const res = await postAdminAction('generate_theme_prompt', { topic });
+                if (res && res.ok && res.prompt) {
+                    if (promptInput) {
+                        promptInput.value = String(res.prompt);
+                        promptInput.dispatchEvent(new Event('input'));
+                    }
+                    if (negativeInput && typeof res.negativePrompt === 'string') {
+                        negativeInput.value = res.negativePrompt;
+                        negativeInput.dispatchEvent(new Event('input'));
+                    }
+                    if (nameInput && nameInput.value.trim() === '' && res.name) {
+                        nameInput.value = String(res.name);
+                        if (slugInput && slugInput.value.trim() === '' && res.slug) {
+                            slugInput.value = String(res.slug);
+                        }
+                    }
+                    setModalFeedback('Prompt generiert' + (res.model ? ' (' + res.model + ')' : '') + '.', 'ok');
+                } else {
+                    setModalFeedback((res && res.message) ? String(res.message) : 'Prompt-Generierung fehlgeschlagen.', 'error');
+                }
+            } catch {
+                setModalFeedback('Prompt-Generierung fehlgeschlagen (Netzwerkfehler).', 'error');
+            } finally {
+                generatePromptBtn.disabled = false;
+                if (icon) {
+                    icon.className = origIconClass;
+                }
+            }
+        });
+    }
 
     function openThemeModal(theme) {
         if (!modal) {
@@ -117,6 +181,7 @@
                 previewWrapper.classList.add('hidden');
             }
         }
+        setModalFeedback('', 'info');
         modal.classList.remove('hidden');
         if (nameInput) {
             nameInput.focus();

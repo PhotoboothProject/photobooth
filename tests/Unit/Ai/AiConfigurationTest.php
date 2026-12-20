@@ -16,15 +16,18 @@ final class AiConfigurationTest extends TestCase
         $tree = AiConfiguration::getNode()->getNode(true);
 
         $defaults = $processor->process($tree, []);
+        self::assertSame('', $defaults['text_model']);
         self::assertSame([], $defaults['cached_models']);
         self::assertSame('', $defaults['cached_models_provider']);
         self::assertSame('', $defaults['cached_models_base_url']);
 
         $configured = $processor->process($tree, [[
+            'text_model' => 'gemini-2.5-flash',
             'cached_models' => ['gemini-2.5-flash-image', 'gemini-3-pro-image'],
             'cached_models_provider' => 'gemini',
             'cached_models_base_url' => '',
         ]]);
+        self::assertSame('gemini-2.5-flash', $configured['text_model']);
         self::assertSame(['gemini-2.5-flash-image', 'gemini-3-pro-image'], $configured['cached_models']);
         self::assertSame('gemini', $configured['cached_models_provider']);
     }

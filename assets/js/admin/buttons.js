@@ -189,6 +189,57 @@ $(function () {
 
         const providerSelect = document.querySelector('select[name="ai[provider]"]');
         const baseUrlInput = document.querySelector('input[name="ai[base_url]"]');
+        const aiTextModelInput = document.querySelector('input[name="ai[text_model]"]');
+        let textSelect = null;
+        let textToggleBtn = null;
+
+        if (aiTextModelInput && aiTextModelInput.parentElement) {
+            const textBox = aiTextModelInput.parentElement;
+            const textRow = document.createElement('div');
+            textRow.className = 'flex items-center gap-2 w-full mt-auto';
+
+            textSelect = document.createElement('select');
+            textSelect.id = 'ai-text-model-select';
+            textSelect.className = 'hidden flex-1 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm';
+
+            aiTextModelInput.classList.add('flex-1', 'min-w-0');
+            aiTextModelInput.classList.remove('mt-auto');
+
+            textRow.appendChild(aiTextModelInput);
+            textRow.appendChild(textSelect);
+
+            const textMeta = document.createElement('div');
+            textMeta.className = 'mt-1 flex items-center justify-end gap-2 min-h-[1rem]';
+
+            textToggleBtn = document.createElement('button');
+            textToggleBtn.type = 'button';
+            textToggleBtn.className = 'hidden text-xs text-gray-600 underline cursor-pointer shrink-0';
+            textToggleBtn.textContent = 'Freitext';
+
+            textMeta.appendChild(textToggleBtn);
+            textBox.appendChild(textRow);
+            textBox.appendChild(textMeta);
+
+            const useTextDropdown = (active) => {
+                textSelect.classList.toggle('hidden', !active);
+                aiTextModelInput.classList.toggle('hidden', active);
+                textToggleBtn.classList.toggle('hidden', !textSelect.options.length);
+                textToggleBtn.textContent = active ? 'Freitext' : 'Dropdown';
+            };
+
+            textSelect.addEventListener('change', () => {
+                aiTextModelInput.value = textSelect.value;
+                aiTextModelInput.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+
+            textToggleBtn.addEventListener('click', () => {
+                const showingDropdown = !textSelect.classList.contains('hidden');
+                useTextDropdown(!showingDropdown);
+            });
+
+            textSelect._useDropdown = useTextDropdown;
+        }
+
         const isImageModel = (id) => /image|imagen|gpt-image|dall/i.test(id);
 
         const normalizeBaseUrl = (val) => String(val || '').trim().replace(/\/+$/, '');
@@ -269,6 +320,47 @@ $(function () {
                 useDropdown(!currentVal);
             }
 
+            if (textSelect && aiTextModelInput) {
+                const currentTextVal = aiTextModelInput.value.trim();
+                textSelect.innerHTML = '';
+
+                const defaultOpt = document.createElement('option');
+                defaultOpt.value = '';
+                defaultOpt.textContent = 'Automatisch / Standard';
+                textSelect.appendChild(defaultOpt);
+
+                if (otherIds.length > 0) {
+                    const grp = document.createElement('optgroup');
+                    grp.label = 'Text-Modelle';
+                    otherIds.forEach((id) => {
+                        const opt = document.createElement('option');
+                        opt.value = id;
+                        opt.textContent = id;
+                        grp.appendChild(opt);
+                    });
+                    textSelect.appendChild(grp);
+                }
+                if (imageIds.length > 0) {
+                    const grp = document.createElement('optgroup');
+                    grp.label = 'Bild-Modelle';
+                    imageIds.forEach((id) => {
+                        const opt = document.createElement('option');
+                        opt.value = id;
+                        opt.textContent = id;
+                        grp.appendChild(opt);
+                    });
+                    textSelect.appendChild(grp);
+                }
+                if (currentTextVal && !ids.includes(currentTextVal)) {
+                    const customOpt = document.createElement('option');
+                    customOpt.value = currentTextVal;
+                    customOpt.textContent = currentTextVal;
+                    textSelect.appendChild(customOpt);
+                }
+                textSelect.value = currentTextVal;
+                textSelect._useDropdown(true);
+            }
+
             status.textContent = ids.length + ' Modelle' + (fromCache ? ' (zwischengespeichert)' : ' geladen') + (imageIds.length ? ' (' + imageIds.length + ' Bild-Modelle)' : '');
             status.className = fromCache ? 'text-xs text-gray-600' : 'text-xs text-green-700';
         }
@@ -280,6 +372,10 @@ $(function () {
             } else {
                 select.innerHTML = '';
                 useDropdown(false);
+                if (textSelect) {
+                    textSelect.innerHTML = '';
+                    textSelect._useDropdown(false);
+                }
                 status.textContent = '';
             }
         }

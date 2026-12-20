@@ -600,6 +600,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                 <?= aiAdminEscape($feedback['message']) ?>
             </div>
         <?php endif; ?>
+        <div id="ai-modal-feedback" role="status" class="hidden p-3 rounded-lg border text-sm font-medium"></div>
 
         <form id="ai-theme-form" method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
@@ -641,9 +642,20 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
             </div>
 
             <div class="md:col-span-2">
-                <div class="flex items-center justify-between mb-1">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
                     <label class="text-sm font-medium text-gray-700" for="theme-prompt"><?= aiAdminEscape($t('ai:theme_prompt')) ?></label>
-                    <span id="theme-prompt-counter" class="text-xs text-gray-500">0 / <?= AiSchema::PROMPT_MAX ?></span>
+                    <div class="flex items-center gap-3">
+                        <button
+                            type="button"
+                            id="ai-generate-prompt-btn"
+                            title="Erzeugt Prompt &amp; Negativ-Prompt aus Event- und Startseiten-Texten"
+                            class="px-2.5 py-1 rounded border border-brand-1 text-brand-1 text-xs font-medium hover:bg-brand-1 hover:text-white transition cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                            <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
+                            <span>Prompt per KI generieren</span>
+                        </button>
+                        <span id="theme-prompt-counter" class="text-xs text-gray-500">0 / <?= AiSchema::PROMPT_MAX ?></span>
+                    </div>
                 </div>
                 <textarea
                     id="theme-prompt"

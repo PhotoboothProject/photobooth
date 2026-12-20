@@ -24,6 +24,7 @@ final class AiConfiguration
                     ->end()
                 ->scalarNode('api_key')->defaultValue('')->end()
                 ->scalarNode('model')->defaultValue('')->end()
+                ->scalarNode('text_model')->defaultValue('')->end()
                 ->scalarNode('base_url')->defaultValue('')->end()
                 ->integerNode('timeout_seconds')
                     ->defaultValue(40)
