@@ -192,6 +192,9 @@ $(function () {
         const aiTextModelInput = document.querySelector('input[name="ai[text_model]"]');
         let textSelect = null;
         let textToggleBtn = null;
+        let textLoadBtn = null;
+        let textLoadIcon = null;
+        let textStatus = null;
 
         if (aiTextModelInput && aiTextModelInput.parentElement) {
             const textBox = aiTextModelInput.parentElement;
@@ -205,17 +208,31 @@ $(function () {
             aiTextModelInput.classList.add('flex-1', 'min-w-0');
             aiTextModelInput.classList.remove('mt-auto');
 
+            textLoadBtn = document.createElement('button');
+            textLoadBtn.type = 'button';
+            textLoadBtn.id = 'ai-load-text-models';
+            textLoadBtn.title = labelText;
+            textLoadBtn.setAttribute('aria-label', labelText);
+            textLoadBtn.className = 'shrink-0 w-10 h-10 rounded-md border-2 border-brand-1 text-brand-1 flex items-center justify-center hover:bg-brand-1 hover:text-white transition cursor-pointer';
+            textLoadBtn.innerHTML = '<i class="fa fa-sync" aria-hidden="true"></i>';
+            textLoadIcon = textLoadBtn.querySelector('i');
+
             textRow.appendChild(aiTextModelInput);
             textRow.appendChild(textSelect);
+            textRow.appendChild(textLoadBtn);
 
             const textMeta = document.createElement('div');
-            textMeta.className = 'mt-1 flex items-center justify-end gap-2 min-h-[1rem]';
+            textMeta.className = 'mt-1 flex items-center justify-between gap-2 min-h-[1rem]';
+
+            textStatus = document.createElement('span');
+            textStatus.className = 'text-xs text-gray-600';
 
             textToggleBtn = document.createElement('button');
             textToggleBtn.type = 'button';
             textToggleBtn.className = 'hidden text-xs text-gray-600 underline cursor-pointer shrink-0';
             textToggleBtn.textContent = 'Freitext';
 
+            textMeta.appendChild(textStatus);
             textMeta.appendChild(textToggleBtn);
             textBox.appendChild(textRow);
             textBox.appendChild(textMeta);
@@ -363,6 +380,19 @@ $(function () {
 
             status.textContent = ids.length + ' Modelle' + (fromCache ? ' (zwischengespeichert)' : ' geladen') + (imageIds.length ? ' (' + imageIds.length + ' Bild-Modelle)' : '');
             status.className = fromCache ? 'text-xs text-gray-600' : 'text-xs text-green-700';
+            if (textStatus) {
+                textStatus.textContent = ids.length + ' Modelle' + (fromCache ? ' (zwischengespeichert)' : ' geladen') + (otherIds.length ? ' (' + otherIds.length + ' Text-Modelle)' : '');
+                textStatus.className = fromCache ? 'text-xs text-gray-600' : 'text-xs text-green-700';
+            }
+        }
+
+        function setLoadStatus(msg, cls) {
+            status.textContent = msg;
+            status.className = cls;
+            if (textStatus) {
+                textStatus.textContent = msg;
+                textStatus.className = cls;
+            }
         }
 
         function restoreFromCache() {
@@ -376,7 +406,7 @@ $(function () {
                     textSelect.innerHTML = '';
                     textSelect._useDropdown(false);
                 }
-                status.textContent = '';
+                setLoadStatus('', 'text-xs text-gray-600');
             }
         }
 
@@ -388,7 +418,7 @@ $(function () {
         }
         restoreFromCache();
 
-        loadBtn.addEventListener('click', async (ev) => {
+        async function fetchAndPopulateModels(ev) {
             ev.preventDefault();
             const driver = $('select[name="ai[provider]"]').val() || '';
             const baseUrl = $('input[name="ai[base_url]"]').val() || '';
@@ -396,11 +426,16 @@ $(function () {
                 return;
             }
             loadBtn.disabled = true;
+            if (textLoadBtn) {
+                textLoadBtn.disabled = true;
+            }
             if (loadIcon) {
                 loadIcon.classList.add('fa-spin');
             }
-            status.textContent = '';
-            status.className = 'text-xs text-gray-600';
+            if (textLoadIcon) {
+                textLoadIcon.classList.add('fa-spin');
+            }
+            setLoadStatus('', 'text-xs text-gray-600');
             try {
                 const payload = {
                     action: 'list_models',
@@ -424,14 +459,12 @@ $(function () {
                     body: JSON.stringify(payload),
                 });
                 if (!res.ok) {
-                    status.textContent = 'HTTP ' + res.status;
-                    status.className = 'text-xs text-red-600';
+                    setLoadStatus('HTTP ' + res.status, 'text-xs text-red-600');
                     return;
                 }
                 const data = await res.json();
                 if (!data || !data.ok || !Array.isArray(data.models) || data.models.length === 0) {
-                    status.textContent = (data && data.message) || 'Keine Modelle erhalten.';
-                    status.className = 'text-xs text-red-600';
+                    setLoadStatus((data && data.message) || 'Keine Modelle erhalten.', 'text-xs text-red-600');
                     return;
                 }
 
@@ -448,17 +481,30 @@ $(function () {
                 populateModels(ids, false);
                 if (typeof data.budgetSummary === 'string' && data.budgetSummary !== '') {
                     status.textContent += ' · ' + data.budgetSummary;
+                    if (textStatus) {
+                        textStatus.textContent += ' · ' + data.budgetSummary;
+                    }
                 }
             } catch {
-                status.textContent = 'Modelle konnten nicht geladen werden.';
-                status.className = 'text-xs text-red-600';
+                setLoadStatus('Modelle konnten nicht geladen werden.', 'text-xs text-red-600');
             } finally {
                 loadBtn.disabled = false;
+                if (textLoadBtn) {
+                    textLoadBtn.disabled = false;
+                }
                 if (loadIcon) {
                     loadIcon.classList.remove('fa-spin');
                 }
+                if (textLoadIcon) {
+                    textLoadIcon.classList.remove('fa-spin');
+                }
             }
-        });
+        }
+
+        loadBtn.addEventListener('click', fetchAndPopulateModels);
+        if (textLoadBtn) {
+            textLoadBtn.addEventListener('click', fetchAndPopulateModels);
+        }
     }
 
     $('#test-connection').on('click', function (e) {
