@@ -82,9 +82,9 @@ EXTRA_PACKAGES=(
 )
 
 # go2rtc
-# Skip 1.9.9+: exec handler rewrite breaks gphoto2 camera release (Device is busy, AlexxIT/go2rtc#2910)
+# Skip upstream 1.9.9+: exec handler rewrite breaks gphoto2 camera release (Device is busy, AlexxIT/go2rtc#2910)
 DEFAULT_GO2RTC_VERSION="1.9.8"
-GO2RTC_VERSIONS=("1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
+GO2RTC_VERSIONS=("1.11.0-photobooth" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
 GO2RTC_UPDATE_ONLY=false
 GO2RTC_EXTRA_PACKAGES=(
     "ffmpeg"
@@ -1966,12 +1966,17 @@ function install_go2rtc() {
     fi
     file="go2rtc_${os}_${goarch}${extension}"
 
+    go2rtc_repo="AlexxIT/go2rtc"
+    if [[ "$GO2RTC_VERSION" == *-photobooth ]]; then
+        go2rtc_repo="reloxx13/go2rtc"
+    fi
+
     install_bin=true
 
     if [[ "$install_bin" == true ]]; then
         mkdir -p /usr/local/bin
         if [[ "$is_zip" == true ]]; then
-            if ! wget -qO /tmp/go2rtc.zip "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+            if ! wget -qO /tmp/go2rtc.zip "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc zip file."
                 return 4
             fi
@@ -1981,7 +1986,7 @@ function install_go2rtc() {
             fi
             rm /tmp/go2rtc.zip
         else
-            if ! wget -qO /usr/local/bin/go2rtc "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+            if ! wget -qO /usr/local/bin/go2rtc "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc binary."
                 return 4
             fi
