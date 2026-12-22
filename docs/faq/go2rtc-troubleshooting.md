@@ -56,14 +56,15 @@ The preview is created using gphoto2 and streamed by go2rtc. In some rare cases,
 
 ### Error: Device is busy
 
-If the preview is running, the camera may be busy when trying to capture an image. This can lead to errors like "Device is busy" or "Could not claim the USB device". There is a bug in go2rtc starting with version 1.9.9 ([AlexxIT/go2rtc#2910](https://github.com/AlexxIT/go2rtc/issues/2910)) where active `exec:` streams are not gracefully stopped with `#killsignal` on shutdown, which can keep the camera locked.
-Try to downgrade to version 1.9.8 as a workaround:
+If the preview is running, the camera may be busy when trying to capture an image. This can lead to errors like "Device is busy" or "Could not claim the USB device". There is a bug in upstream go2rtc starting with version 1.9.9 ([AlexxIT/go2rtc#2910](https://github.com/AlexxIT/go2rtc/issues/2910)) where active `exec:` streams are not gracefully stopped with `#killsignal` on shutdown, which can keep the camera locked.
+
+Try switching to `1.11.0-photobooth` (fork build [`reloxx13/go2rtc v1.11.0-photobooth`](https://github.com/reloxx13/go2rtc/releases/tag/v1.11.0-photobooth), includes [AlexxIT/go2rtc#2911](https://github.com/AlexxIT/go2rtc/pull/2911), [#2912](https://github.com/AlexxIT/go2rtc/pull/2912), and [#2810](https://github.com/AlexxIT/go2rtc/pull/2810)) or downgrade to upstream version `1.9.8` as a workaround:
 
 ```
 sudo bash install-photobooth.sh
 choose 4 go2rtc
 choose 5 update or downgrade go2rtc only
-choose 1.9.8
+choose 1.11.0-photobooth (or 1.9.8)
 ```
 
 #### Delay capture
