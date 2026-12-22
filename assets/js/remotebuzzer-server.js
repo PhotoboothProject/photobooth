@@ -53,7 +53,10 @@ process.on('uncaughtException', function (err) {
     log('Error: ', err.message);
     if (pidFileWritten) {
         try {
-            if (fs.existsSync(pidFilename) && fs.readFileSync(pidFilename, 'utf8').trim() === parseInt(PID, 10).toString()) {
+            if (
+                fs.existsSync(pidFilename) &&
+                fs.readFileSync(pidFilename, 'utf8').trim() === parseInt(PID, 10).toString()
+            ) {
                 fs.unlinkSync(pidFilename);
             }
         } catch (error) {
