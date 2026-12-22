@@ -18,6 +18,8 @@ jobs:
       matrix:
         php:
           - '8.4'
+          - '8.5'
+          - '8.6'
         node:
           - 20
         python:
