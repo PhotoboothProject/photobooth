@@ -11,8 +11,8 @@ namespace Photobooth\Ai;
 final class AutoThemeService
 {
     public const DEFAULT_NAME = 'Event-Theme (Auto)';
-    public const DEFAULT_PROMPT = 'Edit this photo into a fun, festive event portrait. Keep the exact subject(s) from the original photo unchanged in identity, species, face, and pose (never replace an animal or person with someone else). Enhance photo quality with balanced exposure, natural flattering skin tones, clean white balance, crisp facial detail, and rich contrast. No other people in the background.';
-    public const DEFAULT_NEGATIVE_PROMPT = 'replaced subject, different person, gender swap, human replacing animal, deformed faces, hidden faces, extra limbs, missing persons, extra people, background people, crowd, bystanders, overexposed, underexposed, harsh flash shadows, muddy lighting, plastic skin, readable text, watermark, cartoon';
+    public const DEFAULT_PROMPT = 'STRICT: edit photo. Keep ONLY exact original subjects (same count, identity, species, face, pose). If 0 people in photo, keep 0 people. NEVER add strangers, crowds, or background people. Festive event portrait. Quality: balanced exposure, natural skin, crisp faces, clean white balance. ZERO extra people.';
+    public const DEFAULT_NEGATIVE_PROMPT = 'extra people, strangers, background people, crowd, bystanders, photobombers, added person, replaced subject, different person, gender swap, human replacing animal, missing persons, deformed faces, hidden faces, extra limbs, plastic skin, bad lighting, readable text, watermark, cartoon';
 
     /** @var (\Closure(array<string, mixed>, array<string, mixed>): array{ok: bool, previewImage?: string, message?: string})|null */
     private ?\Closure $previewGenerator;

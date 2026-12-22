@@ -100,11 +100,11 @@ Use **Admin Panel -> AI -> Theme Prompt Manager** (`http://localhost/admin/ai/`)
 
 You can generate ready-to-import theme definitions with ChatGPT, Gemini, or Claude. Keep these six rules in mind:
 
-1. Start prompts with **`Edit this photo...`** so image-to-image models preserve the original capture instead of inventing a new scene.
-2. Require **identity and species fidelity** (never replace a person, change gender, or turn a mascot/animal into a human).
-3. Explicitly forbid **extra people in the background** so guests do not end up with random strangers in their photo.
-4. Add **3–4 `{Option A|Option B|Option C}` spintax groups** (outfit/accessories, setting, lighting, details) so repeated generations and collage frames look varied.
-5. Explicitly enhance **lighting and photo quality** (balanced exposure, natural flattering skin tones, clean white balance, crisp facial detail, balanced contrast) without making skin look waxy or artificial.
+1. Start prompts with the strict subject lock: **`STRICT: edit photo. Keep ONLY exact original subjects (same count, identity, species, face, pose). If 0 people in photo, keep 0 people. NEVER add strangers, crowds, or background people.`**
+2. Keep prompts **short and terse (Caveman style)**, around 350 to 550 characters, with compact `Style:`, `Props:`, `Scene:`, and `Light:` labels.
+3. Never mention crowds, spectators, or paparazzi inside the scene description; models treat them as permission to invent strangers.
+4. Add **3–4 `{Option A|Option B|Option C}` spintax groups** (props/outfits, scene, light, details) so repeated generations and collage frames look varied.
+5. End with **`Quality: balanced exposure, natural skin, crisp faces, clean white balance. ZERO extra people.`** and put `extra people, strangers, background people, crowd, bystanders, photobombers, added person` first in `negativePrompt`.
 6. Respect the schema limits: `name` ≤ 40 chars, `slug` lowercase `[a-z0-9-]`, `prompt` ≤ 1,500 chars, `negativePrompt` ≤ 500 chars.
 
 ### Copy-paste meta-prompt
@@ -130,14 +130,14 @@ Return ONLY valid JSON matching this exact structure (ready to import in admin/a
 }
 
 Rules for the theme:
-- Write `prompt` and `negativePrompt` in English for best image-model quality.
-- Start `prompt` with "Edit this photo into ...".
-- Explicitly state: "Keep the exact subject(s) from the original photo unchanged in identity, species, face, and pose (never replace an animal or person with someone else)."
-- Include 3 to 4 non-nested spintax groups using `{option A|option B|option C}` syntax (e.g. accessories/outfits, scene/background, lighting/mood, fun props/details) with 3–5 concrete options each so repeated shots and collage frames look different.
+- Write `prompt` and `negativePrompt` in terse English (Caveman style, target 350 to 550 chars, hard max 1500).
+- Start `prompt` with: "STRICT: edit photo. Keep ONLY exact original subjects (same count, identity, species, face, pose). If 0 people in photo, keep 0 people. NEVER add strangers, crowds, or background people."
+- Use compact labeled sections: "Style: ... Props: {...}. Scene: {...}. Light: {...}."
+- Include 3 to 4 non-nested spintax groups using `{option A|option B|option C}` syntax with 3 to 5 concrete options each.
+- Never mention crowds, spectators, audiences, paparazzi, or extra people in the scene description.
 - Keep faces clearly visible (no closed helmets, no opaque sunglasses covering eyes).
-- Include photo-quality enhancement: "Enhance photo quality with balanced exposure, natural flattering skin tones, clean white balance, crisp facial detail, and balanced contrast."
-- End `prompt` with "No other people in the background."
-- Include in `negativePrompt`: `replaced subject, different person, gender swap, human replacing animal, deformed faces, hidden faces, extra limbs, missing persons, extra people, background people, crowd, bystanders, overexposed, underexposed, harsh flash shadows, washed-out colors, muddy lighting, plastic skin, readable text, watermark, cartoon`.
+- End `prompt` with: "Quality: balanced exposure, natural skin, crisp faces, clean white balance. ZERO extra people."
+- Start `negativePrompt` with: `extra people, strangers, background people, crowd, bystanders, photobombers, added person, replaced subject, different person, gender swap, human replacing animal, missing persons, deformed faces, hidden faces, extra limbs, plastic skin, bad lighting, readable text, watermark, cartoon`.
 - Limits: `name` <= 40 chars, `prompt` <= 1500 chars, `negativePrompt` <= 500 chars, `id` and `slug` identical lowercase `[a-z0-9-]+`.
 ```
 
