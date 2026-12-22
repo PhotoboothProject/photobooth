@@ -54,19 +54,28 @@ COMMON_PACKAGES=(
     "udisks2"
 )
 
-APACHE_PACKAGES=(
-    "apache2"
-    "libapache2-mod-php${PHP_VERSION}"
-)
+function refresh_php_packages() {
+    APACHE_PACKAGES=(
+        "apache2"
+        "libapache2-mod-php${PHP_VERSION}"
+    )
 
-PHP_PACKAGES=(
-    "php${PHP_VERSION}"
-    "php${PHP_VERSION}-cli"
-    "php${PHP_VERSION}-gd"
-    "php${PHP_VERSION}-xml"
-    "php${PHP_VERSION}-zip"
-    "php${PHP_VERSION}-mbstring"
-)
+    PHP_PACKAGES=(
+        "php${PHP_VERSION}"
+        "php${PHP_VERSION}-cli"
+        "php${PHP_VERSION}-gd"
+        "php${PHP_VERSION}-xml"
+        "php${PHP_VERSION}-zip"
+        "php${PHP_VERSION}-mbstring"
+    )
+
+    REMBG_PACKAGES=(
+        "python3"
+        "python3-pip"
+        "python3-venv"
+        "php${PHP_VERSION}-curl"
+    )
+}
 
 EXTRA_PACKAGES=(
     "git"
@@ -102,12 +111,7 @@ GPHOTO2_WEBCAM_EXTRA_PACKAGES=(
 )
 
 # rembg
-REMBG_PACKAGES=(
-    "python3"
-    "python3-pip"
-    "python3-venv"
-    "php${PHP_VERSION}-curl"
-)
+refresh_php_packages
 
 REMBG_PIP_PACKAGES=(
     "rembg[cpu,cli]"
@@ -818,8 +822,9 @@ function set_branch() {
 function set_php_version() {
     local new_php_version
     if new_php_version=$(whiptail --title "Set PHP Version" \
-        --inputbox "Enter the PHP version you want to use (e.g., 8.3):" 10 50 "$PHP_VERSION" 3>&1 1>&2 2>&3); then
+        --inputbox "Enter the PHP version you want to use (e.g., 8.4, 8.6):" 10 50 "$PHP_VERSION" 3>&1 1>&2 2>&3); then
         PHP_VERSION="$new_php_version"
+        refresh_php_packages
         info "PHP Version" "PHP version set to $PHP_VERSION"
     else
         info "PHP Version" "No changes made to PHP version."
@@ -4045,6 +4050,7 @@ for arg in "$@"; do
             ;;
         --php=*)
             PHP_VERSION="${arg#*=}"
+            refresh_php_packages
             info "Setup" "PHP set to v$PHP_VERSION"
             ;;
         --raspberry)
