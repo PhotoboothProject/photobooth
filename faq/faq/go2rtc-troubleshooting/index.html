@@ -244,13 +244,12 @@
 <p>If you're using <code>gphoto2</code> this issue is generally addressed inside the troubleshooting for gphoto2, but could also happen because of timing problems.</p>
 <p>The preview is created using gphoto2 and streamed by go2rtc. In some rare cases, the preview may not be fully stopped when the capture is triggered. Usually, it's just milliseconds that cause problems. Continue reading on <a href="#delay-capture">Delay capture</a> to know how to fix possible timing issues.</p>
 <h3 id="error-device-is-busy">Error: Device is busy</h3>
-<p>If the preview is running, the camera may be busy when trying to capture an image. This can lead to errors like "Device is busy" or "Could not claim the USB device". There is a bug in go2rtc startingF
-by version 1.9.10 which keeps the camera in use even after stopping the preview.
-Try to downgrade to version 1.9.9 as a workaround:</p>
+<p>If the preview is running, the camera may be busy when trying to capture an image. This can lead to errors like "Device is busy" or "Could not claim the USB device". There is a bug in upstream go2rtc starting with version 1.9.9 (<a href="https://github.com/AlexxIT/go2rtc/issues/2910">AlexxIT/go2rtc#2910</a>) where active <code>exec:</code> streams are not gracefully stopped with <code>#killsignal</code> on shutdown, which can keep the camera locked.</p>
+<p>Try switching to <code>1.11.0-photobooth</code> (fork build <a href="https://github.com/reloxx13/go2rtc/releases/tag/v1.11.0-photobooth"><code>reloxx13/go2rtc v1.11.0-photobooth</code></a>, includes <a href="https://github.com/AlexxIT/go2rtc/pull/2911">AlexxIT/go2rtc#2911</a>, <a href="https://github.com/AlexxIT/go2rtc/pull/2912">#2912</a>, and <a href="https://github.com/AlexxIT/go2rtc/pull/2810">#2810</a>) or downgrade to upstream version <code>1.9.8</code> as a workaround:</p>
 <pre><code>sudo bash install-photobooth.sh
 choose 4 go2rtc
-choose 5 updat or downgrade go2rtc only
-chose 1.9.9
+choose 5 update or downgrade go2rtc only
+choose 1.11.0-photobooth (or 1.9.8)
 </code></pre>
 <h4 id="delay-capture">Delay capture</h4>
 <p>We can use a tiny pause between stopping the preview and starting the capture to work around this:</p>
