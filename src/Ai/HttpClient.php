@@ -66,7 +66,6 @@ final class HttpClient
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $errno = curl_errno($ch);
         $error = curl_error($ch);
-        curl_close($ch);
 
         if ($overflow) {
             return ['status' => $status, 'body' => '', 'error' => 'Response exceeded maximum allowed size.', 'timedOut' => false];
