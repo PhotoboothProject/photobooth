@@ -35,9 +35,11 @@ const environment = JSON.parse(stdoutEnvironment);
 const inputDevicePath = config.remotebuzzer.input_device;
 
 /* WRITE PROCESS PID FILE */
+let pidFileWritten = false;
 const writePIDFile = (filename) => {
     try {
         fs.writeFileSync(filename, parseInt(PID, 10).toString(), { flag: 'w' });
+        pidFileWritten = true;
         log(`PID file created [${filename}]`);
     } catch (err) {
         throw new Error(`Unable to write PID file [${filename}] - ${err.message}`, { cause: err });
@@ -45,16 +47,22 @@ const writePIDFile = (filename) => {
 };
 
 const pidFilename = path.join(environment.absoluteFolders.var, 'run/remotebuzzer.pid');
-writePIDFile(pidFilename);
 
 /* HANDLE EXCEPTIONS */
 process.on('uncaughtException', function (err) {
     log('Error: ', err.message);
-    fs.unlink(pidFilename, function (error) {
-        if (error) {
+    if (pidFileWritten) {
+        try {
+            if (
+                fs.existsSync(pidFilename) &&
+                fs.readFileSync(pidFilename, 'utf8').trim() === parseInt(PID, 10).toString()
+            ) {
+                fs.unlinkSync(pidFilename);
+            }
+        } catch (error) {
             log('Error deleting PID file ', error.message);
         }
-    });
+    }
     log('Exiting');
 
     /* got to exit now and here - can not recover from error */
@@ -583,6 +591,7 @@ ioServer.on('connection', function (client) {
 
 /* STARTUP COMPLETED */
 server.listen(config.remotebuzzer.port, () => {
+    writePIDFile(pidFilename);
     log('socket.io server started');
 });
 
