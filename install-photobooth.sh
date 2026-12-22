@@ -1936,11 +1936,17 @@ function install_go2rtc() {
     fi
 
     # Detect OS
+    local is_tar_gz=false
     if [[ "$OSTYPE" =~ linux ]]; then
         os="linux"
     elif [[ "$OSTYPE" =~ darwin ]]; then
-        os="mac"
-        is_zip=true
+        if [[ "$GO2RTC_VERSION" == *-photobooth ]]; then
+            os="darwin"
+            is_tar_gz=true
+        else
+            os="mac"
+            is_zip=true
+        fi
     else
         error "Unsupported OS for go2rtc: $OSTYPE"
         return 2
@@ -1963,6 +1969,8 @@ function install_go2rtc() {
     extension=""
     if [[ "$is_zip" == true ]]; then
         extension=".zip"
+    elif [[ "$is_tar_gz" == true ]]; then
+        extension=".tar.gz"
     fi
     file="go2rtc_${os}_${goarch}${extension}"
 
@@ -1985,6 +1993,17 @@ function install_go2rtc() {
                 return 4
             fi
             rm /tmp/go2rtc.zip
+        elif [[ "$is_tar_gz" == true ]]; then
+            if ! wget -qO /tmp/go2rtc.tar.gz "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+                error "Failed to download go2rtc tar.gz archive."
+                return 4
+            fi
+            if ! tar -xzOf /tmp/go2rtc.tar.gz > /usr/local/bin/go2rtc; then
+                error "Failed to extract go2rtc binary."
+                rm -f /tmp/go2rtc.tar.gz
+                return 4
+            fi
+            rm -f /tmp/go2rtc.tar.gz
         else
             if ! wget -qO /usr/local/bin/go2rtc "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc binary."
