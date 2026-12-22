@@ -48,6 +48,39 @@ Clicking the **Load models** refresh icon next to `ai[model]` queries the select
 
 ---
 
+## Google Gemini API key and costs
+
+Gemini is the default provider for AI Themes. Image generation models need a paid billing account linked in Google AI Studio; the free tier does not cover them.
+
+### Creating an API key
+
+1. Open [Google AI Studio](https://aistudio.google.com/) and sign in with your Google account.
+2. Go to **API keys** and create a new key. Attach it to a Google Cloud project with billing enabled.
+3. Paste the key into **Admin Panel -> AI -> `api_key`**, or pass it via the `PHOTOBOOTH_AI_API_KEY` environment variable.
+4. Set `provider` to `gemini`, click **Load models**, and pick an image-capable model for `model`. If you want a separate model for the 1-click prompt generator in `admin/ai/`, set `text_model`; leaving it empty falls back to `model`.
+
+### Google AI Pro subscription credit
+
+If you already pay for **Google AI Pro** (around €22 / $21.99 per month), the plan currently includes **$10 (roughly €10) in monthly Google Cloud credits** that count toward Gemini API calls in Google AI Studio.
+
+Claim the credit on the primary account that holds the subscription. Family-group members do not get their own balance. Once you link a Google Cloud billing account to your AI Studio project, API usage draws from the credit balance before charging your card. Unused monthly grants carry over and stay valid for 12 months. Google changes prices and plan perks occasionally, so double-check the billing page in AI Studio before an event.
+
+### Estimated costs per image and event
+
+Google bills Gemini image models by tokens, but output image tokens follow fixed steps per resolution. The input photo and prompt add a fraction of a cent, so the output image makes up almost the entire cost.
+
+| Model | Per image (standard tier) | Per 100 images | Rough count per $10 credit |
+| :--- | :--- | :--- | :--- |
+| `gemini-2.5-flash-image` (legacy) | ~$0.039 (1K) | ~$3.90 | ~250 images (1K) |
+| `gemini-3.1-flash-image` | ~$0.067 (1K) / ~$0.101 (2K) | ~$6.70 (1K) | ~145 images (1K) |
+| `gemini-3-pro-image` | ~$0.134 (1K or 2K) / ~$0.240 (4K) | ~$13.40 (1K/2K) | ~70 images (1K/2K) |
+
+Prices are USD standard-tier rates and can change; check Google's pricing page for current numbers.
+
+A few things add up faster than expected at a party. Collages transform each photo separately, so a 4-photo collage costs four times as much as a single shot. Test previews generated inside `admin/ai/` also hit the API. Set `max_jobs_per_event` under **Admin -> AI** to keep event spend capped.
+
+---
+
 ## Theme Prompt Manager (`admin/ai/`)
 
 Use **Admin Panel -> AI -> Theme Prompt Manager** (`http://localhost/admin/ai/`) to manage prompts and themes separately from global settings:
