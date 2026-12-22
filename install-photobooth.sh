@@ -2178,7 +2178,7 @@ if systemctl cat go2rtc.service >/dev/null; then
 fi
 [[ -n "\$HAS_GO2RTC" ]] && sudo systemctl stop go2rtc.service
 $GO2RTC_CAPTURE_CMD \$args
-[[ -n "\$HAS_GO2RTC" ]] && sudo systemctl start go2rtc.service
+[[ -n "\$HAS_GO2RTC" ]] && nohup sudo systemctl start go2rtc.service >/dev/null 2>&1 &
 
 EOF
         chmod +x /usr/local/bin/capture
