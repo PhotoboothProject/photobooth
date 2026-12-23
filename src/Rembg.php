@@ -240,7 +240,9 @@ class Rembg
                 if ($bgWidth < $canvasWidth || $bgHeight < $canvasHeight) {
                     // Background too small, scale up first
                     $scale = max($canvasWidth / $bgWidth, $canvasHeight / $bgHeight);
-                    $scaledBg = imagecreatetruecolor((int)($bgWidth * $scale), (int)($bgHeight * $scale));
+                    $scaledWidth = max($canvasWidth, (int) ($bgWidth * $scale));
+                    $scaledHeight = max($canvasHeight, (int) ($bgHeight * $scale));
+                    $scaledBg = imagecreatetruecolor($scaledWidth, $scaledHeight);
                     imagecopyresampled($scaledBg, $background, 0, 0, 0, 0, imagesx($scaledBg), imagesy($scaledBg), $bgWidth, $bgHeight);
                     $cropX = (int)((imagesx($scaledBg) - $canvasWidth) / 2);
                     $cropY = (int)((imagesy($scaledBg) - $canvasHeight) / 2);

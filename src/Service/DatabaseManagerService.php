@@ -27,7 +27,7 @@ class DatabaseManagerService
     public function getContentFromDB(): array
     {
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
 
@@ -60,7 +60,7 @@ class DatabaseManagerService
     public function getFilesFromDirectory(): array
     {
         // check if the directory is defined and non-empty
-        if (!isset($this->imageDirectory) || empty($this->imageDirectory)) {
+        if (empty($this->imageDirectory)) {
             throw new \Exception('Directory not defined.');
         }
 
@@ -102,7 +102,7 @@ class DatabaseManagerService
         }
 
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
 
@@ -130,7 +130,7 @@ class DatabaseManagerService
         }
 
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
         $currContent = $this->getContentFromDB();
@@ -161,7 +161,7 @@ class DatabaseManagerService
         }
 
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
 
@@ -191,12 +191,12 @@ class DatabaseManagerService
     public function rebuildDB(): string
     {
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
 
         // check if the file directory is defined and non-empty
-        if (!isset($this->imageDirectory) || empty($this->imageDirectory)) {
+        if (empty($this->imageDirectory)) {
             throw new \Exception('File directory not defined.');
         }
 

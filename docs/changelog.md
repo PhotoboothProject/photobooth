@@ -40,6 +40,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 
 **Bug fixes**
 
+- Validate each file separately when an admin upload batch contains duplicate filenames.
 - Collage shot previews now follow the live preview rotation.
 - Show an error if the result image fails to load after processing a photo or collage.
 - Reuse the loaded result photo in the gallery to avoid a second full-image download. Updating a photo's filter replaces its gallery entry.

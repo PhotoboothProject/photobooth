@@ -109,9 +109,6 @@ try {
         if ($config['picture']['polaroid_effect']) {
             $imageHandler->polaroidRotation = $config['picture']['polaroid_rotation'];
             $imageResource = $imageHandler->effectPolaroid($imageResource);
-            if (!$imageResource instanceof \GdImage) {
-                throw new \Exception('Error applying polaroid effect.');
-            }
         }
 
         if ($config['picture']['take_frame']) {
@@ -124,9 +121,6 @@ try {
                 $imageHandler->frameExtendTop = $config['picture']['frame_top_percentage'];
             }
             $imageResource = $imageHandler->applyFrame($imageResource);
-            if (!$imageResource instanceof \GdImage) {
-                throw new \Exception('Error applying frame to image resource.');
-            }
         }
 
         if ((int)$config['picture']['rotation'] !== 0) {
@@ -156,9 +150,6 @@ try {
     if ($applyEffects) {
         if ($config['textonpicture']['enabled']) {
             $imageResource = $imageHandler->applyPhotoText($imageResource, $config['textonpicture']);
-            if (!$imageResource instanceof \GdImage) {
-                throw new \Exception('Error applying text to image resource.');
-            }
         }
     }
 
@@ -174,9 +165,7 @@ try {
         throw new \Exception('Error: Failed to resize thumbnail.');
     }
 
-    if ($thumbResource instanceof \GdImage) {
-        unset($thumbResource);
-    }
+    unset($thumbResource);
 
     if ($imageHandler->imageModified) {
         $imageHandler->jpegQuality = $config['jpeg_quality']['image'];
@@ -206,10 +195,8 @@ try {
     if (isset($thumbResource) && $thumbResource instanceof \GdImage) {
         unset($thumbResource);
     }
-    if ($imageResource instanceof \GdImage) {
-        unset($imageResource);
-    }
-    if (is_array($imageHandler->errorLog) && !empty($imageHandler->errorLog)) {
+    unset($imageResource);
+    if (!empty($imageHandler->errorLog)) {
         $logger->debug('imageHandler->errorLog', $imageHandler->errorLog);
     }
     $logger->debug($e->getMessage());
@@ -225,7 +212,7 @@ $data = [
     'success' => true,
     'filename' => $file,
 ];
-if (is_array($imageHandler->errorLog) && !empty($imageHandler->errorLog)) {
+if (!empty($imageHandler->errorLog)) {
     $logger->debug('imageHandler->errorLog', $imageHandler->errorLog);
 }
 echo json_encode($data);

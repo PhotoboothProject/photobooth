@@ -366,40 +366,38 @@ class Image
      * Parses a hex color string and returns its RGBA components.
      *
      * @param string $hexColor The hex color string to parse.
-     * @return array An array containing the red, green, blue, and alpha components.
-     * @throws \Exception If the color string is invalid or parsing fails.
+     * @return array{int<0, 255>, int<0, 255>, int<0, 255>, int<0, 255>}
      */
     public static function getColorComponents(string $hexColor): array
     {
-        try {
-            if (strlen($hexColor) < 3) {
-                throw new \Exception('Invalid color: too short.');
-            }
-
-            if (strlen($hexColor) > 9) {
-                throw new \Exception('Invalid color: too long.');
-            }
-
-            if ($hexColor[0] !== '#') {
-                throw new \Exception('Color HEX must start with "#".');
-            }
-
-            while (strlen($hexColor) < 9) {
-                $hexColor .= '0';
-            }
-
-            $colorComponents = sscanf($hexColor, '#%02x%02x%02x%02x');
-
-            if ($colorComponents !== null) {
-                list($r, $g, $b, $a) = $colorComponents;
-                return [$r, $g, $b, $a];
-            } else {
-                throw new \Exception('Color parsing failed: sscanf returned null.');
-            }
-        } catch (\Exception $e) {
-
+        if (strlen($hexColor) < 3 || strlen($hexColor) > 9 || $hexColor[0] !== '#') {
             return [0, 0, 0, 0];
         }
+
+        $hexDigits = substr($hexColor, 1);
+        if (!ctype_xdigit($hexDigits)) {
+            // Keep malformed stored colors on the legacy black fallback.
+            return [0, 0, 0, 0];
+        }
+
+        $hexDigits = str_pad($hexDigits, 8, '0');
+        return [
+            self::parseColorComponent(substr($hexDigits, 0, 2)),
+            self::parseColorComponent(substr($hexDigits, 2, 2)),
+            self::parseColorComponent(substr($hexDigits, 4, 2)),
+            self::parseColorComponent(substr($hexDigits, 6, 2)),
+        ];
+    }
+
+    /** @return int<0, 255> */
+    private static function parseColorComponent(string $hex): int
+    {
+        $component = hexdec($hex);
+        if (!is_int($component) || $component < 0 || $component > 255) {
+            throw new \Exception('Invalid color component.');
+        }
+
+        return $component;
     }
 
     /**
@@ -516,12 +514,13 @@ class Image
                 } else {
                     $colorComponents = self::getColorComponents($bgColor);
                     [$bg_r, $bg_g, $bg_b, $bg_a] = $colorComponents;
+                    if ($bg_a > 127) {
+                        throw new \ValueError('Background alpha must be between 0 and 127.');
+                    }
                     // color background as defined
                     $background = imagecolorallocatealpha($new, $bg_r, $bg_g, $bg_b, $bg_a);
                 }
-                if (!imagefill($new, 0, 0, (int)$background)) {
-                    throw new \Exception('Cannot fill image.');
-                }
+                imagefill($new, 0, 0, (int)$background);
 
                 // rotate the image
                 $image = imagerotate($image, $degrees, (int)$background);
@@ -543,9 +542,7 @@ class Image
                 $y = intval(($old_height - $new_height) / 2);
 
                 // copy rotated image to new image with old dimensions
-                if (!imagecopy($new, $image, $x, $y, 0, 0, $new_width, $new_height)) {
-                    throw new \Exception('Cannot copy rotated image to new image.');
-                }
+                imagecopy($new, $image, $x, $y, 0, 0, $new_width, $new_height);
             }
             $this->imageModified = true;
             return $new;
@@ -624,7 +621,10 @@ class Image
                 $newWidth = intval(ceil($scale * $old_width));
                 $newHeight = intval(ceil($scale * $old_height));
             }
-            $new = imagecreatetruecolor((int)$newWidth, (int)$newHeight);
+            if ($newWidth <= 0 || $newHeight <= 0) {
+                throw new \Exception('Invalid image maximum dimensions.');
+            }
+            $new = imagecreatetruecolor($newWidth, $newHeight);
             if (!$new) {
                 throw new \Exception('Cannot create new image.');
             }
@@ -633,13 +633,9 @@ class Image
             imagesavealpha($new, true);
 
             if ($keepAspectRatio) {
-                if (!imagecopyresized($new, $image, 0, 0, 0, 0, $newWidth, $newHeight, $old_width, $old_height)) {
-                    throw new \Exception('Cannot resize image.');
-                }
+                imagecopyresized($new, $image, 0, 0, 0, 0, $newWidth, $newHeight, $old_width, $old_height);
             } else {
-                if (!imagecopyresampled($new, $image, 0, 0, 0, 0, $newWidth, $newHeight, $old_width, $old_height)) {
-                    throw new \Exception('Cannot resize image.');
-                }
+                imagecopyresampled($new, $image, 0, 0, 0, 0, $newWidth, $newHeight, $old_width, $old_height);
             }
 
             $this->imageModified = true;
@@ -672,17 +668,14 @@ class Image
             $old_width = intval(imagesx($source_file));
             $old_height = intval(imagesy($source_file));
 
-            if ($maxWidth <= 0 || $maxHeight <= 0) {
+            if ($maxWidth < 1 || $maxHeight < 1) {
                 throw new \Exception('Invalid image maximum dimensions.');
             }
 
             $new_width = intval(($old_height * $maxWidth) / $maxHeight);
             $new_height = intval(($old_width * $maxHeight) / $maxWidth);
 
-            settype($maxWidth, 'integer');
-            settype($maxHeight, 'integer');
-
-            $new = imagecreatetruecolor(intval($maxWidth), intval($maxHeight));
+            $new = imagecreatetruecolor($maxWidth, $maxHeight);
             if (!$new) {
                 throw new \Exception('Cannot create new image.');
             }
@@ -692,15 +685,11 @@ class Image
                 // Cut point by height
                 $h_point = intval(($old_height - $new_height) / 2);
                 // Copy image
-                if (!imagecopyresampled($new, $source_file, 0, 0, 0, $h_point, $maxWidth, $maxHeight, $old_width, $new_height)) {
-                    throw new \Exception('Cannot resize and crop image by height.');
-                }
+                imagecopyresampled($new, $source_file, 0, 0, 0, $h_point, $maxWidth, $maxHeight, $old_width, $new_height);
             } else {
                 // Cut point by width
                 $w_point = intval(($old_width - $new_width) / 2);
-                if (!imagecopyresampled($new, $source_file, 0, 0, $w_point, 0, $maxWidth, $maxHeight, $new_width, $old_height)) {
-                    throw new \Exception('Cannot resize and crop image by width.');
-                }
+                imagecopyresampled($new, $source_file, 0, 0, $w_point, 0, $maxWidth, $maxHeight, $new_width, $old_height);
             }
 
             $this->imageModified = true;
@@ -737,24 +726,23 @@ class Image
                     $this->frameExtendTop + $this->frameExtendBottom
                 );
 
+                if ($new_width <= 0 || $new_height <= 0) {
+                    throw new \Exception('Invalid extended frame dimensions.');
+                }
                 $img = imagecreatetruecolor($new_width, $new_height);
-                if (!$img instanceof \GdImage) {
+                if ($img === false) {
                     throw new \Exception('Cannot create new image.');
                 }
                 $white = intval(imagecolorallocate($img, 255, 255, 255));
 
                 // We fill in the new white image
-                if (!imagefill($img, 0, 0, $white)) {
-                    throw new \Exception('Cannot fill image.');
-                }
+                imagefill($img, 0, 0, $white);
 
                 $image_pos_x = intval(imagesx($img) * 0.01 * $this->frameExtendLeft);
                 $image_pos_y = intval(imagesy($img) * 0.01 * $this->frameExtendTop);
 
                 // We copy the image to which we want to apply the frame in our new image.
-                if (!imagecopy($img, $sourceResource, $image_pos_x, $image_pos_y, 0, 0, imagesx($sourceResource), imagesy($sourceResource))) {
-                    throw new \Exception('Error copying image to new frame.');
-                }
+                imagecopy($img, $sourceResource, $image_pos_x, $image_pos_y, 0, 0, imagesx($sourceResource), imagesy($sourceResource));
             } else {
                 $img = $sourceResource;
             }
@@ -783,9 +771,7 @@ class Image
                 $dst_y = intval(($pic_height - $frame_height) / 2);
             }
 
-            if (!imagecopy($img, $frame, $dst_x, $dst_y, 0, 0, $frame_width, $frame_height)) {
-                throw new \Exception('Error applying frame to image.');
-            }
+            imagecopy($img, $frame, $dst_x, $dst_y, 0, 0, $frame_width, $frame_height);
 
             $this->imageModified = true;
             // Return resource with text applied
@@ -794,9 +780,7 @@ class Image
             $this->addErrorData($e->getMessage());
 
             // Clear cache
-            if ($img instanceof GdImage) {
-                unset($img);
-            }
+            unset($img);
 
             // Re-throw exception on loglevel > 1
             if ($this->debugLevel > 1) {
@@ -912,10 +896,9 @@ class Image
                 $this->imageModified = $wasModified;
             }
         }
-        if ($bounds === []) {
+        if (!isset($bounds[0], $bounds[1], $bounds[2], $bounds[3])) {
             return ['offset_x' => 0.0, 'offset_y' => 0.0, 'span_x' => 0, 'span_y' => 0];
         }
-
         [$left, $top, $right, $bottom] = $bounds;
         return [
             'offset_x' => ($left + $right) / 2 - $this->fontLocationX,
@@ -967,6 +950,9 @@ class Image
 
     private static function createTextLayerForSize(int $width, int $height): GdImage
     {
+        if ($width <= 0 || $height <= 0) {
+            throw new \RuntimeException('Text layer dimensions must be positive.');
+        }
         $layer = imagecreatetruecolor($width, $height);
         if ($layer === false) {
             throw new \RuntimeException('Failed to create text layer.');
@@ -1335,9 +1321,7 @@ class Image
                 }
             }
 
-            if (!imagecopy($destinationResource, $imageResource, $dX, $dY, 0, 0, $width, $height)) {
-                throw new \Exception('Can\'t add image to resource.');
-            }
+            imagecopy($destinationResource, $imageResource, $dX, $dY, 0, 0, $width, $height);
         } catch (\Exception $e) {
             $this->addErrorData($e->getMessage());
             throw $e;
@@ -1361,12 +1345,8 @@ class Image
                 IMG_COLOR_TRANSPARENT,
                 IMG_COLOR_TRANSPARENT,
             ];
-            if (!imagesetstyle($imageResource, $dashedLine)) {
-                throw new \Exception('Can\'t set the style for line drawing.');
-            }
-            if (!imageline($imageResource, $this->dashedLineStartX, $this->dashedLineStartY, $this->dashedLineEndX, $this->dashedLineEndY, IMG_COLOR_STYLED)) {
-                throw new \Exception('Can\'t draw image line.');
-            }
+            imagesetstyle($imageResource, $dashedLine);
+            imageline($imageResource, $this->dashedLineStartX, $this->dashedLineStartY, $this->dashedLineEndX, $this->dashedLineEndY, IMG_COLOR_STYLED);
         } catch (\Exception $e) {
             $this->addErrorData($e->getMessage());
 
@@ -1390,9 +1370,6 @@ class Image
                 throw new \Exception('No URL for QR-Code generation defined.');
             }
 
-            if (!is_numeric($this->qrSize)) {
-                throw new \Exception('QR-Size is not numeric.');
-            }
             if ($this->qrSize % 2 != 0) {
                 throw new \Exception('QR-Size is not even.');
             }
@@ -1400,9 +1377,6 @@ class Image
                 throw new \Exception('QR-Size must be 2, 4, 6, 8 or 10.');
             }
 
-            if (!is_numeric($this->qrMargin)) {
-                throw new \Exception('QR-Margin is not numeric.');
-            }
             if ($this->qrMargin < 0 || $this->qrMargin > 10) {
                 throw new \Exception('QR-Size must be in range between 0 and 10.');
             }
@@ -1500,9 +1474,6 @@ class Image
     public function applyQr(GdImage $qrCode, GdImage $imageResource): GdImage
     {
         try {
-            if (!is_numeric($this->qrOffset)) {
-                throw new \Exception('QR-Offset is not numeric.');
-            }
             $offset = $this->qrOffset;
 
             $width = imagesx($imageResource);
@@ -1549,22 +1520,11 @@ class Image
                     break;
             }
 
-            if (!imagecopy($imageResource, $qrCode, $x, $y, 0, 0, $qrWidth, $qrHeight)) {
-                throw new \Exception('Can not apply QR Code onto image.');
-            }
-            // Try to clear cache
-            if ($qrCode instanceof GdImage) {
-                unset($qrCode);
-            }
+            imagecopy($imageResource, $qrCode, $x, $y, 0, 0, $qrWidth, $qrHeight);
             $this->imageModified = true;
             return $imageResource;
         } catch (\Exception $e) {
             $this->addErrorData($e->getMessage());
-
-            // Try to clear cache
-            if ($qrCode instanceof GdImage) {
-                unset($qrCode);
-            }
 
             // Re-throw exception on loglevel > 1
             if ($this->debugLevel > 1) {
@@ -1618,6 +1578,9 @@ class Image
 
             // Create a new GD image resource for the final Polaroid output.
             // This canvas will have the calculated final dimensions and serve as the base for the Polaroid.
+            if ($finalPolaroidWidth <= 0 || $finalPolaroidHeight <= 0) {
+                throw new \Exception('Invalid Polaroid dimensions.');
+            }
             $polaroidCanvas = imagecreatetruecolor($finalPolaroidWidth, $finalPolaroidHeight);
             if (!$polaroidCanvas) {
                 throw new \Exception('Failed to create new image canvas for Polaroid effect.');
@@ -1625,28 +1588,23 @@ class Image
             $white = intval(imagecolorallocate($polaroidCanvas, 255, 255, 255));
 
             // Fill the entire canvas with white. This forms the base for all white borders.
-            if (!imagefill($polaroidCanvas, 0, 0, $white)) {
-                throw new \Exception('Failed to fill Polaroid canvas with white color.');
-            }
+            imagefill($polaroidCanvas, 0, 0, $white);
 
             // Copy the original image onto the Polaroid canvas.
             // The image is copied without scaling. Vertical cropping is achieved by specifying
             // the source's Y-offset ($cropYOffset) and the source's effective height ($targetImageContentHeight).
             // The destination X/Y positions ($borderThinPx, $borderThinPx) define the top-left
             // corner of where the (cropped) image content starts within the Polaroid canvas.
-            if (!imagecopy(
-                $polaroidCanvas,             // Destination image resource
-                $resource,                   // Source image resource
-                $borderThinPx,               // Destination X-coordinate (left border)
-                $borderThinPx,               // Destination Y-coordinate (top border)
-                0,                           // Source X-coordinate (start from left of original image)
-                $cropYOffset,                // Source Y-coordinate (start from Y-offset within original image for cropping)
-                $resourceWidth,              // Width of the source rectangle to copy (full original width)
-                $targetImageContentHeight    // Height of the source rectangle to copy (cropped height from original)
-            )) {
-                unset($polaroidCanvas);
-                throw new \Exception('Failed to copy image onto Polaroid canvas.');
-            }
+            imagecopy(
+                $polaroidCanvas,
+                $resource,
+                $borderThinPx,
+                $borderThinPx,
+                0,
+                $cropYOffset,
+                $resourceWidth,
+                $targetImageContentHeight
+            );
 
             // Convert hex color string to RGB values
             $colorComponents = self::getColorComponents($this->polaroidBgColor);
