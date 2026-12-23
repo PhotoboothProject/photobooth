@@ -1,13 +1,13 @@
 /* exported initPhotoSwipeFromDOM */
 /* globals photoBooth photoboothTools rotaryController remoteBuzzerClient */
 
-// eslint-disable-next-line no-unused-vars
 let globalGalleryHandle;
 
 // eslint-disable-next-line no-unused-vars
 function initPhotoSwipeFromDOM(gallerySelector) {
     let ssTimeOut,
         ssRunning = false;
+    let deletePending = false;
 
     const ssDelay = config.gallery.pictureTime,
         ssButtonClass = '.pswp__button--playpause',
@@ -15,6 +15,61 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         actionBgClick = config.pswp.bgClickAction === 'none' ? false : config.pswp.bgClickAction,
         actionTap = config.pswp.tapAction === 'none' ? false : config.pswp.tapAction,
         actionDoubleTap = config.pswp.doubleTapAction === 'none' ? false : config.pswp.doubleTapAction;
+
+    function galleryFilename(url) {
+        return new URL(url, document.baseURI).pathname.split('/').pop();
+    }
+
+    function updateOpenGallery(isDeleted) {
+        const pswp = globalGalleryHandle?.pswp;
+        if (!pswp || pswp.isDestroying) {
+            return;
+        }
+        if (!pswp.opener.isOpen) {
+            pswp.on('openingAnimationEnd', () => updateOpenGallery(isDeleted));
+            return;
+        }
+        const dataSource = pswp.options.dataSource;
+        const items = dataSource.items;
+        const remaining = items.filter((item) => !isDeleted(item));
+        if (remaining.length === items.length) {
+            return;
+        }
+        if (remaining.length === 0) {
+            pswp.close();
+            return;
+        }
+
+        // Stop any pending swipe before rebuilding the holders, while preserving its destination.
+        const selectedIndex = pswp.potentialIndex;
+        pswp.goTo(pswp.currIndex);
+        const current = items[selectedIndex];
+        const fallback = pswp.options.loop ? remaining[0] : remaining.at(-1);
+        const next = isDeleted(current)
+            ? (items.slice(selectedIndex + 1).find((item) => !isDeleted(item)) ?? fallback)
+            : current;
+        const target = remaining.indexOf(next);
+        dataSource.items = remaining;
+        pswp.currIndex = pswp.potentialIndex = target;
+        pswp.animations.stopAllPan();
+        pswp.contentLoader.destroy();
+        pswp.mainScroll.itemHolders.forEach((holder, i) => pswp.setContent(holder, target + i - 1, true));
+        pswp.contentLoader.updateLazy();
+        pswp.dispatch('change');
+    }
+
+    function removeDeletedImages(filenames) {
+        const deleted = new Set(filenames);
+        const isDeleted = (item) => deleted.has(galleryFilename(item.href));
+        const list = $(gallerySelector);
+        list.children('a')
+            .filter((_, item) => isDeleted(item))
+            .remove();
+        if (!list.children('a').length) {
+            $('<h1>').text(photoboothTools.getTranslation('gallery_no_image')).appendTo(list);
+        }
+        updateOpenGallery(isDeleted);
+    }
 
     const openPhotoSwipe = function (selector, galIndex) {
         const gallery = new PhotoSwipeLightbox({
@@ -260,15 +315,28 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     onClick: async (event, el, pswp) => {
                         event.preventDefault();
                         event.stopPropagation();
+                        if (deletePending) {
+                            return;
+                        }
+                        deletePending = true;
 
-                        const img = pswp.currSlide.data.src.split('\\').pop().split('/').pop();
+                        const img = galleryFilename(pswp.currSlide.data.element?.href ?? pswp.currSlide.data.src);
                         const msg = photoboothTools.getTranslation('really_delete_image');
                         const really = config.delete.no_request ? true : await photoboothTools.confirm(img + ' ' + msg);
-                        if (really) {
-                            photoBooth.deleteImage(img, () => {
-                                setTimeout(() => photoboothTools.reloadPage(), config.ui.notification_timeout * 1000);
-                            });
+                        if (!really) {
+                            deletePending = false;
+                            return;
                         }
+                        photoBooth.deleteImage(
+                            img,
+                            (data) => {
+                                deletePending = false;
+                                if (data.deletedImages?.length) {
+                                    removeDeletedImages(data.deletedImages);
+                                }
+                            },
+                            { stayOnPage: true }
+                        );
                     }
                 });
             }
