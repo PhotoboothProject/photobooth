@@ -98,6 +98,7 @@
   "ai:status_canceled": "AI request canceled.",
   "ai:status_error": "AI transform failed. Your original photo was kept.",
   "ai:status_fallback": "AI unavailable, showing fallback result.",
+  "ai:status_limit_reached": "AI limit reached. Your original photo was kept.",
   "ai:status_loading": "Loading…",
   "ai:status_queued": "Queued…",
   "ai:status_running": "Generating AI photo…",

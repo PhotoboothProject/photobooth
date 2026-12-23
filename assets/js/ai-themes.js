@@ -1,4 +1,4 @@
-/* global photoBooth, rotaryController */
+/* global photoBooth, rotaryController, photoboothTools */
 /* eslint-disable n/no-unsupported-features/node-builtins -- Browser-only script using standard Fetch API. */
 (function () {
     'use strict';
@@ -7,6 +7,7 @@
     const POLL_MAX_MS = 4000;
     const MAX_WAIT_MS = 60000;
     const MAX_WAIT_COLLAGE_MS = 180000;
+    const ERROR_NOTICE_MS = 2000;
 
     let apiBase = 'api';
     let previewsUrl = '';
@@ -38,6 +39,41 @@
     let activeThemeId = null;
     let activeJobId = null;
     let activePollId = 0;
+    let statusTimeout = null;
+    let limitNoticeTimeout = null;
+    let limitNoticeElement = null;
+    let limitNoticeMessage = '';
+
+    function dismissLimitNotice() {
+        window.clearTimeout(limitNoticeTimeout);
+        limitNoticeTimeout = null;
+        const overlay = typeof photoboothTools !== 'undefined' ? photoboothTools.overlay : null;
+        if (
+            limitNoticeElement &&
+            overlay &&
+            overlay.element === limitNoticeElement &&
+            limitNoticeElement.dataset.type === 'warning' &&
+            limitNoticeElement.innerHTML === limitNoticeMessage
+        ) {
+            overlay.close();
+        }
+        limitNoticeElement = null;
+        limitNoticeMessage = '';
+    }
+
+    function showLimitNotice() {
+        setStatus('', false);
+        const message = getLabel('limit', getLabel('error', ''));
+        const overlay = typeof photoboothTools !== 'undefined' ? photoboothTools.overlay : null;
+        if (!overlay || typeof overlay.showWarning !== 'function') {
+            setStatus(message, true);
+            return;
+        }
+        overlay.showWarning(message);
+        limitNoticeElement = overlay.element;
+        limitNoticeMessage = overlay.element.innerHTML;
+        limitNoticeTimeout = window.setTimeout(dismissLimitNotice, ERROR_NOTICE_MS);
+    }
 
     function resolveApiBase() {
         if (
@@ -131,6 +167,9 @@
     }
 
     function setStatus(text, isError) {
+        dismissLimitNotice();
+        window.clearTimeout(statusTimeout);
+        statusTimeout = null;
         if (!statusEl) {
             return;
         }
@@ -144,6 +183,17 @@
         statusEl.textContent = text;
         statusEl.classList.remove('is-hidden');
         statusEl.classList.toggle('ai-theme-status--error', Boolean(isError));
+        if (isError) {
+            statusTimeout = window.setTimeout(() => setStatus('', false), ERROR_NOTICE_MS);
+        }
+    }
+
+    function setJobErrorStatus(job) {
+        if (job && job.errorCode === 'BUDGET_EXCEEDED') {
+            showLimitNotice();
+        } else {
+            setStatus(getLabel('error', ''), true);
+        }
     }
 
     function keepAlive() {
@@ -551,7 +601,7 @@
             }
             if (!res.ok || !data || !data.ok || !data.job || !data.job.jobId || data.job.status === 'failed') {
                 setProgressVisible(false);
-                setStatus(getLabel('error', ''), true);
+                setJobErrorStatus(data && data.job);
                 updateKeepButton();
                 return;
             }
@@ -591,7 +641,7 @@
             cancelRemoteJob(timedOutJobId);
             setStatus(getLabel('timeout', ''), true);
         } else {
-            setStatus(getLabel('error', ''), true);
+            setJobErrorStatus(finalJob);
         }
         updateKeepButton();
     }
@@ -619,9 +669,7 @@
             cancelActiveJob({ restoreStage: false });
             setPickerOpen(false);
             if (statusEl) {
-                statusEl.textContent = '';
-                statusEl.classList.add('is-hidden');
-                statusEl.classList.remove('ai-theme-status--error');
+                setStatus('', false);
             }
             updateActiveCardHighlight();
             updateKeepButton();

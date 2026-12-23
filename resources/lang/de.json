@@ -98,6 +98,7 @@
   "ai:status_canceled": "KI-Anfrage abgebrochen.",
   "ai:status_error": "KI-Verarbeitung fehlgeschlagen. Dein Originalbild bleibt erhalten.",
   "ai:status_fallback": "KI nicht verfügbar, Fallback-Ergebnis wird angezeigt.",
+  "ai:status_limit_reached": "KI-Limit erreicht. Dein Originalbild bleibt erhalten.",
   "ai:status_loading": "Lädt…",
   "ai:status_queued": "In Warteschlange…",
   "ai:status_running": "KI-Foto wird erstellt…",

@@ -33,6 +33,7 @@ if ($aiUiVisible) {
         'data-label-fallback' => $languageService->translate('ai:status_fallback'),
         'data-label-canceled' => $languageService->translate('ai:status_canceled'),
         'data-label-error' => $languageService->translate('ai:status_error'),
+        'data-label-limit' => $languageService->translate('ai:status_limit_reached'),
         'data-label-timeout' => $languageService->translate('ai:status_timeout'),
         'data-label-empty' => $languageService->translate('ai:themes_empty'),
         'data-label-original' => $languageService->translate('ai:keep_original'),

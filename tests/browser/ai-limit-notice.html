@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>AI limit notice regression check</title>
+    <section class="stage--result stage--active" data-img="fixture.jpg" data-style="photo">
+        <button type="button" data-ai-open-picker>AI themes</button>
+    </section>
+    <div data-ai-theme-bar data-label-limit="AI generation limit reached." data-label-error="AI failed.">
+        <p data-ai-status class="is-hidden"></p>
+    </div>
+    <div data-ai-theme-picker class="is-hidden"><div data-ai-sidenav-list></div></div>
+    <section data-stage="loader">
+        <p class="stage-message"></p>
+        <div class="buttonbar"></div>
+    </section>
+    <pre id="result">Running…</pre>
+    <script>
+        const photoboothTools = {
+            overlay: {
+                element: null,
+                showWarning(message) {
+                    if (this.element === null) {
+                        this.element = document.body.appendChild(document.createElement('div'));
+                    }
+                    this.element.dataset.type = 'warning';
+                    this.element.innerHTML = message;
+                },
+                close() {
+                    this.element?.remove();
+                    this.element = null;
+                }
+            }
+        };
+
+        window.fetch = async (url) => {
+            if (url.endsWith('/csrf.php')) {
+                return Response.json({ token: 'fixture' });
+            }
+            if (url.endsWith('/ai/themes.php')) {
+                return Response.json({ ok: true, themes: [{ id: 'fixture', name: 'Fixture theme' }] });
+            }
+            if (url.endsWith('/ai/transform.php')) {
+                return Response.json(
+                    { ok: false, job: { jobId: '', status: 'failed', errorCode: 'BUDGET_EXCEEDED' } },
+                    { status: 422 }
+                );
+            }
+            throw new Error('Unexpected request: ' + url);
+        };
+    </script>
+    <script src="../../assets/js/ai-themes.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const result = document.getElementById('result');
+            const waitFor = async (condition, reason) => {
+                const deadline = performance.now() + 3500;
+                while (!condition()) {
+                    if (performance.now() > deadline) {
+                        throw new Error(reason);
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 25));
+                }
+            };
+
+            try {
+                await waitFor(() => document.querySelector('[data-theme-id="fixture"]'), 'Theme was not loaded');
+                document.querySelector('[data-ai-open-picker]').click();
+                await waitFor(() => photoboothTools.overlay.element, 'No warning for the 422 budget rejection');
+                const message = photoboothTools.overlay.element;
+                if (message.dataset.type !== 'warning' || message.textContent !== 'AI generation limit reached.') {
+                    throw new Error('Expected a warning that identifies the limit');
+                }
+                if (document.querySelector('[data-stage="loader"]').classList.contains('stage--active')) {
+                    throw new Error('The generation loader remained active');
+                }
+                await waitFor(() => !message.isConnected, 'Limit warning did not dismiss');
+                result.textContent = 'PASS';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            }
+        });
+    </script>
+</html>
