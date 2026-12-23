@@ -26,7 +26,7 @@ final class PromptGenerator
      */
     public function __construct(?callable $http = null, ?callable $urlGuard = null)
     {
-        $this->http = $http !== null ? \Closure::fromCallable($http) : static fn (string $m, string $u, array $h, array|string|null $b, int $t): array => HttpClient::request($m, $u, $h, $b, $t);
+        $this->http = $http !== null ? \Closure::fromCallable($http) : HttpClient::request(...);
         $this->urlGuard = $urlGuard !== null ? \Closure::fromCallable($urlGuard) : static fn (string $u): ?string => (new UrlGuard())->check($u);
     }
 

@@ -272,10 +272,9 @@ final class AiQueueService
             }
             if ($this->publisher !== null) {
                 $sourceStyle = (string) ($state['sourceStyle'] ?? 'photo');
-                $gallery = null;
                 if (isset($res['outputBytes'])) {
                     $gallery = GalleryPublisher::publishBytes($res['outputBytes'], (string) $state['sourceFile'], $theme, (bool) $state['applyFrameToResult'], $sourceStyle);
-                } elseif (isset($res['outputPath'])) {
+                } else {
                     $gallery = ($this->publisher)($res['outputPath'], (string) $state['sourceFile'], $theme, (bool) $state['applyFrameToResult'], $sourceStyle);
                 }
                 if ($gallery === null) {
@@ -376,9 +375,7 @@ final class AiQueueService
 
             if ($useInMemory) {
                 if (!isset($res['outputBytes'])) {
-                    if (isset($res['outputPath'])) {
-                        @unlink($res['outputPath']);
-                    }
+                    @unlink($res['outputPath']);
 
                     return $this->finish($state, 'failed', 'PROVIDER_ERROR');
                 }
@@ -517,7 +514,7 @@ final class AiQueueService
                 $lastError = 'NOT_CONFIGURED';
                 continue;
             }
-            for ($try = 0; $try < 2; $try++) {
+            foreach ([false, true] as $isRetry) {
                 if ($this->isCanceled($jobId)) {
                     return ['ok' => false, 'errorCode' => 'CANCELED'];
                 }
@@ -564,7 +561,7 @@ final class AiQueueService
                     ];
                 }
                 $lastError = $result->errorCode ?? 'PROVIDER_ERROR';
-                if ($lastError === 'PROVIDER_RATE_LIMIT' && $try === 0) {
+                if ($lastError === 'PROVIDER_RATE_LIMIT' && !$isRetry) {
                     ($this->sleeper)(random_int(1_000_000, 3_000_000));
                     continue;
                 }
@@ -817,7 +814,7 @@ final class AiQueueService
      */
     private function chainFor(array $theme): array
     {
-        $enabled = array_values(array_filter($this->providerConfigs, static fn ($p): bool => is_array($p) && !empty($p['enabled']) && isset($p['id'])));
+        $enabled = array_values(array_filter($this->providerConfigs, static fn (array $p): bool => !empty($p['enabled']) && isset($p['id'])));
         $ids = is_array($theme['profileIds'] ?? null) ? $theme['profileIds'] : [];
         if ($ids === []) {
             usort($enabled, static fn (array $a, array $b): int => ((int) ($a['priority'] ?? 0)) <=> ((int) ($b['priority'] ?? 0)));

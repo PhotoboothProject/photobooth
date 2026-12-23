@@ -104,10 +104,7 @@ final class GalleryPublisher
                 }
             }
             try {
-                $withText = $handler->applyPhotoText($image, $config['textonpicture'], $scale);
-                if ($withText instanceof GdImage) {
-                    $image = $withText;
-                }
+                $image = $handler->applyPhotoText($image, $config['textonpicture'], $scale);
             } catch (\Throwable $e) {
                 // Keep AI image if configured text font cannot be rendered.
                 LoggerService::getInstance()->getLogger('main')->warning('AI gallery text overlay failed.', [
@@ -247,10 +244,7 @@ final class GalleryPublisher
 
             if (!empty($config['picture']['polaroid_effect'])) {
                 $handler->polaroidRotation = (int) ($config['picture']['polaroid_rotation'] ?? 0);
-                $polaroid = $handler->effectPolaroid($image);
-                if ($polaroid instanceof GdImage) {
-                    $image = $polaroid;
-                }
+                $image = $handler->effectPolaroid($image);
             }
         }
 
@@ -358,7 +352,7 @@ final class GalleryPublisher
         $collageConfig->pictureRotation = 0;
         $rendered = Collage::renderCollagePreview($config, $images, null, $collageConfig, compositeText: true);
 
-        return ($rendered !== false && $rendered[0] instanceof GdImage) ? $rendered[0] : null;
+        return $rendered !== false ? $rendered[0] : null;
     }
 
     /**

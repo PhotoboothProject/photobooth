@@ -277,7 +277,7 @@ final class AiRuntime
     private static function spawnWorker(string $arg): void
     {
         $script = dirname(__DIR__, 2) . '/bin/ai-worker.php';
-        if (PHP_SAPI === 'cli' && PHP_BINARY !== '') {
+        if (PHP_SAPI === 'cli') {
             $php = PHP_BINARY;
         } elseif (PHP_OS_FAMILY === 'Windows') {
             $candidate = PHP_BINDIR . '\\php.exe';

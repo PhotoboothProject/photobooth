@@ -195,7 +195,7 @@ class DatabaseManagerService
      */
     public function clearDB(): bool
     {
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
 

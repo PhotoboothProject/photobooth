@@ -142,7 +142,7 @@ if ($style === 'collage') {
                 $collageConfig,
                 compositeText: false,
             );
-            if ($rendered === false || !$rendered[0] instanceof \GdImage) {
+            if ($rendered === false) {
                 $responseStatus = 500;
                 $responsePayload = ['ok' => false, 'errorCode' => 'COLLAGE_FAILED'];
             } else {

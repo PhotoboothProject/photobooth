@@ -16,6 +16,11 @@ final class HttpClient
      */
     public static function request(string $method, string $url, array $headers, array|string|null $body, int $timeout): array
     {
+        $method = strtoupper($method);
+        if ($method === '') {
+            return ['status' => 0, 'body' => '', 'error' => 'HTTP method must not be empty.', 'timedOut' => false];
+        }
+
         $resolved = (new UrlGuard())->resolve($url, true);
         if ($resolved['error'] !== null) {
             return ['status' => 0, 'body' => '', 'error' => 'Blocked URL (' . $resolved['error'] . ').', 'timedOut' => false];
@@ -30,7 +35,7 @@ final class HttpClient
         $buffer = '';
         $overflow = false;
         $options = [
-            CURLOPT_CUSTOMREQUEST => strtoupper($method),
+            CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_RETURNTRANSFER => false,
             CURLOPT_CONNECTTIMEOUT => min(10, max(1, $timeout)),
             CURLOPT_TIMEOUT => max(1, $timeout),

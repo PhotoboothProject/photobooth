@@ -149,9 +149,8 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
 
         // 4. Poll history until an output image is available.
         $historyUrl = sprintf('%s/history/%s', $baseUrl, rawurlencode($promptId));
-        $imageEntry = null;
         $firstPoll = true;
-        while ($imageEntry === null) {
+        while (true) {
             if (!$firstPoll) {
                 if (hrtime(true) >= $deadline || $sleptUs >= $pollBudgetUs) {
                     return $this->fail($providerId, $start, 'PROVIDER_TIMEOUT', 'ComfyUI generation timed out.');

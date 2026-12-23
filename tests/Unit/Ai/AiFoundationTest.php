@@ -12,6 +12,7 @@ use Photobooth\Ai\UrlGuard;
 
 class AiFoundationTest extends TestCase
 {
+    /** @param array<string, list<string>> $map */
     private function guard(array $map = []): UrlGuard
     {
         return new UrlGuard(static fn (string $host): array => $map[$host] ?? []);
