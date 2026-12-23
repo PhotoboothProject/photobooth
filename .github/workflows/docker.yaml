@@ -9,6 +9,9 @@ on:
       - dev
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,25 +23,20 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: true
+          persist-credentials: false
 
       - name: Build and start docker container
         run: docker compose -f "docker-compose.yml" run -d --build --name "$TEST_CONTAINER" photobooth
 
-      - name: Wait for Apache to start
-        run: sleep 5
-
-      - name: Verify container status
-        run: test "$(docker inspect --format '{{.State.Running}}' "$TEST_CONTAINER")" = true
-
-      - name: Print container logs
-        run: docker logs "$TEST_CONTAINER"
-
       - name: Check welcome page
-        run: docker exec "$TEST_CONTAINER" curl --fail-with-body http://localhost/welcome/
+        run: docker exec "$TEST_CONTAINER" curl --fail-with-body --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 http://localhost/welcome/
 
       - name: Print container logs on failure
         if: failure()
-        run: docker logs "$TEST_CONTAINER"
+        run: |
+          if docker container inspect "$TEST_CONTAINER" >/dev/null 2>&1; then
+            docker logs "$TEST_CONTAINER"
+          fi
 
       - name: Stop docker container
         if: always()
