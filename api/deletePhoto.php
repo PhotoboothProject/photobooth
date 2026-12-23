@@ -35,8 +35,9 @@ try {
 
 $fileBaseName = pathinfo($file, PATHINFO_FILENAME);
 $filesToDelete = [$file];
+$imagesDir = FolderEnum::IMAGES->absolute();
 $paths = [
-    FolderEnum::IMAGES->absolute(),
+    $imagesDir,
     FolderEnum::THUMBS->absolute(),
     FolderEnum::KEYING->absolute(),
 ];
@@ -72,6 +73,7 @@ $logData = [
     'success' => true,
     'file' => $file,
     'files' => [],
+    'deletedImages' => [],
 ];
 
 // Remove cached metadata for this file and its thumb, if present
@@ -83,6 +85,9 @@ foreach ($filesToDelete as $fileName) {
     $delete->deleteFiles();
     $singleLogData = $delete->getLogData();
     $logData['files'][$fileName] = $singleLogData;
+    if (!is_file($imagesDir . DIRECTORY_SEPARATOR . $fileName)) {
+        $logData['deletedImages'][] = $fileName;
+    }
     if (!$singleLogData['success']) {
         $logData['success'] = false;
         continue;

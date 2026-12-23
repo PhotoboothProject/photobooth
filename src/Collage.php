@@ -351,7 +351,7 @@ class Collage
                             $ta = $collageJson['text_alignment'];
                             $c->textOnCollageEnabled = 'enabled';
 
-                            $replace = ['x' => self::$collageWidth, 'y' => self::$collageHeight];
+                            $replace = ['x' => (string) self::$collageWidth, 'y' => (string) self::$collageHeight];
 
                             // Check if zone mode
                             if (isset($ta['mode']) && $ta['mode'] === 'zone') {
@@ -461,30 +461,17 @@ class Collage
             return [null, self::renderCollageCaption($config, $c, $imageHandler, $collageConfigFilePath, $layoutConfigArray, $centerText)];
         }
 
-        $bg_r = 255;
-        $bg_g = 255;
-        $bg_b = 255;
-        $bg_color_hex = 0xFFFFFF;
-
-        if ($c->collageBackgroundColor !== null) {
-            // colors for background and while rotating jpeg images
-            $colorComponents = $imageHandler->getColorComponents($c->collageBackgroundColor);
-            list($bg_r, $bg_g, $bg_b) = $colorComponents;
-            $bg_color_hex = hexdec(substr($c->collageBackgroundColor, 1));
-            if (!is_int($bg_color_hex)) {
-                throw new \Exception('Cannot convert the hexadecimal collage background color to its decimal equivalent!');
-            }
+        // colors for background and while rotating jpeg images
+        $colorComponents = $imageHandler->getColorComponents($c->collageBackgroundColor);
+        list($bg_r, $bg_g, $bg_b) = $colorComponents;
+        $bg_color_hex = hexdec(substr($c->collageBackgroundColor, 1));
+        if (!is_int($bg_color_hex)) {
+            throw new \Exception('Cannot convert the hexadecimal collage background color to its decimal equivalent!');
         }
 
         // dashedline color on 2x3 and 2x4 collage layouts
-        if ($c->collageDashedLineColor !== null) {
-            $dashedColorComponents = $imageHandler->getColorComponents($c->collageDashedLineColor);
-            list($dashed_r, $dashed_g, $dashed_b) = $dashedColorComponents;
-        }
-
-        if (!is_array($srcImagePaths)) {
-            throw new \Exception('Source image paths are not an array.');
-        }
+        $dashedColorComponents = $imageHandler->getColorComponents($c->collageDashedLineColor);
+        list($dashed_r, $dashed_g, $dashed_b) = $dashedColorComponents;
 
         // validate that there is the correct amount of images
         if (($c->collagePlaceholder && count($srcImagePaths) !== $c->collageLimit - 1) || (!$c->collagePlaceholder && count($srcImagePaths) !== $c->collageLimit)) {
@@ -547,6 +534,9 @@ class Collage
             $editImages = array_merge($editImages, $editImages);
         }
 
+        if (self::$collageWidth < 1 || self::$collageHeight < 1) {
+            throw new \Exception('Collage dimensions must be positive.');
+        }
         $my_collage = imagecreatetruecolor(self::$collageWidth, self::$collageHeight);
         if (!$my_collage instanceof \GdImage) {
             throw new \Exception('Failed to create collage resource.');
@@ -565,7 +555,7 @@ class Collage
             imagecopy($my_collage, $backgroundImage, 0, 0, 0, 0, self::$collageWidth, self::$collageHeight);
             unset($backgroundImage);
         } else {
-            $background = imagecolorallocate($my_collage, (int) $bg_r, (int) $bg_g, (int) $bg_b);
+            $background = imagecolorallocate($my_collage, $bg_r, $bg_g, $bg_b);
             imagefill($my_collage, 0, 0, (int) $background);
         }
 
@@ -582,7 +572,7 @@ class Collage
                 for ($j = 0; $j < count($layoutConfig); $j++) {
                     $processed = $layoutConfig[$j];
                     if ($j !== 5) {
-                        $value = str_replace(['x', 'y'], [self::$collageWidth, self::$collageHeight], $layoutConfig[$j]);
+                        $value = str_replace(['x', 'y'], [(string) self::$collageWidth, (string) self::$collageHeight], $layoutConfig[$j]);
                         $processed = Helper::doMath($value);
                     }
                     $singlePictureOptions[] = $processed;
@@ -619,11 +609,11 @@ class Collage
         if (self::$drawDashedLine == true) {
             self::$collageWidth = (int) imagesx($my_collage);
             self::$collageHeight = (int) imagesy($my_collage);
-            $imageHandler->dashedLineColor = (string)imagecolorallocate($my_collage, (int)$dashed_r, (int)$dashed_g, (int)$dashed_b);
-            $replace = ['x' => self::$collageWidth, 'y' => self::$collageHeight];
+            $imageHandler->dashedLineColor = (string) imagecolorallocate($my_collage, $dashed_r, $dashed_g, $dashed_b);
+            $replace = ['x' => (string) self::$collageWidth, 'y' => (string) self::$collageHeight];
             if (self::$pictureOrientation === 'portrait') {
                 $midY = self::$collageHeight / 2;
-                if (isset($layoutConfigArray) && is_array($layoutConfigArray)) {
+                if (is_array($layoutConfigArray)) {
                     $layoutCount = count($layoutConfigArray);
                     $uniquePhotoCount = (int) ($layoutCount / 2);
                     $topMax = null;
@@ -653,7 +643,7 @@ class Collage
                 $imageHandler->dashedLineEndY = (int) round($midY);
             } else {
                 $midX = self::$collageWidth / 2;
-                if (isset($layoutConfigArray) && is_array($layoutConfigArray)) {
+                if (is_array($layoutConfigArray)) {
                     $layoutCount = count($layoutConfigArray);
                     $uniquePhotoCount = (int) ($layoutCount / 2);
                     $leftMax = null;
@@ -687,9 +677,6 @@ class Collage
 
         if ($c->collageTakeFrame === 'once') {
             $my_collage = $imageHandler->applyFrame($my_collage);
-            if (!$my_collage instanceof \GdImage) {
-                throw new \Exception('Failed to apply frame on collage resource.');
-            }
         }
 
         $textLayer = self::renderCollageCaption(
@@ -787,7 +774,7 @@ class Collage
                 $layoutCount = count($layoutConfigArray);
                 $uniquePhotoCount = (int) ($layoutCount / 2);
                 $first = $second = null;
-                $replace = ['x' => self::$collageWidth, 'y' => self::$collageHeight];
+                $replace = ['x' => (string) self::$collageWidth, 'y' => (string) self::$collageHeight];
                 for ($index = 0; $index < $layoutCount; $index++) {
                     $entry = $layoutConfigArray[$index] ?? null;
                     if (!is_array($entry) || count($entry) < 2) {
@@ -867,7 +854,7 @@ class Collage
             $imageHandler->imageModified = true;
         }
 
-        if ($c->pictureRotation !== '0') {
+        if ($c->pictureRotation !== 0) {
             $image = $imageHandler->rotateResizeImage(image: $image, degrees: $c->pictureRotation, bgColor: $c->collageBackgroundColor);
             if (!$image instanceof GdImage) {
                 throw new \Exception('Failed to rotate and resize image resource.');

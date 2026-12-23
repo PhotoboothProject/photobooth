@@ -1357,8 +1357,7 @@ const photoBooth = (function () {
                         (data) => {
                             deletePending = false;
                             api.resultDeletePending = false;
-                            if (data.success) {
-                                pendingGalleryImages.delete(filename);
+                            if (data.success || data.deletedImages?.includes(filename)) {
                                 const href = new URL(
                                     environment.publicFolders.images + '/' + filename,
                                     document.baseURI
@@ -1370,7 +1369,7 @@ const photoBooth = (function () {
                                 options.onDeleted();
                             }
                         },
-                        { stayOnResult: true }
+                        { stayOnPage: true }
                     );
                 } else {
                     files.forEach(function (file, index, array) {
@@ -1600,8 +1599,8 @@ const photoBooth = (function () {
         }
     };
 
-    api.deleteImage = function (imageName, cb, { stayOnResult = false } = {}) {
-        const reloadMsg = stayOnResult ? '' : '</br>' + photoboothTools.getTranslation('auto_reload');
+    api.deleteImage = function (imageName, cb, { stayOnPage = false } = {}) {
+        const reloadMsg = stayOnPage ? '' : '</br>' + photoboothTools.getTranslation('auto_reload');
         const errorMsg = photoboothTools.getTranslation('error') + reloadMsg;
         $.ajax({
             url: environment.publicFolders.api + '/deletePhoto.php',
@@ -1611,6 +1610,8 @@ const photoBooth = (function () {
                 [csrf.key]: csrf.token
             },
             success: (data) => {
+                const deletedImages = data.deletedImages ?? (data.success ? [imageName] : []);
+                deletedImages.forEach((filename) => pendingGalleryImages.delete(filename));
                 if (data.success) {
                     const msg = data.file + ' ' + photoboothTools.getTranslation('deleted_successfully') + reloadMsg;
                     photoboothTools.console.log('Deleted ' + data.file);
@@ -1626,7 +1627,7 @@ const photoBooth = (function () {
             error: (jqXHR, textStatus) => {
                 photoboothTools.console.log('Error while deleting image: ', textStatus);
                 photoboothTools.overlay.showError(errorMsg);
-                if (stayOnResult) {
+                if (stayOnPage) {
                     setTimeout(() => photoboothTools.overlay.close(), notificationTimeout);
                     cb({ success: false });
                 } else {

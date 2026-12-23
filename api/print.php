@@ -125,8 +125,16 @@ if (!file_exists($vars['printFile'])) {
         if (class_exists('Photobooth\Processor\PrintProcessor')) {
             $processor = new PrintProcessor($imageHandler, $logger, $printManager, $vars, $config);
         }
-        if ($processor !== null && $processor instanceof PrintProcessor && method_exists($processor, 'preProcessing')) {
-            [$imageHandler, $vars, $config, $source] = $processor->preProcessing($imageHandler, $vars, $config, $source);
+        $resolveProcessorHook = static function (?object $processor, string $hook): ?\Closure {
+            if ($processor === null || !method_exists($processor, $hook) || !is_callable([$processor, $hook])) {
+                return null;
+            }
+
+            return \Closure::fromCallable([$processor, $hook]);
+        };
+        $preProcessing = $resolveProcessorHook($processor, 'preProcessing');
+        if ($preProcessing !== null) {
+            [$imageHandler, $vars, $config, $source] = $preProcessing($imageHandler, $vars, $config, $source);
         }
 
         // rotate image if needed
@@ -204,8 +212,9 @@ if (!file_exists($vars['printFile'])) {
             }
         }
 
-        if ($processor !== null && $processor instanceof PrintProcessor && method_exists($processor, 'postProcessing')) {
-            [$imageHandler, $vars, $config, $source] = $processor->postProcessing($imageHandler, $vars, $config, $source);
+        $postProcessing = $resolveProcessorHook($processor, 'postProcessing');
+        if ($postProcessing !== null) {
+            [$imageHandler, $vars, $config, $source] = $postProcessing($imageHandler, $vars, $config, $source);
         }
         $imageHandler->jpegQuality = 100;
         if (!$imageHandler->saveJpeg($source, $vars['printFile'])) {
@@ -216,9 +225,7 @@ if (!file_exists($vars['printFile'])) {
         unset($source);
     } catch (\Exception $e) {
         // Try to clear cache
-        if ($source instanceof \GdImage) {
-            unset($source);
-        }
+        unset($source);
 
         $logger->error($e->getMessage());
 

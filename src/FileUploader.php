@@ -118,8 +118,8 @@ class FileUploader
             $fileError = $this->uploadedFiles['error'][$index];
 
             if ($fileError === UPLOAD_ERR_OK) {
-                $fileTmpName = $this->uploadedFiles['tmp_name'][$index];
-                $fileType = $this->uploadedFiles['type'][$index];
+                $fileTmpName = $this->uploadedFiles['tmp_name'][$index] ?? '';
+                $fileSize = (int) ($this->uploadedFiles['size'][$index] ?? 0);
 
                 // Normalize and guard against path traversal
                 $sanitizedFileName = preg_replace('/\s+/', '_', $fileName);
@@ -141,7 +141,7 @@ class FileUploader
 
                 $this->logger->debug('Processing file', [$fileName]);
 
-                if ($this->validateFile($fileName, $fileType, $filePath)) {
+                if ($this->validateFile($fileName, $fileTmpName, $fileSize, $filePath)) {
                     $this->moveFile($fileTmpName, $filePath);
                     $uploadedFileNames[] = $sanitizedFileName;
                 }
@@ -153,18 +153,14 @@ class FileUploader
         return $uploadedFileNames;
     }
 
-    private function validateFile(string $fileName, string $fileType, string $filePath): bool
+    private function validateFile(string $fileName, string $tmpPath, int $fileSize, string $filePath): bool
     {
         // Enforce size limit early using the provided size field
-        $index    = array_search($fileName, $this->uploadedFiles['name'], true);
-        $fileSize = $index !== false && isset($this->uploadedFiles['size'][$index]) ? (int)$this->uploadedFiles['size'][$index] : 0;
         if ($fileSize <= 0 || $fileSize > $this->maxFileSize) {
             $this->addError($fileName, 'upload_file_too_large');
 
             return false;
         }
-
-        $tmpPath = $index !== false && isset($this->uploadedFiles['tmp_name'][$index]) ? $this->uploadedFiles['tmp_name'][$index] : '';
 
         // Extension check aligned with allowed list
         $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));

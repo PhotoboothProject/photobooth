@@ -102,6 +102,7 @@ final class ImageTest extends TestCase
         $probe = imagecreatetruecolor(1, 1);
         $bounds = [];
         $renderer->applyText($probe, $bounds);
+        $bounds = $this->assertTextBounds($bounds);
         $geometry = $renderer->getPhotoTextGeometry($bounds);
 
         $smallerImage = imagecreatetruecolor(800, 640);
@@ -113,7 +114,7 @@ final class ImageTest extends TestCase
             $renderer->placePhotoText($smallerImage, $position);
             $actual = [];
             $renderer->applyText($smallerImage, $actual);
-            $this->assertCount(4, $actual);
+            $actual = $this->assertTextBounds($actual);
             $this->assertEqualsWithDelta($expectedX, $corner ? $actual[2] : ($actual[0] + $actual[2]) / 2, 1);
             $this->assertEqualsWithDelta($expectedY, $corner ? $actual[3] : ($actual[1] + $actual[3]) / 2, 1);
         }
@@ -169,13 +170,13 @@ final class ImageTest extends TestCase
 
         $inside = [];
         $renderer->applyText($image, $inside);
-        $this->assertCount(4, $inside);
+        $inside = $this->assertTextBounds($inside);
 
         $renderer->fontLocationX -= 300;
         $renderer->fontLocationY += 200;
         $outside = [];
         $renderer->applyText($image, $outside);
-        $this->assertCount(4, $outside);
+        $outside = $this->assertTextBounds($outside);
         foreach ([-300, 200, -300, 200] as $axis => $translation) {
             $this->assertEqualsWithDelta($inside[$axis] + $translation, $outside[$axis], 1);
         }
@@ -198,12 +199,12 @@ final class ImageTest extends TestCase
 
         $unrotated = [];
         $renderer->applyText($image, $unrotated);
-        $this->assertCount(4, $unrotated);
+        $unrotated = $this->assertTextBounds($unrotated);
         [$left, $top, $right, $bottom] = $unrotated;
         $renderer->textZoneRotation = 90;
         $rotated = [];
         $renderer->applyText($image, $rotated);
-        $this->assertCount(4, $rotated);
+        $rotated = $this->assertTextBounds($rotated);
 
         $centerX = 180;
         $centerY = 100;
@@ -232,7 +233,7 @@ final class ImageTest extends TestCase
 
             $bounds = [];
             $renderer->applyText($layer, $bounds);
-            $this->assertCount(4, $bounds);
+            $bounds = $this->assertTextBounds($bounds);
             $this->assertEqualsWithDelta($width, $bounds[0] + $bounds[2] + $repeatX, 2);
             $this->assertEqualsWithDelta($height, $bounds[1] + $bounds[3], 2);
         }
@@ -252,11 +253,23 @@ final class ImageTest extends TestCase
             $layer = $renderer->renderTextLayer($image, $preset, repeatY: $repeatY);
             $bounds = [];
             $renderer->applyText($layer, $bounds);
-
-            $this->assertCount(4, $bounds);
+            $bounds = $this->assertTextBounds($bounds);
             $this->assertEqualsWithDelta(300, $bounds[0] + $bounds[2], 2);
             $distanceFromEdge = $preset === 'top' ? $bounds[1] : 240 - $bounds[3] - $repeatY;
             $this->assertEqualsWithDelta($margin, $distanceFromEdge, 1);
         }
+    }
+
+    /** @return array{int, int, int, int} */
+    private function assertTextBounds(?array $bounds): array
+    {
+        self::assertNotNull($bounds);
+        self::assertCount(4, $bounds);
+        foreach ([0, 1, 2, 3] as $index) {
+            self::assertArrayHasKey($index, $bounds);
+            self::assertIsInt($bounds[$index]);
+        }
+
+        return [$bounds[0], $bounds[1], $bounds[2], $bounds[3]];
     }
 }

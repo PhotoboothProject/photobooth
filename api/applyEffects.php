@@ -99,13 +99,13 @@ try {
     if ($vars['isCollage']) {
         [$vars['collageSrcImagePaths'], $vars['srcImages']] = Collage::getCollageFiles($config['collage'], $vars['tmpFile'], $vars['fileName'], $vars['srcImages']);
 
-        if ($processor !== null && $processor instanceof ImageProcessor && method_exists($processor, 'preCollageProcessing')) {
+        if ($processor !== null && method_exists($processor, 'preCollageProcessing')) {
             [$imageHandler, $vars, $config] = $processor->preCollageProcessing($imageHandler, $vars, $config);
         }
         if (!Collage::createCollage($config, $vars['collageSrcImagePaths'], $vars['tmpFile'], $vars['imageFilter'])) {
             throw new \Exception('Error creating collage image.');
         }
-        if ($processor !== null && $processor instanceof ImageProcessor && method_exists($processor, 'postCollageProcessing')) {
+        if ($processor !== null && method_exists($processor, 'postCollageProcessing')) {
             [$imageHandler, $vars, $config] = $processor->postCollageProcessing($imageHandler, $vars, $config);
         }
     }
@@ -126,7 +126,7 @@ try {
             throw new \Exception('Error creating image resource.');
         }
 
-        if ($processor !== null && $processor instanceof ImageProcessor && method_exists($processor, 'preImageProcessing')) {
+        if ($processor !== null && method_exists($processor, 'preImageProcessing')) {
             [$imageHandler, $vars, $config, $imageResource] = $processor->preImageProcessing($imageHandler, $vars, $config, $imageResource);
         }
         if (!$vars['isChroma']) {
@@ -188,7 +188,7 @@ try {
                     }
                 }
 
-                if (($config['picture']['take_frame'] && !$vars['isCollage']) || ($vars['editSingleCollage'] && ($config['collage']['take_frame'] === 'always' || $config['collage']['take_frame'] !== 'always' && $config['picture']['take_frame']))) {
+                if (($config['picture']['take_frame'] && !$vars['isCollage']) || ($vars['editSingleCollage'] && ($config['collage']['take_frame'] === 'always' || $config['picture']['take_frame']))) {
                     if (!$vars['isCollage'] || $config['collage']['take_frame'] !== 'always') {
                         $imageHandler->frameExtend = $config['picture']['extend_by_frame'];
                         if ($config['picture']['extend_by_frame']) {
@@ -209,7 +209,7 @@ try {
             }
         }
 
-        if ($processor !== null && $processor instanceof ImageProcessor && method_exists($processor, 'postImageProcessing')) {
+        if ($processor !== null && method_exists($processor, 'postImageProcessing')) {
             [$imageHandler, $vars, $config, $imageResource] = $processor->postImageProcessing($imageHandler, $vars, $config, $imageResource);
         }
 
