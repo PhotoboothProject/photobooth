@@ -149,7 +149,7 @@ function getRemoteStorageQueueHtml(bool $enabled): string
         . ' color: #fff; background-color: var(--brand-1, #1B3FAA);">'
         . htmlspecialchars($language->translate('remotestoragequeue:retry')) . '</button>';
     $html .= '<div data-remote-queue-status role="status" style="margin: 0.5rem 0;"';
-    foreach (['disabled', 'finished', 'paused', 'restart_failed', 'running'] as $message) {
+    foreach (['disabled', 'finished', 'paused', 'restart_failed', 'retrying', 'running'] as $message) {
         $html .= ' data-' . str_replace('_', '-', $message) . '="'
             . htmlspecialchars($language->translate('remotestoragequeue:' . $message)) . '"';
     }
@@ -200,7 +200,9 @@ function getRemoteStorageQueueHtml(bool $enabled): string
         $html .= '<tr data-remote-queue-entry="' . htmlspecialchars($entry['id']) . '">';
         $html .= '<td style="' . $fixed . '">' . htmlspecialchars($file) . '</td>';
         $html .= '<td style="' . $fixed . '">' . htmlspecialchars($operation) . '</td>';
-        $html .= '<td style="' . $cell . ' text-align: center;"><span style="color:' . $color . '; font-weight: bold;">' . htmlspecialchars($statusLabel) . '</span></td>';
+        $html .= '<td style="' . $cell . ' text-align: center;">'
+            . '<span data-remote-queue-entry-status="' . htmlspecialchars($status) . '" style="color:' . $color . '; font-weight: bold;">'
+            . htmlspecialchars($statusLabel) . '</span><span data-remote-queue-entry-message role="status"></span></td>';
         $html .= '<td style="' . $fixed . ' text-align: center;">' . (int) ($entry['attempts'] ?? 0) . '</td>';
         $html .= '<td style="' . $fixed . ' text-align: center;">' . formatQueueTimestamp($entry['enqueuedAt'] ?? null) . '</td>';
         $html .= '<td style="' . $fixed . ' text-align: center;">' . formatQueueTimestamp($entry['uploadedAt'] ?? null) . '</td>';

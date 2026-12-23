@@ -1050,6 +1050,7 @@
   "remotestoragequeue:retry_manual_wait": "Connection failed. FTP stays enabled and queued work waits for a manual retry.",
   "remotestoragequeue:retry_ready": "Remote storage is ready to retry.",
   "remotestoragequeue:retry_scheduled": "Next automatic retry from %time% (server time).",
+  "remotestoragequeue:retrying": "Retrying…",
   "remotestoragequeue:running": "Processing remote storage queue…",
   "remotestoragequeue:unknown_destination": "Original destination unknown",
   "remoteStorageTemplate": "Remote Storage Template test",

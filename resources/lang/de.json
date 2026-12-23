@@ -993,6 +993,7 @@
   "remotestoragequeue:actions": "Aktionen",
   "remotestoragequeue:retry": "Alle erneut versuchen",
   "remotestoragequeue:retry_entry": "Diesen Eintrag erneut versuchen",
+  "remotestoragequeue:retrying": "Wird erneut versucht …",
   "remoteStorageTemplate": "Vorlage für entfernten Speicher",
   "reset": "Zurücksetzen",
   "reset_lock": "Entsperren",

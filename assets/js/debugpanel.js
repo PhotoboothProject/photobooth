@@ -39,6 +39,7 @@ class DebugPanel {
 
         // The remote storage queue tab is re-rendered on every refresh.
         this.remoteUploadRunning = false;
+        this.remoteUploadEntry = undefined;
         this.remoteUploadMessage = '';
         this.debugContent.addEventListener('click', (event) => {
             const button = event.target.closest('[data-remote-queue-action="restart"]');
@@ -140,7 +141,22 @@ class DebugPanel {
         }
         const status = this.debugContent.querySelector('[data-remote-queue-status]');
         if (status) {
-            status.textContent = this.remoteUploadMessage;
+            status.textContent = this.remoteUploadEntry === undefined ? this.remoteUploadMessage : '';
+        }
+        for (const row of this.debugContent.querySelectorAll('[data-remote-queue-entry]')) {
+            const state = row.querySelector('[data-remote-queue-entry-status]');
+            const message = row.querySelector('[data-remote-queue-entry-message]');
+            if (!state || !message) {
+                continue;
+            }
+            const selected = row.dataset.remoteQueueEntry === this.remoteUploadEntry;
+            const retrying = selected && this.remoteUploadRunning;
+            state.hidden = retrying && state.dataset.remoteQueueEntryStatus !== 'uploading';
+            message.textContent = state.hidden
+                ? (status?.dataset.retrying ?? '')
+                : selected && !retrying && this.remoteUploadMessage
+                  ? ' · ' + this.remoteUploadMessage
+                  : '';
         }
     }
 
@@ -162,7 +178,8 @@ class DebugPanel {
         }
         const { dataset: messages } = this.debugContent.querySelector('[data-remote-queue-status]');
         this.remoteUploadRunning = true;
-        this.remoteUploadMessage = messages.running;
+        this.remoteUploadEntry = entry;
+        this.remoteUploadMessage = entry === undefined ? messages.running : '';
         this.updateRemoteQueueControls();
 
         // Keep the table current during each bounded upload batch.
@@ -183,10 +200,10 @@ class DebugPanel {
                 this.remoteUploadMessage = messages.disabled;
             } else if (result.paused) {
                 this.remoteUploadMessage = messages.paused;
-            } else if (result.running) {
+            } else if (result.running && entry === undefined) {
                 this.remoteUploadMessage = messages.running;
             } else {
-                this.remoteUploadMessage = messages.finished;
+                this.remoteUploadMessage = entry === undefined ? messages.finished : '';
             }
         } catch (error) {
             this.remoteUploadMessage = messages.restartFailed + ' ' + error.message;
