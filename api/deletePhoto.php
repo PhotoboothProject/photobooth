@@ -10,14 +10,12 @@ use Photobooth\Service\DatabaseManagerService;
 use Photobooth\Service\ImageMetadataCacheService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\RemoteStorageQueueService;
-use Photobooth\Service\RemoteStorageService;
 
 header('Content-Type: application/json');
+checkCsrfOrFail($_POST);
 
 $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
-
-$remoteStorage = RemoteStorageService::getInstance();
 
 try {
     if (empty($_POST['file'])) {
@@ -85,18 +83,12 @@ foreach ($filesToDelete as $fileName) {
         $database = DatabaseManagerService::getInstance();
         $database->deleteContentFromDB($fileName);
     }
+}
 
-    if ($config['ftp']['enabled']) {
-        // Cancel a queued upload; if it already reached (or may reach) the
-        // remote storage, delete the remote copies as well. Entries removed
-        // while uploading are cleaned up by the drain worker itself.
-        $removed = RemoteStorageQueueService::getInstance()->remove($fileName);
-        $status = $removed['status'] ?? null;
-        if ($config['ftp']['delete'] && ($status === null || in_array($status, [RemoteStorageQueueService::STATUS_DONE, RemoteStorageQueueService::STATUS_UPLOADING], true))) {
-            $remoteStorage->delete($remoteStorage->getStorageFolder() . '/images/' . $fileName);
-            $remoteStorage->delete($remoteStorage->getStorageFolder() . '/thumbs/' . $fileName);
-        }
-    }
+try {
+    RemoteStorageQueueService::getInstance()->delete($logData['deletedImages'], $config['ftp']['enabled'] && $config['ftp']['delete']);
+} catch (\Throwable $e) {
+    $logger->error('Failed to update remote storage queue after local deletion', ['error' => $e->getMessage()]);
 }
 
 if (!$logData['success'] || $config['dev']['loglevel'] > 1) {

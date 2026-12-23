@@ -24,8 +24,7 @@ $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
 
 $database = DatabaseManagerService::getInstance();
-$remoteStorageQueue = RemoteStorageQueueService::getInstance();
-$uploadFiles = [];
+$uploadRevisions = [];
 
 $processor = null;
 
@@ -294,14 +293,6 @@ try {
             }
         }
 
-        // Queue images for asynchronous remote storage upload, drained by
-        // api/remoteStorageUpload.php after the response was sent. Chroma
-        // images that get deleted below are skipped: the remote gallery
-        // mirrors local visibility.
-        if ($config['ftp']['enabled'] && !($vars['isChroma'] && $config['keying']['show_all'] === false)) {
-            $uploadFiles[] = $vars['singleImageFile'];
-        }
-
         // Change permissions
         $picture_permissions = $config['picture']['permissions'];
         if (!chmod($vars['resultFile'], (int)octdec($picture_permissions))) {
@@ -340,13 +331,22 @@ if (is_array($imageHandler->errorLog) && !empty($imageHandler->errorLog)) {
     $logger->error('Error', $imageHandler->errorLog);
 }
 
-if (!empty($uploadFiles)) {
+$uploadFiles = [];
+if ($config['ftp']['enabled'] && !($vars['isChroma'] && !$config['keying']['show_all'])) {
     try {
-        $remoteStorageQueue->enqueue($uploadFiles);
-    } catch (\Exception $e) {
-        // the photo was processed successfully, a tracking failure must not fail the response
-        $logger->error('Failed to queue remote storage upload', ['files' => $uploadFiles, 'error' => $e->getMessage()]);
-        $uploadFiles = [];
+        foreach ($vars['srcImages'] as $file) {
+            $image = @hash_file('xxh3', FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $file);
+            $thumb = @hash_file('xxh3', FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR . $file);
+            if ($image === false || $thumb === false) {
+                $logger->warning('Missing or unreadable remote upload files', ['file' => $file]);
+                continue;
+            }
+            $uploadRevisions[$file] = $image . '/' . $thumb;
+        }
+        RemoteStorageQueueService::getInstance()->enqueue($uploadRevisions);
+        $uploadFiles = array_keys($uploadRevisions);
+    } catch (\Throwable $e) {
+        $logger->error('Failed to queue remote storage upload', ['error' => $e->getMessage()]);
     }
 }
 

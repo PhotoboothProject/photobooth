@@ -34,14 +34,14 @@ class Environment implements \JsonSerializable
             return $cachedIp;
         }
 
-        if (self::isLinux()) {
+        if (PHP_OS_FAMILY === 'Linux' && function_exists('shell_exec')) {
             $ip = trim((string) (shell_exec('hostname -I') ?: ''));
-            $cachedIp = $ip === '' ? '' : (preg_split('/\s+/', $ip)[0] ?? '');
-        } else {
-            $cachedIp = isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : '';
+            if ($ip !== '') {
+                return $cachedIp = preg_split('/\s+/', $ip)[0] ?? '';
+            }
         }
 
-        return $cachedIp;
+        return $cachedIp = (string) ($_SERVER['HTTP_HOST'] ?? '');
     }
 
     /**
@@ -125,7 +125,7 @@ class Environment implements \JsonSerializable
      */
     protected static function getWifiSsid(string $interface): ?string
     {
-        if (!self::isLinux() || !function_exists('shell_exec') || !str_starts_with($interface, 'wl')) {
+        if (PHP_OS_FAMILY !== 'Linux' || !function_exists('shell_exec') || !str_starts_with($interface, 'wl')) {
             return null;
         }
         $ssid = trim((string) (shell_exec('iwgetid ' . escapeshellarg($interface) . ' -r 2>/dev/null') ?: ''));

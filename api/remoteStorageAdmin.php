@@ -14,9 +14,10 @@ $queue = RemoteStorageQueueService::getInstance();
 
 // Inspect the upload queue: per-file status plus counts.
 if (isset($_GET['list'])) {
+    $entries = $queue->getEntries();
     echo json_encode([
-        'counts' => $queue->getCounts(),
-        'entries' => $queue->getEntries(),
+        'counts' => $queue->getCounts($entries),
+        'entries' => $entries,
     ]);
     exit();
 }

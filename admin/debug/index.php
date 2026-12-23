@@ -2,7 +2,6 @@
 
 require_once __DIR__ . '/../admin_boot.php';
 
-use Photobooth\Environment;
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\AssetService;
 use Photobooth\Service\LanguageService;
@@ -55,7 +54,7 @@ echo getNavItemDebug('remotestoragelog');
 echo getNavItemDebug('remotestoragequeue');
 echo getNavItemDebug('rembglog');
 echo getNavItemDebug('devlog');
-if (Environment::isLinux()) {
+if (PHP_OS_FAMILY === 'Linux' && function_exists('shell_exec')) {
     echo getNavItemDebug('serverprocesses');
 }
 echo getNavItemDebug('bootconfig');

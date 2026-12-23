@@ -87,13 +87,6 @@ $styles .= '</style>' . PHP_EOL;
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link
-        rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css"
-        integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg=="
-        crossorigin="anonymous"
-        referrerpolicy="no-referrer"
-    />
 
     <!--  Essential META Tags -->
     <meta property="og:title" content="<?= $templateConfig['meta']['title'] ?>">
@@ -250,7 +243,7 @@ $styles .= '</style>' . PHP_EOL;
         .lightbox-action-bar-outer {
             position: absolute;
             width: 100%;
-            height: 10vh;
+            min-height: 10vh;
             background-color: rgba(33, 33, 33, 0.90);
             display: flex;
             justify-content: center;
@@ -258,15 +251,17 @@ $styles .= '</style>' . PHP_EOL;
         }
 
         .lightbox-action-bar {
-            width: clamp(200px, 40vw, 1000px);
             color: white;
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
-            justify-content: space-between;
+            justify-content: center;
+            gap: 0.5rem 1rem;
+            padding: 0.5rem;
         }
 
         .lightbox-action-bar > a {
-            margin: 0 1rem;
+            text-decoration: underline;
         }
     </style>
 </head>
@@ -298,13 +293,13 @@ $styles .= '</style>' . PHP_EOL;
                         <div class="lightbox-action-bar-outer">
                             <div class="lightbox-action-bar">
                                 <a href="<?= $image ?>" download="<?= $templateConfig['files']['download_prefix'] ?>_<?= basename($image) ?>">
-                                    <i class="fa-solid fa-download"></i>
+                                    <?= htmlspecialchars($templateConfig['labels']['download']) ?>
                                 </a>
                                 <a href="whatsapp://send?text=<?= urlencode(sprintf($templateConfig['labels']['share'], $image))?>">
-                                    <i class="fa-brands fa-whatsapp"></i>
+                                    WhatsApp
                                 </a>
-                                <a href="#gallery-list-item-<?= $key ?>" title="<?= $templateConfig['labels']['close'] ?>">
-                                    <i class="fa-solid fa-xmark"></i>
+                                <a href="#gallery-list-item-<?= $key ?>">
+                                    <?= htmlspecialchars($templateConfig['labels']['close']) ?>
                                 </a>
                             </div>
                         </div>

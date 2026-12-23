@@ -6,25 +6,35 @@ use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\Ftp\FtpAdapter;
+use League\Flysystem\Ftp\FtpConnectionException;
 use League\Flysystem\Ftp\FtpConnectionOptions;
 use League\Flysystem\PhpseclibV3\SftpAdapter;
 use League\Flysystem\PhpseclibV3\SftpConnectionProvider;
+use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
+use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
+use League\Flysystem\PhpseclibV3\UnableToEstablishAuthenticityOfHost;
 use League\Flysystem\UnableToListContents;
 use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
+use phpseclib3\Exception\ConnectionClosedException;
+use phpseclib3\Exception\TimeoutException;
 use Photobooth\Enum\RemoteStorageTypeEnum;
 use Photobooth\Logger\NamedLogger;
 use Photobooth\Utility\ArrayUtility;
 use Photobooth\Utility\PathUtility;
 use Photobooth\Utility\SlugUtility;
+use RuntimeException;
+use Throwable;
 
 class RemoteStorageService
 {
+    private const QUEUE_TIMEOUT_SECONDS = 8;
+
     protected array $config;
     protected NamedLogger $logger;
     protected Filesystem $filesystem;
 
-    public function __construct()
+    public function __construct(private readonly bool $queueWorker = false)
     {
         $this->config = ConfigurationService::getInstance()->getConfiguration()['ftp'];
         $this->logger = LoggerService::getInstance()->getLogger('remotestorage');
@@ -38,8 +48,9 @@ class RemoteStorageService
         }
 
         $templateLocation = PathUtility::getAbsolutePath($this->config['template_location']);
-        if (!file_exists($templateLocation)) {
-            return;
+        $template = is_file($templateLocation) ? @file_get_contents($templateLocation) : false;
+        if ($template === false || $template === '') {
+            throw new RuntimeException('Remote gallery template is missing, empty, or unreadable.');
         }
 
         $config = ConfigurationService::getInstance()->getConfiguration();
@@ -87,7 +98,7 @@ class RemoteStorageService
         }
 
         $this->write($this->getStorageFolder() . '/config.inc.php', "<?php\n\nreturn " . ArrayUtility::export($parameters) . ";\n");
-        $this->write($this->getStorageFolder() . '/index.php', (string) file_get_contents($templateLocation));
+        $this->write($this->getStorageFolder() . '/index.php', $template);
     }
 
     public function getWebpageUri(): string
@@ -105,6 +116,56 @@ class RemoteStorageService
         $storageFolder = SlugUtility::create($this->config['folder']) . '/' . SlugUtility::create($this->config['title']);
 
         return $storageFolder;
+    }
+
+    public function getDestinationId(): string
+    {
+        return hash('sha256', json_encode([
+            $this->config['type']->value,
+            strtolower((string) $this->config['baseURL']),
+            $this->config['port'],
+            (string) $this->config['username'],
+            '/' . $this->config['baseFolder'],
+            $this->getStorageFolder(),
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    public function isConnectionFailure(Throwable $error): bool
+    {
+        if (self::hasConnectionFailure($error)) {
+            return true;
+        }
+        if (!$error instanceof FilesystemException) {
+            return false;
+        }
+
+        // A transfer can fail without a cause. Recheck the control connection before processing more files.
+        try {
+            $this->filesystem->directoryExists('');
+        } catch (FilesystemException $probeError) {
+            return self::hasConnectionFailure($probeError);
+        }
+
+        return false;
+    }
+
+    private static function hasConnectionFailure(Throwable $error): bool
+    {
+        do {
+            if (
+                $error instanceof FtpConnectionException
+                || $error instanceof UnableToConnectToSftpHost
+                || $error instanceof UnableToAuthenticate
+                || $error instanceof UnableToEstablishAuthenticityOfHost
+                || $error instanceof ConnectionClosedException
+                || $error instanceof TimeoutException
+            ) {
+                return true;
+            }
+            $error = $error->getPrevious();
+        } while ($error !== null);
+
+        return false;
     }
 
     public function fileExists(string $location): bool
@@ -164,7 +225,7 @@ class RemoteStorageService
                 'username' => $config['username'],
                 'password' => $config['password'],
                 'port' => $config['port'],
-            ])
+            ] + ($this->queueWorker ? ['timeout' => self::QUEUE_TIMEOUT_SECONDS] : []))
         );
     }
 
@@ -175,8 +236,8 @@ class RemoteStorageService
                 'host' => $config['baseURL'],
                 'username' => $config['username'],
                 'password' => $config['password'],
-                'port' => $config['port']
-            ]),
+                'port' => $config['port'],
+            ] + ($this->queueWorker ? ['timeout' => self::QUEUE_TIMEOUT_SECONDS, 'maxTries' => 0] : [])),
             '/' . $config['baseFolder'],
             PortableVisibilityConverter::fromArray([
                 'file' => [

@@ -89,24 +89,34 @@ class DebugPanel {
                 if (navigationId !== this.currentNavigationId) {
                     return;
                 }
-                const keepOpenProcesses = refreshing && navigationId === 'nav-serverprocesses';
-                const openProcesses = new Set();
-                if (keepOpenProcesses) {
-                    for (const details of this.debugContent.querySelectorAll('details[data-process-id][open]')) {
-                        openProcesses.add(details.dataset.processId);
-                    }
-                }
+                const detailsAttribute =
+                    navigationId === 'nav-remotestoragequeue' ? 'data-queue-entry' : 'data-process-id';
+                const detailsSelector = 'details[' + detailsAttribute + ']';
+                const openDetails = refreshing
+                    ? new Set(
+                          Array.from(this.debugContent.querySelectorAll(detailsSelector + '[open]'), (details) =>
+                              details.getAttribute(detailsAttribute)
+                          )
+                      )
+                    : null;
                 const { scrollLeft, scrollTop } = this.adminContent;
                 this.debugContent.innerHTML = '<pre class="break-all whitespace-pre-wrap">' + html + '</pre>';
-                if (keepOpenProcesses) {
-                    for (const details of this.debugContent.querySelectorAll('details[data-process-id]')) {
-                        details.open = openProcesses.has(details.dataset.processId);
+                if (openDetails) {
+                    for (const details of this.debugContent.querySelectorAll(detailsSelector)) {
+                        details.open = openDetails.has(details.getAttribute(detailsAttribute));
                     }
                 }
                 this.updateRemoteQueueControls();
-                if (['nav-devlog', 'nav-remotebuzzerlog', 'nav-synctodrivelog'].includes(navigationId)) {
+                if (
+                    ['nav-devlog', 'nav-remotebuzzerlog', 'nav-synctodrivelog', 'nav-remotestoragelog'].includes(
+                        navigationId
+                    )
+                ) {
                     this.adminContent.scrollTo(0, this.adminContent.scrollHeight);
-                } else if (refreshing && ['nav-serverprocesses', 'nav-printdb'].includes(navigationId)) {
+                } else if (
+                    refreshing &&
+                    ['nav-serverprocesses', 'nav-printdb', 'nav-remotestoragequeue'].includes(navigationId)
+                ) {
                     this.adminContent.scrollTo(scrollLeft, scrollTop);
                 } else {
                     this.adminContent.scrollTo(0, 0);
@@ -148,40 +158,38 @@ class DebugPanel {
         if (this.remoteUploadRunning) {
             return;
         }
+        const { dataset: messages } = this.debugContent.querySelector('[data-remote-queue-status]');
         this.remoteUploadRunning = true;
-        this.remoteUploadMessage = 'Restarting upload...';
+        this.remoteUploadMessage = messages.running;
         this.updateRemoteQueueControls();
 
         // The upload request only returns once the queue is drained: refresh
         // the table meanwhile so the progress is visible.
         const refreshIntervalId = setInterval(() => {
-            if (this.currentNavigationId === 'nav-remotestoragequeue') {
-                this.fetchContent();
+            if (this.currentNavigationId === 'nav-remotestoragequeue' && !this.autorefresh) {
+                this.fetchContent(true);
             }
         }, 2000);
 
         try {
-            const retry = await this.postRemoteStorage('remoteStorageAdmin.php', { action: 'retry' });
-            this.remoteUploadMessage =
-                'Uploading...' + (retry.retried ? ' (' + retry.retried + ' failed upload(s) reset)' : '');
-            this.updateRemoteQueueControls();
-
+            await this.postRemoteStorage('remoteStorageAdmin.php', { action: 'retry' });
             const result = await this.postRemoteStorage('remoteStorageUpload.php', {});
             if (result.skipped) {
-                this.remoteUploadMessage = 'Remote storage is disabled in the configuration.';
+                this.remoteUploadMessage = messages.disabled;
+            } else if (result.paused) {
+                this.remoteUploadMessage = messages.paused;
             } else if (result.running) {
-                this.remoteUploadMessage = 'An upload is already running, it will process the queue.';
+                this.remoteUploadMessage = messages.running;
             } else {
-                this.remoteUploadMessage =
-                    'Upload finished: ' + (result.drained || 0) + ' file(s) uploaded. Check the table for errors.';
+                this.remoteUploadMessage = messages.finished;
             }
         } catch (error) {
-            this.remoteUploadMessage = 'Restart failed: ' + error.message;
+            this.remoteUploadMessage = messages.restartFailed + ' ' + error.message;
         } finally {
             clearInterval(refreshIntervalId);
             this.remoteUploadRunning = false;
             if (this.currentNavigationId === 'nav-remotestoragequeue') {
-                await this.fetchContent();
+                await this.fetchContent(true);
             } else {
                 this.updateRemoteQueueControls();
             }
