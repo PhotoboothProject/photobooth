@@ -36,7 +36,6 @@ final class GalleryPublisherTest extends TestCase
             sourceImagePath: '/tmp/in.jpg',
             themeId: 'theme',
             prompt: 'prompt',
-            providerOptions: ['aiOutputDir' => ''],
         );
 
         self::assertSame('', AdapterHelper::explicitOutputDir($job, []));
@@ -60,7 +59,7 @@ final class GalleryPublisherTest extends TestCase
                 prompt: 'prompt',
                 providerOptions: ['aiOutputDir' => ''],
             );
-            $res = (new DryRunAdapter())->transform($job, ['id' => 'dry']);
+            $res = (new DryRunAdapter())->transform($job, ['id' => 'dry', 'outputDir' => sys_get_temp_dir()]);
             self::assertTrue($res->ok);
             self::assertNull($res->outputImagePath);
             self::assertNotNull($res->outputImageBytes);
@@ -76,7 +75,6 @@ final class GalleryPublisherTest extends TestCase
         $config['collage']['take_frame'] = 'off';
         $config['collage']['placeholder'] = false;
         $collageConfig = CollageConfigFactory::fromConfig($config);
-        $collageConfig->collagePlaceholder = false;
         $collageConfig->textOnCollageEnabled = 'disabled';
         $collageConfig->pictureFlip = 'flip-horizontal';
 

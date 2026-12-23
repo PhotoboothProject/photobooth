@@ -13,6 +13,7 @@ use Photobooth\Ai\OpenAiImageAdapter;
 use Photobooth\Ai\OpenRouterAdapter;
 use Photobooth\Ai\ReplicateAdapter;
 use Photobooth\Ai\UrlGuard;
+use Photobooth\Utility\PathUtility;
 
 class ProvidersContractTest extends TestCase
 {
@@ -21,6 +22,7 @@ class ProvidersContractTest extends TestCase
     private string $dir;
     private string $source;
     private string|false $previousApiKey = false;
+    private ?string $previousRoot;
 
     protected function setUp(): void
     {
@@ -31,10 +33,22 @@ class ProvidersContractTest extends TestCase
         imagejpeg($img, $this->source);
         $this->previousApiKey = getenv(ApiKey::ENV_NAME);
         putenv(ApiKey::ENV_NAME . '=test-secret-key');
+        $this->previousRoot = PathUtility::$rootPathCache;
+        PathUtility::$rootPathCache = $this->dir . DIRECTORY_SEPARATOR;
+        mkdir($this->dir . '/config/ai-workflows', 0o775, true);
+        file_put_contents($this->dir . '/config/ai-workflows/default.example.json', <<<'JSON'
+            {
+                "1": {"class_type": "LoadImage", "inputs": {"image": "{{IMAGE}}"}},
+                "2": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "fixture.safetensors"}},
+                "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}},
+                "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{NEGATIVE_PROMPT}}"}}
+            }
+            JSON);
     }
 
     protected function tearDown(): void
     {
+        PathUtility::$rootPathCache = $this->previousRoot;
         putenv($this->previousApiKey === false ? ApiKey::ENV_NAME : ApiKey::ENV_NAME . '=' . $this->previousApiKey);
         if (is_dir($this->dir)) {
             $iterator = new \RecursiveIteratorIterator(

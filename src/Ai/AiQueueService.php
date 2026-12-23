@@ -272,9 +272,10 @@ final class AiQueueService
             }
             if ($this->publisher !== null) {
                 $sourceStyle = (string) ($state['sourceStyle'] ?? 'photo');
+                $gallery = null;
                 if (isset($res['outputBytes'])) {
                     $gallery = GalleryPublisher::publishBytes($res['outputBytes'], (string) $state['sourceFile'], $theme, (bool) $state['applyFrameToResult'], $sourceStyle);
-                } else {
+                } elseif (isset($res['outputPath'])) {
                     $gallery = ($this->publisher)($res['outputPath'], (string) $state['sourceFile'], $theme, (bool) $state['applyFrameToResult'], $sourceStyle);
                 }
                 if ($gallery === null) {
@@ -328,8 +329,8 @@ final class AiQueueService
             return $initCanceled;
         }
 
-        /** @var list<string> $transformedPaths */
         $useInMemory = $this->aiOutputDir === '';
+        /** @var list<string> $transformedPaths */
         $transformedPaths = [];
         $transformedBytes = [];
         $totalDurationMs = 0;
@@ -491,7 +492,7 @@ final class AiQueueService
      * @param array<string, mixed> $state
      * @param array<string, mixed> $theme
      * @param list<array<string, mixed>> $chain
-     * @return array{ok: true, outputBytes?: string, outputPath?: string, profileId: string, durationMs: int, usedFallback: bool}|array{ok: false, errorCode: string}
+     * @return array{ok: true, outputBytes: string, profileId: string, durationMs: int, usedFallback: bool}|array{ok: true, outputPath: string, profileId: string, durationMs: int, usedFallback: bool}|array{ok: false, errorCode: string}
      */
     private function runChainForImage(
         array &$state,

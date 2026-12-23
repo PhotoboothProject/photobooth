@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Photobooth\Ai;
 
 use JsonException;
+use Photobooth\Utility\PathUtility;
 
 /** @phpstan-import-type ModelListing from ModelListingProviderInterface */
 final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderInterface
@@ -294,7 +295,7 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
     private function resolveWorkflowPath(array $providerConfig): ?string
     {
         $configured = trim((string) ($providerConfig['workflowTemplate'] ?? ''));
-        $workflowsDir = dirname(__DIR__, 2) . '/config/ai-workflows';
+        $workflowsDir = PathUtility::getAbsolutePath('config/ai-workflows');
         $baseReal = realpath($workflowsDir);
         if ($baseReal === false) {
             return null;
