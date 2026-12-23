@@ -360,68 +360,7 @@ and enter/adjust the @chromium-browser entries as followed (adjust the value _19
 
 ## How does the connection to the FTP server work?
 
-Photobooth shows the local photo as soon as it's ready and uploads the photo and thumbnail over FTP or SFTP in the background. The kiosk checks for queued work at startup and every 30 seconds while it stays open. A server on the local network works without internet access.
-
-**Connection**
-
--   Set `type` to FTP or SFTP.
--   Enter the server name or IP address in `host`, without a protocol or path. For example, enter `ftp.example.com`.
--   Set the server's `port`. The usual ports are 21 for FTP and 22 for SFTP.
--   Enter the server account's `username` and `password`.
-
-Use _Test connection_ to check the login with the values in the form and preview the destination folder and an example QR link. Photobooth checks write access to that folder when it uploads a file.
-
-**Where the files are stored**
-
--   Set `title` to the event name you want shown on the gallery page.
--   Set `path` to the destination relative to the root of your FTP account, for example `www.example.com/photobooth/%title%`.
-
-The path accepts one placeholder, `%title%`. Use it to get a folder per event. For example, Photobooth turns `My Event` into `my-event`. It creates missing folders and puts photos in `<path>/images` and thumbnails in `<path>/thumbs`.
-
-When **Keep original images in tmp folder** is on, Photobooth also uploads the original captures from `data/tmp/` to `originals/`, including each shot in a collage. The gallery and photo QR links use the processed images.
-
-After a connection failure, Photobooth waits 30 seconds before trying again. The delay doubles after each failed connection up to the configured maximum. A successful remote operation resets the delay. New captures and other kiosk tabs share the same pause for that destination.
-
--   `retry_automatic` is enabled by default. Turn it off to hold queued work after a connection failure until you retry it manually.
--   `retry_max_delay_minutes` caps the automatic delay. The default is 15 minutes and the allowed range is 1 to 60 minutes.
-
-In **Admin → Debug → Remote storage queue**, you can see when the next attempt is due or whether the queue is waiting for a manual retry. **Retry all** resumes pending jobs and requeues failed ones, including gallery setup. To rerun a single job, click the retry icon in its row. This also works for completed jobs still in the table. The row shows `retry` as soon as you click and then updates with the queue status. File errors have up to three attempts. Connection failures leave those attempts available.
-
-If you change the host, account, or upload path, restore the old settings to run jobs for that destination. Photobooth keeps the destination after an upload drops off the debug list, so it can still delete the remote copy later. Chroma captures hidden by `keying.show_all` stay local.
-
-**QR code**
-
--   Set `url` to the remote folder's web address, for example `https://example.com/photobooth/%title%`. A local network address works if guests can reach it from their phones. Leave `url` empty to use the standard Photobooth QR setting.
--   Set `qr_link` to the part that goes after `url`. Photobooth replaces `%file%` with the filename.
-    -   `/images/%file%` is the default and opens the image file once it has uploaded.
-    -   `/?photo=%file%` opens the photo in the gallery. If you already host a gallery, update its remote `index.php` to a template that supports this link before changing the format.
-    -   Leave `qr_link` empty to open the gallery without selecting a photo.
-
-When remote storage is enabled and you set `url`, the result QR shows an upload status icon for queued photos. Guests can scan before the upload finishes. With the direct image link, they may need to reload the page once the photo is available. For `/?photo=%file%` links, the bundled gallery sends `Cache-Control: no-store` while the requested photo is missing. Videos and their generated GIFs, collages, and frames use the standard QR target in `qr[url]`.
-
-With the examples above and the title `My Event`, a picture is uploaded to `/www.example.com/photobooth/my-event/images/<file>` and its QR code points to `https://example.com/photobooth/my-event/images/<file>`.
-
-**Online gallery**
-
-Photobooth can put a PHP gallery in the remote folder. New photos and collages appear there as they upload.
-
--   Turn on `create_webpage` to set up the gallery.
--   Set `template_location` to the PHP file to upload as the gallery's index.php. You can use your own template.
--   To override the generated gallery settings, set `template_config_location` to a PHP file that returns an array. The default is `private/template/config.inc.php`.
-
-Deleting a photo or collage from the local gallery cancels its pending uploads. Turn on `delete` to have Photobooth also queue removal of any remote copies. Resetting media in the admin panel clears the whole queue and its retry state immediately and keeps any remote copies. A transfer that's already running can finish. It won't reappear in the queue.
-
-**Upgrading from an older version**
-
-Photobooth migrates the old settings when it loads the configuration. If you already set a new option, Photobooth keeps that value.
-
-| Old setting                            | New setting                                                         |
-| -------------------------------------- | ------------------------------------------------------------------- |
-| `baseURL`                              | `host`                                                              |
-| `baseFolder` + `folder` + title folder | `path`, e.g. `<baseFolder>/<folder>/%title%`                        |
-| `website` + `urlTemplate`              | `url`, e.g. `<website>/<folder>/%title%`                            |
-| `useForQr`                             | `url` stays empty when disabled, preserving local QR codes          |
-| `qr.append_filename` disabled          | `qr_link` empty, the QR code keeps linking to the gallery           |
+Open **FTP Server** in the Advanced View of the Admin Panel to connect to a server. The [FTP/SFTP guide](remote-storage.md) covers setup, remote QR links, retries, and upgrades from older settings.
 
 ---
 
@@ -471,15 +410,9 @@ Most of the time the error messages are self explained (in our case no camera wa
 
 ## How to upload pictures to a remote server after picture has been taken?
 
-### Goal:
+Use the [built-in FTP/SFTP uploader](remote-storage.md) to upload photos automatically. For a custom transfer over SSH, you can run the SCP command below as a post-photo command.
 
-After a picture is taken with the photobox upload it automatically to a remote server.
-
-### Usecase:
-
-You have a remote server (e.g. with your website on it) or another Raspberry Pi to which you’d like instantly synchronizing your taken pictures. Also you could upload the pictures to a remote server and make them available through the QR code over the internet. By this you would not require people to access a local Wifi to download the picture from your local device which is running your Photobox.
-
-### How to:
+### Set up an SCP post-photo command
 
 -   You should have a remote server with an SSH login. Know your username and password: (e.g.: `[username.strato-hosting.eu]@ssh.strato.de`)
 -   We will be using the Post-photo script / command of the Photobox which you can find in the admin panel in the section Commands.
@@ -510,14 +443,14 @@ sudo -u www-data ssh-copy-id [username@remotehost]
 sudo -u www-data scp /var/www/html/data/images/20230129_125148.jpg [username@remotehost]:/[path_to_where_you_want_to_store_the_pictures]
 ```
 
-You can now use the URL with which you can access your remote server from the internet and paste it into the QR code field in the Photobox admin panel. Now using the QR code your pictures can be downloaded from your remote server.
+To share photos copied by the SCP command, set the standard QR URL in `qr[url]` to the web address that serves them. Leave the FTP settings' `url` empty so photo QR codes use that address.
 
 ## How do I use QR codes for downloads?
 
 - Touch-friendly viewer page: `view.php?image=<filename>` shows the photo/video with a large download button.
 - Direct file download (no UI): `api/download.php?image=<filename>`.
 - Set the QR target in the admin config under `qr[url]`; a good default is `view.php?image=` so guests open the viewer after scanning.
-- To share photos from an FTP/SFTP upload, set the remote folder's web address in the FTP settings. See [How does the connection to the FTP server work?](#how-does-the-connection-to-the-ftp-server-work) for the remote QR options.
+- When you enable FTP/SFTP and set a public `url`, photo QR codes use that address and `qr_link`. See [remote QR options](remote-storage.md#let-guests-download-their-photos) for direct downloads and gallery links.
 - Network reminder: guests must reach the URL in the QR. Either put them on the same Wi-Fi/LAN as the Photobooth (no internet needed) or point the QR to a public endpoint that serves the image.
 
 ## How to use the image randomizer
