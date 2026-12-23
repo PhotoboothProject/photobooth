@@ -6,7 +6,11 @@ on:
       - dev
     paths:
       - 'resources/lang/en.json'
+      - 'crowdin_config.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   synchronize-with-crowdin:
@@ -17,6 +21,8 @@ jobs:
 
     - name: Checkout
       uses: actions/checkout@v7
+      with:
+        persist-credentials: false
 
     - name: crowdin action
       uses: crowdin/github-action@v3.6.1
