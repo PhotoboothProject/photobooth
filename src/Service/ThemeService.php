@@ -309,8 +309,7 @@ class ThemeService
         }
 
         // Find theme config in zip
-        $themeFileIndex = null;
-        $themeFilename = null;
+        $themeEntry = null;
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $stat = $zip->statIndex($i);
             if (!is_array($stat)) {
@@ -319,13 +318,12 @@ class ThemeService
             /** @var array{name:string} $stat */
             $nameInZip = $stat['name'];
             if (str_ends_with($nameInZip, '.theme.config.json')) {
-                $themeFileIndex = $i;
-                $themeFilename = $nameInZip;
+                $themeEntry = [$i, $nameInZip];
                 break;
             }
         }
 
-        if ($themeFileIndex === null || $themeFilename === null) {
+        if ($themeEntry === null) {
             $zip->close();
             return [
                 'success' => false,
@@ -333,6 +331,7 @@ class ThemeService
             ];
         }
 
+        [$themeFileIndex, $themeFilename] = $themeEntry;
         $themeContent = $zip->getFromIndex($themeFileIndex);
         if ($themeContent === false) {
             $zip->close();

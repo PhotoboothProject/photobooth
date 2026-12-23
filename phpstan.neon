@@ -1,6 +1,5 @@
 includes:
     - tools/phpstan/vendor/phpstan/phpstan-symfony/extension.neon
-    - phpstan-baseline.neon
 
 parameters:
     level: 8

@@ -46,6 +46,10 @@ class FontUtility
         ],
         array $attributes = [],
     ): string {
+        if ($width <= 0 || $height <= 0) {
+            throw new \ValueError('Font preview dimensions must be positive.');
+        }
+
         $absoluteFontPath = $fontPath ? self::getFontPath($fontPath) : '';
         $lineHeight = (int) round($fontSize * 1.5);
 
