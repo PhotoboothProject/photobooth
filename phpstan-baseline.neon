@@ -1,0 +1,271 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Instanceof between Photobooth\\Processor\\ImageProcessor and Photobooth\\Processor\\ImageProcessor will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 4
+			path: api/applyEffects.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between mixed~''always'' and ''always'' will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: api/applyEffects.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 2
+			path: api/applyVideoEffects.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 2
+			path: api/chromakeying/save.php
+
+		-
+			message: '#^Instanceof between GdImage and GdImage will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 4
+			path: api/chromakeying/save.php
+
+		-
+			message: '#^Variable \$imageResource might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: api/chromakeying/save.php
+
+		-
+			message: '#^Instanceof between Photobooth\\Processor\\PrintProcessor and Photobooth\\Processor\\PrintProcessor will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 2
+			path: api/print.php
+
+		-
+			message: '#^Variable \$source might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: api/print.php
+
+		-
+			message: '#^Instanceof between GdImage and GdImage will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 2
+			path: api/selfie.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: src/Collage.php
+
+		-
+			message: '#^Instanceof between GdImage and GdImage will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 1
+			path: src/Collage.php
+
+		-
+			message: '#^Parameter \#1 \$width of function imagecreatetruecolor expects int\<1, max\>, int\<min, \-1\>\|int\<1, max\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Collage.php
+
+		-
+			message: '#^Parameter \#2 \$height of function imagecreatetruecolor expects int\<1, max\>, int\<min, \-1\>\|int\<1, max\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Collage.php
+
+		-
+			message: '#^Parameter \#2 \$red of function imagecolorallocate expects int\<0, 255\>, int given\.$#'
+			identifier: argument.type
+			count: 2
+			path: src/Collage.php
+
+		-
+			message: '#^Parameter \#2 \$replace of function str_replace expects array\<string\>\|string, array\<int, int\<1, max\>\> given\.$#'
+			identifier: argument.type
+			count: 4
+			path: src/Collage.php
+
+		-
+			message: '#^Parameter \#2 \$replace of function str_replace expects array\<string\>\|string, array\<int, int\<min, \-1\>\|int\<1, max\>\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Collage.php
+
+		-
+			message: '#^Parameter \#2 \$replace of function str_replace expects array\<string\>\|string, array\<int, int\> given\.$#'
+			identifier: argument.type
+			count: 12
+			path: src/Collage.php
+
+		-
+			message: '#^Parameter \#3 \$green of function imagecolorallocate expects int\<0, 255\>, int given\.$#'
+			identifier: argument.type
+			count: 2
+			path: src/Collage.php
+
+		-
+			message: '#^Parameter \#4 \$blue of function imagecolorallocate expects int\<0, 255\>, int given\.$#'
+			identifier: argument.type
+			count: 2
+			path: src/Collage.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between int and ''0'' will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: src/Collage.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 2
+			path: src/Collage.php
+
+		-
+			message: '#^Variable \$layoutConfigArray in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.variable
+			count: 2
+			path: src/Collage.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between int\|string and false will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: src/FileUploader.php
+
+		-
+			message: '#^Call to function is_numeric\(\) with int will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 3
+			path: src/Image.php
+
+		-
+			message: '#^Cannot use array destructuring on array\|null\.$#'
+			identifier: offsetAccess.nonArray
+			count: 1
+			path: src/Image.php
+
+		-
+			message: '#^Instanceof between GdImage and GdImage will always evaluate to true\.$#'
+			identifier: instanceof.alwaysTrue
+			count: 2
+			path: src/Image.php
+
+		-
+			message: '#^Negated boolean expression is always false\.$#'
+			identifier: booleanNot.alwaysFalse
+			count: 14
+			path: src/Image.php
+
+		-
+			message: '#^Parameter \#1 \$width of function imagecreatetruecolor expects int\<1, max\>, int given\.$#'
+			identifier: argument.type
+			count: 4
+			path: src/Image.php
+
+		-
+			message: '#^Parameter \#2 \$height of function imagecreatetruecolor expects int\<1, max\>, int given\.$#'
+			identifier: argument.type
+			count: 4
+			path: src/Image.php
+
+		-
+			message: '#^Variable \$img might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/Image.php
+
+		-
+			message: '#^Variable \$qrCode might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/Image.php
+
+		-
+			message: '#^Parameter \#1 \$width of function imagecreatetruecolor expects int\<1, max\>, int given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Rembg.php
+
+		-
+			message: '#^Parameter \#2 \$height of function imagecreatetruecolor expects int\<1, max\>, int given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Rembg.php
+
+		-
+			message: '#^Property Photobooth\\Service\\DatabaseManagerService\:\:\$databaseFile in isset\(\) is not nullable nor uninitialized\.$#'
+			identifier: isset.initializedProperty
+			count: 5
+			path: src/Service/DatabaseManagerService.php
+
+		-
+			message: '#^Property Photobooth\\Service\\DatabaseManagerService\:\:\$imageDirectory in isset\(\) is not nullable nor uninitialized\.$#'
+			identifier: isset.initializedProperty
+			count: 2
+			path: src/Service/DatabaseManagerService.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between non\-falsy\-string and null will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: src/Service/ThemeService.php
+
+		-
+			message: '#^Parameter \#1 \$width of function imagecreatetruecolor expects int\<1, max\>, int given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Utility/FontUtility.php
+
+		-
+			message: '#^Parameter \#2 \$height of function imagecreatetruecolor expects int\<1, max\>, int given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Utility/FontUtility.php
+
+		-
+			message: '#^Cannot use array destructuring on array\|null\.$#'
+			identifier: offsetAccess.nonArray
+			count: 1
+			path: tests/Unit/ImageTest.php
+
+		-
+			message: '#^Offset 0 might not exist on array\|null\.$#'
+			identifier: offsetAccess.notFound
+			count: 3
+			path: tests/Unit/ImageTest.php
+
+		-
+			message: '#^Offset 0\|1\|2\|3 might not exist on array\|null\.$#'
+			identifier: offsetAccess.notFound
+			count: 3
+			path: tests/Unit/ImageTest.php
+
+		-
+			message: '#^Offset 1 might not exist on array\|null\.$#'
+			identifier: offsetAccess.notFound
+			count: 3
+			path: tests/Unit/ImageTest.php
+
+		-
+			message: '#^Offset 2 might not exist on array\|null\.$#'
+			identifier: offsetAccess.notFound
+			count: 5
+			path: tests/Unit/ImageTest.php
+
+		-
+			message: '#^Offset 3 might not exist on array\|null\.$#'
+			identifier: offsetAccess.notFound
+			count: 5
+			path: tests/Unit/ImageTest.php
+
+		-
+			message: '#^Parameter \#2 \$haystack of method PHPUnit\\Framework\\Assert\:\:assertCount\(\) expects Countable\|iterable, array\|null given\.$#'
+			identifier: argument.type
+			count: 7
+			path: tests/Unit/ImageTest.php
