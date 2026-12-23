@@ -1003,7 +1003,6 @@
   "reset:failed": "Non è stato possibile completare il reset.",
   "reset:media_counts": "Originali: %d | Eliminate: %d | Incorniciate: %d | Stampate: %d | Video: %d",
   "reset:print_db_entries": "Righe del database di stampa",
-  "reset:remote_storage_busy": "È in corso un trasferimento verso lo storage remoto. Riprova al termine del trasferimento.",
   "reset:reset_button": "Esegui reset",
   "reset:reset_remove_config": "Ripristina la configurazione predefinita di Photobooth",
   "reset:reset_remove_mailtxt": "Elimina database indirizzi e-mail",

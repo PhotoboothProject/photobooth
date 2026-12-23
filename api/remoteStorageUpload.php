@@ -110,7 +110,8 @@ try {
                             if ($queue->pauseAfterConnectionFailure($entry, $detail)) {
                                 $logger->error('Remote storage connection unavailable', $context);
                             }
-                            $response['paused'] = true;
+                            $retry = $queue->getConnectionRetry();
+                            $response['paused'] = $retry !== null && ($retry['retryAt'] === null || $retry['retryAt'] > time());
                             break;
                         }
                         $logger->error('Remote storage job failed', $context);
@@ -118,15 +119,16 @@ try {
                         continue;
                     }
 
+                    if (!$queue->markDone($entry)) {
+                        continue;
+                    }
                     if ($retry !== null) {
                         if ($queue->markConnectionRestored()) {
                             $logger->info('Remote storage connection restored');
                         }
                         $retry = null;
                     }
-                    if ($queue->markDone($entry)) {
-                        $response['drained']++;
-                    }
+                    $response['drained']++;
                 }
             }
         } finally {

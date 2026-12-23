@@ -200,10 +200,10 @@ final class RemoteStorageQueueServiceTest extends TestCase
         $thumb = FolderEnum::THUMBS->absolute() . '/pending.jpg';
         $preserved = FolderEnum::IMAGES->absolute() . '/preserved.jpg';
         file_put_contents($preserved, 'outside reset callback');
-        self::assertTrue($second->resetMedia(static function () use ($image, $thumb): void {
+        $second->resetMedia(static function () use ($image, $thumb): void {
             unlink($image);
             unlink($thumb);
-        }));
+        });
 
         self::assertFalse(file_exists($image));
         self::assertFalse(file_exists($thumb));
@@ -221,7 +221,7 @@ final class RemoteStorageQueueServiceTest extends TestCase
         self::assertTrue($first->pauseAfterConnectionFailure($new, 'New outage'));
     }
 
-    public function testResetLeavesMediaAndQueueUntouchedWhileDrainIsActive(): void
+    public function testResetClearsMediaWhileDrainIsActiveAndIgnoresStaleResults(): void
     {
         $worker = $this->open('event.test');
         $this->enqueuePhotos($worker, 'photo.jpg');
@@ -231,13 +231,19 @@ final class RemoteStorageQueueServiceTest extends TestCase
             self::assertNotNull($claim);
             $reset = $this->open('event.test');
             $image = FolderEnum::IMAGES->absolute() . '/photo.jpg';
-            self::assertFalse($reset->resetMedia(static function () use ($image): void {
+            $thumb = FolderEnum::THUMBS->absolute() . '/photo.jpg';
+            $reset->resetMedia(static function () use ($image, $thumb): void {
                 unlink($image);
-            }));
+                unlink($thumb);
+            });
 
-            self::assertTrue(file_exists($image));
-            self::assertSame(['status' => 'uploading'], $reset->getStatusForFiles(['photo.jpg'])['photo.jpg']);
-            self::assertTrue($worker->markDone($claim));
+            self::assertFalse(file_exists($image));
+            self::assertSame([], $reset->getEntries());
+            self::assertSame(['photo.jpg'], $this->enqueuePhotos($reset, 'photo.jpg'));
+            self::assertFalse($worker->markDone($claim));
+            self::assertFalse($worker->pauseAfterConnectionFailure($claim, 'Stale connection failure'));
+            self::assertNull($reset->getConnectionRetry());
+            self::assertSame(['status' => 'pending'], $reset->getStatusForFiles(['photo.jpg'])['photo.jpg']);
         } finally {
             $worker->releaseDrainLock();
         }

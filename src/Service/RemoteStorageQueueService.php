@@ -77,30 +77,20 @@ class RemoteStorageQueueService
         return $queued;
     }
 
-    /** Reset local media and all upload state while no drain worker can access either. */
-    public function resetMedia(callable $removeMedia): bool
+    /** Remove local media and clear the queue without waiting for remote I/O. */
+    public function resetMedia(callable $removeMedia): void
     {
-        if (!$this->acquireDrainLock()) {
-            return false;
-        }
-
+        $lock = $this->lock(LOCK_EX);
         try {
-            $lock = $this->lock(LOCK_EX);
-            try {
-                $removeMedia();
-                foreach ([$this->queueFile, $this->legacyQueueFile] as $file) {
-                    if (is_file($file) && !unlink($file)) {
-                        throw new \RuntimeException('Unable to reset remote storage queue.');
-                    }
+            $removeMedia();
+            foreach ([$this->queueFile, $this->legacyQueueFile] as $file) {
+                if (is_file($file) && !unlink($file)) {
+                    throw new \RuntimeException('Unable to reset remote storage queue.');
                 }
-            } finally {
-                fclose($lock);
             }
         } finally {
-            $this->releaseDrainLock();
+            fclose($lock);
         }
-
-        return true;
     }
 
     /** Cancel uploads on every tracked destination and queue cleanup wherever a remote copy may exist. */
@@ -212,13 +202,15 @@ class RemoteStorageQueueService
         $this->modify(function (array &$data) use ($claim, $error, &$started): void {
             $now = time();
             $id = $claim['id'];
-            if (self::isCurrentClaim($data['entries'][$id] ?? null, $claim)) {
-                $entry = &$data['entries'][$id];
-                $entry['status'] = self::STATUS_PENDING;
-                $entry['attempts'] = max(0, $entry['attempts'] - 1);
-                $entry['error'] = $error;
-                $entry['updatedAt'] = $now;
+            if (!self::isCurrentClaim($data['entries'][$id] ?? null, $claim)) {
+                return;
             }
+
+            $entry = &$data['entries'][$id];
+            $entry['status'] = self::STATUS_PENDING;
+            $entry['attempts'] = max(0, $entry['attempts'] - 1);
+            $entry['error'] = $error;
+            $entry['updatedAt'] = $now;
 
             $previousDelay = $data['retryDelays'][$this->destination] ?? null;
             $started = $previousDelay === null;

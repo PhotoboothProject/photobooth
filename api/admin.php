@@ -67,7 +67,7 @@ if ($action === 'reset') {
     // Remove images, videos and database
     if ($resetOptions['remove_media']) {
         try {
-            $reset = RemoteStorageQueueService::getInstance()->resetMedia(static function () use ($beginReset, $logger): void {
+            RemoteStorageQueueService::getInstance()->resetMedia(static function () use ($beginReset, $logger): void {
                 $beginReset();
                 $logger->info('Remove media.');
                 $imageFolders = [
@@ -103,11 +103,6 @@ if ($action === 'reset') {
             $logger->error('Media reset failed.', ['error' => $error->getMessage()]);
             http_response_code(500);
             echo json_encode(['status' => 'error', 'message' => LanguageService::getInstance()->translate('reset:failed')]);
-            exit();
-        }
-        if (!$reset) {
-            http_response_code(409);
-            echo json_encode(['status' => 'error', 'message' => LanguageService::getInstance()->translate('reset:remote_storage_busy')]);
             exit();
         }
         $logger->info('Remote storage queue cleared.');

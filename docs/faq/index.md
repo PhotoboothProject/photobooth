@@ -408,7 +408,7 @@ You can upload a php file to the remote folder to create an online gallery which
 -   `template_location` the location of the index.php file uploaded as gallery (use your own file for a custom gallery)
 -   `template_config_location` optionally points to a PHP file that returns an array of overrides for the generated gallery configuration. The default location is `private/template/config.inc.php`.
 
-Deleting a photo or collage from the local gallery cancels its pending uploads. With `delete` enabled, Photobooth queues cleanup for photos that may already have reached remote storage. The admin media reset clears the entire remote storage queue, including retry state, and keeps existing remote copies. If a transfer is running, retry the reset once it finishes.
+Deleting a photo or collage from the local gallery cancels its pending uploads. With `delete` enabled, Photobooth queues cleanup for photos that may already have reached remote storage. The admin media reset immediately clears the entire remote storage queue, including retry state. Existing remote copies are kept. A transfer that has already started may finish without adding work back to the queue.
 
 **Upgrading from an older version**
 
