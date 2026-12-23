@@ -133,7 +133,9 @@ class AiConfigStoreTest extends TestCase
         $this->assertSame('space-2', $dupId);
         $this->assertCount(3, $this->store->themes());
 
-        $this->store->reorderThemes(['western', 'space-2', 'space']);
+        $previousOrder = array_column($this->store->themes(), 'id');
+        $this->assertTrue($this->store->reorderThemes(['western', 'space-2', 'space'], $previousOrder));
+        $this->assertFalse($this->store->reorderThemes(['space-2', 'space', 'western'], $previousOrder));
         $slugs = array_map(static fn (array $t): string => (string) $t['slug'], $this->store->themes());
         $this->assertSame(['western', 'space-2', 'space'], $slugs);
 

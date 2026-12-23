@@ -151,16 +151,23 @@ final class AiConfigStore
 
     /**
      * @param list<string> $orderedIds
+     * @param list<string> $previousIds
      */
-    public function reorderThemes(array $orderedIds): void
+    public function reorderThemes(array $orderedIds, array $previousIds): bool
     {
-        $this->withLock(function () use ($orderedIds): void {
+        return $this->withLock(function () use ($orderedIds, $previousIds): bool {
             $themes = $this->themes();
+            $currentIds = array_map(static fn (array $theme): string => (string) ($theme['id'] ?? ''), $themes);
+            if ($currentIds !== $previousIds || count($orderedIds) !== count($currentIds) || array_diff($currentIds, $orderedIds) !== []) {
+                return false;
+            }
+            $positions = array_flip($orderedIds);
             foreach ($themes as $i => $theme) {
-                $position = array_search($theme['id'] ?? '', $orderedIds, true);
-                $themes[$i]['sortOrder'] = $position === false ? 1000 + $i : ((int) $position + 1) * 10;
+                $themes[$i]['sortOrder'] = ($positions[$currentIds[$i]] + 1) * 10;
             }
             $this->write('themes.json', ['themes' => $themes]);
+
+            return true;
         });
     }
 

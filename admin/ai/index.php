@@ -58,11 +58,17 @@ $configStore = AiRuntime::configStore();
 AiRuntime::autoThemeService()->ensureExists();
 $currentAutoHash = AutoThemeService::sourceHash($config);
 $selfUrl = PathUtility::getPublicPath('admin/ai/');
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && isset($_GET['edit_theme'])) {
+    header('Location: ' . $selfUrl, true, 303);
+    exit;
+}
+
 $feedback = null;
-if (isset($_SESSION['ai_admin_flash']) && is_array($_SESSION['ai_admin_flash'])) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && isset($_SESSION['ai_admin_flash']) && is_array($_SESSION['ai_admin_flash'])) {
     $feedback = [
         'ok' => (bool) ($_SESSION['ai_admin_flash']['ok'] ?? false),
         'message' => (string) ($_SESSION['ai_admin_flash']['message'] ?? ''),
+        'previewSlug' => (string) ($_SESSION['ai_admin_flash']['previewSlug'] ?? ''),
     ];
     unset($_SESSION['ai_admin_flash']);
 }
@@ -102,10 +108,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 'previewImage' => (string) ($existingTheme['previewImage'] ?? ''),
                 'enabled' => true,
             ];
-            if (isset($existingTheme['sortOrder'])) {
-                $themeInput['sortOrder'] = (int) $existingTheme['sortOrder'];
-            }
-
             $errors = $configStore->saveTheme($themeInput);
             if ($errors !== []) {
                 $feedback = [
@@ -290,19 +292,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $orderedThemes = $configStore->themes();
         $ids = array_values(array_map(static fn (array $th): string => (string) ($th['id'] ?? ''), $orderedThemes));
         $idx = array_search($themeId, $ids, true);
-        if ($idx !== false) {
-            if ($direction === 'up' && $idx > 0) {
-                $swap = $ids[$idx - 1];
-                $ids[$idx - 1] = $ids[$idx];
-                $ids[$idx] = $swap;
-                $configStore->reorderThemes($ids);
-                $feedback = ['ok' => true, 'message' => $t('ai:reorder_saved')];
-            } elseif ($direction === 'down' && $idx < count($ids) - 1) {
-                $swap = $ids[$idx + 1];
-                $ids[$idx + 1] = $ids[$idx];
-                $ids[$idx] = $swap;
-                $configStore->reorderThemes($ids);
-                $feedback = ['ok' => true, 'message' => $t('ai:reorder_saved')];
+        if ($idx !== false && in_array($direction, ['up', 'down'], true)) {
+            $target = $idx + ($direction === 'up' ? -1 : 1);
+            if (isset($ids[$target])) {
+                $previousIds = $ids;
+                [$ids[$idx], $ids[$target]] = [$ids[$target], $ids[$idx]];
+                $saved = $configStore->reorderThemes($ids, $previousIds);
+                $feedback = ['ok' => $saved, 'message' => $t($saved ? 'ai:reorder_saved' : 'ai:error_reorder_conflict')];
             }
         }
     } elseif ($action === 'import_themes') {
@@ -343,27 +339,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     }
 
     if ($redirectAfterPost && $feedback !== null) {
-        $_SESSION['ai_admin_flash'] = $feedback;
-        $targetUrl = $selfUrl;
-        if ($editTheme !== null && is_string($editTheme['id'] ?? null) && $editTheme['id'] !== '') {
-            $targetUrl .= '?edit_theme=' . rawurlencode($editTheme['id']);
+        if ($action === 'generate_preview' && $editTheme !== null) {
+            $feedback['previewSlug'] = (string) ($editTheme['slug'] ?? '');
         }
-        header('Location: ' . $targetUrl, true, 303);
+        $_SESSION['ai_admin_flash'] = $feedback;
+        header('Location: ' . $selfUrl, true, 303);
         exit;
     }
 }
 
 $themes = $configStore->themes();
-
-if ($editTheme === null && isset($_GET['edit_theme']) && is_string($_GET['edit_theme'])) {
-    $wantedThemeId = $_GET['edit_theme'];
-    foreach ($themes as $candidate) {
-        if (($candidate['id'] ?? null) === $wantedThemeId) {
-            $editTheme = $candidate;
-            break;
-        }
-    }
-}
 
 $csrfToken = (string) ($_SESSION['csrf'] ?? '');
 $adminApiUrl = PathUtility::getPublicPath('api/ai/admin.php');
@@ -404,6 +389,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                 data-csrf="<?= aiAdminEscape($csrfToken) ?>"
                 data-msg-reorder-saved="<?= aiAdminEscape($t('ai:reorder_saved')) ?>"
                 data-msg-reorder-error="<?= aiAdminEscape($t('ai:error_reorder_failed')) ?>"
+                data-msg-reorder-conflict="<?= aiAdminEscape($t('ai:error_reorder_conflict')) ?>"
                 data-msg-generating="<?= aiAdminEscape($t('ai:status_running')) ?>"
                 data-msg-prompt-draft-changed="<?= aiAdminEscape($t('ai:prompt_draft_changed')) ?>"
                 data-msg-prompt-error="<?= aiAdminEscape($t('ai:prompt_error')) ?>"
@@ -439,7 +425,11 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                 <!-- Scrollable Content -->
                 <div class="w-full flex flex-1 flex-col px-4 lg:px-8 py-5 space-y-6 overflow-x-hidden overflow-y-auto">
                     <?php if ($feedback !== null && !$modalOpen): ?>
-                        <div role="status" class="p-4 rounded-xl border text-sm font-medium <?= $feedback['ok'] ? 'bg-green-100 border-green-400 text-green-900' : 'bg-red-100 border-red-400 text-red-900' ?>">
+                        <div id="ai-admin-flash" role="status"
+                            data-preview-slug="<?= aiAdminEscape($feedback['previewSlug'] ?? '') ?>"
+                            data-ok="<?= $feedback['ok'] ? '1' : '0' ?>"
+                            class="p-4 rounded-xl border text-sm font-medium <?= $feedback['ok'] ? 'bg-green-100 border-green-400 text-green-900' : 'bg-red-100 border-red-400 text-red-900' ?>"
+                        >
                             <?= aiAdminEscape($feedback['message']) ?>
                         </div>
                     <?php endif; ?>
@@ -480,7 +470,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                         <?php if ($themes === []): ?>
                             <p class="text-sm text-gray-600"><?= aiAdminEscape($t('ai:themes_empty')) ?></p>
                         <?php else: ?>
-                            <p class="text-xs text-gray-500"><?= aiAdminEscape($t('ai:themes_drag_hint')) ?></p>
+                            <p id="ai-reorder-status" role="status" class="min-h-4 text-xs text-gray-600"><?= aiAdminEscape($t('ai:themes_drag_hint')) ?></p>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-sm text-left border-collapse">
                                     <thead>
@@ -510,7 +500,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                             ?>
                                             <tr class="border-b border-gray-200 hover:bg-gray-50 cursor-move" draggable="true" data-theme-id="<?= aiAdminEscape($tid) ?>">
                                                 <td class="py-3 pr-3 whitespace-nowrap">
-                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline">
+                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline" data-move-theme="up">
                                                         <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
                                                         <input type="hidden" name="action" value="move_theme">
                                                         <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
@@ -518,11 +508,12 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         <button
                                                             type="submit"
                                                             aria-label="<?= aiAdminEscape($t('ai:move_up')) ?>"
+                                                            title="<?= aiAdminEscape($t('ai:move_up')) ?>"
                                                             class="w-7 h-7 rounded border border-gray-300 text-gray-700 hover:bg-gray-200 disabled:opacity-40 cursor-pointer"
                                                             <?= $idx === 0 ? 'disabled' : '' ?>
-                                                        ><i class="fa fa-arrow-up text-xs"></i></button>
+                                                        ><i class="fa fa-arrow-up text-xs" aria-hidden="true"></i></button>
                                                     </form>
-                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline ml-1">
+                                                    <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline ml-1" data-move-theme="down">
                                                         <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
                                                         <input type="hidden" name="action" value="move_theme">
                                                         <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
@@ -530,9 +521,10 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         <button
                                                             type="submit"
                                                             aria-label="<?= aiAdminEscape($t('ai:move_down')) ?>"
+                                                            title="<?= aiAdminEscape($t('ai:move_down')) ?>"
                                                             class="w-7 h-7 rounded border border-gray-300 text-gray-700 hover:bg-gray-200 disabled:opacity-40 cursor-pointer"
                                                             <?= $idx === count($themes) - 1 ? 'disabled' : '' ?>
-                                                        ><i class="fa fa-arrow-down text-xs"></i></button>
+                                                        ><i class="fa fa-arrow-down text-xs" aria-hidden="true"></i></button>
                                                     </form>
                                                 </td>
                                                 <td class="py-3 pr-3">
@@ -540,6 +532,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         type="button"
                                                         class="ai-theme-edit-btn cursor-pointer rounded focus:outline-none focus:ring-2 focus:ring-brand-1"
                                                         title="<?= aiAdminEscape($isSystem ? 'Ansehen' : $t('ai:action_edit')) ?>"
+                                                        aria-label="<?= aiAdminEscape($isSystem ? 'Ansehen' : $t('ai:action_edit')) ?>"
                                                         data-id="<?= aiAdminEscape($tid) ?>"
                                                         data-name="<?= aiAdminEscape($tName) ?>"
                                                         data-slug="<?= aiAdminEscape($tSlug) ?>"
@@ -582,7 +575,9 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                 <td class="py-3 pr-3 text-right whitespace-nowrap space-x-1">
                                                     <button
                                                         type="button"
-                                                        class="ai-theme-edit-btn inline-flex items-center px-3 py-1 rounded-full border border-brand-1 text-brand-1 hover:bg-brand-1 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-1 transition text-xs font-semibold cursor-pointer"
+                                                        aria-label="<?= aiAdminEscape($isSystem ? 'Ansehen' : $t('ai:action_edit')) ?>"
+                                                        title="<?= aiAdminEscape($isSystem ? 'Ansehen' : $t('ai:action_edit')) ?>"
+                                                        class="ai-theme-edit-btn inline-flex items-center justify-center w-8 h-8 rounded border border-brand-1 text-brand-1 hover:bg-brand-1 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-1 transition cursor-pointer"
                                                         data-id="<?= aiAdminEscape($tid) ?>"
                                                         data-name="<?= aiAdminEscape($tName) ?>"
                                                         data-slug="<?= aiAdminEscape($tSlug) ?>"
@@ -590,13 +585,15 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         data-negative-prompt="<?= aiAdminEscape($tNegative) ?>"
                                                         data-readonly="<?= $isSystem ? '1' : '0' ?>"
                                                         data-preview-url="<?= $hasPreview ? aiAdminEscape(PathUtility::getPublicPath('private/ai/previews/' . $tPreview)) : '' ?>"
-                                                    ><?= aiAdminEscape($isSystem ? 'Ansehen' : $t('ai:action_edit')) ?></button>
+                                                    ><i class="fa <?= $isSystem ? 'fa-eye' : 'fa-edit' ?>" aria-hidden="true"></i></button>
                                                     <?php if ($isSystem): ?>
                                                         <button
                                                             type="button"
                                                             data-regenerate-auto-theme
-                                                            class="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-green-600 text-green-700 hover:bg-green-600 hover:text-white transition text-xs font-semibold cursor-pointer"
-                                                        ><i class="fa fa-sync" aria-hidden="true"></i><span><?= aiAdminEscape($t('ai:action_regenerate')) ?></span></button>
+                                                            aria-label="<?= aiAdminEscape($t('ai:action_regenerate')) ?>"
+                                                            title="<?= aiAdminEscape($t('ai:action_regenerate')) ?>"
+                                                            class="inline-flex items-center justify-center w-8 h-8 rounded border border-green-600 text-green-700 hover:bg-green-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 transition cursor-pointer"
+                                                        ><i class="fa fa-sync" aria-hidden="true"></i></button>
                                                     <?php else: ?>
                                                         <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline">
                                                             <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
@@ -604,8 +601,10 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                             <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
                                                             <button
                                                                 type="submit"
-                                                                class="px-3 py-1 rounded-full border border-gray-400 text-gray-700 hover:bg-gray-200 transition text-xs font-semibold cursor-pointer"
-                                                            ><?= aiAdminEscape($t('ai:action_duplicate')) ?></button>
+                                                                aria-label="<?= aiAdminEscape($t('ai:action_duplicate')) ?>"
+                                                                title="<?= aiAdminEscape($t('ai:action_duplicate')) ?>"
+                                                                class="inline-flex items-center justify-center w-8 h-8 rounded border border-gray-400 text-gray-700 hover:bg-gray-200 transition cursor-pointer"
+                                                            ><i class="fa fa-copy" aria-hidden="true"></i></button>
                                                         </form>
                                                         <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline" data-confirm="<?= aiAdminEscape($t('ai:confirm_delete_theme')) ?>">
                                                             <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
@@ -613,8 +612,10 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                             <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
                                                             <button
                                                                 type="submit"
-                                                                class="px-3 py-1 rounded-full border border-red-500 text-red-600 hover:bg-red-500 hover:text-white transition text-xs font-semibold cursor-pointer"
-                                                            ><?= aiAdminEscape($t('ai:action_delete')) ?></button>
+                                                                aria-label="<?= aiAdminEscape($t('ai:action_delete')) ?>"
+                                                                title="<?= aiAdminEscape($t('ai:action_delete')) ?>"
+                                                                class="inline-flex items-center justify-center w-8 h-8 rounded border border-red-500 text-red-600 hover:bg-red-500 hover:text-white transition cursor-pointer"
+                                                            ><i class="fa fa-trash" aria-hidden="true"></i></button>
                                                         </form>
                                                     <?php endif; ?>
                                                 </td>

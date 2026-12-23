@@ -55,6 +55,7 @@
             return {
                 ok: false,
                 message: (data && data.message) || 'HTTP ' + res.status,
+                errorCode: data?.errorCode,
             };
         }
         return data || { ok: false, message: 'Invalid JSON response.' };
@@ -245,7 +246,8 @@
         newBtn.addEventListener('click', () => openThemeModal(null));
     }
 
-    document.querySelectorAll('.ai-theme-edit-btn').forEach((btn) => {
+    const editButtons = Array.from(document.querySelectorAll('.ai-theme-edit-btn'));
+    editButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
             openThemeModal({
                 id: btn.dataset.id || '',
@@ -288,10 +290,12 @@
 
     const modalForm = document.getElementById('ai-theme-form');
     const pageLoader = document.querySelector('.pageLoader');
+    const previewKey = 'photobooth.ai.preview.' + window.location.pathname;
     if (modalForm) {
         modalForm.addEventListener('submit', (ev) => {
             const submitter = ev.submitter;
             if (submitter && submitter.getAttribute('value') === 'save_and_preview') {
+                sessionStorage.setItem(previewKey, slugInput.value.trim());
                 if (pageLoader) {
                     const label = pageLoader.querySelector('label');
                     if (label) {
@@ -306,7 +310,19 @@
             }
         });
     }
-    window.addEventListener('pageshow', () => {
+    window.addEventListener('pageshow', (event) => {
+        const previewSlug = sessionStorage.getItem(previewKey);
+        sessionStorage.removeItem(previewKey);
+        if (!event.persisted && previewSlug && modal?.classList.contains('hidden')) {
+            const editButton = editButtons.find((btn) => btn.dataset.slug === previewSlug);
+            if (editButton) {
+                editButton.click();
+                const flash = document.getElementById('ai-admin-flash');
+                if (flash?.dataset.previewSlug === previewSlug) {
+                    setModalFeedback(flash.textContent.trim(), flash.dataset.ok === '1' ? 'ok' : 'error');
+                }
+            }
+        }
         if (pageLoader) {
             pageLoader.classList.remove('isActive');
         }
@@ -338,95 +354,156 @@
         });
     }
 
-    // Drag-and-drop theme reordering
+    // The arrows and drag-and-drop persist the same order.
     const tbody = document.getElementById('ai-themes-tbody');
-    let draggedRow = null;
-    let previousOrder = [];
+    if (!tbody) {
+        return;
+    }
 
-    function restoreRows() {
-        if (!tbody || previousOrder.length === 0) {
+    const themeRows = () => Array.from(tbody.rows);
+    const reorderStatus = document.getElementById('ai-reorder-status');
+    let draggedRow = null;
+    let dragStartRows = [];
+    let savingOrder = false;
+
+    function updateMoveButtons() {
+        themeRows().forEach((row) => {
+            row.querySelector('[data-move-theme="up"] button').disabled = !row.previousElementSibling;
+            row.querySelector('[data-move-theme="down"] button').disabled = !row.nextElementSibling;
+        });
+    }
+
+    function restoreRows(previousRows) {
+        const focused = document.activeElement;
+        tbody.append(...previousRows);
+        updateMoveButtons();
+        if (focused instanceof HTMLElement && tbody.contains(focused)) {
+            const target = focused.matches(':disabled')
+                ? focused.closest('tr').querySelector('[data-move-theme] button:not(:disabled)')
+                : focused;
+            target?.focus({ preventScroll: true });
+        }
+    }
+
+    async function saveOrder(previousRows) {
+        const rows = themeRows();
+        if (rows.every((row, index) => row === previousRows[index])) {
             return;
         }
-        const byId = new Map();
-        tbody.querySelectorAll('tr[data-theme-id]').forEach((row) => {
-            byId.set(row.dataset.themeId || '', row);
-        });
-        previousOrder.forEach((id) => {
-            const row = byId.get(id);
-            if (row) {
-                tbody.appendChild(row);
+
+        savingOrder = true;
+        tbody.setAttribute('aria-busy', 'true');
+        updateMoveButtons();
+        let errorMessage = root.dataset.msgReorderError || 'Reorder failed.';
+        try {
+            const data = await postAdminAction('reorder_themes', {
+                orderedIds: rows.map((row) => row.dataset.themeId),
+                previousIds: previousRows.map((row) => row.dataset.themeId),
+            });
+            if (data.ok) {
+                reorderStatus.textContent = root.dataset.msgReorderSaved || 'Saved.';
+                return;
             }
-        });
+            if (data.errorCode === 'STALE_ORDER') {
+                errorMessage = root.dataset.msgReorderConflict || 'Style order changed. Reload the page and try again.';
+            }
+        } catch {
+            // Restore the same order for a rejected request or a network failure.
+        } finally {
+            savingOrder = false;
+            tbody.removeAttribute('aria-busy');
+        }
+        restoreRows(previousRows);
+        reorderStatus.textContent = errorMessage;
     }
 
-    if (tbody) {
-        tbody.addEventListener('dragstart', (ev) => {
-            if (!(ev.target instanceof Element)) {
-                return;
-            }
-            const row = ev.target.closest('tr[data-theme-id]');
-            if (!row) {
-                return;
-            }
-            draggedRow = row;
-            previousOrder = Array.from(tbody.querySelectorAll('tr[data-theme-id]')).map(
-                (r) => r.dataset.themeId || ''
-            );
-            row.classList.add('opacity-50');
-            if (ev.dataTransfer) {
-                ev.dataTransfer.effectAllowed = 'move';
-                ev.dataTransfer.setData('text/plain', row.dataset.themeId || '');
-            }
-        });
+    tbody.addEventListener('submit', (ev) => {
+        const form = ev.target;
+        if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-move-theme')) {
+            return;
+        }
+        ev.preventDefault();
+        if (savingOrder || draggedRow) {
+            return;
+        }
 
-        tbody.addEventListener('dragend', () => {
-            if (draggedRow) {
-                draggedRow.classList.remove('opacity-50');
-                draggedRow = null;
-            }
-        });
+        const row = form.closest('tr[data-theme-id]');
+        const up = form.dataset.moveTheme === 'up';
+        const target = up ? row.previousElementSibling : row.nextElementSibling;
+        if (!target) {
+            return;
+        }
 
-        tbody.addEventListener('dragover', (ev) => {
-            if (!draggedRow || !(ev.target instanceof Element)) {
-                return;
-            }
+        const previousRows = themeRows();
+        const hadFocus = form.contains(document.activeElement);
+        if (up) {
+            target.before(row);
+        } else {
+            target.after(row);
+        }
+        void saveOrder(previousRows);
+        if (hadFocus) {
+            const nextButton = form.querySelector('button:not(:disabled)') || row.querySelector('[data-move-theme] button:not(:disabled)');
+            nextButton?.focus({ preventScroll: true });
+        }
+    });
+
+    tbody.addEventListener('dragstart', (ev) => {
+        if (savingOrder) {
             ev.preventDefault();
-            const target = ev.target.closest('tr[data-theme-id]');
-            if (!target || target === draggedRow) {
-                return;
-            }
-            const rect = target.getBoundingClientRect();
-            const after = ev.clientY - rect.top > rect.height / 2;
-            if (after) {
-                target.after(draggedRow);
-            } else {
-                target.before(draggedRow);
-            }
-        });
+            return;
+        }
+        if (!(ev.target instanceof Element)) {
+            return;
+        }
+        const row = ev.target.closest('tr[data-theme-id]');
+        if (!row) {
+            return;
+        }
+        draggedRow = row;
+        dragStartRows = themeRows();
+        row.classList.add('opacity-50');
+        if (ev.dataTransfer) {
+            ev.dataTransfer.effectAllowed = 'move';
+            ev.dataTransfer.setData('text/plain', row.dataset.themeId || '');
+        }
+    });
 
-        tbody.addEventListener('drop', async (ev) => {
-            if (!draggedRow) {
-                return;
-            }
-            ev.preventDefault();
-            const ids = Array.from(tbody.querySelectorAll('tr[data-theme-id]')).map(
-                (row) => row.dataset.themeId || ''
-            );
-            if (ids.join('\0') === previousOrder.join('\0')) {
-                return;
-            }
-            try {
-                const data = await postAdminAction('reorder_themes', { orderedIds: ids });
-                if (data && data.ok) {
-                    setStatus(root.dataset.msgReorderSaved || 'Saved.', 'ok');
-                } else {
-                    restoreRows();
-                    setStatus(root.dataset.msgReorderError || 'Reorder failed.', 'error');
-                }
-            } catch {
-                restoreRows();
-                setStatus(root.dataset.msgReorderError || 'Reorder failed.', 'error');
-            }
-        });
+    function finishDrag() {
+        draggedRow.classList.remove('opacity-50');
+        draggedRow = null;
     }
+
+    tbody.addEventListener('dragend', () => {
+        if (draggedRow) {
+            finishDrag();
+            restoreRows(dragStartRows);
+        }
+    });
+
+    tbody.addEventListener('dragover', (ev) => {
+        if (!draggedRow || !(ev.target instanceof Element)) {
+            return;
+        }
+        ev.preventDefault();
+        const target = ev.target.closest('tr[data-theme-id]');
+        if (!target || target === draggedRow) {
+            return;
+        }
+        const rect = target.getBoundingClientRect();
+        if (ev.clientY - rect.top > rect.height / 2) {
+            target.after(draggedRow);
+        } else {
+            target.before(draggedRow);
+        }
+    });
+
+    tbody.addEventListener('drop', (ev) => {
+        if (!draggedRow) {
+            return;
+        }
+        ev.preventDefault();
+        finishDrag();
+        void saveOrder(dragStartRows);
+    });
 })();

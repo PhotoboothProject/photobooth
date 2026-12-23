@@ -130,11 +130,15 @@ if ($action === 'regenerate_auto_theme') {
 
 if ($action === 'reorder_themes') {
     $orderedIds = $input['orderedIds'] ?? null;
-    if (!is_array($orderedIds)) {
+    $previousIds = $input['previousIds'] ?? null;
+    $validIds = static fn (mixed $ids): bool => is_array($ids) && array_is_list($ids)
+        && array_all($ids, static fn (mixed $id): bool => is_string($id) && $id !== '');
+    if (!$validIds($orderedIds) || !$validIds($previousIds)) {
         aiAdminRespond(400, ['ok' => false, 'errorCode' => 'INVALID_PAYLOAD']);
     }
-    $ids = array_values(array_filter(array_map('strval', $orderedIds), static fn (string $s): bool => $s !== ''));
-    $configStore->reorderThemes($ids);
+    if (!$configStore->reorderThemes($orderedIds, $previousIds)) {
+        aiAdminRespond(409, ['ok' => false, 'errorCode' => 'STALE_ORDER']);
+    }
     aiAdminRespond(200, ['ok' => true]);
 }
 
