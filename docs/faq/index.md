@@ -379,7 +379,16 @@ The _Test connection_ button verifies login with the current form values and pre
 
 The path is used exactly as written. The only placeholder is `%title%`, which is replaced by the title in lowercase with dashes (`My Event` becomes `my-event`): change the title for every event to get a separate folder per event. Pictures are uploaded to `<path>/images`, thumbnails to `<path>/thumbs`. Missing folders are created.
 
-Photobooth queues processed photos and thumbnails for this destination. The kiosk displays the local result immediately and checks for queued work on startup and every 30 seconds while open. Uploads resume when the destination is reachable again, including on a local network without Internet access. Use **Admin → Debug → Remote storage queue** to retry individual file and gallery setup errors. If the host, account, or upload path changes, restore the original settings to process the old jobs. Chroma captures hidden by `keying.show_all` stay local.
+Photobooth queues processed photos and thumbnails for this destination. The kiosk displays the local result immediately and checks for queued work on startup and every 30 seconds while open. FTP/SFTP also works on a local network without Internet access.
+
+After a connection failure, the automatic retry delay starts at 30 seconds and doubles after each failed connection, up to the configured maximum. A successful remote operation resets the delay. The delay applies to the destination, so additional captures and kiosk tabs share the same pause.
+
+-   `retry_automatic` is enabled by default. Turn it off to hold queued work after a connection failure until you retry it manually.
+-   `retry_max_delay_minutes` caps the automatic delay. The default is 15 minutes and the allowed range is 1 to 60 minutes.
+
+**Admin → Debug → Remote storage queue** shows when the next connection attempt is due or whether the queue is waiting for an operator. The retry button overrides the pause and also requeues failed files and gallery setup jobs. File errors have up to three attempts. Connection failures leave those attempts available.
+
+If the host, account, or upload path changes, restore the original settings to process the old jobs. Chroma captures hidden by `keying.show_all` stay local.
 
 **QR code**
 
@@ -399,7 +408,7 @@ You can upload a php file to the remote folder to create an online gallery which
 -   `template_location` the location of the index.php file uploaded as gallery (use your own file for a custom gallery)
 -   `template_config_location` optionally points to a PHP file that returns an array of overrides for the generated gallery configuration. The default location is `private/template/config.inc.php`.
 
-Deleting a photo or collage from the local gallery cancels its pending uploads. With `delete` enabled, Photobooth queues cleanup for photos that may already have reached remote storage. Admin reset has its own behavior.
+Deleting a photo or collage from the local gallery cancels its pending uploads. With `delete` enabled, Photobooth queues cleanup for photos that may already have reached remote storage. The admin media reset clears the entire remote storage queue, including retry state, and keeps existing remote copies. If a transfer is running, retry the reset once it finishes.
 
 **Upgrading from an older version**
 

@@ -59,9 +59,10 @@ try {
     } else {
         ignore_user_abort(true);
         try {
-            $queue->recoverInterrupted();
-            $response['paused'] = $queue->isPaused();
+            $retry = $queue->getConnectionRetry();
+            $response['paused'] = $retry !== null && ($retry['retryAt'] === null || $retry['retryAt'] > time());
             if (!$response['paused']) {
+                $queue->recoverInterrupted();
                 $remoteStorage = new RemoteStorageService(queueWorker: true);
                 $storageFolder = $remoteStorage->getStorageFolder();
                 $priority = sanitizeFileList($_POST['files'] ?? null);
@@ -100,21 +101,29 @@ try {
                         }
                     } catch (Throwable $error) {
                         $detail = RemoteStorageService::describeException($error);
-                        $logger->error('Remote storage job failed', [
+                        $context = [
                             'operation' => $entry['operation'],
                             'file' => $file,
                             'error' => $detail,
-                        ]);
+                        ];
                         if ($remoteStorage->isConnectionFailure($error)) {
-                            $queue->releaseClaim($entry, $detail);
-                            $queue->pause();
+                            if ($queue->pauseAfterConnectionFailure($entry, $detail)) {
+                                $logger->error('Remote storage connection unavailable', $context);
+                            }
                             $response['paused'] = true;
                             break;
                         }
+                        $logger->error('Remote storage job failed', $context);
                         $queue->markFailed($entry, $detail);
                         continue;
                     }
 
+                    if ($retry !== null) {
+                        if ($queue->markConnectionRestored()) {
+                            $logger->info('Remote storage connection restored');
+                        }
+                        $retry = null;
+                    }
                     if ($queue->markDone($entry)) {
                         $response['drained']++;
                     }

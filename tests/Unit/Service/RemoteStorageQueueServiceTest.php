@@ -3,6 +3,7 @@
 namespace Photobooth\Tests\Unit\Service;
 
 use JsonException;
+use Photobooth\Enum\FolderEnum;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\RemoteStorageQueueService;
@@ -24,6 +25,8 @@ final class RemoteStorageQueueServiceTest extends TestCase
         mkdir($this->root . '/config', 0700, true);
         mkdir($this->root . '/var/run', 0700, true);
         PathUtility::$rootPathCache = $this->root . DIRECTORY_SEPARATOR;
+        mkdir(FolderEnum::IMAGES->absolute(), 0700, true);
+        mkdir(FolderEnum::THUMBS->absolute(), 0700, true);
         foreach ([ConfigurationService::class, LoggerService::class, RemoteStorageService::class] as $class) {
             $this->services[$class] = $GLOBALS[$class] ?? null;
             unset($GLOBALS[$class]);
@@ -46,14 +49,14 @@ final class RemoteStorageQueueServiceTest extends TestCase
     public function testSwitchingHostsCannotSendOrDeletePhotosAtTheNewHost(): void
     {
         $first = $this->open('event-a.test');
-        $first->enqueue(['photo.jpg' => 'original']);
-        $first->enqueue(['photo.jpg' => 'original']);
+        $this->enqueuePhotos($first, 'photo.jpg');
+        $first->enqueue(['photo.jpg']);
 
         $second = $this->open('event-b.test');
         self::assertNull($second->claimNext());
         self::assertTrue($second->getEntries()[0]['blocked']);
 
-        $second->enqueue(['second.jpg' => 'new photo']);
+        $this->enqueuePhotos($second, 'second.jpg');
         $claimed = $second->claimNext(['photo.jpg']);
         self::assertNotNull($claimed);
         self::assertSame('second.jpg', $claimed['file']);
@@ -77,13 +80,13 @@ final class RemoteStorageQueueServiceTest extends TestCase
     public function testWorkerInterruptionAndSeparateGalleryRetry(): void
     {
         $worker = $this->open('event.test', true);
-        $worker->enqueue(['photo.jpg' => 'first']);
+        $this->enqueuePhotos($worker, 'photo.jpg');
         self::assertTrue($worker->acquireDrainLock());
         $other = $this->open('event.test', true);
         try {
             self::assertFalse($other->acquireDrainLock());
             self::assertNotNull($worker->claimNext());
-            $other->enqueue(['latest.jpg' => 'second']);
+            $this->enqueuePhotos($other, 'latest.jpg');
         } finally {
             $worker->releaseDrainLock();
         }
@@ -101,13 +104,7 @@ final class RemoteStorageQueueServiceTest extends TestCase
             self::assertNotNull($gallery);
             self::assertSame('gallery', $gallery['operation']);
             $other->markFailed($gallery, 'Template missing', true);
-            $latest = $other->claimNext();
-            self::assertNotNull($latest);
-            $other->releaseClaim($latest, 'Connection refused');
-            $other->pause();
-            self::assertTrue($other->isPaused());
             self::assertSame(1, $other->retryFailed());
-            self::assertFalse($other->isPaused());
             $gallery = $other->claimNext();
             self::assertNotNull($gallery);
             self::assertSame('gallery', $gallery['operation']);
@@ -119,10 +116,137 @@ final class RemoteStorageQueueServiceTest extends TestCase
         }
     }
 
+    public function testConnectionBackoffGrowsToTheConfiguredCapAndResetsAfterSuccess(): void
+    {
+        $settings = ['retry_max_delay_minutes' => 1];
+        $queue = $this->open('event.test', ftpOverrides: $settings);
+        $this->enqueuePhotos($queue, 'photo.jpg');
+        $claim = $queue->claimNext();
+        self::assertNotNull($claim);
+        $queue->markFailed($claim, 'Thumbnail write failed');
+
+        foreach ([30, 60, 60] as $failure => $delay) {
+            $claim = $queue->claimNext();
+            self::assertNotNull($claim);
+            self::assertSame(2, $claim['attempts']);
+
+            $before = time();
+            self::assertSame($failure === 0, $queue->pauseAfterConnectionFailure($claim, 'Connection refused'));
+            $queue = $this->open('event.test', ftpOverrides: $settings);
+            $retryAt = $queue->getConnectionRetry()['retryAt'] ?? null;
+            self::assertIsInt($retryAt);
+            self::assertTrue($retryAt >= $before + $delay && $retryAt <= time() + $delay);
+
+            self::assertSame(0, $queue->retryFailed());
+            self::assertSame(['retryAt' => 0], $queue->getConnectionRetry());
+        }
+
+        $claim = $queue->claimNext();
+        self::assertNotNull($claim);
+        self::assertSame(2, $claim['attempts']);
+        self::assertTrue($queue->markDone($claim));
+        self::assertTrue($queue->markConnectionRestored());
+        $queue = $this->open('event.test', ftpOverrides: $settings);
+        self::assertNull($queue->getConnectionRetry());
+        self::assertFalse($queue->markConnectionRestored());
+    }
+
+    public function testManualConnectionRetryHoldsOnlyTheAffectedDestinationUntilRequested(): void
+    {
+        $settings = ['retry_automatic' => false];
+        $queue = $this->open('event.test', ftpOverrides: $settings);
+        $this->enqueuePhotos($queue, 'photo.jpg');
+        $claim = $queue->claimNext();
+        self::assertNotNull($claim);
+        self::assertTrue($queue->pauseAfterConnectionFailure($claim, 'Connection refused'));
+
+        $other = $this->open('other-event.test', ftpOverrides: $settings);
+        self::assertNull($other->getConnectionRetry());
+
+        $queue = $this->open('event.test', ftpOverrides: $settings);
+        self::assertSame(['retryAt' => null], $queue->getConnectionRetry());
+        self::assertSame(0, $queue->retryFailed());
+        self::assertSame(['retryAt' => 0], $queue->getConnectionRetry());
+
+        $claim = $queue->claimNext();
+        self::assertNotNull($claim);
+        self::assertSame(1, $claim['attempts']);
+        self::assertFalse($queue->pauseAfterConnectionFailure($claim, 'Connection still refused'));
+        self::assertSame(['retryAt' => null], $queue->getConnectionRetry());
+    }
+
+    public function testResetClearsAllDestinationsAndCannotRequeueDeletedMedia(): void
+    {
+        $first = $this->open('event-a.test');
+        $this->enqueuePhotos($first, 'done.jpg', 'failed.jpg', 'pending.jpg');
+        $done = $first->claimNext();
+        self::assertNotNull($done);
+        self::assertTrue($first->markDone($done));
+        $failed = $first->claimNext();
+        self::assertNotNull($failed);
+        $first->markFailed($failed, 'File rejected', true);
+        $pending = $first->claimNext();
+        self::assertNotNull($pending);
+        self::assertTrue($first->pauseAfterConnectionFailure($pending, 'Connection refused'));
+
+        $second = $this->open('event-b.test');
+        $this->enqueuePhotos($second, 'other-event.jpg');
+        $claim = $second->claimNext();
+        self::assertNotNull($claim);
+        self::assertTrue($second->pauseAfterConnectionFailure($claim, 'Connection refused'));
+        self::assertCount(4, $second->getEntries());
+
+        $image = FolderEnum::IMAGES->absolute() . '/pending.jpg';
+        $thumb = FolderEnum::THUMBS->absolute() . '/pending.jpg';
+        $preserved = FolderEnum::IMAGES->absolute() . '/preserved.jpg';
+        file_put_contents($preserved, 'outside reset callback');
+        self::assertTrue($second->resetMedia(static function () use ($image, $thumb): void {
+            unlink($image);
+            unlink($thumb);
+        }));
+
+        self::assertFalse(file_exists($image));
+        self::assertFalse(file_exists($thumb));
+        self::assertSame('outside reset callback', file_get_contents($preserved));
+        self::assertSame([], $second->getEntries());
+        self::assertNull($second->getConnectionRetry());
+        $first = $this->open('event-a.test');
+        self::assertNull($first->getConnectionRetry());
+        self::assertSame([], $first->enqueue(['pending.jpg', 'preserved.jpg']));
+
+        self::assertSame(['new.jpg'], $this->enqueuePhotos($first, 'new.jpg'));
+        $new = $first->claimNext();
+        self::assertNotNull($new);
+        self::assertSame('new.jpg', $new['file']);
+        self::assertTrue($first->pauseAfterConnectionFailure($new, 'New outage'));
+    }
+
+    public function testResetLeavesMediaAndQueueUntouchedWhileDrainIsActive(): void
+    {
+        $worker = $this->open('event.test');
+        $this->enqueuePhotos($worker, 'photo.jpg');
+        self::assertTrue($worker->acquireDrainLock());
+        try {
+            $claim = $worker->claimNext();
+            self::assertNotNull($claim);
+            $reset = $this->open('event.test');
+            $image = FolderEnum::IMAGES->absolute() . '/photo.jpg';
+            self::assertFalse($reset->resetMedia(static function () use ($image): void {
+                unlink($image);
+            }));
+
+            self::assertTrue(file_exists($image));
+            self::assertSame(['status' => 'uploading'], $reset->getStatusForFiles(['photo.jpg'])['photo.jpg']);
+            self::assertTrue($worker->markDone($claim));
+        } finally {
+            $worker->releaseDrainLock();
+        }
+    }
+
     public function testInvalidQueueCannotBeOverwrittenByEnqueue(): void
     {
         $queue = $this->open('event.test');
-        $queue->enqueue(['photo.jpg' => 'original']);
+        $this->enqueuePhotos($queue, 'photo.jpg');
         $file = $this->root . '/var/run/remotestorage_queue.php';
         $existing = (string) file_get_contents($file);
         $invalid = substr($existing, 0, -1);
@@ -130,15 +254,32 @@ final class RemoteStorageQueueServiceTest extends TestCase
 
         $this->expectException(JsonException::class);
         try {
-            $queue->enqueue(['second.jpg' => 'new']);
+            $this->enqueuePhotos($queue, 'second.jpg');
         } finally {
             self::assertSame($invalid, file_get_contents($file));
         }
     }
 
-    private function open(string $host, bool $gallery = false): RemoteStorageQueueService
+    /** @return list<string> */
+    private function enqueuePhotos(RemoteStorageQueueService $queue, string ...$filenames): array
     {
-        $ftp = ['enabled' => true, 'baseURL' => $host, 'folder' => 'photos', 'title' => 'Event', 'create_webpage' => $gallery];
+        foreach ($filenames as $file) {
+            file_put_contents(FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $file, 'photo ' . $file);
+            file_put_contents(FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR . $file, 'thumbnail ' . $file);
+        }
+
+        return $queue->enqueue($filenames);
+    }
+
+    private function open(string $host, bool $gallery = false, array $ftpOverrides = []): RemoteStorageQueueService
+    {
+        $ftp = $ftpOverrides + [
+            'enabled' => true,
+            'host' => $host,
+            'path' => 'photos/%title%',
+            'title' => 'Event',
+            'create_webpage' => $gallery,
+        ];
         file_put_contents($this->root . '/config/my.config.inc.php', '<?php return ' . var_export(['ftp' => $ftp], true) . ';');
         $GLOBALS[ConfigurationService::class] = new ConfigurationService();
         $GLOBALS[RemoteStorageService::class] = new RemoteStorageService();

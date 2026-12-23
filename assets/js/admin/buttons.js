@@ -26,11 +26,14 @@ $(function () {
 
     $('#reset-btn').on('click', function (e) {
         e.preventDefault();
+        const elem = $(this);
+        if (elem.hasClass('saving')) {
+            return;
+        }
         const msg = photoboothTools.getTranslation('really_delete');
         const really = confirm(msg);
-        const elem = $(this);
-        elem.addClass('saving');
         if (really) {
+            elem.addClass('saving');
             // show loader
             $('.pageLoader').addClass('isActive');
             $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
@@ -50,15 +53,17 @@ $(function () {
                     if (data.status === 'success') {
                         window.location.reload();
                     } else {
-                        photoboothTools.console.logDev(data.message);
-                        window.location.reload();
+                        alert(data.message || photoboothTools.getTranslation('reset:failed'));
                     }
                 })
                 .catch((error) => {
                     photoboothTools.console.logDev('Error:', error);
+                    alert(photoboothTools.getTranslation('reset:failed'));
+                })
+                .finally(() => {
+                    $('.pageLoader').removeClass('isActive');
+                    elem.removeClass('saving');
                 });
-        } else {
-            elem.removeClass('saving');
         }
     });
 

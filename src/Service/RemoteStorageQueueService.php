@@ -2,6 +2,7 @@
 
 namespace Photobooth\Service;
 
+use Photobooth\Enum\FolderEnum;
 use Photobooth\Utility\PathUtility;
 
 class RemoteStorageQueueService
@@ -13,13 +14,15 @@ class RemoteStorageQueueService
 
     private const MAX_ATTEMPTS = 3;
     private const DONE_RETENTION_SECONDS = 86400;
-    private const CONNECTION_RETRY_SECONDS = 30;
+    private const FIRST_RETRY_SECONDS = 30;
     private const FILE_HEADER = "<?php http_response_code(404); exit; __halt_compiler();\n";
 
     private string $queueFile;
     private string $legacyQueueFile;
     private string $destination;
     private bool $createWebpage;
+    private bool $retryAutomatically;
+    private int $maxRetryDelay;
     /** @var resource|null */
     private $drainLock = null;
 
@@ -28,17 +31,35 @@ class RemoteStorageQueueService
         $this->queueFile = PathUtility::getAbsolutePath('var/run/remotestorage_queue.php');
         $this->legacyQueueFile = PathUtility::getAbsolutePath('var/run/remotestorage_queue.json');
         $this->destination = RemoteStorageService::getInstance()->getDestinationId();
-        $this->createWebpage = ConfigurationService::getInstance()->getConfiguration()['ftp']['create_webpage'];
+        $config = ConfigurationService::getInstance()->getConfiguration()['ftp'];
+        $this->createWebpage = $config['create_webpage'];
+        $this->retryAutomatically = $config['retry_automatic'];
+        $this->maxRetryDelay = $config['retry_max_delay_minutes'] * 60;
     }
 
-    /** @param array<string, string> $revisions Fingerprints of the processed image and thumbnail */
-    public function enqueue(array $revisions): void
+    /**
+     * @param string[] $filenames
+     * @return list<string>
+     */
+    public function enqueue(array $filenames): array
     {
-        if ($revisions === []) {
-            return;
+        if ($filenames === []) {
+            return [];
         }
-        $this->modify(function (array &$data) use ($revisions): void {
-            foreach ($revisions as $file => $revision) {
+        $images = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR;
+        $thumbs = FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR;
+        $queued = [];
+        $this->modify(function (array &$data) use ($filenames, $images, $thumbs, &$queued): void {
+            // Fingerprint inside the queue lock so a media reset cannot leave jobs for deleted photos.
+            foreach (array_unique($filenames) as $file) {
+                $image = @hash_file('xxh3', $images . $file);
+                $thumb = @hash_file('xxh3', $thumbs . $file);
+                if ($image === false || $thumb === false) {
+                    continue;
+                }
+
+                $queued[] = $file;
+                $revision = $image . '/' . $thumb;
                 $id = $this->destination . ':' . $file;
                 $previous = $data['entries'][$id] ?? null;
                 if ($previous !== null && $previous['operation'] === 'upload' && $previous['revision'] === $revision) {
@@ -47,11 +68,39 @@ class RemoteStorageQueueService
                 $data['entries'][$id] = $this->newEntry($id, $file, 'upload', $this->destination, $revision, $previous['remoteMayExist'] ?? false);
             }
 
-            if ($this->createWebpage) {
+            if ($this->createWebpage && $queued !== []) {
                 $id = $this->destination . ':';
                 $data['entries'][$id] ??= $this->newEntry($id, '', 'gallery', $this->destination);
             }
         });
+
+        return $queued;
+    }
+
+    /** Reset local media and all upload state while no drain worker can access either. */
+    public function resetMedia(callable $removeMedia): bool
+    {
+        if (!$this->acquireDrainLock()) {
+            return false;
+        }
+
+        try {
+            $lock = $this->lock(LOCK_EX);
+            try {
+                $removeMedia();
+                foreach ([$this->queueFile, $this->legacyQueueFile] as $file) {
+                    if (is_file($file) && !unlink($file)) {
+                        throw new \RuntimeException('Unable to reset remote storage queue.');
+                    }
+                }
+            } finally {
+                fclose($lock);
+            }
+        } finally {
+            $this->releaseDrainLock();
+        }
+
+        return true;
     }
 
     /** Cancel uploads on every tracked destination and queue cleanup wherever a remote copy may exist. */
@@ -156,32 +205,61 @@ class RemoteStorageQueueService
         });
     }
 
-    public function releaseClaim(array $entry, string $error): void
+    /** Restore the job and pause its destination together. Returns true at the start of an outage. */
+    public function pauseAfterConnectionFailure(array $claim, string $error): bool
     {
-        $this->completeClaim($entry, static function (array &$current) use ($error): void {
-            $current['status'] = self::STATUS_PENDING;
-            $current['attempts'] = max(0, $current['attempts'] - 1);
-            $current['error'] = $error;
+        $started = false;
+        $this->modify(function (array &$data) use ($claim, $error, &$started): void {
+            $now = time();
+            $id = $claim['id'];
+            if (self::isCurrentClaim($data['entries'][$id] ?? null, $claim)) {
+                $entry = &$data['entries'][$id];
+                $entry['status'] = self::STATUS_PENDING;
+                $entry['attempts'] = max(0, $entry['attempts'] - 1);
+                $entry['error'] = $error;
+                $entry['updatedAt'] = $now;
+            }
+
+            $previousDelay = $data['retryDelays'][$this->destination] ?? null;
+            $started = $previousDelay === null;
+            $delay = $started ? self::FIRST_RETRY_SECONDS : min($this->maxRetryDelay, $previousDelay * 2);
+            $data['retryDelays'][$this->destination] = $delay;
+            $data['pausedUntil'][$this->destination] = $now + $delay;
         });
+
+        return $started;
     }
 
-    public function pause(): void
+    /** @return array{retryAt: int|null}|null A null retryAt waits for an admin retry. */
+    public function getConnectionRetry(): ?array
     {
-        $this->modify(function (array &$data): void {
-            $data['pausedUntil'][$this->destination] = time() + self::CONNECTION_RETRY_SECONDS;
-        });
+        $retryAt = $this->read()['pausedUntil'][$this->destination] ?? null;
+        if ($retryAt === null) {
+            return null;
+        }
+
+        // Zero allows an immediate trial after an explicit admin retry.
+        return ['retryAt' => $this->retryAutomatically || $retryAt === 0 ? $retryAt : null];
     }
 
-    public function isPaused(): bool
+    public function markConnectionRestored(): bool
     {
-        return ($this->read()['pausedUntil'][$this->destination] ?? 0) > time();
+        $restored = false;
+        $this->modify(function (array &$data) use (&$restored): void {
+            $restored = isset($data['pausedUntil'][$this->destination]);
+            unset($data['pausedUntil'][$this->destination], $data['retryDelays'][$this->destination]);
+        });
+
+        return $restored;
     }
 
     public function retryFailed(?string $filename = null): int
     {
         $count = 0;
         $this->modify(function (array &$data) use ($filename, &$count): void {
-            unset($data['pausedUntil'][$this->destination]);
+            if (isset($data['pausedUntil'][$this->destination])) {
+                $data['pausedUntil'][$this->destination] = 0;
+            }
             foreach ($data['entries'] as &$entry) {
                 if ($entry['status'] !== self::STATUS_FAILED || $this->isBlocked($entry)
                     || ($filename !== null && $entry['file'] !== $filename)) {
@@ -303,8 +381,7 @@ class RemoteStorageQueueService
         $this->modify(static function (array &$data) use ($claim, $complete, &$completed): void {
             $id = $claim['id'];
             $entry = $data['entries'][$id] ?? null;
-            if ($entry === null || $entry['status'] !== self::STATUS_UPLOADING
-                || $entry['operation'] !== $claim['operation'] || $entry['revision'] !== $claim['revision']) {
+            if (!self::isCurrentClaim($entry, $claim)) {
                 return;
             }
             $complete($entry);
@@ -314,6 +391,13 @@ class RemoteStorageQueueService
         });
 
         return $completed;
+    }
+
+    /** @phpstan-assert-if-true array $entry */
+    private static function isCurrentClaim(?array $entry, array $claim): bool
+    {
+        return $entry !== null && $entry['status'] === self::STATUS_UPLOADING
+            && $entry['operation'] === $claim['operation'] && $entry['revision'] === $claim['revision'];
     }
 
     private function read(): array

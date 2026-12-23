@@ -2820,6 +2820,20 @@ return [
             'name' => 'TESTCONNECTION',
             'value' => 'test-connection',
         ],
+        'retry_automatic' => [
+            'view' => 'advanced',
+            'type' => 'checkbox',
+            'name' => 'ftp[retry_automatic]',
+            'value' => $config['ftp']['retry_automatic'],
+        ],
+        'retry_max_delay_minutes' => [
+            'view' => 'advanced',
+            'type' => 'number',
+            'placeholder' => $defaultConfig['ftp']['retry_max_delay_minutes'],
+            'name' => 'ftp[retry_max_delay_minutes]',
+            'value' => $config['ftp']['retry_max_delay_minutes'],
+            'attributes' => ['min' => 1, 'max' => 60, 'step' => 1],
+        ],
         'create_webpage' => [
             'view' => 'basic',
             'type' => 'checkbox',

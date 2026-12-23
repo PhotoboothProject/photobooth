@@ -24,7 +24,6 @@ $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
 
 $database = DatabaseManagerService::getInstance();
-$uploadRevisions = [];
 
 $processor = null;
 
@@ -334,17 +333,11 @@ if (is_array($imageHandler->errorLog) && !empty($imageHandler->errorLog)) {
 $uploadFiles = [];
 if ($config['ftp']['enabled'] && !($vars['isChroma'] && !$config['keying']['show_all'])) {
     try {
-        foreach ($vars['srcImages'] as $file) {
-            $image = @hash_file('xxh3', FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $file);
-            $thumb = @hash_file('xxh3', FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR . $file);
-            if ($image === false || $thumb === false) {
-                $logger->warning('Missing or unreadable remote upload files', ['file' => $file]);
-                continue;
-            }
-            $uploadRevisions[$file] = $image . '/' . $thumb;
+        $uploadFiles = RemoteStorageQueueService::getInstance()->enqueue($vars['srcImages']);
+        $unavailable = array_diff($vars['srcImages'], $uploadFiles);
+        if ($unavailable !== []) {
+            $logger->warning('Missing or unreadable remote upload files', ['files' => $unavailable]);
         }
-        RemoteStorageQueueService::getInstance()->enqueue($uploadRevisions);
-        $uploadFiles = array_keys($uploadRevisions);
     } catch (\Throwable $e) {
         $logger->error('Failed to queue remote storage upload', ['error' => $e->getMessage()]);
     }

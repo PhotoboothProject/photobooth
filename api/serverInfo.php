@@ -27,7 +27,7 @@ function handleDebugPanel(string $content, array $config): string|false
         case 'nav-remotestoragelog':
             return readFileContents(PathUtility::getAbsolutePath('var/log/remotestorage.log'));
         case 'nav-remotestoragequeue':
-            return getRemoteStorageQueueHtml();
+            return getRemoteStorageQueueHtml($config['ftp']['enabled']);
         case 'nav-rembglog':
             return readFileContents(PathUtility::getAbsolutePath('var/log/rembg.log'));
         case 'nav-myconfig':
@@ -115,7 +115,7 @@ function getServerProcessesHtml(): string
     return $html;
 }
 
-function getRemoteStorageQueueHtml(): string
+function getRemoteStorageQueueHtml(bool $enabled): string
 {
     $queue = RemoteStorageQueueService::getInstance();
     $entries = $queue->getEntries();
@@ -129,9 +129,19 @@ function getRemoteStorageQueueHtml(): string
     }
     $html .= '<p class="center">' . htmlspecialchars(implode(' | ', $countParts), ENT_QUOTES) . '</p>' . "\r\n";
 
-    $unfinished = (int) ($counts[RemoteStorageQueueService::STATUS_PENDING] ?? 0)
-        + (int) ($counts[RemoteStorageQueueService::STATUS_UPLOADING] ?? 0)
-        + (int) ($counts[RemoteStorageQueueService::STATUS_FAILED] ?? 0);
+    $active = $counts[RemoteStorageQueueService::STATUS_PENDING] + $counts[RemoteStorageQueueService::STATUS_UPLOADING];
+    $connectionRetry = $enabled && $active > 0 ? $queue->getConnectionRetry() : null;
+    if ($connectionRetry !== null) {
+        $retryAt = $connectionRetry['retryAt'];
+        $message = match (true) {
+            $retryAt === null => $language->translate('remotestoragequeue:retry_manual_wait'),
+            $retryAt <= time() => $language->translate('remotestoragequeue:retry_ready'),
+            default => str_replace('%time%', formatQueueTimestamp($retryAt), $language->translate('remotestoragequeue:retry_scheduled')),
+        };
+        $html .= '<p class="center">' . htmlspecialchars($message) . '</p>' . "\r\n";
+    }
+
+    $unfinished = $active + $counts[RemoteStorageQueueService::STATUS_FAILED];
     $html .= '<div style="text-align: center; white-space: normal; font-family: inherit;">';
     if ($unfinished > 0) {
         $html .= '<button type="button" data-remote-queue-action="restart"'
