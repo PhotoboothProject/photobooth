@@ -49,6 +49,12 @@ try {
     }
 
     checkCsrfOrFail($_POST);
+    $selector = $_POST['entry'] ?? null;
+    if ($selector !== null && (!is_string($selector) || $selector === '')) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Invalid queue entry.']);
+        exit();
+    }
     session_write_close();
 
     $response = ['ok' => true, 'drained' => 0, 'running' => false, 'skipped' => false, 'paused' => false, 'more' => false];
@@ -69,12 +75,12 @@ try {
                 $handled = [];
                 $deadline = hrtime(true) + 12_000_000_000;
 
-                while (true) {
+                while ($selector === null || $handled === []) {
                     if (count($handled) >= 20 || hrtime(true) >= $deadline) {
-                        $response['more'] = $queue->getCounts()[RemoteStorageQueueService::STATUS_PENDING] > 0;
+                        $response['more'] = $selector === null && $queue->getCounts()[RemoteStorageQueueService::STATUS_PENDING] > 0;
                         break;
                     }
-                    $entry = $queue->claimNext($priority, $handled);
+                    $entry = $queue->claimNext($priority, $handled, $selector);
                     if ($entry === null) {
                         break;
                     }

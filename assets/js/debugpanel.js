@@ -37,13 +37,13 @@ class DebugPanel {
         this.adminContent = document.querySelector('.adminContent');
         this.debugContent = document.querySelector('.debugcontent');
 
-        // The remote storage queue tab is re-rendered on every refresh, so its
-        // "Restart upload" button is handled by delegation.
+        // The remote storage queue tab is re-rendered on every refresh.
         this.remoteUploadRunning = false;
         this.remoteUploadMessage = '';
         this.debugContent.addEventListener('click', (event) => {
-            if (event.target.closest('[data-remote-queue-action="restart"]')) {
-                this.restartRemoteUpload();
+            const button = event.target.closest('[data-remote-queue-action="restart"]');
+            if (button && !button.disabled) {
+                this.restartRemoteUpload(button.closest('[data-remote-queue-entry]')?.dataset.remoteQueueEntry);
             }
         });
 
@@ -133,11 +133,10 @@ class DebugPanel {
     }
 
     updateRemoteQueueControls() {
-        const button = this.debugContent.querySelector('[data-remote-queue-action="restart"]');
-        if (button) {
-            button.disabled = this.remoteUploadRunning;
-            button.style.opacity = this.remoteUploadRunning ? '0.5' : '';
-            button.style.cursor = this.remoteUploadRunning ? 'wait' : 'pointer';
+        for (const button of this.debugContent.querySelectorAll('[data-remote-queue-action="restart"]')) {
+            button.disabled = this.remoteUploadRunning || button.hasAttribute('data-remote-queue-disabled');
+            button.style.opacity = button.disabled ? '0.5' : '';
+            button.style.cursor = this.remoteUploadRunning ? 'wait' : button.disabled ? 'not-allowed' : 'pointer';
         }
         const status = this.debugContent.querySelector('[data-remote-queue-status]');
         if (status) {
@@ -157,7 +156,7 @@ class DebugPanel {
         return response.json();
     }
 
-    async restartRemoteUpload() {
+    async restartRemoteUpload(entry) {
         if (this.remoteUploadRunning) {
             return;
         }
@@ -174,11 +173,12 @@ class DebugPanel {
         }, 2000);
 
         try {
-            await this.postRemoteStorage('remoteStorageAdmin.php', { action: 'retry' });
+            const fields = entry === undefined ? {} : { entry };
+            await this.postRemoteStorage('remoteStorageAdmin.php', { action: 'retry', ...fields });
             let result;
             do {
-                result = await this.postRemoteStorage('remoteStorageUpload.php', {});
-            } while (result.more);
+                result = await this.postRemoteStorage('remoteStorageUpload.php', fields);
+            } while (entry === undefined && result.more);
             if (result.skipped) {
                 this.remoteUploadMessage = messages.disabled;
             } else if (result.paused) {

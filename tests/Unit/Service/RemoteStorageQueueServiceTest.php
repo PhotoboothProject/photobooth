@@ -181,6 +181,39 @@ final class RemoteStorageQueueServiceTest extends TestCase
         self::assertSame(['delete'], array_column($queue->getEntries(), 'operation'));
     }
 
+    public function testAnIndividualRetryRequeuesOnlyTheSelectedSuccessfulJob(): void
+    {
+        $queue = $this->open('event.test');
+        $this->enqueuePhotos($queue, 'photo.jpg', 'other.jpg');
+        $photo = $queue->claimNext(['photo.jpg']);
+        self::assertNotNull($photo);
+        self::assertTrue($queue->markDone($photo));
+
+        $finished = $queue->getEntries()[0];
+        self::assertTrue($finished['retryable']);
+        self::assertSame(0, $queue->retryFailed());
+        self::assertSame('done', $queue->getStatusForFiles(['photo.jpg'])['photo.jpg']['status']);
+        self::assertTrue($queue->retryEntry($finished['id']));
+        self::assertNull($queue->getEntries()[0]['uploadedAt']);
+
+        $retry = $queue->claimNext(['other.jpg'], selector: $finished['id']);
+        self::assertNotNull($retry);
+        self::assertSame('photo.jpg', $retry['file']);
+        self::assertSame(1, $retry['attempts']);
+        self::assertFalse($queue->retryEntry($finished['id']));
+        self::assertNull($queue->claimNext(selector: $finished['id']));
+        self::assertTrue($queue->markDone($retry));
+
+        $other = $this->open('different.test');
+        self::assertFalse($other->getEntries()[0]['retryable']);
+        self::assertFalse($other->retryEntry($finished['id']));
+
+        $queue->delete(['photo.jpg'], true);
+        self::assertFalse($queue->retryEntry($finished['id']));
+        self::assertNull($queue->claimNext(selector: $finished['id']));
+        self::assertSame('pending', $queue->getStatusForFiles(['other.jpg'])['other.jpg']['status']);
+    }
+
     public function testConnectionBackoffGrowsToTheConfiguredCapAndResetsAfterSuccess(): void
     {
         $settings = ['retry_max_delay_minutes' => 1];

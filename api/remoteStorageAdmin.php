@@ -34,7 +34,19 @@ $action = $_POST['action'] ?? null;
 
 if ($action === 'retry') {
     $file = null;
-    if (isset($_POST['file']) && $_POST['file'] !== '') {
+    $entry = $_POST['entry'] ?? null;
+    if ($entry !== null) {
+        if (!is_string($entry) || $entry === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Invalid queue entry.']);
+            exit();
+        }
+        if (!$config['ftp']['enabled'] || !$queue->retryEntry($entry)) {
+            http_response_code(409);
+            echo json_encode(['error' => 'This queue entry cannot be retried.']);
+            exit();
+        }
+    } elseif (isset($_POST['file']) && $_POST['file'] !== '') {
         $file = $_POST['file'];
         if (!is_string($file) || preg_match('/^[A-Za-z0-9._-]+$/D', $file) !== 1 || $file === '.' || $file === '..') {
             http_response_code(400);
@@ -42,8 +54,8 @@ if ($action === 'retry') {
             exit();
         }
     }
-    $count = $queue->retryFailed($file);
-    $logger->info('Failed uploads reset to pending', ['count' => $count, 'file' => $file]);
+    $count = $entry !== null ? 1 : $queue->retryFailed($file);
+    $logger->info('Remote storage jobs reset to pending', ['count' => $count, 'file' => $file, 'entry' => $entry]);
     echo json_encode([
         'status' => 'success',
         'retried' => $count,

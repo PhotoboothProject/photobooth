@@ -158,14 +158,15 @@ class RemoteStorageQueueService
      * @param string[] $priority
      * @param string[] $exclude
      */
-    public function claimNext(array $priority = [], array $exclude = []): ?array
+    public function claimNext(array $priority = [], array $exclude = [], ?string $selector = null): ?array
     {
         $claimed = null;
-        $this->modify(function (array &$data) use ($priority, $exclude, &$claimed): void {
+        $this->modify(function (array &$data) use ($priority, $exclude, $selector, &$claimed): void {
             $pending = array_filter(
                 $data['entries'],
                 fn (array $entry): bool => $entry['status'] === self::STATUS_PENDING
                     && !$this->isBlocked($entry)
+                    && ($selector === null || self::entrySelector($entry) === $selector)
                     && !in_array($entry['id'], $exclude, true)
             );
             $id = array_key_first($pending);
@@ -262,21 +263,34 @@ class RemoteStorageQueueService
 
     public function retryFailed(?string $filename = null): int
     {
+        return $this->retryJobs($filename, null);
+    }
+
+    public function retryEntry(string $selector): bool
+    {
+        return $this->retryJobs(null, $selector) === 1;
+    }
+
+    private function retryJobs(?string $filename, ?string $selector): int
+    {
         $count = 0;
-        $this->modify(function (array &$data) use ($filename, &$count): void {
-            if (isset($data['pausedUntil'][$this->destination])) {
-                $data['pausedUntil'][$this->destination] = 0;
-            }
+        $this->modify(function (array &$data) use ($filename, $selector, &$count): void {
             foreach ($data['entries'] as &$entry) {
-                if ($entry['status'] !== self::STATUS_FAILED || $this->isBlocked($entry)
-                    || ($filename !== null && $entry['file'] !== $filename)) {
+                $matches = $selector === null
+                    ? $entry['status'] === self::STATUS_FAILED && ($filename === null || $entry['file'] === $filename)
+                    : self::entrySelector($entry) === $selector;
+                if (!$matches || !$this->canRetryEntry($entry)) {
                     continue;
                 }
                 $entry['status'] = self::STATUS_PENDING;
                 $entry['attempts'] = 0;
                 $entry['error'] = null;
+                $entry['uploadedAt'] = null;
                 $entry['updatedAt'] = time();
                 $count++;
+            }
+            if (($selector === null || $count > 0) && isset($data['pausedUntil'][$this->destination])) {
+                $data['pausedUntil'][$this->destination] = 0;
             }
         });
 
@@ -330,7 +344,9 @@ class RemoteStorageQueueService
             $entry['blocked'] = $entry['status'] !== self::STATUS_DONE && $this->isBlocked($entry);
             $entry['destinationUnknown'] = $entry['destination'] === '';
             $entry['galleryDisabled'] = $entry['operation'] === 'gallery' && !$this->createWebpage;
-            unset($entry['id'], $entry['destination'], $entry['revision']);
+            $entry['retryable'] = $this->canRetryEntry($entry);
+            $entry['id'] = self::entrySelector($entry);
+            unset($entry['destination'], $entry['revision']);
             return $entry;
         }, $entries));
     }
@@ -361,6 +377,17 @@ class RemoteStorageQueueService
     private function isBlocked(array $entry): bool
     {
         return $entry['destination'] !== $this->destination || ($entry['operation'] === 'gallery' && !$this->createWebpage);
+    }
+
+    private function canRetryEntry(array $entry): bool
+    {
+        return $entry['status'] !== self::STATUS_UPLOADING && !$this->isBlocked($entry);
+    }
+
+    // An upload and its later deletion share the queue key.
+    private static function entrySelector(array $entry): string
+    {
+        return $entry['operation'] . ':' . $entry['id'];
     }
 
     private function newEntry(string $id, string $file, string $operation, string $destination, string $revision = '', bool $remoteMayExist = false): array

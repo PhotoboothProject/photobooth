@@ -141,14 +141,13 @@ function getRemoteStorageQueueHtml(bool $enabled): string
         $html .= '<p class="center">' . htmlspecialchars($message) . '</p>' . "\r\n";
     }
 
-    $unfinished = $active + $counts[RemoteStorageQueueService::STATUS_FAILED];
+    $canRetryAll = $enabled && ($counts[RemoteStorageQueueService::STATUS_PENDING] + $counts[RemoteStorageQueueService::STATUS_FAILED]) > 0;
     $html .= '<div style="text-align: center; white-space: normal; font-family: inherit;">';
-    if ($unfinished > 0) {
-        $html .= '<button type="button" data-remote-queue-action="restart"'
-            . ' style="padding: 0.5rem 1.25rem; border-radius: 0.5rem; border: 0; cursor: pointer; font-weight: bold;'
-            . ' color: #fff; background-color: var(--brand-1, #1B3FAA);">'
-            . htmlspecialchars($language->translate('remotestoragequeue:retry')) . '</button>';
-    }
+    $html .= '<button type="button" data-remote-queue-action="restart"'
+        . ($canRetryAll ? '' : ' disabled data-remote-queue-disabled')
+        . ' style="padding: 0.5rem 1.25rem; border-radius: 0.5rem; border: 0; font-weight: bold;'
+        . ' color: #fff; background-color: var(--brand-1, #1B3FAA);">'
+        . htmlspecialchars($language->translate('remotestoragequeue:retry')) . '</button>';
     $html .= '<div data-remote-queue-status role="status" style="margin: 0.5rem 0;"';
     foreach (['disabled', 'finished', 'paused', 'restart_failed', 'running'] as $message) {
         $html .= ' data-' . str_replace('_', '-', $message) . '="'
@@ -178,11 +177,12 @@ function getRemoteStorageQueueHtml(bool $enabled): string
     $fixed = $cell . ' white-space: nowrap;';
     $html .= '<table style="width: 100%; border-collapse: collapse; word-break: normal; white-space: normal;">';
     $html .= '<thead><tr>';
-    foreach (['File' => 'left', 'Operation' => 'left', 'Status' => 'center', 'Attempts' => 'center', 'Queued at' => 'center', 'Finished at' => 'center', 'Error' => 'left'] as $column => $align) {
-        $html .= '<th style="' . $fixed . ' text-align: ' . $align . ';">' . $column . '</th>';
+    foreach (['File' => 'left', 'Operation' => 'left', 'Status' => 'center', 'Attempts' => 'center', 'Queued at' => 'center', 'Finished at' => 'center', 'Error' => 'left', $language->translate('remotestoragequeue:actions') => 'center'] as $column => $align) {
+        $html .= '<th style="' . $fixed . ' text-align: ' . $align . ';">' . htmlspecialchars($column) . '</th>';
     }
     $html .= '</tr></thead>';
     $html .= '<tbody>';
+    $retryLabel = htmlspecialchars($language->translate('remotestoragequeue:retry_entry'));
     foreach ($entries as $entry) {
         $file = (string) ($entry['file'] ?? '');
         $operation = (string) ($entry['operation'] ?? 'upload');
@@ -197,7 +197,7 @@ function getRemoteStorageQueueHtml(bool $enabled): string
             $statusLabel = $language->translate('remotestoragequeue:' . $statusKey);
         }
         $detailsId = $operation . ':' . $file . ':' . ($entry['enqueuedAt'] ?? '');
-        $html .= '<tr>';
+        $html .= '<tr data-remote-queue-entry="' . htmlspecialchars($entry['id']) . '">';
         $html .= '<td style="' . $fixed . '">' . htmlspecialchars($file) . '</td>';
         $html .= '<td style="' . $fixed . '">' . htmlspecialchars($operation) . '</td>';
         $html .= '<td style="' . $cell . ' text-align: center;"><span style="color:' . $color . '; font-weight: bold;">' . htmlspecialchars($statusLabel) . '</span></td>';
@@ -205,6 +205,10 @@ function getRemoteStorageQueueHtml(bool $enabled): string
         $html .= '<td style="' . $fixed . ' text-align: center;">' . formatQueueTimestamp($entry['enqueuedAt'] ?? null) . '</td>';
         $html .= '<td style="' . $fixed . ' text-align: center;">' . formatQueueTimestamp($entry['uploadedAt'] ?? null) . '</td>';
         $html .= '<td style="' . $cell . ' width: 100%;">' . formatQueueError((string) ($entry['error'] ?? ''), $detailsId) . '</td>';
+        $html .= '<td style="' . $fixed . ' text-align: center;"><button type="button" data-remote-queue-action="restart"'
+            . ($enabled && $entry['retryable'] ? '' : ' disabled data-remote-queue-disabled')
+            . ' title="' . $retryLabel . '" aria-label="' . $retryLabel . '" style="min-width: 2rem; min-height: 2rem;">'
+            . '<span class="fa fa-rotate-right" aria-hidden="true"></span></button></td>';
         $html .= '</tr>';
     }
     $html .= '</tbody>';

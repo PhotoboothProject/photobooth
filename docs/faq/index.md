@@ -388,7 +388,7 @@ After a connection failure, the automatic retry delay starts at 30 seconds and d
 -   `retry_automatic` is enabled by default. Turn it off to hold queued work after a connection failure until you retry it manually.
 -   `retry_max_delay_minutes` caps the automatic delay. The default is 15 minutes and the allowed range is 1 to 60 minutes.
 
-**Admin → Debug → Remote storage queue** shows when the next connection attempt is due or whether the queue is waiting for an operator. The retry button overrides the pause and also requeues failed files and gallery setup jobs. File errors have up to three attempts. Connection failures leave those attempts available.
+**Admin → Debug → Remote storage queue** shows when the next connection attempt is due or whether the queue is waiting for an operator. **Retry all** overrides the pause and requeues failed files and gallery setup jobs. The retry icon in each row runs that job again, including completed jobs still shown in the table. File errors have up to three attempts. Connection failures leave those attempts available.
 
 If the host, account, or upload path changes, restore the original settings to process the old jobs. The queue remembers where files were sent after finished uploads disappear from the debug panel, so a later deletion still goes to the correct destination. Chroma captures hidden by `keying.show_all` stay local.
 

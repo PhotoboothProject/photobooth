@@ -17,7 +17,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 
 **Features**
 
-- Queue FTP/SFTP uploads and remote deletions in the background. Captures and local previews stay available during outages. Inspect and retry jobs in the debug panel.
+- Queue FTP/SFTP uploads and remote deletions in the background. Captures and local previews stay available during outages. Use **Retry all** for queued and failed jobs or use the retry icon to rerun a single job, including a completed one, in the debug panel.
 - FTP/SFTP retries back off during outages. Set the maximum delay or use manual retry after a connection failure.
 - The admin media reset clears queued FTP/SFTP jobs and retry history.
 - With original image retention enabled, FTP/SFTP also uploads the unprocessed captures to `originals/`, including individual collage shots.
