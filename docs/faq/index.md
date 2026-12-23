@@ -381,6 +381,8 @@ The path is used exactly as written. The only placeholder is `%title%`, which is
 
 Photobooth queues processed photos and thumbnails for this destination. The kiosk displays the local result immediately and checks for queued work on startup and every 30 seconds while open. FTP/SFTP also works on a local network without Internet access.
 
+When **Keep original images in tmp folder** is enabled, Photobooth also queues the unchanged captures from `data/tmp/` in the remote `originals/` folder, including the individual shots of a collage. The gallery and photo QR links still use the processed photos.
+
 After a connection failure, the automatic retry delay starts at 30 seconds and doubles after each failed connection, up to the configured maximum. A successful remote operation resets the delay. The delay applies to the destination, so additional captures and kiosk tabs share the same pause.
 
 -   `retry_automatic` is enabled by default. Turn it off to hold queued work after a connection failure until you retry it manually.

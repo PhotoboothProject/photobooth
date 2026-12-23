@@ -39,17 +39,19 @@ class RemoteStorageQueueService
 
     /**
      * @param string[] $filenames
+     * @param string[] $originals
      * @return list<string>
      */
-    public function enqueue(array $filenames): array
+    public function enqueue(array $filenames, array $originals = []): array
     {
-        if ($filenames === []) {
+        if ($filenames === [] && $originals === []) {
             return [];
         }
         $images = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR;
         $thumbs = FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR;
+        $temp = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR;
         $queued = [];
-        $this->modify(function (array &$data) use ($filenames, $images, $thumbs, &$queued): void {
+        $this->modify(function (array &$data) use ($filenames, $originals, $images, $thumbs, $temp, &$queued): void {
             // Fingerprint inside the queue lock so a media reset cannot leave jobs for deleted photos.
             foreach (array_unique($filenames) as $file) {
                 $image = @hash_file('xxh3', $images . $file);
@@ -59,13 +61,14 @@ class RemoteStorageQueueService
                 }
 
                 $queued[] = $file;
-                $revision = $image . '/' . $thumb;
-                $id = $this->destination . ':' . $file;
-                $previous = $data['entries'][$id] ?? null;
-                if ($previous !== null && $previous['operation'] === 'upload' && $previous['revision'] === $revision) {
-                    continue;
+                $this->enqueueUpload($data['entries'], $file, 'upload', $image . '/' . $thumb);
+            }
+
+            foreach (array_unique($originals) as $file) {
+                $revision = @hash_file('xxh3', $temp . $file);
+                if ($revision !== false) {
+                    $this->enqueueUpload($data['entries'], $file, 'original', $revision);
                 }
-                $data['entries'][$id] = $this->newEntry($id, $file, 'upload', $this->destination, $revision, $previous['remoteMayExist'] ?? false);
             }
 
             if ($this->createWebpage && $queued !== []) {
@@ -75,6 +78,16 @@ class RemoteStorageQueueService
         });
 
         return $queued;
+    }
+
+    private function enqueueUpload(array &$entries, string $file, string $operation, string $revision): void
+    {
+        $id = $this->destination . ($operation === 'original' ? ':original:' : ':') . $file;
+        $previous = $entries[$id] ?? null;
+        if ($previous !== null && $previous['operation'] === $operation && $previous['revision'] === $revision) {
+            return;
+        }
+        $entries[$id] = $this->newEntry($id, $file, $operation, $this->destination, $revision, $previous['remoteMayExist'] ?? false);
     }
 
     /** Remove local media and clear the queue without waiting for remote I/O. */
@@ -98,6 +111,7 @@ class RemoteStorageQueueService
     {
         $this->modify(function (array &$data) use ($filenames, $deleteRemote): void {
             $tracked = [];
+            $cleanup = [];
             foreach ($data['entries'] as $id => $entry) {
                 if ($entry['operation'] === 'gallery' || !in_array($entry['file'], $filenames, true)) {
                     continue;
@@ -107,10 +121,10 @@ class RemoteStorageQueueService
                     continue;
                 }
                 if ($deleteRemote && $entry['remoteMayExist']) {
-                    $data['entries'][$id] = $this->newEntry($id, $entry['file'], 'delete', $entry['destination'], remoteMayExist: true);
-                } else {
-                    unset($data['entries'][$id]);
+                    $deleteId = $entry['destination'] . ':' . $entry['file'];
+                    $cleanup[$deleteId] = $this->newEntry($deleteId, $entry['file'], 'delete', $entry['destination'], remoteMayExist: true);
                 }
+                unset($data['entries'][$id]);
             }
 
             if ($deleteRemote) {
@@ -118,10 +132,11 @@ class RemoteStorageQueueService
                     if (!isset($tracked[$file])) {
                         // Photos uploaded before queue tracking may still exist remotely.
                         $id = $this->destination . ':' . $file;
-                        $data['entries'][$id] = $this->newEntry($id, $file, 'delete', $this->destination, remoteMayExist: true);
+                        $cleanup[$id] = $this->newEntry($id, $file, 'delete', $this->destination, remoteMayExist: true);
                     }
                 }
             }
+            $data['entries'] += $cleanup;
         });
     }
 
@@ -169,7 +184,7 @@ class RemoteStorageQueueService
             $entry['status'] = self::STATUS_UPLOADING;
             $entry['attempts']++;
             $entry['updatedAt'] = time();
-            if ($entry['operation'] === 'upload') {
+            if (in_array($entry['operation'], ['upload', 'original'], true)) {
                 $entry['remoteMayExist'] = true;
             }
             $claimed = $entry;

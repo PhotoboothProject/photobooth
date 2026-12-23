@@ -116,6 +116,34 @@ final class RemoteStorageQueueServiceTest extends TestCase
         }
     }
 
+    public function testOriginalAndProcessedUploadsAreIndependentAndCanBothBeDeleted(): void
+    {
+        $queue = $this->open('event.test');
+        $file = 'photo.jpg';
+        $temp = FolderEnum::TEMP->absolute();
+        mkdir($temp, 0700, true);
+        file_put_contents($temp . '/' . $file, 'camera bytes');
+        file_put_contents(FolderEnum::IMAGES->absolute() . '/' . $file, 'with effects');
+        file_put_contents(FolderEnum::THUMBS->absolute() . '/' . $file, 'thumbnail');
+
+        self::assertSame([$file], $queue->enqueue([$file], [$file]));
+        $photo = $queue->claimNext([$file]);
+        self::assertNotNull($photo);
+        self::assertSame('upload', $photo['operation']);
+        self::assertTrue($queue->markDone($photo));
+
+        $original = $queue->claimNext();
+        self::assertNotNull($original);
+        self::assertSame($file, $original['file']);
+        self::assertSame('original', $original['operation']);
+        self::assertSame(hash('xxh3', 'camera bytes'), $original['revision']);
+        self::assertSame(['status' => 'done'], $queue->getStatusForFiles([$file])[$file]);
+        self::assertTrue($queue->markDone($original));
+
+        $queue->delete([$file], true);
+        self::assertSame(['delete'], array_column($queue->getEntries(), 'operation'));
+    }
+
     public function testConnectionBackoffGrowsToTheConfiguredCapAndResetsAfterSuccess(): void
     {
         $settings = ['retry_max_delay_minutes' => 1];

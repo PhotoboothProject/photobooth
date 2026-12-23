@@ -332,8 +332,12 @@ if (is_array($imageHandler->errorLog) && !empty($imageHandler->errorLog)) {
 
 $uploadFiles = [];
 if ($config['ftp']['enabled'] && !($vars['isChroma'] && !$config['keying']['show_all'])) {
+    $originals = [];
+    if ($config['picture']['keep_original']) {
+        $originals = $vars['isCollage'] ? array_map('basename', $vars['collageSrcImagePaths']) : [$vars['fileName']];
+    }
     try {
-        $uploadFiles = RemoteStorageQueueService::getInstance()->enqueue($vars['srcImages']);
+        $uploadFiles = RemoteStorageQueueService::getInstance()->enqueue($vars['srcImages'], $originals);
         $unavailable = array_diff($vars['srcImages'], $uploadFiles);
         if ($unavailable !== []) {
             $logger->warning('Missing or unreadable remote upload files', ['files' => $unavailable]);

@@ -83,6 +83,14 @@ try {
                         } elseif ($entry['operation'] === 'delete') {
                             $remoteStorage->delete($storageFolder . '/images/' . $file);
                             $remoteStorage->delete($storageFolder . '/thumbs/' . $file);
+                            $remoteStorage->delete($storageFolder . '/originals/' . $file);
+                        } elseif ($entry['operation'] === 'original') {
+                            $original = @file_get_contents(FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $file);
+                            if ($original === false || hash('xxh3', $original) !== $entry['revision']) {
+                                $queue->markFailed($entry, 'Local original is missing, unreadable or changed after enqueue.', true);
+                                continue;
+                            }
+                            $remoteStorage->write($storageFolder . '/originals/' . $file, $original);
                         } else {
                             $image = @file_get_contents(FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $file);
                             $thumb = @file_get_contents(FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR . $file);
