@@ -17,8 +17,9 @@ if ($filename) {
         exit();
     }
     $remoteStorageService = RemoteStorageService::getInstance();
-    $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-    if ($remoteStorageService->hasPublicUrl() && !in_array($extension, ['mp4', 'mov', 'webm'], true)) {
+    // Video processing keeps videos, GIFs, collages and extracted frames local.
+    $videoOutput = preg_match('/\.(?:(?:gif|mp4|mov|webm)|mp4-(?:collage|[0-9]{2})\.jpg)$/iD', $filename) === 1;
+    if ($remoteStorageService->hasPublicUrl() && !$videoOutput) {
         $url = $remoteStorageService->getPhotoUrl($filename);
     } else {
         $url = $config['qr']['url'];

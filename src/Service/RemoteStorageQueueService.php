@@ -111,7 +111,6 @@ class RemoteStorageQueueService
     {
         $this->modify(function (array &$data) use ($filenames, $deleteRemote): void {
             $tracked = [];
-            $cleanup = [];
             foreach ($data['entries'] as $id => $entry) {
                 if ($entry['operation'] === 'gallery' || !in_array($entry['file'], $filenames, true)) {
                     continue;
@@ -120,23 +119,24 @@ class RemoteStorageQueueService
                 if ($entry['operation'] === 'delete') {
                     continue;
                 }
-                if ($deleteRemote && $entry['remoteMayExist']) {
-                    $deleteId = $entry['destination'] . ':' . $entry['file'];
-                    $cleanup[$deleteId] = $this->newEntry($deleteId, $entry['file'], 'delete', $entry['destination'], remoteMayExist: true);
-                }
+                self::rememberMediaDestination($data, $entry);
                 unset($data['entries'][$id]);
             }
 
-            if ($deleteRemote) {
-                foreach ($filenames as $file) {
-                    if (!isset($tracked[$file])) {
+            foreach ($filenames as $file) {
+                if ($deleteRemote) {
+                    $destinations = $data['mediaDestinations'][$file] ?? [];
+                    if ($destinations === [] && !isset($tracked[$file])) {
                         // Photos uploaded before queue tracking may still exist remotely.
-                        $id = $this->destination . ':' . $file;
-                        $cleanup[$id] = $this->newEntry($id, $file, 'delete', $this->destination, remoteMayExist: true);
+                        $destinations = [$this->destination];
+                    }
+                    foreach ($destinations as $destination) {
+                        $id = $destination . ':' . $file;
+                        $data['entries'][$id] ??= $this->newEntry($id, $file, 'delete', $destination, remoteMayExist: true);
                     }
                 }
+                unset($data['mediaDestinations'][$file]);
             }
-            $data['entries'] += $cleanup;
         });
     }
 
@@ -289,6 +289,7 @@ class RemoteStorageQueueService
         $this->modify(static function (array &$data) use (&$count): void {
             foreach ($data['entries'] as $id => $entry) {
                 if (in_array($entry['status'], [self::STATUS_DONE, self::STATUS_FAILED], true)) {
+                    self::rememberMediaDestination($data, $entry);
                     unset($data['entries'][$id]);
                     $count++;
                 }
@@ -425,6 +426,7 @@ class RemoteStorageQueueService
             $data = $original;
             foreach ($data['entries'] as $id => $entry) {
                 if ($entry['status'] === self::STATUS_DONE && $entry['updatedAt'] < time() - self::DONE_RETENTION_SECONDS) {
+                    self::rememberMediaDestination($data, $entry);
                     unset($data['entries'][$id]);
                 }
             }
@@ -438,6 +440,18 @@ class RemoteStorageQueueService
             }
         } finally {
             fclose($lock);
+        }
+    }
+
+    private static function rememberMediaDestination(array &$data, array $entry): void
+    {
+        if ($entry['remoteMayExist'] && ($entry['operation'] !== 'delete' || $entry['status'] !== self::STATUS_DONE)) {
+            // Remote cleanup must still target the original destination after clearing queue history.
+            $file = $entry['file'];
+            $data['mediaDestinations'][$file] = array_values(array_unique([
+                ...($data['mediaDestinations'][$file] ?? []),
+                $entry['destination'],
+            ]));
         }
     }
 

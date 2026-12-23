@@ -99,6 +99,7 @@ const photoBooth = (function () {
     api.collageLimit = config.collage.limit;
     api.remoteUploadFiles = [];
     let remoteUploadRequest = null;
+    let pendingRemoteUpload = null;
 
     api.isTimeOutPending = function () {
         return typeof timeOut !== 'undefined';
@@ -128,6 +129,7 @@ const photoBooth = (function () {
         loaderMessage.removeClass('stage-message--error');
         resultPage.removeAttr('style data-img');
         resultPage.removeClass('stage--active');
+        document.getElementById('resultQR')?.remove();
         gallery.removeClass('gallery--open');
         gallery.find('.gallery__inner').hide();
         previewVideo.hide();
@@ -1394,10 +1396,11 @@ const photoBooth = (function () {
                 const qrWrapper = document.createElement('div');
                 qrWrapper.id = 'resultQR';
                 qrWrapper.setAttribute('class', 'stage-code ' + config.qr.result);
+                qrWrapper.style.display = 'none';
 
                 const qrResultImage = document.createElement('img');
                 qrResultImage.addEventListener('load', () => {
-                    resultPage.append(qrWrapper);
+                    qrWrapper.style.display = '';
                     if (qrStatus) {
                         pollRemoteUpload(filename, qrStatus, (status) => {
                             qrStatus.hidden = !status;
@@ -1418,8 +1421,8 @@ const photoBooth = (function () {
                         });
                     }
                 });
+                qrResultImage.addEventListener('error', () => qrWrapper.remove());
 
-                qrResultImage.src = environment.publicFolders.api + '/qrcode.php?filename=' + filename;
                 qrResultImage.alt = 'QR-Code';
                 qrResultImage.classList.add('stage-code__image');
                 qrWrapper.append(qrResultImage);
@@ -1443,6 +1446,8 @@ const photoBooth = (function () {
                     qrStatus.setAttribute('aria-label', qrStatus.title);
                     qrWrapper.append(qrStatus);
                 }
+                resultPage.append(qrWrapper);
+                qrResultImage.src = environment.publicFolders.api + '/qrcode.php?filename=' + filename;
             }
 
             if (!filternav.hasClass('sidenav--open')) {
@@ -1629,7 +1634,11 @@ const photoBooth = (function () {
     };
 
     api.triggerRemoteUpload = function (files = []) {
-        if (!config.ftp.enabled || remoteUploadRequest) {
+        if (!config.ftp.enabled) {
+            return;
+        }
+        if (remoteUploadRequest) {
+            pendingRemoteUpload = [...new Set([...(pendingRemoteUpload || []), ...files])];
             return;
         }
         remoteUploadRequest = photoboothTools.ajaxWithCsrf({
@@ -1640,6 +1649,11 @@ const photoBooth = (function () {
         });
         remoteUploadRequest.always(() => {
             remoteUploadRequest = null;
+            if (pendingRemoteUpload !== null) {
+                const files = pendingRemoteUpload;
+                pendingRemoteUpload = null;
+                api.triggerRemoteUpload(files);
+            }
         });
     };
 

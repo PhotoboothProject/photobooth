@@ -377,7 +377,7 @@ The _Test connection_ button verifies login with the current form values and pre
 -   `title` the title of the event. It is shown on the gallery webpage and replaces the `%title%` placeholder below
 -   `path` the full path of the remote folder, starting from the root of the FTP account, e.g. `www.example.com/photobooth/%title%`
 
-The path is used exactly as written. The only placeholder is `%title%`, which is replaced by the title in lowercase with dashes (`My Event` becomes `my-event`): change the title for every event to get a separate folder per event. Pictures are uploaded to `<path>/images`, thumbnails to `<path>/thumbs`. Missing folders are created.
+The path is relative to the account root. The only placeholder is `%title%`, which is replaced by the title in lowercase with dashes (`My Event` becomes `my-event`): change the title for every event to get a separate folder per event. Pictures are uploaded to `<path>/images`, thumbnails to `<path>/thumbs`. Missing folders are created.
 
 Photobooth queues processed photos and thumbnails for this destination. The kiosk displays the local result immediately and checks for queued work on startup and every 30 seconds while open. FTP/SFTP also works on a local network without Internet access.
 
@@ -390,7 +390,7 @@ After a connection failure, the automatic retry delay starts at 30 seconds and d
 
 **Admin → Debug → Remote storage queue** shows when the next connection attempt is due or whether the queue is waiting for an operator. The retry button overrides the pause and also requeues failed files and gallery setup jobs. File errors have up to three attempts. Connection failures leave those attempts available.
 
-If the host, account, or upload path changes, restore the original settings to process the old jobs. Chroma captures hidden by `keying.show_all` stay local.
+If the host, account, or upload path changes, restore the original settings to process the old jobs. The queue remembers where files were sent after finished uploads disappear from the debug panel, so a later deletion still goes to the correct destination. Chroma captures hidden by `keying.show_all` stay local.
 
 **QR code**
 

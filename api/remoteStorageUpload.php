@@ -51,7 +51,7 @@ try {
     checkCsrfOrFail($_POST);
     session_write_close();
 
-    $response = ['ok' => true, 'drained' => 0, 'running' => false, 'skipped' => false, 'paused' => false];
+    $response = ['ok' => true, 'drained' => 0, 'running' => false, 'skipped' => false, 'paused' => false, 'more' => false];
     if (!$config['ftp']['enabled']) {
         $response['skipped'] = true;
     } elseif (!$queue->acquireDrainLock()) {
@@ -69,7 +69,11 @@ try {
                 $handled = [];
                 $deadline = hrtime(true) + 12_000_000_000;
 
-                while (count($handled) < 20 && hrtime(true) < $deadline) {
+                while (true) {
+                    if (count($handled) >= 20 || hrtime(true) >= $deadline) {
+                        $response['more'] = $queue->getCounts()[RemoteStorageQueueService::STATUS_PENDING] > 0;
+                        break;
+                    }
                     $entry = $queue->claimNext($priority, $handled);
                     if ($entry === null) {
                         break;

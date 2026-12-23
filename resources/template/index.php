@@ -44,7 +44,12 @@ if ($requestedPhoto !== null) {
     }
 }
 
-header('Cache-Control: max-age=' . $templateConfig['meta']['max-age']);
+if ($requestedPhoto !== null && $requestedKey === null) {
+    // The QR code may have been scanned before the upload finished.
+    header('Cache-Control: no-store');
+} else {
+    header('Cache-Control: max-age=' . $templateConfig['meta']['max-age']);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     zipFilesAndDownload($images['images'], $templateConfig);

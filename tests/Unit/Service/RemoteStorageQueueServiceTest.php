@@ -9,6 +9,7 @@ use Photobooth\Service\LoggerService;
 use Photobooth\Service\RemoteStorageQueueService;
 use Photobooth\Service\RemoteStorageService;
 use Photobooth\Utility\PathUtility;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -75,6 +76,42 @@ final class RemoteStorageQueueServiceTest extends TestCase
         self::assertNotNull($cleanup);
         self::assertSame('delete', $cleanup['operation']);
         self::assertSame('photo.jpg', $cleanup['file']);
+    }
+
+    #[DataProvider('finishedJobRemoval')]
+    public function testDeletingRetiredUploadsUsesOriginalDestination(bool $expired): void
+    {
+        $first = $this->open('event-a.test');
+        $this->enqueuePhotos($first, 'photo.jpg');
+        $claim = $first->claimNext();
+        self::assertNotNull($claim);
+        self::assertTrue($first->markDone($claim));
+        if ($expired) {
+            $file = $this->root . '/var/run/remotestorage_queue.php';
+            [$header, $contents] = explode("\n", (string) file_get_contents($file), 2);
+            $data = json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
+            $data['entries'][$claim['id']]['updatedAt'] = time() - 86401;
+            file_put_contents($file, $header . "\n" . json_encode($data, JSON_THROW_ON_ERROR));
+            $first->recoverInterrupted();
+        } else {
+            self::assertSame(1, $first->clearFinished());
+        }
+        self::assertSame([], $first->getEntries());
+
+        $second = $this->open('event-b.test');
+        $second->delete(['photo.jpg'], true);
+        self::assertNull($second->claimNext());
+
+        $cleanup = $first->claimNext();
+        self::assertNotNull($cleanup);
+        self::assertSame('delete', $cleanup['operation']);
+        self::assertSame('photo.jpg', $cleanup['file']);
+    }
+
+    public static function finishedJobRemoval(): iterable
+    {
+        yield 'admin clear' => [false];
+        yield '24 hour retention' => [true];
     }
 
     public function testWorkerInterruptionAndSeparateGalleryRetry(): void

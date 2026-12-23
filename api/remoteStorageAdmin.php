@@ -34,9 +34,9 @@ $action = $_POST['action'] ?? null;
 
 if ($action === 'retry') {
     $file = null;
-    if (!empty($_POST['file'])) {
-        $file = basename((string) $_POST['file']);
-        if ($file === '' || !preg_match('/^[A-Za-z0-9._-]+$/', $file)) {
+    if (isset($_POST['file']) && $_POST['file'] !== '') {
+        $file = $_POST['file'];
+        if (!is_string($file) || preg_match('/^[A-Za-z0-9._-]+$/D', $file) !== 1 || $file === '.' || $file === '..') {
             http_response_code(400);
             echo json_encode(['error' => 'Invalid file name provided']);
             exit();

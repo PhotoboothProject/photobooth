@@ -70,15 +70,7 @@ class DebugPanel {
 
     async fetchContent(refreshing = false) {
         const navigationId = this.currentNavigationId;
-        return fetch(
-            environment.publicFolders.api +
-                '/serverInfo.php?content=' +
-                navigationId +
-                '&' +
-                csrf.key +
-                '=' +
-                csrf.token
-        )
+        return fetch(environment.publicFolders.api + '/serverInfo.php?content=' + navigationId)
             .then((response) => {
                 if (!response.ok) {
                     throw new Error('Network response was not ok');
@@ -100,7 +92,18 @@ class DebugPanel {
                       )
                     : null;
                 const { scrollLeft, scrollTop } = this.adminContent;
-                this.debugContent.innerHTML = '<pre class="break-all whitespace-pre-wrap">' + html + '</pre>';
+                const content = document.createElement('pre');
+                content.className = 'break-all whitespace-pre-wrap';
+                if (
+                    ['nav-environmentinfo', 'nav-serverprocesses', 'nav-printdb', 'nav-remotestoragequeue'].includes(
+                        navigationId
+                    )
+                ) {
+                    content.innerHTML = html;
+                } else {
+                    content.textContent = html;
+                }
+                this.debugContent.replaceChildren(content);
                 if (openDetails) {
                     for (const details of this.debugContent.querySelectorAll(detailsSelector)) {
                         details.open = openDetails.has(details.getAttribute(detailsAttribute));
@@ -124,7 +127,7 @@ class DebugPanel {
             })
             .catch((error) => {
                 if (navigationId === this.currentNavigationId) {
-                    this.debugContent.innerHTML = error;
+                    this.debugContent.textContent = error.message;
                 }
             });
     }
@@ -163,8 +166,7 @@ class DebugPanel {
         this.remoteUploadMessage = messages.running;
         this.updateRemoteQueueControls();
 
-        // The upload request only returns once the queue is drained: refresh
-        // the table meanwhile so the progress is visible.
+        // Keep the table current during each bounded upload batch.
         const refreshIntervalId = setInterval(() => {
             if (this.currentNavigationId === 'nav-remotestoragequeue' && !this.autorefresh) {
                 this.fetchContent(true);
@@ -173,7 +175,10 @@ class DebugPanel {
 
         try {
             await this.postRemoteStorage('remoteStorageAdmin.php', { action: 'retry' });
-            const result = await this.postRemoteStorage('remoteStorageUpload.php', {});
+            let result;
+            do {
+                result = await this.postRemoteStorage('remoteStorageUpload.php', {});
+            } while (result.more);
             if (result.skipped) {
                 this.remoteUploadMessage = messages.disabled;
             } else if (result.paused) {
