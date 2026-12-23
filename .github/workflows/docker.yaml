@@ -12,6 +12,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      TEST_CONTAINER: photobooth-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
 
       - name: Checkout repository and submodules
@@ -20,24 +22,28 @@ jobs:
           submodules: true
 
       - name: Build and start docker container
-        run: docker compose -f "docker-compose.yml" up -d --build
+        run: docker compose -f "docker-compose.yml" run -d --build --name "$TEST_CONTAINER" photobooth
 
       - name: Wait for Apache to start
         run: sleep 5
 
       - name: Verify container status
-        run: docker compose -f "docker-compose.yml" ps
+        run: test "$(docker inspect --format '{{.State.Running}}' "$TEST_CONTAINER")" = true
 
       - name: Print container logs
-        run: docker compose -f "docker-compose.yml" logs
+        run: docker logs "$TEST_CONTAINER"
 
       - name: Check welcome page
-        run: curl --fail-with-body http://localhost/welcome/
+        run: docker exec "$TEST_CONTAINER" curl --fail-with-body http://localhost/welcome/
 
       - name: Print container logs on failure
         if: failure()
-        run: docker compose -f "docker-compose.yml" logs
+        run: docker logs "$TEST_CONTAINER"
 
       - name: Stop docker container
         if: always()
-        run: docker compose -f "docker-compose.yml" down
+        run: |
+          if docker container inspect "$TEST_CONTAINER" >/dev/null 2>&1; then
+            docker rm -f "$TEST_CONTAINER"
+          fi
+          docker compose -f "docker-compose.yml" down
