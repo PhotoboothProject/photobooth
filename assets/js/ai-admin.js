@@ -41,9 +41,9 @@
             credentials: 'same-origin',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-Token': csrfToken,
+                'X-CSRF-Token': csrfToken
             },
-            body: JSON.stringify(Object.assign({ action, csrf: csrfToken }, payload)),
+            body: JSON.stringify(Object.assign({ action, csrf: csrfToken }, payload))
         });
         let data = null;
         try {
@@ -55,7 +55,7 @@
             return {
                 ok: false,
                 message: (data && data.message) || 'HTTP ' + res.status,
-                errorCode: data?.errorCode,
+                errorCode: data?.errorCode
             };
         }
         return data || { ok: false, message: 'Invalid JSON response.' };
@@ -136,7 +136,11 @@
                 if (session !== themeEditorSession) {
                     return;
                 }
-                if (nameInput.value.trim() !== topic || promptInput.value !== prompt || negativeInput.value !== negativePrompt) {
+                if (
+                    nameInput.value.trim() !== topic ||
+                    promptInput.value !== prompt ||
+                    negativeInput.value !== negativePrompt
+                ) {
                     setModalFeedback(root.dataset.msgPromptDraftChanged, 'info');
                     return;
                 }
@@ -177,10 +181,10 @@
         const isEdit = Boolean(theme && theme.id);
         if (modalTitle) {
             modalTitle.textContent = isReadOnly
-                ? ((theme && theme.name ? theme.name : 'Auto-Theme') + ' (Auto)')
-                : (isEdit
-                    ? root.dataset.headingEdit || 'Edit theme'
-                    : root.dataset.headingNew || 'New theme');
+                ? (theme && theme.name ? theme.name : 'Auto-Theme') + ' (Auto)'
+                : isEdit
+                  ? root.dataset.headingEdit || 'Edit theme'
+                  : root.dataset.headingNew || 'New theme';
         }
         if (idInput) {
             idInput.value = theme && theme.id ? theme.id : '';
@@ -249,14 +253,17 @@
     const editButtons = Array.from(document.querySelectorAll('.ai-theme-edit-btn'));
     editButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
-            openThemeModal({
-                id: btn.dataset.id || '',
-                name: btn.dataset.name || '',
-                slug: btn.dataset.slug || '',
-                prompt: btn.dataset.prompt || '',
-                negativePrompt: btn.dataset.negativePrompt || '',
-                previewUrl: btn.dataset.previewUrl || '',
-            }, btn.dataset.readonly === '1');
+            openThemeModal(
+                {
+                    id: btn.dataset.id || '',
+                    name: btn.dataset.name || '',
+                    slug: btn.dataset.slug || '',
+                    prompt: btn.dataset.prompt || '',
+                    negativePrompt: btn.dataset.negativePrompt || '',
+                    previewUrl: btn.dataset.previewUrl || ''
+                },
+                btn.dataset.readonly === '1'
+            );
         });
     });
 
@@ -275,7 +282,10 @@
                     setStatus('Auto-Theme aktualisiert.', 'ok');
                     window.location.reload();
                 } else {
-                    setStatus((res && res.message) ? String(res.message) : 'Auto-Theme-Generierung fehlgeschlagen.', 'error');
+                    setStatus(
+                        res && res.message ? String(res.message) : 'Auto-Theme-Generierung fehlgeschlagen.',
+                        'error'
+                    );
                 }
             } catch {
                 setStatus('Auto-Theme-Generierung fehlgeschlagen (Netzwerkfehler).', 'error');
@@ -398,7 +408,7 @@
         try {
             const data = await postAdminAction('reorder_themes', {
                 orderedIds: rows.map((row) => row.dataset.themeId),
-                previousIds: previousRows.map((row) => row.dataset.themeId),
+                previousIds: previousRows.map((row) => row.dataset.themeId)
             });
             if (data.ok) {
                 reorderStatus.textContent = root.dataset.msgReorderSaved || 'Saved.';
@@ -443,7 +453,9 @@
         }
         void saveOrder(previousRows);
         if (hadFocus) {
-            const nextButton = form.querySelector('button:not(:disabled)') || row.querySelector('[data-move-theme] button:not(:disabled)');
+            const nextButton =
+                form.querySelector('button:not(:disabled)') ||
+                row.querySelector('[data-move-theme] button:not(:disabled)');
             nextButton?.focus({ preventScroll: true });
         }
     });

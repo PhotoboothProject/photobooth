@@ -58,7 +58,7 @@
             const payload = {
                 csrf: box.dataset.csrf,
                 themeId: box.querySelector('[data-ai-theme]').value,
-                style,
+                style
             };
             if (demoImage) {
                 payload.demoImage = demoImage;
@@ -68,7 +68,7 @@
             const response = await window.fetch(box.dataset.endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
+                body: JSON.stringify(payload)
             });
             let data = null;
             try {

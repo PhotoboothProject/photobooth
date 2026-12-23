@@ -77,7 +77,9 @@
   color: var(--button-font-color, #fff);
   cursor: pointer;
   text-align: center;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease;
 
   &:hover,
   &:focus-visible,

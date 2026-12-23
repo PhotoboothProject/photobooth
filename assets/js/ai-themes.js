@@ -40,7 +40,12 @@
     let activePollId = 0;
 
     function resolveApiBase() {
-        if (typeof environment !== 'undefined' && environment && environment.publicFolders && environment.publicFolders.api) {
+        if (
+            typeof environment !== 'undefined' &&
+            environment &&
+            environment.publicFolders &&
+            environment.publicFolders.api
+        ) {
             return String(environment.publicFolders.api).replace(/\/+$/, '');
         }
         return 'api';
@@ -55,7 +60,9 @@
     }
 
     function basename(raw) {
-        const clean = String(raw || '').split('?')[0].split('#')[0];
+        const clean = String(raw || '')
+            .split('?')[0]
+            .split('#')[0];
         const parts = clean.split(/[\\/]/);
         return parts[parts.length - 1] || '';
     }
@@ -198,7 +205,7 @@
             photoBooth.renderPic(filename, [filename], {
                 skipAutoPrint: renderOptions.allowAutoPrint ? false : true,
                 skipPostCommand: true,
-                fromAi: Boolean(renderOptions.fromAi),
+                fromAi: Boolean(renderOptions.fromAi)
             });
         }
     }
@@ -221,7 +228,7 @@
             try {
                 const res = await fetch(apiBase + '/csrf.php', {
                     cache: 'no-store',
-                    credentials: 'same-origin',
+                    credentials: 'same-origin'
                 });
                 if (!res.ok) {
                     return '';
@@ -251,7 +258,7 @@
             try {
                 const res = await fetch(apiBase + '/ai/themes.php', {
                     cache: 'no-store',
-                    credentials: 'same-origin',
+                    credentials: 'same-origin'
                 });
                 if (!res.ok) {
                     return [];
@@ -362,7 +369,7 @@
                 method: 'POST',
                 headers,
                 credentials: 'same-origin',
-                body: JSON.stringify({ jobId }),
+                body: JSON.stringify({ jobId })
             });
         } catch {
             // Non-blocking cancel failure.
@@ -390,9 +397,10 @@
     async function pollJob(jobId, pollId) {
         let delay = POLL_MIN_MS;
         const started = Date.now();
-        const maxWaitMs = currentStyle === 'collage'
-            ? Math.max(MAX_WAIT_COLLAGE_MS, (configuredTimeoutSec * 4 + 20) * 1000)
-            : Math.max(MAX_WAIT_MS, (configuredTimeoutSec + 20) * 1000);
+        const maxWaitMs =
+            currentStyle === 'collage'
+                ? Math.max(MAX_WAIT_COLLAGE_MS, (configuredTimeoutSec * 4 + 20) * 1000)
+                : Math.max(MAX_WAIT_MS, (configuredTimeoutSec + 20) * 1000);
 
         while (Date.now() - started < maxWaitMs) {
             if (pollId !== activePollId) {
@@ -402,7 +410,7 @@
             try {
                 const res = await fetch(apiBase + '/ai/status.php?jobId=' + encodeURIComponent(jobId), {
                     cache: 'no-store',
-                    credentials: 'same-origin',
+                    credentials: 'same-origin'
                 });
                 if (pollId !== activePollId) {
                     return null;
@@ -420,9 +428,10 @@
                     setStatus(getLabel('queued', ''), false);
                     setProgressVisible(true);
                 } else if (status === 'running') {
-                    const progress = job && job.progress && job.progress.total > 1
-                        ? ' (' + job.progress.completed + '/' + job.progress.total + ')'
-                        : '';
+                    const progress =
+                        job && job.progress && job.progress.total > 1
+                            ? ' (' + job.progress.completed + '/' + job.progress.total + ')'
+                            : '';
                     setStatus(getLabel('running', '') + progress, false);
                     setProgressVisible(true);
                 }
@@ -453,7 +462,7 @@
         updateActiveCardHighlight();
         renderResultPic(outputFile, {
             allowAutoPrint: Boolean(autoTriggered) && job.status === 'completed',
-            fromAi: true,
+            fromAi: true
         });
         if (job.status === 'fallback') {
             setStatus(getLabel('fallback', ''), false);
@@ -498,7 +507,7 @@
             themeId,
             sourceFile: originalFile,
             sourceStyle: currentStyle || 'photo',
-            clientRequestId,
+            clientRequestId
         });
 
         let job;
@@ -512,7 +521,7 @@
                     method: 'POST',
                     headers,
                     credentials: 'same-origin',
-                    body: requestBody,
+                    body: requestBody
                 });
                 let data = null;
                 try {
@@ -779,7 +788,7 @@
         });
         observer.observe(stageEl, {
             attributes: true,
-            attributeFilter: ['data-img', 'data-style'],
+            attributeFilter: ['data-img', 'data-style']
         });
 
         handleStageImageChange();

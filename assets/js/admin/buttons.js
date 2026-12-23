@@ -141,7 +141,7 @@ $(function () {
             noMatches: 'No matching models',
             available: '{count} models available',
             loadError: 'Could not load models.',
-            saveProvider: 'Save the provider settings before loading models.',
+            saveProvider: 'Save the provider settings before loading models.'
         };
 
         function parseData(value, fallback) {
@@ -158,7 +158,11 @@ $(function () {
             if (details.kind === 'image' || details.kind === 'text' || details.kind === 'other') {
                 return details.kind;
             }
-            if (/(?:^|[\s/_-])(audio|video|speech|tts|transcribe|embedding|moderation|rerank|realtime)(?:$|[\s/_-])/i.test(id)) {
+            if (
+                /(?:^|[\s/_-])(audio|video|speech|tts|transcribe|embedding|moderation|rerank|realtime)(?:$|[\s/_-])/i.test(
+                    id
+                )
+            ) {
                 return 'other';
             }
             if (/(?:^|[\s/_-])(image|images|img2img)(?:$|[\s/_-])/i.test(id)) {
@@ -183,7 +187,8 @@ $(function () {
             const trigger = document.createElement('button');
             trigger.type = 'button';
             trigger.id = selectId + '-trigger';
-            trigger.className = 'hidden flex flex-1 items-center justify-between gap-2 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm text-left cursor-pointer';
+            trigger.className =
+                'hidden flex flex-1 items-center justify-between gap-2 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm text-left cursor-pointer';
             trigger.setAttribute('aria-haspopup', 'dialog');
             trigger.setAttribute('aria-expanded', 'false');
             const triggerLabel = document.createElement('span');
@@ -198,7 +203,8 @@ $(function () {
             panel.setAttribute('popover', 'auto');
             panel.setAttribute('role', 'dialog');
             panel.setAttribute('aria-label', fieldLabel);
-            panel.className = 'fixed inset-auto m-0 p-2 rounded-md border border-gray-300 bg-white text-gray-900 shadow-lg overflow-auto';
+            panel.className =
+                'fixed inset-auto m-0 p-2 rounded-md border border-gray-300 bg-white text-gray-900 shadow-lg overflow-auto';
             const supportsPopup = typeof panel.showPopover === 'function';
             trigger.setAttribute('popovertarget', panel.id);
 
@@ -208,7 +214,8 @@ $(function () {
             search.placeholder = labels.search;
             search.setAttribute('aria-label', fieldLabel + ' · ' + labels.search);
             search.setAttribute('aria-controls', select.id);
-            search.className = 'w-full h-10 mb-2 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-3 text-sm';
+            search.className =
+                'w-full h-10 mb-2 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-3 text-sm';
 
             input.setAttribute('aria-label', fieldLabel);
             input.classList.add('flex-1', 'min-w-0');
@@ -219,7 +226,8 @@ $(function () {
             load.id = loadId;
             load.title = labels.load;
             load.setAttribute('aria-label', labels.load);
-            load.className = 'shrink-0 w-10 h-10 rounded-md border-2 border-brand-1 text-brand-1 flex items-center justify-center hover:bg-brand-1 hover:text-white transition cursor-pointer';
+            load.className =
+                'shrink-0 w-10 h-10 rounded-md border-2 border-brand-1 text-brand-1 flex items-center justify-center hover:bg-brand-1 hover:text-white transition cursor-pointer';
             load.innerHTML = '<i class="fa fa-sync" aria-hidden="true"></i>';
 
             const detail = document.createElement('p');
@@ -244,7 +252,8 @@ $(function () {
                 row.append(input, trigger, load);
                 box.append(row, detail, footer, panel);
             } else {
-                select.className = 'hidden flex-1 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm';
+                select.className =
+                    'hidden flex-1 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm';
                 row.append(input, select, load);
                 box.append(row, detail, footer);
             }
@@ -276,7 +285,8 @@ $(function () {
                     group.label = labels[type];
                     for (const model of matches) {
                         if (model.type === type) {
-                            const label = labelCounts.get(model.label) > 1 ? model.label + ' · ' + model.id : model.label;
+                            const label =
+                                labelCounts.get(model.label) > 1 ? model.label + ' · ' + model.id : model.label;
                             group.append(new Option(label, model.id));
                         }
                     }
@@ -327,7 +337,16 @@ $(function () {
 
             if (supportsPopup) {
                 let keyboardNavigation = false;
-                const navigationKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
+                const navigationKeys = [
+                    'ArrowUp',
+                    'ArrowDown',
+                    'ArrowLeft',
+                    'ArrowRight',
+                    'Home',
+                    'End',
+                    'PageUp',
+                    'PageDown'
+                ];
 
                 function positionDropdown() {
                     if (!panel.matches(':popover-open')) {
@@ -412,7 +431,7 @@ $(function () {
                         select.replaceChildren();
                     }
                     useDropdown(models.length > 0);
-                },
+                }
             };
         }
 
@@ -427,12 +446,15 @@ $(function () {
             pickers.push(createModelPicker(aiTextModelInput, 'ai-text-model-select', 'ai-load-text-models', 'text'));
         }
 
-        const normalizeBaseUrl = (value) => String(value || '').trim().replace(/\/+$/, '');
+        const normalizeBaseUrl = (value) =>
+            String(value || '')
+                .trim()
+                .replace(/\/+$/, '');
         let cached = {
             ids: parseData(aiModelInput.dataset.cachedModels, []),
             details: parseData(aiModelInput.dataset.cachedModelDetails, {}),
             driver: aiModelInput.dataset.cachedModelsProvider || '',
-            baseUrl: normalizeBaseUrl(aiModelInput.dataset.cachedModelsBaseUrl),
+            baseUrl: normalizeBaseUrl(aiModelInput.dataset.cachedModelsBaseUrl)
         };
 
         function setLoadStatus(message, className = 'text-xs text-gray-600') {
@@ -443,14 +465,21 @@ $(function () {
         }
 
         function showCatalog(budget = '') {
-            const isCurrent = cached.driver === providerSelect?.value && cached.baseUrl === normalizeBaseUrl(baseUrlInput?.value);
+            const isCurrent =
+                cached.driver === providerSelect?.value && cached.baseUrl === normalizeBaseUrl(baseUrlInput?.value);
             const ids = isCurrent && Array.isArray(cached.ids) ? cached.ids : [];
             const details = cached.details || {};
             const models = ids.map((id) => {
                 const entry = Object.prototype.hasOwnProperty.call(details, id) ? details[id] || {} : {};
                 const label = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : id;
                 const resolutions = Array.isArray(entry.resolutions) ? entry.resolutions : [];
-                return { id, label, type: modelType(id, entry), resolutions, searchText: (label + ' ' + id).toLowerCase() };
+                return {
+                    id,
+                    label,
+                    type: modelType(id, entry),
+                    resolutions,
+                    searchText: (label + ' ' + id).toLowerCase()
+                };
             });
             pickers.forEach((picker) => picker.setModels(models));
             const status = models.length ? labels.available.replace('{count}', String(models.length)) : '';
@@ -501,7 +530,7 @@ $(function () {
                 const res = await fetch(normalizeBaseUrl(apiBase || '../api') + '/ai/admin.php', {
                     method: 'POST',
                     headers,
-                    body: JSON.stringify(payload),
+                    body: JSON.stringify(payload)
                 });
                 let data;
                 try {
@@ -513,7 +542,12 @@ $(function () {
                     throw new Error(data?.message || labels.loadError);
                 }
 
-                if (revision && revision.value === configurationRevision && data.cacheSaved === true && typeof data.configurationRevision === 'string') {
+                if (
+                    revision &&
+                    revision.value === configurationRevision &&
+                    data.cacheSaved === true &&
+                    typeof data.configurationRevision === 'string'
+                ) {
                     revision.value = data.configurationRevision;
                 }
                 if (providerChanged) {
@@ -523,7 +557,11 @@ $(function () {
                 cached = { ids, details: data.modelDetails || {}, driver, baseUrl };
                 showCatalog(typeof data.budgetSummary === 'string' ? data.budgetSummary : '');
             } catch (error) {
-                if (!providerChanged && driver === providerSelect?.value && baseUrl === normalizeBaseUrl(baseUrlInput?.value)) {
+                if (
+                    !providerChanged &&
+                    driver === providerSelect?.value &&
+                    baseUrl === normalizeBaseUrl(baseUrlInput?.value)
+                ) {
                     setLoadStatus(error?.message || labels.loadError, 'text-xs text-red-600');
                 }
             } finally {
