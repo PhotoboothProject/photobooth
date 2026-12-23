@@ -6,39 +6,48 @@ on:
       - dev
       - stable4
     paths:
-      - '**.scss'
+      - 'assets/sass/**'
+      - 'config/tailwind.admin.config.mjs'
+      - 'gulpfile.mjs'
+      - 'package*.json'
+      - '.github/workflows/gulp_sass.yml'
   pull_request:
     branches:
       - dev
       - stable4
     paths:
-      - '**.scss'
+      - 'assets/sass/**'
+      - 'config/tailwind.admin.config.mjs'
+      - 'gulpfile.mjs'
+      - 'package*.json'
+      - '.github/workflows/gulp_sass.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     strategy:
       matrix:
-        node: [20]
-        python: [3.11]
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Setup node ${{ matrix.node }}
+      - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node }}
-
-      - name: Setup Python ${{ matrix.python }}
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
+          node-version: 20
+          cache: npm
 
       - name: Install Dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Running gulp-sass
-        run: npm run build:sass
+      - name: Build Sass and admin Tailwind styles
+        run: |
+          npm run build:sass
+          npm run tw:admin

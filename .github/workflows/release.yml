@@ -8,36 +8,38 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
 
       - name: Checkout repository and submodules
         uses: actions/checkout@v7
         with:
           submodules: true
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: 8.4
+          php-version: '8.4'
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 20
+          cache: npm
 
       - name: Install modules
-        run: npm install
-
-      - name: Build
-        run: npm run build
+        run: npm ci
 
       - name: Pack zip
         run: npm run pack:build
 
       - name: Release
         uses: softprops/action-gh-release@v3
-        if: startsWith(github.ref, 'refs/tags/')
         with:
+          fail_on_unmatched_files: true
           files: |
             archives/photobooth-*.zip
             archives/photobooth-*.tar.gz
