@@ -33,7 +33,7 @@ final class ConfigurationMigrationTest extends TestCase
         $ftp = $this->migrate([
             'enabled' => true,
             'baseURL' => 'ftp.example.org',
-            'baseFolder' => '/www/',
+            'baseFolder' => '/www/Event Archive/',
             'folder' => 'Party Photos',
             'title' => 'My Event',
             'username' => 'user',
@@ -46,9 +46,14 @@ final class ConfigurationMigrationTest extends TestCase
         self::assertSame('user', $ftp['username']);
         self::assertSame('secret', $ftp['password']);
         $storage = new RemoteStorageService($ftp);
-        self::assertSame('www/party-photos/my-event', $storage->getStorageFolder());
+        self::assertSame('www/Event Archive/party-photos/my-event', $storage->getStorageFolder());
         self::assertSame('https://example.org/custom/Party Photos/my-event/images/photo.jpg', $storage->getPhotoUrl('photo.jpg'));
         self::assertTrue($storage->hasPublicUrl());
+        $sameDestination = new RemoteStorageService(array_replace($ftp, [
+            'path' => '/www/Event Archive/party-photos/my-event/',
+            'password' => 'rotated',
+        ]));
+        self::assertSame($storage->getDestinationId(), $sameDestination->getDestinationId());
     }
 
     public function testLegacyQrOptOutAndDefaultTemplate(): void

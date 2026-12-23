@@ -128,6 +128,14 @@ $(function () {
         }
     });
 
+    const remotePassword = $('[name="ftp[password]"]');
+    const savedRemotePassword = remotePassword.val();
+    $('[name="ftp[host]"], [name="ftp[username]"], [name="ftp[type]"], [name="ftp[port]"]').on('change', () => {
+        if (remotePassword.val() === savedRemotePassword) {
+            remotePassword.val('');
+        }
+    });
+
     $('#test-connection').on('click', function (e) {
         e.preventDefault();
 
@@ -139,7 +147,7 @@ $(function () {
             url: '../api/testFtpConnection.php',
             dataType: 'json',
             data: (function () {
-                const formData = $('form').serializeArray();
+                const formData = $('form [name^="ftp["]').serializeArray();
                 if (typeof csrf !== 'undefined') {
                     formData.push({ name: csrf.key, value: csrf.token });
                 }

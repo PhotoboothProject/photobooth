@@ -366,11 +366,11 @@ Pictures (and their thumbnails) can be uploaded to a remote server via FTP or SF
 
 -   `type` FTP or SFTP
 -   `host` the host name or IP address of the server (e.g. `ftp.example.com`), without protocol and path
--   `port` the port of the server (21 for FTP, 22 for SFTP by default)
+-   `port` the port of the server (usually 21 for FTP and 22 for SFTP)
 -   `username` the username of the user authorized to interact with the server
 -   `password` the password of the user
 
-The _Test connection_ button uses the values currently entered in the form (even if not saved yet) and shows the folder the files will be uploaded to and an example QR code link.
+The _Test connection_ button verifies login with the current form values and previews the configured folder and an example QR link. Upload permission for that folder is checked when files are sent.
 
 **Where the files are stored**
 
@@ -386,7 +386,7 @@ Photobooth queues processed photos and thumbnails for this destination. The kios
 -   `url` is the address of the remote folder, e.g. `https://example.com/photobooth/%title%`. It can be a local network address reachable by the device scanning the QR code. The image becomes available there after the upload. Leave this field empty to link to Photobooth.
 -   `qr_link` what is appended to `url` to build the link of a single photo, `%file%` is replaced by the filename:
     -   `/images/%file%` (default) links the image file directly
-    -   `/?photo=%file%` opens the photo inside the gallery webpage, where it can be downloaded or shared and the visitor can go back to the gallery
+    -   `/?photo=%file%` opens the photo inside the gallery webpage. For an existing gallery, update its remote `index.php` to a template that supports this link before switching formats.
     -   empty links to the gallery
 
 With the examples above and the title `My Event`, a picture is uploaded to `/www.example.com/photobooth/my-event/images/<file>` and its QR code points to `https://example.com/photobooth/my-event/images/<file>`.

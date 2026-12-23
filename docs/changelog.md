@@ -18,6 +18,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 **Features**
 
 - Queue FTP/SFTP uploads and remote deletions in the background. Captures and local previews stay available during outages. Inspect and retry jobs in the debug panel.
+- Configure remote storage with an explicit path, public URL, and photo QR link. Existing FTP/SFTP settings migrate automatically.
 - The debug panel lists local network interfaces and generates QR codes for their Photobooth addresses.
 - Virtual keyboard for email (layouts/colors, toggle), multi-recipient email, and configurable email fields.
 - Uploadable/optional private keying backgrounds; configurable rotation ranges; CollageLayoutEnum; adjustable collage video previews; collage color presets; auto-enable background/frame and preview toggles; placeholder limits.

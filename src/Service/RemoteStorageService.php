@@ -13,8 +13,6 @@ use League\Flysystem\PhpseclibV3\SftpConnectionProvider;
 use League\Flysystem\PhpseclibV3\UnableToAuthenticate;
 use League\Flysystem\PhpseclibV3\UnableToConnectToSftpHost;
 use League\Flysystem\PhpseclibV3\UnableToEstablishAuthenticityOfHost;
-use League\Flysystem\UnableToListContents;
-use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use phpseclib3\Exception\ConnectionClosedException;
 use phpseclib3\Exception\TimeoutException;
@@ -139,7 +137,7 @@ class RemoteStorageService
     public function getStorageFolder(): string
     {
         $path = str_replace('\\', '/', $this->replacePlaceholders((string) $this->config['path']));
-        $segments = array_filter(array_map('trim', explode('/', $path)), fn (string $segment): bool => $segment !== '');
+        $segments = array_filter(explode('/', $path), fn (string $segment): bool => $segment !== '');
 
         return implode('/', $segments);
     }
@@ -221,14 +219,13 @@ class RemoteStorageService
     {
         $this->logger->debug('Testing upload connection.');
         try {
-            $files = [];
-            $contents = $this->filesystem->listContents('/', false);
-            foreach ($contents as $object) {
-                $files[] = $object->path();
+            if (!$this->filesystem->directoryExists('/')) {
+                throw new RuntimeException('Could not access the remote account root.');
             }
-            $this->logger->debug('Connection established.', [$files]);
+            $this->lastError = '';
+            $this->logger->debug('Connection established.');
             return true;
-        } catch (FilesystemException | UnableToListContents | UnableToReadFile $exception) {
+        } catch (Throwable $exception) {
             $this->lastError = self::describeException($exception);
             $this->logger->error('Connection failed.', ['exception' => $this->lastError]);
         }

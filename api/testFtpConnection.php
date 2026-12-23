@@ -16,24 +16,31 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 }
 
 checkCsrfOrFail($_POST);
+session_write_close();
 
 // Test the values currently entered in the admin form (they may not be
 // saved yet), falling back to the saved configuration.
 $settings = $config['ftp'];
 $form = is_array($_POST['ftp'] ?? null) ? $_POST['ftp'] : [];
-foreach (['host', 'username', 'password', 'title', 'path', 'url', 'qr_link'] as $key) {
+foreach (['host', 'username', 'title', 'path', 'url', 'qr_link'] as $key) {
     if (isset($form[$key]) && is_string($form[$key])) {
         $settings[$key] = $form[$key];
     }
 }
-if (isset($form['port']) && is_numeric($form['port'])) {
-    $settings['port'] = (int) $form['port'];
-}
-if (isset($form['type']) && is_string($form['type'])) {
-    $settings['type'] = RemoteStorageTypeEnum::tryFrom($form['type']) ?? $settings['type'];
-}
-
 $missing = [];
+$port = filter_var($form['port'] ?? $settings['port'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+if ($port === false) {
+    $missing[] = 'port';
+} else {
+    $settings['port'] = $port;
+}
+$type = $form['type'] ?? $settings['type']->value;
+$type = is_string($type) ? RemoteStorageTypeEnum::tryFrom($type) : null;
+if ($type === null) {
+    $missing[] = 'type';
+} else {
+    $settings['type'] = $type;
+}
 foreach (['host', 'username'] as $key) {
     if (trim((string) $settings[$key]) === '') {
         $missing[] = $key;
@@ -48,7 +55,11 @@ if (!empty($missing)) {
     exit();
 }
 
-$remoteStorage = new RemoteStorageService($settings);
+$connectionKeys = array_flip(['host', 'port', 'type', 'username']);
+$sameConnection = array_intersect_key($settings, $connectionKeys) === array_intersect_key($config['ftp'], $connectionKeys);
+$settings['password'] = is_string($form['password'] ?? null) ? $form['password'] : ($sameConnection ? $config['ftp']['password'] : '');
+
+$remoteStorage = new RemoteStorageService($settings, queueWorker: true);
 if (!$remoteStorage->testConnection()) {
     echo json_encode([
         'response' => 'error',

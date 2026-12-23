@@ -17,7 +17,8 @@ if ($filename) {
         exit();
     }
     $remoteStorageService = RemoteStorageService::getInstance();
-    if ($remoteStorageService->hasPublicUrl()) {
+    $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+    if ($remoteStorageService->hasPublicUrl() && !in_array($extension, ['mp4', 'mov', 'webm'], true)) {
         $url = $remoteStorageService->getPhotoUrl($filename);
     } else {
         $url = $config['qr']['url'];

@@ -16,6 +16,9 @@ include PathUtility::getAbsolutePath('admin/helper/index.php');
 $showConfigLoader = true;
 require_once PathUtility::getAbsolutePath('admin/components/loader.admin.php');
 $configsetup = require PathUtility::getAbsolutePath('lib/configsetup.inc.php');
+if (($_SESSION['auth'] ?? false) !== true && empty($_SESSION['rental'])) {
+    unset($configsetup['power']);
+}
 
 ?>
 
