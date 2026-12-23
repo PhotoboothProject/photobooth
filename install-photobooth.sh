@@ -54,19 +54,28 @@ COMMON_PACKAGES=(
     "udisks2"
 )
 
-APACHE_PACKAGES=(
-    "apache2"
-    "libapache2-mod-php${PHP_VERSION}"
-)
+function refresh_php_packages() {
+    APACHE_PACKAGES=(
+        "apache2"
+        "libapache2-mod-php${PHP_VERSION}"
+    )
 
-PHP_PACKAGES=(
-    "php${PHP_VERSION}"
-    "php${PHP_VERSION}-cli"
-    "php${PHP_VERSION}-gd"
-    "php${PHP_VERSION}-xml"
-    "php${PHP_VERSION}-zip"
-    "php${PHP_VERSION}-mbstring"
-)
+    PHP_PACKAGES=(
+        "php${PHP_VERSION}"
+        "php${PHP_VERSION}-cli"
+        "php${PHP_VERSION}-gd"
+        "php${PHP_VERSION}-xml"
+        "php${PHP_VERSION}-zip"
+        "php${PHP_VERSION}-mbstring"
+    )
+
+    REMBG_PACKAGES=(
+        "python3"
+        "python3-pip"
+        "python3-venv"
+        "php${PHP_VERSION}-curl"
+    )
+}
 
 EXTRA_PACKAGES=(
     "git"
@@ -82,8 +91,9 @@ EXTRA_PACKAGES=(
 )
 
 # go2rtc
-DEFAULT_GO2RTC_VERSION="1.9.13"
-GO2RTC_VERSIONS=("1.9.13" "1.9.12" "1.9.11" "1.9.10" "1.9.9" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
+# Skip upstream 1.9.9+: exec handler rewrite breaks gphoto2 camera release (Device is busy, AlexxIT/go2rtc#2910)
+DEFAULT_GO2RTC_VERSION="1.9.8"
+GO2RTC_VERSIONS=("1.11.0-photobooth" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
 GO2RTC_UPDATE_ONLY=false
 GO2RTC_EXTRA_PACKAGES=(
     "ffmpeg"
@@ -102,12 +112,7 @@ GPHOTO2_WEBCAM_EXTRA_PACKAGES=(
 )
 
 # rembg
-REMBG_PACKAGES=(
-    "python3"
-    "python3-pip"
-    "python3-venv"
-    "php${PHP_VERSION}-curl"
-)
+refresh_php_packages
 
 REMBG_PIP_PACKAGES=(
     "rembg[cpu,cli]"
@@ -818,8 +823,9 @@ function set_branch() {
 function set_php_version() {
     local new_php_version
     if new_php_version=$(whiptail --title "Set PHP Version" \
-        --inputbox "Enter the PHP version you want to use (e.g., 8.3):" 10 50 "$PHP_VERSION" 3>&1 1>&2 2>&3); then
+        --inputbox "Enter the PHP version you want to use (e.g., 8.4, 8.6):" 10 50 "$PHP_VERSION" 3>&1 1>&2 2>&3); then
         PHP_VERSION="$new_php_version"
+        refresh_php_packages
         info "PHP Version" "PHP version set to $PHP_VERSION"
     else
         info "PHP Version" "No changes made to PHP version."
@@ -1935,11 +1941,17 @@ function install_go2rtc() {
     fi
 
     # Detect OS
+    local is_tar_gz=false
     if [[ "$OSTYPE" =~ linux ]]; then
         os="linux"
     elif [[ "$OSTYPE" =~ darwin ]]; then
-        os="mac"
-        is_zip=true
+        if [[ "$GO2RTC_VERSION" == *-photobooth ]]; then
+            os="darwin"
+            is_tar_gz=true
+        else
+            os="mac"
+            is_zip=true
+        fi
     else
         error "Unsupported OS for go2rtc: $OSTYPE"
         return 2
@@ -1962,15 +1974,22 @@ function install_go2rtc() {
     extension=""
     if [[ "$is_zip" == true ]]; then
         extension=".zip"
+    elif [[ "$is_tar_gz" == true ]]; then
+        extension=".tar.gz"
     fi
     file="go2rtc_${os}_${goarch}${extension}"
+
+    go2rtc_repo="AlexxIT/go2rtc"
+    if [[ "$GO2RTC_VERSION" == *-photobooth ]]; then
+        go2rtc_repo="reloxx13/go2rtc"
+    fi
 
     install_bin=true
 
     if [[ "$install_bin" == true ]]; then
         mkdir -p /usr/local/bin
         if [[ "$is_zip" == true ]]; then
-            if ! wget -qO /tmp/go2rtc.zip "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+            if ! wget -qO /tmp/go2rtc.zip "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc zip file."
                 return 4
             fi
@@ -1979,8 +1998,19 @@ function install_go2rtc() {
                 return 4
             fi
             rm /tmp/go2rtc.zip
+        elif [[ "$is_tar_gz" == true ]]; then
+            if ! wget -qO /tmp/go2rtc.tar.gz "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+                error "Failed to download go2rtc tar.gz archive."
+                return 4
+            fi
+            if ! tar -xzOf /tmp/go2rtc.tar.gz > /usr/local/bin/go2rtc; then
+                error "Failed to extract go2rtc binary."
+                rm -f /tmp/go2rtc.tar.gz
+                return 4
+            fi
+            rm -f /tmp/go2rtc.tar.gz
         else
-            if ! wget -qO /usr/local/bin/go2rtc "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+            if ! wget -qO /usr/local/bin/go2rtc "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc binary."
                 return 4
             fi
@@ -2177,7 +2207,7 @@ if systemctl cat go2rtc.service >/dev/null; then
 fi
 [[ -n "\$HAS_GO2RTC" ]] && sudo systemctl stop go2rtc.service
 $GO2RTC_CAPTURE_CMD \$args
-[[ -n "\$HAS_GO2RTC" ]] && sudo systemctl start go2rtc.service
+[[ -n "\$HAS_GO2RTC" ]] && nohup sudo systemctl start go2rtc.service >/dev/null 2>&1 &
 
 EOF
         chmod +x /usr/local/bin/capture
@@ -4045,6 +4075,7 @@ for arg in "$@"; do
             ;;
         --php=*)
             PHP_VERSION="${arg#*=}"
+            refresh_php_packages
             info "Setup" "PHP set to v$PHP_VERSION"
             ;;
         --raspberry)

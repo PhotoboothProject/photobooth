@@ -16,6 +16,9 @@ $simpleExec = $config['preview']['simpleExec'];
 
 function isRunning(int $pid, Photobooth\Logger\NamedLogger $logger): bool
 {
+    if ($pid <= 0) {
+        return false;
+    }
     try {
         $result = (string)shell_exec(sprintf('ps %d', $pid));
         $result = (array)preg_split("/\n/", $result);
@@ -70,10 +73,11 @@ if ($_POST['play'] === 'start') {
             'pid' => intval(0),
         ];
     } else {
+        $pid = (int)($_POST['pid'] ?? 0);
         $data = [
-            'isRunning' => isRunning($_POST['pid'], $logger),
+            'isRunning' => isRunning($pid, $logger),
             'cmd' => $killcmd,
-            'pid' => intval($_POST['pid']),
+            'pid' => $pid,
         ];
     }
 }

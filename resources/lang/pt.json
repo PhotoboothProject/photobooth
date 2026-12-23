@@ -306,6 +306,7 @@
   "manual:ftp:username": "Em combinação com a senha para autenticar o usuário que envia o arquivo no servidor.",
   "manual:remotebuzzer:remotebuzzer_input_device": "Dispositivo de entrada Linux para disparos de hardware (ex. /dev/input/by-id/...). Usa os códigos de tecla por ação (foto/colagem/personalizado/imprimir/vídeo) para mapear eventos recebidos.",
   "remotebuzzer:remotebuzzer_input_device": "Dispositivo de entrada",
+  "testTextPositionInvalid": "Configurações de texto inválidas ou layout alterado. Reabra a página de teste.",
   "theme_choose": "Escolher tema",
   "theme_delete": "Excluir tema",
   "theme_load": "Carregar tema",

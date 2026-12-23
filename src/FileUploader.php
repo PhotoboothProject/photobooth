@@ -179,9 +179,6 @@ class FileUploader
         if ($tmpPath && function_exists('finfo_open')) {
             $finfo        = finfo_open(FILEINFO_MIME_TYPE);
             $detectedMime = $finfo ? finfo_file($finfo, $tmpPath) : null;
-            if ($finfo) {
-                finfo_close($finfo);
-            }
         }
 
         if (!$detectedMime || !in_array($detectedMime, $this->typeChecker[$this->folderName], true)) {
