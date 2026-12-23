@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Photobooth\Ai;
 
+/** @phpstan-import-type ModelListing from ModelListingProviderInterface */
 final class OpenAiImageAdapter implements AiProviderInterface, ModelListingProviderInterface
 {
     private const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
@@ -42,7 +43,7 @@ final class OpenAiImageAdapter implements AiProviderInterface, ModelListingProvi
 
     /**
      * @param array<string, mixed> $providerConfig
-     * @return array{ok: bool, models: list<string>, message: string}
+     * @return ModelListing
      */
     public function listModels(array $providerConfig): array
     {

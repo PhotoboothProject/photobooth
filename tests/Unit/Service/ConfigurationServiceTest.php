@@ -68,8 +68,10 @@ final class ConfigurationServiceTest extends TestCase
             $this->assertSame($changed, file_get_contents($file));
 
             $reloaded = new ConfigurationService();
-            $this->assertTrue($reloaded->update($draft, $reloaded->getConfigurationRevision()));
-            $this->assertSame(30, (new ConfigurationService())->getConfiguration()['textonpicture']['rotation']);
+            $revision = $reloaded->updateWithRevision($draft, $reloaded->getConfigurationRevision());
+            $saved = new ConfigurationService();
+            $this->assertSame($saved->getConfigurationRevision(), $revision);
+            $this->assertSame(30, $saved->getConfiguration()['textonpicture']['rotation']);
         } finally {
             PathUtility::$rootPathCache = $oldRoot;
             unlink($file);

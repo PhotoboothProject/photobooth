@@ -18,6 +18,7 @@ unset($config['login']['rental_pin'], $config['ui']['custom_css']);
 $config['ftp']['username'] = 'secret';
 $config['ftp']['password'] = 'secret';
 $config['ai']['api_key'] = 'secret';
+unset($config['ai']['cached_model_details']);
 
 if (!empty($config['logo']['path'])) {
     $config['logo']['path'] = PathUtility::getPublicPath($config['logo']['path']);

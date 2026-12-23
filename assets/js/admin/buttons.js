@@ -124,392 +124,414 @@ $(function () {
         return false;
     });
 
-    // Enhance ai[model] box with inline icon refresh button + real <select> dropdown
+    // Model pickers share the provider catalog and preserve the exact ID submitted by the form.
     const aiModelInput = document.querySelector('input[name="ai[model]"]');
-    if (aiModelInput && aiModelInput.parentElement) {
-        const box = aiModelInput.parentElement;
-        const labelText = (typeof photoboothTools !== 'undefined' && photoboothTools.translations && photoboothTools.translations['ai:ai_load_models']) || 'Modelle laden';
+    if (aiModelInput) {
+        const labels = {
+            load: 'Load available models',
+            imageLabel: 'Image model',
+            textLabel: 'Text model',
+            search: 'Search models',
+            choose: 'Select a model',
+            manual: 'Enter model ID',
+            list: 'Choose from list',
+            image: 'Image models',
+            text: 'Text models',
+            other: 'Other models',
+            noMatches: 'No matching models',
+            available: '{count} models available',
+            loadError: 'Could not load models.',
+            saveProvider: 'Save the provider settings before loading models.',
+        };
 
-        const fieldRow = document.createElement('div');
-        fieldRow.className = 'flex items-center gap-2 w-full mt-auto';
-
-        const select = document.createElement('select');
-        select.id = 'ai-model-select';
-        select.className = 'hidden flex-1 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm';
-
-        aiModelInput.classList.add('flex-1', 'min-w-0');
-        aiModelInput.classList.remove('mt-auto');
-
-        const loadBtn = document.createElement('button');
-        loadBtn.type = 'button';
-        loadBtn.id = 'ai-load-models';
-        loadBtn.title = labelText;
-        loadBtn.setAttribute('aria-label', labelText);
-        loadBtn.className = 'shrink-0 w-10 h-10 rounded-md border-2 border-brand-1 text-brand-1 flex items-center justify-center hover:bg-brand-1 hover:text-white transition cursor-pointer';
-        loadBtn.innerHTML = '<i class="fa fa-sync" aria-hidden="true"></i>';
-
-        const loadIcon = loadBtn.querySelector('i');
-
-        fieldRow.appendChild(aiModelInput);
-        fieldRow.appendChild(select);
-        fieldRow.appendChild(loadBtn);
-
-        const metaRow = document.createElement('div');
-        metaRow.className = 'mt-1 flex items-center justify-between gap-2 min-h-[1rem]';
-
-        const status = document.createElement('span');
-        status.className = 'text-xs text-gray-600';
-
-        const toggleBtn = document.createElement('button');
-        toggleBtn.type = 'button';
-        toggleBtn.className = 'hidden text-xs text-gray-600 underline cursor-pointer shrink-0';
-        toggleBtn.textContent = 'Freitext';
-
-        metaRow.appendChild(status);
-        metaRow.appendChild(toggleBtn);
-        box.appendChild(fieldRow);
-        box.appendChild(metaRow);
-
-        function useDropdown(active) {
-            select.classList.toggle('hidden', !active);
-            aiModelInput.classList.toggle('hidden', active);
-            toggleBtn.classList.toggle('hidden', !select.options.length);
-            toggleBtn.textContent = active ? 'Freitext' : 'Dropdown';
+        function parseData(value, fallback) {
+            try {
+                return JSON.parse(value) ?? fallback;
+            } catch {
+                return fallback;
+            }
         }
 
-        select.addEventListener('change', () => {
-            aiModelInput.value = select.value;
-            aiModelInput.dispatchEvent(new Event('change', { bubbles: true }));
-        });
+        Object.assign(labels, parseData(aiModelInput.dataset.modelPickerLabels, {}));
 
-        toggleBtn.addEventListener('click', () => {
-            const showingDropdown = !select.classList.contains('hidden');
-            useDropdown(!showingDropdown);
-        });
+        function modelType(id, details) {
+            if (details.kind === 'image' || details.kind === 'text' || details.kind === 'other') {
+                return details.kind;
+            }
+            if (/(?:^|[\s/_-])(audio|video|speech|tts|transcribe|embedding|moderation|rerank|realtime)(?:$|[\s/_-])/i.test(id)) {
+                return 'other';
+            }
+            if (/(?:^|[\s/_-])(image|images|img2img)(?:$|[\s/_-])/i.test(id)) {
+                return 'image';
+            }
+            return /(?:^|[\s/_-])(text|chat|instruct)(?:$|[\s/_-])/i.test(id) ? 'text' : 'other';
+        }
+
+        function createModelPicker(input, selectId, loadId, preferredType) {
+            const fieldLabel = preferredType === 'image' ? labels.imageLabel : labels.textLabel;
+            const box = input.parentElement;
+            let models = [];
+            let dropdownVisible = false;
+
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2 w-full mt-auto';
+
+            const select = document.createElement('select');
+            select.id = selectId;
+            select.setAttribute('aria-label', fieldLabel);
+
+            const trigger = document.createElement('button');
+            trigger.type = 'button';
+            trigger.id = selectId + '-trigger';
+            trigger.className = 'hidden flex flex-1 items-center justify-between gap-2 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm text-left cursor-pointer';
+            trigger.setAttribute('aria-haspopup', 'dialog');
+            trigger.setAttribute('aria-expanded', 'false');
+            const triggerLabel = document.createElement('span');
+            triggerLabel.className = 'truncate';
+            const caret = document.createElement('i');
+            caret.className = 'fa fa-chevron-down text-xs';
+            caret.setAttribute('aria-hidden', 'true');
+            trigger.append(triggerLabel, caret);
+
+            const panel = document.createElement('div');
+            panel.id = selectId + '-dropdown';
+            panel.setAttribute('popover', 'auto');
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-label', fieldLabel);
+            panel.className = 'fixed inset-auto m-0 p-2 rounded-md border border-gray-300 bg-white text-gray-900 shadow-lg overflow-auto';
+            const supportsPopup = typeof panel.showPopover === 'function';
+            trigger.setAttribute('popovertarget', panel.id);
+
+            const search = document.createElement('input');
+            search.type = 'search';
+            search.id = selectId + '-search';
+            search.placeholder = labels.search;
+            search.setAttribute('aria-label', fieldLabel + ' · ' + labels.search);
+            search.setAttribute('aria-controls', select.id);
+            search.className = 'w-full h-10 mb-2 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-3 text-sm';
+
+            input.setAttribute('aria-label', fieldLabel);
+            input.classList.add('flex-1', 'min-w-0');
+            input.classList.remove('mt-auto');
+
+            const load = document.createElement('button');
+            load.type = 'button';
+            load.id = loadId;
+            load.title = labels.load;
+            load.setAttribute('aria-label', labels.load);
+            load.className = 'shrink-0 w-10 h-10 rounded-md border-2 border-brand-1 text-brand-1 flex items-center justify-center hover:bg-brand-1 hover:text-white transition cursor-pointer';
+            load.innerHTML = '<i class="fa fa-sync" aria-hidden="true"></i>';
+
+            const detail = document.createElement('p');
+            detail.id = selectId + '-details';
+            detail.className = 'hidden mt-1 text-xs text-gray-600 break-all';
+            trigger.setAttribute('aria-describedby', detail.id);
+
+            const footer = document.createElement('div');
+            footer.className = 'mt-1 flex items-center justify-between gap-2 min-h-[1rem]';
+            const status = document.createElement('span');
+            status.className = 'text-xs text-gray-600';
+            status.setAttribute('role', 'status');
+
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'hidden text-xs text-gray-600 underline cursor-pointer shrink-0';
+            footer.append(status, toggle);
+            if (supportsPopup) {
+                select.size = 8;
+                select.className = 'block w-full rounded-md border border-gray-300 text-sm';
+                panel.append(search, select);
+                row.append(input, trigger, load);
+                box.append(row, detail, footer, panel);
+            } else {
+                select.className = 'hidden flex-1 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm';
+                row.append(input, select, load);
+                box.append(row, detail, footer);
+            }
+
+            function showDetails() {
+                const id = input.value.trim();
+                const model = models.find((item) => item.id === id);
+                const visibleId = model?.label !== id || select.value !== id ? id : '';
+                detail.textContent = [visibleId, model?.resolutions.join(', ')].filter(Boolean).join(' · ');
+                detail.classList.toggle('hidden', !dropdownVisible || !detail.textContent);
+                triggerLabel.textContent = model?.label || id || labels.choose;
+                trigger.title = triggerLabel.textContent;
+                trigger.setAttribute('aria-label', fieldLabel + ' · ' + triggerLabel.textContent);
+            }
+
+            function renderOptions() {
+                const selected = input.value.trim();
+                const query = search.value.trim().toLowerCase();
+                const matches = models.filter((model) => model.searchText.includes(query));
+                const labelCounts = new Map();
+                matches.forEach(({ label }) => labelCounts.set(label, (labelCounts.get(label) || 0) + 1));
+                select.replaceChildren();
+                if (!query) {
+                    select.add(new Option(labels.choose, ''));
+                }
+                const types = preferredType === 'image' ? ['image', 'text', 'other'] : ['text', 'image', 'other'];
+                for (const type of types) {
+                    const group = document.createElement('optgroup');
+                    group.label = labels[type];
+                    for (const model of matches) {
+                        if (model.type === type) {
+                            const label = labelCounts.get(model.label) > 1 ? model.label + ' · ' + model.id : model.label;
+                            group.append(new Option(label, model.id));
+                        }
+                    }
+                    if (group.childElementCount > 0) {
+                        select.append(group);
+                    }
+                }
+                if (query && matches.length === 0) {
+                    const hint = new Option(labels.noMatches, '');
+                    hint.disabled = true;
+                    select.add(hint);
+                }
+                if (!query && selected && !matches.some((model) => model.id === selected)) {
+                    select.add(new Option(selected, selected));
+                }
+                select.value = selected;
+                if (select.selectedIndex === -1 && !query) {
+                    select.value = '';
+                }
+                showDetails();
+            }
+
+            function useDropdown(active) {
+                dropdownVisible = active;
+                (supportsPopup ? trigger : select).classList.toggle('hidden', !active);
+                if (supportsPopup && !active && panel.matches(':popover-open')) {
+                    panel.hidePopover();
+                }
+                input.classList.toggle('hidden', active);
+                toggle.classList.toggle('hidden', models.length === 0);
+                toggle.textContent = active ? labels.manual : labels.list;
+                showDetails();
+            }
+
+            function chooseModel() {
+                const option = select.options[select.selectedIndex];
+                if (!option || option.disabled) {
+                    return;
+                }
+                input.value = select.value;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                showDetails();
+                if (supportsPopup && panel.matches(':popover-open')) {
+                    panel.hidePopover();
+                    trigger.focus();
+                }
+            }
+
+            if (supportsPopup) {
+                let keyboardNavigation = false;
+                const navigationKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
+
+                function positionDropdown() {
+                    if (!panel.matches(':popover-open')) {
+                        return;
+                    }
+                    const rect = trigger.getBoundingClientRect();
+                    const width = Math.min(Math.max(rect.width, 280), window.innerWidth - 16);
+                    const left = Math.min(rect.left, window.innerWidth - width - 8);
+                    const below = window.innerHeight - rect.bottom - 8;
+                    const above = rect.top - 8;
+                    const openAbove = below < panel.scrollHeight && above > below;
+                    panel.style.width = width + 'px';
+                    panel.style.left = Math.max(8, left) + 'px';
+                    panel.style.maxHeight = Math.max(0, openAbove ? above : below) + 'px';
+                    panel.style.top = (openAbove ? rect.top - panel.offsetHeight - 4 : rect.bottom + 4) + 'px';
+                }
+
+                panel.addEventListener('toggle', () => {
+                    const open = panel.matches(':popover-open');
+                    trigger.setAttribute('aria-expanded', String(open));
+                    if (open) {
+                        search.value = '';
+                        renderOptions();
+                        positionDropdown();
+                        search.focus();
+                    }
+                });
+                window.addEventListener('resize', positionDropdown);
+                document.addEventListener('scroll', positionDropdown, true);
+                search.addEventListener('input', renderOptions);
+                search.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        select.focus();
+                    }
+                });
+                select.addEventListener('change', () => {
+                    if (!keyboardNavigation) {
+                        chooseModel();
+                    }
+                });
+                select.addEventListener('keydown', (event) => {
+                    keyboardNavigation = navigationKeys.includes(event.key);
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        chooseModel();
+                    }
+                });
+                select.addEventListener('keyup', () => {
+                    keyboardNavigation = false;
+                });
+                select.addEventListener('blur', () => {
+                    keyboardNavigation = false;
+                });
+            } else {
+                select.addEventListener('change', chooseModel);
+            }
+
+            toggle.addEventListener('click', () => {
+                const showList = !dropdownVisible;
+                if (showList) {
+                    search.value = '';
+                    renderOptions();
+                }
+                useDropdown(showList);
+                (showList ? (supportsPopup ? trigger : select) : input).focus();
+            });
+
+            return {
+                load,
+                status,
+                setLoading(active) {
+                    load.disabled = active;
+                    load.querySelector('i').classList.toggle('fa-spin', active);
+                },
+                setModels(nextModels) {
+                    models = nextModels;
+                    search.value = '';
+                    if (models.length > 0) {
+                        renderOptions();
+                    } else {
+                        select.replaceChildren();
+                    }
+                    useDropdown(models.length > 0);
+                },
+            };
+        }
 
         const providerSelect = document.querySelector('select[name="ai[provider]"]');
         const baseUrlInput = document.querySelector('input[name="ai[base_url]"]');
+        const apiKeyInput = document.querySelector('input[name="ai[api_key]"]');
         const aiTextModelInput = document.querySelector('input[name="ai[text_model]"]');
-        let textSelect = null;
-        let textToggleBtn = null;
-        let textLoadBtn = null;
-        let textLoadIcon = null;
-        let textStatus = null;
+        let currentProvider = providerSelect?.value;
+        let providerChanged = false;
+        const pickers = [createModelPicker(aiModelInput, 'ai-model-select', 'ai-load-models', 'image')];
+        if (aiTextModelInput) {
+            pickers.push(createModelPicker(aiTextModelInput, 'ai-text-model-select', 'ai-load-text-models', 'text'));
+        }
 
-        if (aiTextModelInput && aiTextModelInput.parentElement) {
-            const textBox = aiTextModelInput.parentElement;
-            const textRow = document.createElement('div');
-            textRow.className = 'flex items-center gap-2 w-full mt-auto';
+        const normalizeBaseUrl = (value) => String(value || '').trim().replace(/\/+$/, '');
+        let cached = {
+            ids: parseData(aiModelInput.dataset.cachedModels, []),
+            details: parseData(aiModelInput.dataset.cachedModelDetails, {}),
+            driver: aiModelInput.dataset.cachedModelsProvider || '',
+            baseUrl: normalizeBaseUrl(aiModelInput.dataset.cachedModelsBaseUrl),
+        };
 
-            textSelect = document.createElement('select');
-            textSelect.id = 'ai-text-model-select';
-            textSelect.className = 'hidden flex-1 min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 bg-white text-sm';
-
-            aiTextModelInput.classList.add('flex-1', 'min-w-0');
-            aiTextModelInput.classList.remove('mt-auto');
-
-            textLoadBtn = document.createElement('button');
-            textLoadBtn.type = 'button';
-            textLoadBtn.id = 'ai-load-text-models';
-            textLoadBtn.title = labelText;
-            textLoadBtn.setAttribute('aria-label', labelText);
-            textLoadBtn.className = 'shrink-0 w-10 h-10 rounded-md border-2 border-brand-1 text-brand-1 flex items-center justify-center hover:bg-brand-1 hover:text-white transition cursor-pointer';
-            textLoadBtn.innerHTML = '<i class="fa fa-sync" aria-hidden="true"></i>';
-            textLoadIcon = textLoadBtn.querySelector('i');
-
-            textRow.appendChild(aiTextModelInput);
-            textRow.appendChild(textSelect);
-            textRow.appendChild(textLoadBtn);
-
-            const textMeta = document.createElement('div');
-            textMeta.className = 'mt-1 flex items-center justify-between gap-2 min-h-[1rem]';
-
-            textStatus = document.createElement('span');
-            textStatus.className = 'text-xs text-gray-600';
-
-            textToggleBtn = document.createElement('button');
-            textToggleBtn.type = 'button';
-            textToggleBtn.className = 'hidden text-xs text-gray-600 underline cursor-pointer shrink-0';
-            textToggleBtn.textContent = 'Freitext';
-
-            textMeta.appendChild(textStatus);
-            textMeta.appendChild(textToggleBtn);
-            textBox.appendChild(textRow);
-            textBox.appendChild(textMeta);
-
-            const useTextDropdown = (active) => {
-                textSelect.classList.toggle('hidden', !active);
-                aiTextModelInput.classList.toggle('hidden', active);
-                textToggleBtn.classList.toggle('hidden', !textSelect.options.length);
-                textToggleBtn.textContent = active ? 'Freitext' : 'Dropdown';
-            };
-
-            textSelect.addEventListener('change', () => {
-                aiTextModelInput.value = textSelect.value;
-                aiTextModelInput.dispatchEvent(new Event('change', { bubbles: true }));
+        function setLoadStatus(message, className = 'text-xs text-gray-600') {
+            pickers.forEach(({ status }) => {
+                status.textContent = message;
+                status.className = className;
             });
+        }
 
-            textToggleBtn.addEventListener('click', () => {
-                const showingDropdown = !textSelect.classList.contains('hidden');
-                useTextDropdown(!showingDropdown);
+        function showCatalog(budget = '') {
+            const isCurrent = cached.driver === providerSelect?.value && cached.baseUrl === normalizeBaseUrl(baseUrlInput?.value);
+            const ids = isCurrent && Array.isArray(cached.ids) ? cached.ids : [];
+            const details = cached.details || {};
+            const models = ids.map((id) => {
+                const entry = Object.prototype.hasOwnProperty.call(details, id) ? details[id] || {} : {};
+                const label = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : id;
+                const resolutions = Array.isArray(entry.resolutions) ? entry.resolutions : [];
+                return { id, label, type: modelType(id, entry), resolutions, searchText: (label + ' ' + id).toLowerCase() };
             });
-
-            textSelect._useDropdown = useTextDropdown;
+            pickers.forEach((picker) => picker.setModels(models));
+            const status = models.length ? labels.available.replace('{count}', String(models.length)) : '';
+            setLoadStatus([status, isCurrent ? budget : ''].filter(Boolean).join(' · '));
         }
 
-        const isImageModel = (id) => /image|imagen|gpt-image|dall/i.test(id);
-
-        const normalizeBaseUrl = (val) => String(val || '').trim().replace(/\/+$/, '');
-        let cachedModels = [];
-        let cachedProvider = aiModelInput.dataset.cachedModelsProvider || '';
-        let cachedBaseUrl = normalizeBaseUrl(aiModelInput.dataset.cachedModelsBaseUrl);
-        try {
-            const parsed = JSON.parse(aiModelInput.dataset.cachedModels || '[]');
-            if (Array.isArray(parsed)) {
-                cachedModels = parsed.map((id) => String(id)).filter(Boolean);
+        providerSelect?.addEventListener('change', () => {
+            if (providerSelect.value === currentProvider) {
+                return;
             }
-        } catch {
-            cachedModels = [];
-        }
-
-        function readCache() {
-            const driver = providerSelect ? String(providerSelect.value || '') : '';
-            const baseUrl = baseUrlInput ? normalizeBaseUrl(baseUrlInput.value) : '';
-            if (cachedModels.length > 0 && cachedProvider === driver && cachedBaseUrl === baseUrl) {
-                return cachedModels;
-            }
-            return null;
-        }
-
-        function writeCache(ids, driver, baseUrl) {
-            cachedModels = ids;
-            cachedProvider = String(driver || '');
-            cachedBaseUrl = normalizeBaseUrl(baseUrl);
-            aiModelInput.dataset.cachedModels = JSON.stringify(cachedModels);
-            aiModelInput.dataset.cachedModelsProvider = cachedProvider;
-            aiModelInput.dataset.cachedModelsBaseUrl = cachedBaseUrl;
-        }
-
-        function populateModels(ids, fromCache) {
-            const imageIds = ids.filter(isImageModel);
-            const otherIds = ids.filter((id) => !isImageModel(id));
-            const currentVal = aiModelInput.value.trim();
-
-            select.innerHTML = '';
-            if (imageIds.length > 0) {
-                const grp = document.createElement('optgroup');
-                grp.label = 'Bild-Modelle';
-                imageIds.forEach((id) => {
-                    const opt = document.createElement('option');
-                    opt.value = id;
-                    opt.textContent = id;
-                    grp.appendChild(opt);
-                });
-                select.appendChild(grp);
-            }
-            if (otherIds.length > 0) {
-                const grp = document.createElement('optgroup');
-                grp.label = 'Weitere Modelle';
-                otherIds.forEach((id) => {
-                    const opt = document.createElement('option');
-                    opt.value = id;
-                    opt.textContent = id;
-                    grp.appendChild(opt);
-                });
-                select.appendChild(grp);
-            }
-
-            if (currentVal && ids.includes(currentVal)) {
-                select.value = currentVal;
-                useDropdown(true);
-            } else if (!fromCache && !currentVal && imageIds.length > 0) {
-                select.value = imageIds[0];
-                aiModelInput.value = imageIds[0];
-                aiModelInput.dispatchEvent(new Event('change', { bubbles: true }));
-                useDropdown(true);
-            } else if (!fromCache && !currentVal && select.options.length > 0) {
-                aiModelInput.value = select.value;
-                aiModelInput.dispatchEvent(new Event('change', { bubbles: true }));
-                useDropdown(true);
-            } else if (!fromCache) {
-                useDropdown(true);
-            } else {
-                useDropdown(!currentVal);
-            }
-
-            if (textSelect && aiTextModelInput) {
-                const currentTextVal = aiTextModelInput.value.trim();
-                textSelect.innerHTML = '';
-
-                const defaultOpt = document.createElement('option');
-                defaultOpt.value = '';
-                defaultOpt.textContent = 'Automatisch / Standard';
-                textSelect.appendChild(defaultOpt);
-
-                if (otherIds.length > 0) {
-                    const grp = document.createElement('optgroup');
-                    grp.label = 'Text-Modelle';
-                    otherIds.forEach((id) => {
-                        const opt = document.createElement('option');
-                        opt.value = id;
-                        opt.textContent = id;
-                        grp.appendChild(opt);
-                    });
-                    textSelect.appendChild(grp);
+            currentProvider = providerSelect.value;
+            providerChanged = true;
+            [aiModelInput, aiTextModelInput, baseUrlInput, apiKeyInput].forEach((field) => {
+                if (field) {
+                    field.value = '';
                 }
-                if (imageIds.length > 0) {
-                    const grp = document.createElement('optgroup');
-                    grp.label = 'Bild-Modelle';
-                    imageIds.forEach((id) => {
-                        const opt = document.createElement('option');
-                        opt.value = id;
-                        opt.textContent = id;
-                        grp.appendChild(opt);
-                    });
-                    textSelect.appendChild(grp);
-                }
-                if (currentTextVal && !ids.includes(currentTextVal)) {
-                    const customOpt = document.createElement('option');
-                    customOpt.value = currentTextVal;
-                    customOpt.textContent = currentTextVal;
-                    textSelect.appendChild(customOpt);
-                }
-                textSelect.value = currentTextVal;
-                textSelect._useDropdown(true);
-            }
+            });
+            cached = { ids: [], details: {}, driver: '', baseUrl: '' };
+            showCatalog();
+            setLoadStatus(labels.saveProvider);
+        });
+        baseUrlInput?.addEventListener('change', () => showCatalog());
+        showCatalog();
 
-            status.textContent = ids.length + ' Modelle' + (fromCache ? ' (zwischengespeichert)' : ' geladen') + (imageIds.length ? ' (' + imageIds.length + ' Bild-Modelle)' : '');
-            status.className = fromCache ? 'text-xs text-gray-600' : 'text-xs text-green-700';
-            if (textStatus) {
-                textStatus.textContent = ids.length + ' Modelle' + (fromCache ? ' (zwischengespeichert)' : ' geladen') + (otherIds.length ? ' (' + otherIds.length + ' Text-Modelle)' : '');
-                textStatus.className = fromCache ? 'text-xs text-gray-600' : 'text-xs text-green-700';
-            }
-        }
-
-        function setLoadStatus(msg, cls) {
-            status.textContent = msg;
-            status.className = cls;
-            if (textStatus) {
-                textStatus.textContent = msg;
-                textStatus.className = cls;
-            }
-        }
-
-        function restoreFromCache() {
-            const cached = readCache();
-            if (cached) {
-                populateModels(cached, true);
-            } else {
-                select.innerHTML = '';
-                useDropdown(false);
-                if (textSelect) {
-                    textSelect.innerHTML = '';
-                    textSelect._useDropdown(false);
-                }
-                setLoadStatus('', 'text-xs text-gray-600');
-            }
-        }
-
-        if (providerSelect) {
-            providerSelect.addEventListener('change', restoreFromCache);
-        }
-        if (baseUrlInput) {
-            baseUrlInput.addEventListener('change', restoreFromCache);
-        }
-        restoreFromCache();
-
-        async function fetchAndPopulateModels(ev) {
-            ev.preventDefault();
-            const driver = $('select[name="ai[provider]"]').val() || '';
-            const baseUrl = $('input[name="ai[base_url]"]').val() || '';
+        async function loadCatalog() {
+            const driver = providerSelect?.value || '';
+            const baseUrl = normalizeBaseUrl(baseUrlInput?.value);
             if (!driver) {
                 return;
             }
-            loadBtn.disabled = true;
-            if (textLoadBtn) {
-                textLoadBtn.disabled = true;
+            if (providerChanged) {
+                setLoadStatus(labels.saveProvider);
+                return;
             }
-            if (loadIcon) {
-                loadIcon.classList.add('fa-spin');
-            }
-            if (textLoadIcon) {
-                textLoadIcon.classList.add('fa-spin');
-            }
-            setLoadStatus('', 'text-xs text-gray-600');
+
+            pickers.forEach((picker) => picker.setLoading(true));
+            setLoadStatus('');
             try {
-                const payload = {
-                    action: 'list_models',
-                    driver: String(driver),
-                    baseUrl: String(baseUrl),
-                };
-                if (typeof csrf !== 'undefined') {
-                    payload.csrf = csrf.token;
-                }
+                const revision = document.querySelector('input[name="configuration_revision"]');
+                const configurationRevision = revision?.value;
+                const payload = { action: 'list_models', driver, baseUrl, configurationRevision };
                 const headers = { 'Content-Type': 'application/json' };
                 if (typeof csrf !== 'undefined') {
+                    payload.csrf = csrf.token;
                     headers['X-CSRF-Token'] = csrf.token;
                 }
-                const apiUrl =
-                    typeof environment !== 'undefined' && environment && environment.publicFolders && environment.publicFolders.api
-                        ? String(environment.publicFolders.api).replace(/\/+$/, '') + '/ai/admin.php'
-                        : '../api/ai/admin.php';
-                const res = await fetch(apiUrl, {
+                const apiBase = typeof environment !== 'undefined' ? environment?.publicFolders?.api : '';
+                const res = await fetch(normalizeBaseUrl(apiBase || '../api') + '/ai/admin.php', {
                     method: 'POST',
                     headers,
                     body: JSON.stringify(payload),
                 });
-                let data = null;
+                let data;
                 try {
                     data = await res.json();
                 } catch {
-                    // Non-JSON error body
+                    throw new Error('HTTP ' + res.status);
                 }
-                if (!res.ok) {
-                    setLoadStatus((data && data.message) || 'HTTP ' + res.status, 'text-xs text-red-600');
-                    return;
-                }
-                if (!data || !data.ok || !Array.isArray(data.models) || data.models.length === 0) {
-                    setLoadStatus((data && data.message) || 'Keine Modelle erhalten.', 'text-xs text-red-600');
-                    return;
+                if (!res.ok || !data?.ok || !Array.isArray(data.models) || data.models.length === 0) {
+                    throw new Error(data?.message || labels.loadError);
                 }
 
-                const ids = data.models
-                    .map((m) => String(m && m.id ? m.id : m))
-                    .filter(Boolean);
-                writeCache(ids, driver, baseUrl);
-                if (typeof data.configurationRevision === 'string' && data.configurationRevision !== '') {
-                    const revInput = document.querySelector('input[name="configuration_revision"]');
-                    if (revInput) {
-                        revInput.value = data.configurationRevision;
-                    }
+                if (revision && revision.value === configurationRevision && data.cacheSaved === true && typeof data.configurationRevision === 'string') {
+                    revision.value = data.configurationRevision;
                 }
-                populateModels(ids, false);
-                if (typeof data.budgetSummary === 'string' && data.budgetSummary !== '') {
-                    status.textContent += ' · ' + data.budgetSummary;
-                    if (textStatus) {
-                        textStatus.textContent += ' · ' + data.budgetSummary;
-                    }
+                if (providerChanged) {
+                    return;
                 }
-            } catch {
-                setLoadStatus('Modelle konnten nicht geladen werden.', 'text-xs text-red-600');
+                const ids = data.models.filter((id) => typeof id === 'string' && id !== '');
+                cached = { ids, details: data.modelDetails || {}, driver, baseUrl };
+                showCatalog(typeof data.budgetSummary === 'string' ? data.budgetSummary : '');
+            } catch (error) {
+                if (!providerChanged && driver === providerSelect?.value && baseUrl === normalizeBaseUrl(baseUrlInput?.value)) {
+                    setLoadStatus(error?.message || labels.loadError, 'text-xs text-red-600');
+                }
             } finally {
-                loadBtn.disabled = false;
-                if (textLoadBtn) {
-                    textLoadBtn.disabled = false;
-                }
-                if (loadIcon) {
-                    loadIcon.classList.remove('fa-spin');
-                }
-                if (textLoadIcon) {
-                    textLoadIcon.classList.remove('fa-spin');
-                }
+                pickers.forEach((picker) => picker.setLoading(false));
             }
         }
 
-        loadBtn.addEventListener('click', fetchAndPopulateModels);
-        if (textLoadBtn) {
-            textLoadBtn.addEventListener('click', fetchAndPopulateModels);
-        }
+        pickers.forEach(({ load }) => load.addEventListener('click', loadCatalog));
     }
 
     // Enforce single active AI theme when ai[auto_apply] is enabled
@@ -518,8 +540,7 @@ $(function () {
     if (aiAutoApplyCheckbox && aiActiveThemesSelect) {
         const hintText =
             (typeof photoboothTools !== 'undefined' &&
-                typeof photoboothTools.getTranslation === 'function' &&
-                photoboothTools.getTranslation('ai:auto_apply_single_theme_required')) ||
+                photoboothTools.translations?.['ai:auto_apply_single_theme_required']) ||
             'Bei aktiviertem Auto-KI muss genau 1 aktives Theme ausgewählt sein.';
         const hintEl = document.createElement('span');
         hintEl.className = 'text-xs text-gray-600 mt-1 hidden';

@@ -258,6 +258,28 @@ class ProvidersContractTest extends TestCase
     // OpenAiImageAdapter
     // -------------------------------------------------------------------------
 
+    public function testOpenAiCompatibleModelListingUsesDisplayNamesAndFallsBackToNames(): void
+    {
+        $adapter = new OpenAiCompatibleAdapter(
+            fn (): array => $this->okJson(['data' => [
+                ['id' => 'gateway/image-editor', 'display_name' => 'Photo Editor', 'name' => 'Internal Name'],
+                ['id' => 'gateway/image-fill', 'displayName' => 'Photo Fill'],
+                ['id' => 'gateway/text-model', 'display_name' => ' ', 'name' => 'Text Writer'],
+                ['id' => 'gateway/raw-id'],
+            ]]),
+            $this->publicGuard(),
+        );
+
+        $list = $adapter->listModels(['baseUrl' => 'https://custom.example.com/v1']);
+
+        $this->assertSame(['gateway/image-editor', 'gateway/image-fill', 'gateway/raw-id', 'gateway/text-model'], $list['models']);
+        $this->assertSame([
+            'gateway/image-editor' => ['name' => 'Photo Editor'],
+            'gateway/image-fill' => ['name' => 'Photo Fill'],
+            'gateway/text-model' => ['name' => 'Text Writer'],
+        ], $list['modelDetails'] ?? null);
+    }
+
     public function testOpenAiImageAdapterSuccessAndContract(): void
     {
         $seen = [];
@@ -823,7 +845,11 @@ class ProvidersContractTest extends TestCase
                             ],
                             [
                                 'id' => 'bytedance-seed/seedream-4.5',
+                                'name' => 'Seedream 4.5',
                                 'input_modalities' => [['type' => 'text'], ['type' => 'image']],
+                                'supported_parameters' => [
+                                    'resolution' => ['type' => 'enum', 'values' => ['1K', ' 4K ', '1K', null, str_repeat('x', 25)]],
+                                ],
                             ],
                             [
                                 'id' => 'google/gemini-2.5-flash-image',
@@ -850,6 +876,10 @@ class ProvidersContractTest extends TestCase
         $list = $adapter->listModels([]);
         $this->assertTrue($list['ok']);
         $this->assertSame(['bytedance-seed/seedream-4.5', 'google/gemini-2.5-flash-image'], $list['models']);
+        $this->assertSame([
+            'bytedance-seed/seedream-4.5' => ['name' => 'Seedream 4.5', 'kind' => 'image', 'resolutions' => ['1K', '4K']],
+            'google/gemini-2.5-flash-image' => ['kind' => 'image'],
+        ], $list['modelDetails'] ?? null);
 
         $budget = $adapter->getKeyBudget([]);
         $this->assertTrue($budget['ok']);

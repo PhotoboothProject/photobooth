@@ -7,6 +7,7 @@ namespace Photobooth\Ai;
 use JsonException;
 use Photobooth\Service\LoggerService;
 
+/** @phpstan-import-type ModelListing from ModelListingProviderInterface */
 final class GeminiImageAdapter implements AiProviderInterface, ModelListingProviderInterface
 {
     private const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
@@ -258,7 +259,7 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
 
     /**
      * @param array<string, mixed> $providerConfig
-     * @return array{ok: bool, models: list<string>, message: string}
+     * @return ModelListing
      */
     public function listModels(array $providerConfig): array
     {
@@ -286,6 +287,7 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
         }
 
         $models = [];
+        $modelDetails = [];
         foreach ($decoded['models'] as $item) {
             if (!is_array($item) || !is_string($item['name'] ?? null)) {
                 continue;
@@ -293,11 +295,43 @@ final class GeminiImageAdapter implements AiProviderInterface, ModelListingProvi
             $name = preg_replace('#^models/#', '', $item['name']) ?? $item['name'];
             if ($name !== '') {
                 $models[] = $name;
+                $details = AdapterHelper::modelDisplayName($item['displayName'] ?? null);
+                $kind = $this->modelKind($item);
+                if ($kind !== null) {
+                    $details['kind'] = $kind;
+                }
+                if ($details !== []) {
+                    $modelDetails[$name] = $details;
+                }
             }
         }
         sort($models);
 
-        return ['ok' => true, 'models' => $models, 'message' => sprintf('Loaded %d models.', count($models))];
+        return ['ok' => true, 'models' => $models, 'message' => sprintf('Loaded %d models.', count($models)), 'modelDetails' => $modelDetails];
+    }
+
+    /**
+     * @param array<string, mixed> $model
+     * @return 'image'|'text'|'other'|null
+     */
+    private function modelKind(array $model): ?string
+    {
+        $description = is_string($model['description'] ?? null) ? $model['description'] : '';
+        $displayName = is_string($model['displayName'] ?? null) ? $model['displayName'] : '';
+        $methods = is_array($model['supportedGenerationMethods'] ?? null) ? array_filter($model['supportedGenerationMethods'], 'is_string') : [];
+        $imageOutput = '/\b(?:text[- ]to[- ]image|image (?:generation|editing|output|synthesis)|(?:generat(?:e|es|ing)|outputs?) (?:images|imagery))\b/i';
+        // Gemini uses the same generation method for text and images. Its list sometimes gives only the official image family name.
+        if (preg_match($imageOutput, $description) === 1
+            || preg_match('/\bimage\b/i', $displayName) === 1
+            || preg_match('/\bnano[\s-]+banana\b/i', $displayName . ' ' . $description) === 1) {
+            return 'image';
+        }
+        if (array_intersect($methods, ['embedContent', 'batchEmbedContents', 'predictLongRunning']) !== []
+            || preg_match('/\b(?:text[- ]to[- ]speech|(?:audio|video|speech|music) generation)\b/i', $description) === 1) {
+            return 'other';
+        }
+
+        return in_array('generateContent', $methods, true) ? 'text' : null;
     }
 
     private function buildPrompt(AiJob $job): string

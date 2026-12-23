@@ -6,6 +6,7 @@ namespace Photobooth\Ai;
 
 use JsonException;
 
+/** @phpstan-import-type ModelListing from ModelListingProviderInterface */
 final class OpenRouterAdapter implements AiProviderInterface, ModelListingProviderInterface
 {
     private const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
@@ -188,7 +189,7 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
 
     /**
      * @param array<string, mixed> $providerConfig
-     * @return array{ok: bool, models: list<string>, message: string}
+     * @return ModelListing
      */
     public function listModels(array $providerConfig): array
     {
@@ -230,6 +231,7 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
         $imageInputModels = [];
         /** @var list<string> $allModels */
         $allModels = [];
+        $modelDetails = [];
 
         foreach ($items as $item) {
             if (!is_array($item)) {
@@ -241,6 +243,12 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
             }
             if (!in_array($id, $allModels, true)) {
                 $allModels[] = $id;
+                $details = AdapterHelper::modelDisplayName($item['name'] ?? null) + ['kind' => 'image'];
+                $resolutions = $this->modelResolutions($item['supported_parameters']['resolution']['values'] ?? null);
+                if ($resolutions !== []) {
+                    $details['resolutions'] = $resolutions;
+                }
+                $modelDetails[$id] = $details;
             }
             if ($this->supportsImageInput($item['input_modalities'] ?? null) && !in_array($id, $imageInputModels, true)) {
                 $imageInputModels[] = $id;
@@ -254,7 +262,30 @@ final class OpenRouterAdapter implements AiProviderInterface, ModelListingProvid
             'ok' => true,
             'models' => $models,
             'message' => count($models) . ' models found.',
+            'modelDetails' => array_intersect_key($modelDetails, array_fill_keys($models, true)),
         ];
+    }
+
+    /** @return list<string> */
+    private function modelResolutions(mixed $values): array
+    {
+        if (!is_array($values)) {
+            return [];
+        }
+        $resolutions = [];
+        foreach ($values as $value) {
+            if (is_string($value)) {
+                $value = trim($value);
+                if ($value !== '' && mb_strlen($value) <= 24 && !in_array($value, $resolutions, true)) {
+                    $resolutions[] = $value;
+                    if (count($resolutions) === 16) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $resolutions;
     }
 
     /**

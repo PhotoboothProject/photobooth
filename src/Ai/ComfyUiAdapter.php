@@ -6,6 +6,7 @@ namespace Photobooth\Ai;
 
 use JsonException;
 
+/** @phpstan-import-type ModelListing from ModelListingProviderInterface */
 final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderInterface
 {
     private const DEFAULT_BASE_URL = 'http://127.0.0.1:8188';
@@ -437,7 +438,7 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
 
     /**
      * @param array<string, mixed> $providerConfig
-     * @return array{ok: bool, models: list<string>, message: string}
+     * @return ModelListing
      */
     public function listModels(array $providerConfig): array
     {
@@ -457,6 +458,7 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
                     'ok' => true,
                     'models' => $models,
                     'message' => count($models) . ' models found.',
+                    'modelDetails' => array_fill_keys($models, ['kind' => 'image']),
                 ];
             }
 
@@ -486,6 +488,7 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
                 'ok' => true,
                 'models' => $models,
                 'message' => count($models) . ' models found.',
+                'modelDetails' => array_fill_keys($models, ['kind' => 'image']),
             ];
         }
 

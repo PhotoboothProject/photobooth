@@ -6,6 +6,7 @@ namespace Photobooth\Ai;
 
 use JsonException;
 
+/** @phpstan-import-type ModelListing from ModelListingProviderInterface */
 final class ReplicateAdapter implements AiProviderInterface, ModelListingProviderInterface
 {
     private const DEFAULT_BASE_URL = 'https://api.replicate.com/v1';
@@ -401,7 +402,7 @@ final class ReplicateAdapter implements AiProviderInterface, ModelListingProvide
 
     /**
      * @param array<string, mixed> $providerConfig
-     * @return array{ok: bool, models: list<string>, message: string}
+     * @return ModelListing
      */
     public function listModels(array $providerConfig): array
     {
@@ -445,6 +446,7 @@ final class ReplicateAdapter implements AiProviderInterface, ModelListingProvide
 
         /** @var list<string> $models */
         $models = [];
+        $modelDetails = [];
         foreach ($items as $item) {
             if (!is_array($item)) {
                 continue;
@@ -455,6 +457,7 @@ final class ReplicateAdapter implements AiProviderInterface, ModelListingProvide
                 $slug = $owner . '/' . $name;
                 if (!in_array($slug, $models, true)) {
                     $models[] = $slug;
+                    $modelDetails[$slug] = AdapterHelper::modelDisplayName($name) + ['kind' => 'image'];
                 }
             }
         }
@@ -464,6 +467,7 @@ final class ReplicateAdapter implements AiProviderInterface, ModelListingProvide
             'ok' => true,
             'models' => $models,
             'message' => count($models) . ' models found.',
+            'modelDetails' => $modelDetails,
         ];
     }
 

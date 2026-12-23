@@ -4,11 +4,34 @@ declare(strict_types=1);
 
 namespace Photobooth\Tests\Unit\Ai;
 
+use Photobooth\Configuration\PhotoboothConfiguration;
 use Photobooth\Configuration\Section\AiConfiguration;
+use Photobooth\Service\ConfigurationService;
+use Photobooth\Utility\PathUtility;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Processor;
 
 final class AiConfigurationTest extends TestCase
 {
+    public function testCachedModelMetadataPreservesExactIdsAndExistingConfigDefaults(): void
+    {
+        $processor = new Processor();
+        $configuration = new PhotoboothConfiguration();
+        $legacy = $processor->processConfiguration($configuration, [['ai' => ['cached_models' => ['owner/model-name']]]]);
+        self::assertSame([], $legacy['ai']['cached_model_details']);
+
+        $details = [
+            'owner/model-name' => ['name' => 'Provider name', 'kind' => 'image', 'resolutions' => ['1K', '4K']],
+            'owner/model_name' => ['kind' => 'text'],
+        ];
+        $processed = $processor->processConfiguration($configuration, [['ai' => [
+            'cached_models' => array_keys($details),
+            'cached_model_details' => $details,
+        ]]]);
+        $details['owner/model_name']['resolutions'] = [];
+        self::assertSame($details, $processed['ai']['cached_model_details']);
+    }
+
     public function testAutoApplySelectionValidation(): void
     {
         self::assertTrue(AiConfiguration::isAutoApplySelectionValid(['enabled' => false, 'auto_apply' => true, 'active_themes' => []]));
@@ -17,5 +40,34 @@ final class AiConfigurationTest extends TestCase
         self::assertFalse(AiConfiguration::isAutoApplySelectionValid(['enabled' => true, 'auto_apply' => true, 'active_themes' => ['  ', '']]));
         self::assertFalse(AiConfiguration::isAutoApplySelectionValid(['enabled' => true, 'auto_apply' => true, 'active_themes' => ['a', 'b']]));
         self::assertTrue(AiConfiguration::isAutoApplySelectionValid(['enabled' => true, 'auto_apply' => true, 'active_themes' => ['a']]));
+    }
+
+    public function testCachedModelIdsSurviveWritingAndLoadingConfiguration(): void
+    {
+        $oldRoot = PathUtility::$rootPathCache;
+        $root = sys_get_temp_dir() . '/photobooth-models-' . bin2hex(random_bytes(6));
+        mkdir($root . '/config', 0700, true);
+        PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
+        $file = $root . '/config/my.config.inc.php';
+
+        try {
+            foreach (['0', "gateway/model's\\version"] as $id) {
+                $service = new ConfigurationService();
+                $config = $service->getProcessedConfiguration();
+                $config['ai']['cached_models'] = [$id];
+                $config['ai']['cached_model_details'] = [$id => ['name' => 'Display name', 'resolutions' => []]];
+                self::assertTrue($service->update($config, $service->getConfigurationRevision()));
+                $stored = (new ConfigurationService())->getProcessedConfiguration()['ai'];
+                self::assertSame([$id], $stored['cached_models']);
+                self::assertSame($config['ai']['cached_model_details'], $stored['cached_model_details']);
+            }
+        } finally {
+            PathUtility::$rootPathCache = $oldRoot;
+            if (is_file($file)) {
+                unlink($file);
+            }
+            rmdir($root . '/config');
+            rmdir($root);
+        }
     }
 }

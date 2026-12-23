@@ -20,6 +20,14 @@ final class AdapterHelper
     }
 
     /**
+     * @return array{name?: string}
+     */
+    public static function modelDisplayName(mixed $name): array
+    {
+        return is_string($name) && trim($name) !== '' ? ['name' => mb_substr(trim($name), 0, 200)] : [];
+    }
+
+    /**
      * @param array<string, mixed> $providerConfig
      */
     public static function explicitOutputDir(AiJob $job, array $providerConfig): string

@@ -6,6 +6,7 @@ namespace Photobooth\Ai;
 
 use JsonException;
 
+/** @phpstan-import-type ModelListing from ModelListingProviderInterface */
 final class OpenAiCompatibleAdapter implements AiProviderInterface, ModelListingProviderInterface
 {
     private const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
@@ -227,7 +228,7 @@ final class OpenAiCompatibleAdapter implements AiProviderInterface, ModelListing
 
     /**
      * @param array<string, mixed> $providerConfig
-     * @return array{ok: bool, models: list<string>, message: string}
+     * @return ModelListing
      */
     public function listModels(array $providerConfig): array
     {
@@ -260,6 +261,7 @@ final class OpenAiCompatibleAdapter implements AiProviderInterface, ModelListing
         }
 
         $models = [];
+        $modelDetails = [];
         foreach ($decoded['data'] as $item) {
             if (!is_array($item) || !is_string($item['id'] ?? null)) {
                 continue;
@@ -267,12 +269,18 @@ final class OpenAiCompatibleAdapter implements AiProviderInterface, ModelListing
             $id = trim($item['id']);
             if ($id !== '') {
                 $models[] = $id;
+                $details = AdapterHelper::modelDisplayName($item['display_name'] ?? null)
+                    ?: AdapterHelper::modelDisplayName($item['displayName'] ?? null)
+                    ?: AdapterHelper::modelDisplayName($item['name'] ?? null);
+                if ($details !== []) {
+                    $modelDetails[$id] = $details;
+                }
             }
         }
         $models = array_values(array_unique($models));
         sort($models);
 
-        return ['ok' => true, 'models' => $models, 'message' => sprintf('Loaded %d models.', count($models))];
+        return ['ok' => true, 'models' => $models, 'message' => sprintf('Loaded %d models.', count($models)), 'modelDetails' => $modelDetails];
     }
 
     /**

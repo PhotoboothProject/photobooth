@@ -76,6 +76,48 @@ class GeminiAndDryRunTest extends TestCase
         $this->assertSame('PNGDATA', file_get_contents($result->outputImagePath));
     }
 
+    public function testGeminiModelListKeepsIdsAndClassifiesProviderMetadata(): void
+    {
+        $models = [
+            ['name' => 'models/gemini-nano-banana-2.1', 'displayName' => 'Nano Banana 2.1', 'description' => 'Gemini Nano Banana 2.1.'],
+            ['name' => 'models/gemini-nano-banana-3', 'displayName' => 'Nano Banana 3', 'description' => 'Gemini Nano Banana 3.'],
+            ['name' => 'models/nano-banana-pro-preview', 'displayName' => 'Nano Banana Pro', 'description' => 'Gemini 3 Pro Image Preview'],
+            ['name' => 'models/new-provider-id', 'displayName' => 'Studio+', 'description' => 'Model for image generation and editing.'],
+            ['name' => 'models/chat-pro', 'displayName' => 'Chat Pro', 'description' => 'Generates text from image inputs.'],
+        ];
+        foreach ($models as &$model) {
+            $model['supportedGenerationMethods'] = ['generateContent', 'countTokens', 'batchGenerateContent'];
+        }
+        unset($model);
+        $models[] = ['name' => 'models/opaque-id'];
+        $models[] = ['name' => 'models/vectors', 'supportedGenerationMethods' => ['embedContent']];
+
+        $adapter = new GeminiImageAdapter(
+            static fn (): array => [
+                'status' => 200,
+                'body' => json_encode(['models' => $models], JSON_THROW_ON_ERROR),
+                'error' => null,
+                'timedOut' => false,
+            ],
+            $this->publicGuard(),
+        );
+
+        $list = $adapter->listModels([]);
+        $this->assertTrue($list['ok']);
+        $this->assertSame(
+            ['chat-pro', 'gemini-nano-banana-2.1', 'gemini-nano-banana-3', 'nano-banana-pro-preview', 'new-provider-id', 'opaque-id', 'vectors'],
+            $list['models'],
+        );
+        $this->assertSame([
+            'gemini-nano-banana-2.1' => ['name' => 'Nano Banana 2.1', 'kind' => 'image'],
+            'gemini-nano-banana-3' => ['name' => 'Nano Banana 3', 'kind' => 'image'],
+            'nano-banana-pro-preview' => ['name' => 'Nano Banana Pro', 'kind' => 'image'],
+            'new-provider-id' => ['name' => 'Studio+', 'kind' => 'image'],
+            'chat-pro' => ['name' => 'Chat Pro', 'kind' => 'text'],
+            'vectors' => ['kind' => 'other'],
+        ], $list['modelDetails'] ?? null);
+    }
+
     public function testGeminiBlocksSsrfUrl(): void
     {
         $adapter = new GeminiImageAdapter(

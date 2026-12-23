@@ -427,10 +427,8 @@ if ($action === 'reset') {
             unset($newConfig['textonpicture']['relative_position']);
         }
         $newConfig['textoncollage']['layout_text_positions'] = ThemeService::mergeCollageTextPositions($config['textoncollage']['layout_text_positions'], $captionSettings);
-        foreach (['cached_models', 'cached_models_provider', 'cached_models_base_url'] as $aiCacheKey) {
-            if (!array_key_exists($aiCacheKey, $newConfig['ai'] ?? []) && isset($config['ai'][$aiCacheKey])) {
-                $newConfig['ai'][$aiCacheKey] = $config['ai'][$aiCacheKey];
-            }
+        foreach (['cached_models', 'cached_model_details', 'cached_models_provider', 'cached_models_base_url'] as $aiCacheKey) {
+            $newConfig['ai'][$aiCacheKey] = $config['ai'][$aiCacheKey];
         }
         if (!\Photobooth\Configuration\Section\AiConfiguration::isAutoApplySelectionValid(is_array($newConfig['ai'] ?? null) ? $newConfig['ai'] : [])) {
             http_response_code(422);
