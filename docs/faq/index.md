@@ -360,61 +360,60 @@ and enter/adjust the @chromium-browser entries as followed (adjust the value _19
 
 ## How does the connection to the FTP server work?
 
-Pictures (and their thumbnails) can be uploaded to a remote server via FTP or SFTP. Uploads run in the background, so a slow connection does not block the photobooth.
+Photobooth shows the local photo as soon as it's ready and uploads the photo and thumbnail over FTP or SFTP in the background. The kiosk checks for queued work at startup and every 30 seconds while it stays open. A server on the local network works without internet access.
 
 **Connection**
 
--   `type` FTP or SFTP
--   `host` the host name or IP address of the server (e.g. `ftp.example.com`), without protocol and path
--   `port` the port of the server (usually 21 for FTP and 22 for SFTP)
--   `username` the username of the user authorized to interact with the server
--   `password` the password of the user
+-   Set `type` to FTP or SFTP.
+-   Enter the server name or IP address in `host`, without a protocol or path. For example, enter `ftp.example.com`.
+-   Set the server's `port`. The usual ports are 21 for FTP and 22 for SFTP.
+-   Enter the server account's `username` and `password`.
 
-The _Test connection_ button verifies login with the current form values and previews the configured folder and an example QR link. Upload permission for that folder is checked when files are sent.
+Use _Test connection_ to check the login with the values in the form and preview the destination folder and an example QR link. Photobooth checks write access to that folder when it uploads a file.
 
 **Where the files are stored**
 
--   `title` the title of the event. It is shown on the gallery webpage and replaces the `%title%` placeholder below
--   `path` the full path of the remote folder, starting from the root of the FTP account, e.g. `www.example.com/photobooth/%title%`
+-   Set `title` to the event name you want shown on the gallery page.
+-   Set `path` to the destination relative to the root of your FTP account, for example `www.example.com/photobooth/%title%`.
 
-The path is relative to the account root. The only placeholder is `%title%`, which is replaced by the title in lowercase with dashes (`My Event` becomes `my-event`): change the title for every event to get a separate folder per event. Pictures are uploaded to `<path>/images`, thumbnails to `<path>/thumbs`. Missing folders are created.
+The path accepts one placeholder, `%title%`. Use it to get a folder per event. For example, Photobooth turns `My Event` into `my-event`. It creates missing folders and puts photos in `<path>/images` and thumbnails in `<path>/thumbs`.
 
-Photobooth queues processed photos and thumbnails for this destination. The kiosk displays the local result immediately and checks for queued work on startup and every 30 seconds while open. FTP/SFTP also works on a local network without Internet access.
+When **Keep original images in tmp folder** is on, Photobooth also uploads the original captures from `data/tmp/` to `originals/`, including each shot in a collage. The gallery and photo QR links use the processed images.
 
-When **Keep original images in tmp folder** is enabled, Photobooth also queues the unchanged captures from `data/tmp/` in the remote `originals/` folder, including the individual shots of a collage. The gallery and photo QR links still use the processed photos.
-
-After a connection failure, the automatic retry delay starts at 30 seconds and doubles after each failed connection, up to the configured maximum. A successful remote operation resets the delay. The delay applies to the destination, so additional captures and kiosk tabs share the same pause.
+After a connection failure, Photobooth waits 30 seconds before trying again. The delay doubles after each failed connection up to the configured maximum. A successful remote operation resets the delay. New captures and other kiosk tabs share the same pause for that destination.
 
 -   `retry_automatic` is enabled by default. Turn it off to hold queued work after a connection failure until you retry it manually.
 -   `retry_max_delay_minutes` caps the automatic delay. The default is 15 minutes and the allowed range is 1 to 60 minutes.
 
-**Admin → Debug → Remote storage queue** shows when the next connection attempt is due or whether the queue is waiting for an operator. **Retry all** overrides the pause and requeues failed files and gallery setup jobs. The retry icon in each row runs that job again, including completed jobs still shown in the table. File errors have up to three attempts. Connection failures leave those attempts available.
+In **Admin → Debug → Remote storage queue**, you can see when the next attempt is due or whether the queue is waiting for a manual retry. **Retry all** resumes pending jobs and requeues failed ones, including gallery setup. To rerun a single job, click the retry icon in its row. This also works for completed jobs still in the table. The row shows `retry` as soon as you click and then updates with the queue status. File errors have up to three attempts. Connection failures leave those attempts available.
 
-If the host, account, or upload path changes, restore the original settings to process the old jobs. The queue remembers where files were sent after finished uploads disappear from the debug panel, so a later deletion still goes to the correct destination. Chroma captures hidden by `keying.show_all` stay local.
+If you change the host, account, or upload path, restore the old settings to run jobs for that destination. Photobooth keeps the destination after an upload drops off the debug list, so it can still delete the remote copy later. Chroma captures hidden by `keying.show_all` stay local.
 
 **QR code**
 
--   `url` is the address of the remote folder, e.g. `https://example.com/photobooth/%title%`. It can be a local network address reachable by the device scanning the QR code. The image becomes available there after the upload. Leave this field empty to link to Photobooth.
--   `qr_link` what is appended to `url` to build the link of a single photo, `%file%` is replaced by the filename:
-    -   `/images/%file%` (default) links the image file directly
-    -   `/?photo=%file%` opens the photo inside the gallery webpage. For an existing gallery, update its remote `index.php` to a template that supports this link before switching formats.
-    -   empty links to the gallery
+-   Set `url` to the remote folder's web address, for example `https://example.com/photobooth/%title%`. A local network address works if guests can reach it from their phones. Leave `url` empty to use the standard Photobooth QR setting.
+-   Set `qr_link` to the part that goes after `url`. Photobooth replaces `%file%` with the filename.
+    -   `/images/%file%` is the default and opens the image file once it has uploaded.
+    -   `/?photo=%file%` opens the photo in the gallery. If you already host a gallery, update its remote `index.php` to a template that supports this link before changing the format.
+    -   Leave `qr_link` empty to open the gallery without selecting a photo.
+
+When remote storage is enabled and you set `url`, the result QR shows an upload status icon for queued photos. Guests can scan before the upload finishes. With the direct image link, they may need to reload the page once the photo is available. For `/?photo=%file%` links, the bundled gallery sends `Cache-Control: no-store` while the requested photo is missing. Videos and their generated GIFs, collages, and frames use the standard QR target in `qr[url]`.
 
 With the examples above and the title `My Event`, a picture is uploaded to `/www.example.com/photobooth/my-event/images/<file>` and its QR code points to `https://example.com/photobooth/my-event/images/<file>`.
 
 **Online gallery**
 
-You can upload a php file to the remote folder to create an online gallery which is updated with every new picture (and collage) taken:
+Photobooth can put a PHP gallery in the remote folder. New photos and collages appear there as they upload.
 
--   `create_webpage` to enable this functionality
--   `template_location` the location of the index.php file uploaded as gallery (use your own file for a custom gallery)
--   `template_config_location` optionally points to a PHP file that returns an array of overrides for the generated gallery configuration. The default location is `private/template/config.inc.php`.
+-   Turn on `create_webpage` to set up the gallery.
+-   Set `template_location` to the PHP file to upload as the gallery's index.php. You can use your own template.
+-   To override the generated gallery settings, set `template_config_location` to a PHP file that returns an array. The default is `private/template/config.inc.php`.
 
-Deleting a photo or collage from the local gallery cancels its pending uploads. With `delete` enabled, Photobooth queues cleanup for photos that may already have reached remote storage. The admin media reset immediately clears the entire remote storage queue, including retry state. Existing remote copies are kept. A transfer that has already started may finish without adding work back to the queue.
+Deleting a photo or collage from the local gallery cancels its pending uploads. Turn on `delete` to have Photobooth also queue removal of any remote copies. Resetting media in the admin panel clears the whole queue and its retry state immediately and keeps any remote copies. A transfer that's already running can finish. It won't reappear in the queue.
 
 **Upgrading from an older version**
 
-Legacy settings are migrated automatically when loading the configuration. Explicit new settings take precedence:
+Photobooth migrates the old settings when it loads the configuration. If you already set a new option, Photobooth keeps that value.
 
 | Old setting                            | New setting                                                         |
 | -------------------------------------- | ------------------------------------------------------------------- |
@@ -518,6 +517,7 @@ You can now use the URL with which you can access your remote server from the in
 - Touch-friendly viewer page: `view.php?image=<filename>` shows the photo/video with a large download button.
 - Direct file download (no UI): `api/download.php?image=<filename>`.
 - Set the QR target in the admin config under `qr[url]`; a good default is `view.php?image=` so guests open the viewer after scanning.
+- To share photos from an FTP/SFTP upload, set the remote folder's web address in the FTP settings. See [How does the connection to the FTP server work?](#how-does-the-connection-to-the-ftp-server-work) for the remote QR options.
 - Network reminder: guests must reach the URL in the QR. Either put them on the same Wi-Fi/LAN as the Photobooth (no internet needed) or point the QR to a public endpoint that serves the image.
 
 ## How to use the image randomizer
