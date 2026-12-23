@@ -10,11 +10,16 @@ jobs:
   synchronize-with-crowdin:
     runs-on: ubuntu-latest
     if: github.repository == 'PhotoboothProject/photobooth'
+    permissions:
+      contents: write
+      pull-requests: write
 
     steps:
 
     - name: Checkout
       uses: actions/checkout@v7
+      with:
+        ref: dev
 
     - name: crowdin action
       uses: crowdin/github-action@v3.6.1

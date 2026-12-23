@@ -6,44 +6,54 @@ on:
       - dev
     paths:
       - 'docs/**'
-      - 'assets/**'
       - 'mkdocs_remote.yml'
+      - '.github/workflows/build-faq.yml'
   workflow_dispatch:
 
-permissions:
-  contents: write
+concurrency:
+  group: build-faq-${{ github.ref }}
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          ref: dev
           fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: '3.x'
-      - name: Install MkDocs and pre-commit
-        run: pip install mkdocs pre-commit
-      - name: Build docs into faq
-        run: mkdocs build --config-file mkdocs_remote.yml --site-dir faq
-      - name: Run pre-commit
+      - name: Install MkDocs
+        run: pip install mkdocs
+      - name: Build and publish FAQ
         run: |
-          pre-commit run --all-files || true
-      - name: Commit built FAQ
-        id: commit
-        run: |
-          if git status --porcelain faq | grep -q .; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add faq
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2; do
+            base=$(git rev-parse HEAD)
+            SOURCE_DATE_EPOCH=$(git log -1 --format=%ct -- docs mkdocs_remote.yml)
+            export SOURCE_DATE_EPOCH
+            mkdocs build --config-file mkdocs_remote.yml --site-dir faq
+            git add --all -- faq
+            if git diff --cached --quiet -- faq; then
+              exit 0
+            fi
             git commit -m "chore: build FAQ site [skip ci]"
-            echo "created=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "created=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Push changes to dev
-        if: steps.commit.outputs.created == 'true'
-        run: git push origin dev
+            if git push origin HEAD:dev; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              exit 1
+            fi
+            git fetch origin dev
+            if [ "$(git rev-parse FETCH_HEAD)" = "$base" ]; then
+              exit 1
+            fi
+            git switch --detach FETCH_HEAD
+          done
