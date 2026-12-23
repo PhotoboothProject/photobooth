@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>PhotoSwipe delete-next regression check</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../../node_modules/photoswipe/dist/photoswipe.css" />
+    <div id="gallery">
+        <div id="galimages">
+            <a
+                href="../../resources/img/demo/seal-station-norddeich-01.jpg"
+                data-pswp-width="1200"
+                data-pswp-height="800"
+            >
+                <img src="../../resources/img/demo/seal-station-norddeich-01.jpg" alt="01" />
+            </a>
+            <a
+                href="../../resources/img/demo/seal-station-norddeich-02.jpg"
+                data-pswp-width="1200"
+                data-pswp-height="800"
+            >
+                <img src="../../resources/img/demo/seal-station-norddeich-02.jpg" alt="02" />
+            </a>
+            <a
+                href="../../resources/img/demo/seal-station-norddeich-03.jpg"
+                data-pswp-width="1200"
+                data-pswp-height="800"
+            >
+                <img src="../../resources/img/demo/seal-station-norddeich-03.jpg" alt="03" />
+            </a>
+            <a
+                href="../../resources/img/demo/seal-station-norddeich-04.jpg"
+                data-pswp-width="1200"
+                data-pswp-height="800"
+            >
+                <img src="../../resources/img/demo/seal-station-norddeich-04.jpg" alt="04" />
+            </a>
+        </div>
+    </div>
+    <pre id="result">Running…</pre>
+    <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
+    <script src="../../node_modules/photoswipe/dist/umd/photoswipe.umd.min.js"></script>
+    <script src="../../node_modules/photoswipe/dist/umd/photoswipe-lightbox.umd.min.js"></script>
+    <script>
+        const config = {
+            gallery: { pictureTime: 0, allow_delete: true, use_slideshow: false },
+            pswp: {
+                imageClickAction: 'close',
+                bgClickAction: 'close',
+                tapAction: 'toggleControls',
+                doubleTapAction: 'zoom',
+                bgOpacity: 0.9,
+                loop: false,
+                pinchToClose: true,
+                closeOnVerticalDrag: true,
+                clickToCloseNonZoomable: true,
+                counterEl: true,
+                zoomEl: true,
+                caption: false
+            },
+            delete: { no_request: true },
+            ui: { notification_timeout: 0 },
+            icons: { delete: 'fa fa-trash', close: 'fa fa-close', zoom: 'fa fa-search' },
+            mail: { enabled: false },
+            print: { from_gallery: false },
+            keying: { enabled: false },
+            qr: { enabled: false },
+            download: { enabled: false },
+            no_request: false
+        };
+        const environment = { publicFolders: { api: '../../api' } };
+        const deleteRequests = [];
+        let pendingDelete = null;
+        let reloadCount = 0;
+        const photoBooth = {
+            deleteImage(filename, callback) {
+                deleteRequests.push(filename);
+                pendingDelete = { filename, callback };
+            }
+        };
+        const photoboothTools = {
+            modal: { close() {} },
+            getTranslation: (key) => key,
+            confirm: async () => true,
+            reloadPage: () => reloadCount++,
+            console: { log() {}, logDev() {} }
+        };
+        const rotaryController = { focusSet() {} };
+        const remoteBuzzerClient = { inProgress() {} };
+    </script>
+    <script src="../../assets/js/photoswipe.js"></script>
+    <script>
+        $(async function () {
+            const result = document.getElementById('result');
+            const gallery = document.getElementById('galimages');
+            const filename = (src) => src.split('/').pop().split('?')[0];
+            const currentFilename = (viewer) => filename(viewer.currSlide.data.src);
+            const waitFor = async (condition, reason) => {
+                const deadline = performance.now() + 5000;
+                while (!condition()) {
+                    if (performance.now() > deadline) {
+                        throw new Error(reason);
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 25));
+                }
+            };
+            const deleteCurrent = async (success, deletedImages = null) => {
+                document.querySelector('.pswp__button--delete').click();
+                await waitFor(() => pendingDelete !== null, 'Delete request was not sent');
+                const request = pendingDelete;
+                pendingDelete = null;
+                const deleted = deletedImages || (success ? [request.filename] : []);
+                request.callback({
+                    success,
+                    file: request.filename,
+                    deletedImages: deleted,
+                    files: { [request.filename]: { success: deleted.includes(request.filename) } }
+                });
+            };
+            const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+            try {
+                initPhotoSwipeFromDOM('#galimages');
+                gallery.children[1].click();
+                await waitFor(
+                    () => globalGalleryHandle && globalGalleryHandle.pswp && globalGalleryHandle.pswp.currSlide,
+                    'PhotoSwipe did not open on the middle image'
+                );
+                const viewer = globalGalleryHandle.pswp;
+                await waitFor(
+                    () => currentFilename(viewer) === 'seal-station-norddeich-02.jpg',
+                    'Wrong starting image'
+                );
+
+                await deleteCurrent(false);
+                await settle();
+                if (
+                    currentFilename(viewer) !== 'seal-station-norddeich-02.jpg' ||
+                    gallery.children.length !== 4 ||
+                    reloadCount !== 0
+                ) {
+                    throw new Error('Failed delete must retain the current image and gallery tile without reload');
+                }
+
+                await deleteCurrent(false, ['seal-station-norddeich-02.jpg']);
+                await waitFor(
+                    () => currentFilename(viewer) === 'seal-station-norddeich-03.jpg',
+                    'Partial delete with a removed JPEG did not advance to the next available image'
+                );
+                await settle();
+                if (
+                    globalGalleryHandle.pswp !== viewer ||
+                    !document.querySelector('.pswp') ||
+                    gallery.children.length !== 3 ||
+                    Array.from(gallery.children).some(
+                        (tile) => filename(tile.href) === 'seal-station-norddeich-02.jpg'
+                    ) ||
+                    reloadCount !== 0
+                ) {
+                    throw new Error('Partial delete must keep the viewer open and remove only the deleted tile');
+                }
+                viewer.next();
+                await waitFor(
+                    () => currentFilename(viewer) === 'seal-station-norddeich-04.jpg',
+                    'Next navigation did not skip the deleted image'
+                );
+
+                await deleteCurrent(true);
+                await waitFor(
+                    () => currentFilename(viewer) === 'seal-station-norddeich-03.jpg',
+                    'Deleting the last image did not fall back to the previous available image'
+                );
+                await settle();
+                if (gallery.children.length !== 2 || reloadCount !== 0) {
+                    throw new Error('Last-item deletion must keep the viewer open without reloading');
+                }
+
+                await deleteCurrent(true);
+                await waitFor(
+                    () => currentFilename(viewer) === 'seal-station-norddeich-01.jpg',
+                    'Deleting the last remaining non-first image did not select the remaining image'
+                );
+                await deleteCurrent(true);
+                await waitFor(
+                    () => !document.querySelector('.pswp'),
+                    'Deleting the final image did not close PhotoSwipe'
+                );
+                await settle();
+                if (gallery.querySelector('a') || !gallery.querySelector('h1') || reloadCount !== 0) {
+                    throw new Error('Empty gallery should show its empty state without reloading');
+                }
+                if (
+                    deleteRequests.join(',') !==
+                    [
+                        'seal-station-norddeich-02.jpg',
+                        'seal-station-norddeich-02.jpg',
+                        'seal-station-norddeich-04.jpg',
+                        'seal-station-norddeich-03.jpg',
+                        'seal-station-norddeich-01.jpg'
+                    ].join(',')
+                ) {
+                    throw new Error('Delete requests did not match the selected images');
+                }
+
+                result.textContent = 'PASS: PhotoSwipe delete keeps navigation on available images';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            }
+        });
+    </script>
+</html>

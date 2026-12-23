@@ -1536,9 +1536,9 @@ const photoBooth = (function () {
         }
     };
 
-    api.deleteImage = function (imageName, cb) {
-        const errorMsg =
-            photoboothTools.getTranslation('error') + '</br>' + photoboothTools.getTranslation('auto_reload');
+    api.deleteImage = function (imageName, cb, { stayOnPage = false } = {}) {
+        const reloadMsg = stayOnPage ? '' : '</br>' + photoboothTools.getTranslation('auto_reload');
+        const errorMsg = photoboothTools.getTranslation('error') + reloadMsg;
         $.ajax({
             url: environment.publicFolders.api + '/deletePhoto.php',
             method: 'POST',
@@ -1548,12 +1548,7 @@ const photoBooth = (function () {
             },
             success: (data) => {
                 if (data.success) {
-                    const msg =
-                        data.file +
-                        ' ' +
-                        photoboothTools.getTranslation('deleted_successfully') +
-                        '</br>' +
-                        photoboothTools.getTranslation('auto_reload');
+                    const msg = data.file + ' ' + photoboothTools.getTranslation('deleted_successfully') + reloadMsg;
                     photoboothTools.console.log('Deleted ' + data.file);
                     photoboothTools.overlay.showSuccess(msg);
                 } else {
@@ -1567,7 +1562,12 @@ const photoBooth = (function () {
             error: (jqXHR, textStatus) => {
                 photoboothTools.console.log('Error while deleting image: ', textStatus);
                 photoboothTools.overlay.showError(errorMsg);
-                setTimeout(() => photoboothTools.reloadPage(), notificationTimeout);
+                if (stayOnPage) {
+                    setTimeout(() => photoboothTools.overlay.close(), notificationTimeout);
+                    cb({ success: false });
+                } else {
+                    setTimeout(() => photoboothTools.reloadPage(), notificationTimeout);
+                }
             }
         });
     };
