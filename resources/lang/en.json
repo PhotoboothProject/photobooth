@@ -49,6 +49,8 @@
   "ai:col_name": "Name",
   "ai:col_order": "Order",
   "ai:col_preview": "Preview",
+  "ai:col_results": "Results",
+  "ai:col_results_hint": "Photos and collages currently saved in the gallery with this style.",
   "ai:col_slug": "Slug",
   "ai:confirm_delete_theme": "Delete this AI style?",
   "ai:error_import_invalid_json": "Invalid JSON file.",

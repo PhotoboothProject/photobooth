@@ -124,4 +124,56 @@ final class GalleryPublisherTest extends TestCase
         $dataDir = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, (string) $prop->getValue($store));
         self::assertStringEndsWith('private' . DIRECTORY_SEPARATOR . 'ai', $dataDir);
     }
+
+    public function testCountResultsBySlugCountsOnlyPublishedJpegFiles(): void
+    {
+        $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ai_gallery_' . bin2hex(random_bytes(6));
+        self::assertTrue(mkdir($directory, 0700));
+
+        $files = [
+            'photo_ai_theme-a.jpg',
+            'photo_ai_theme-a.JPEG',
+            'photo_ai_theme-b.JpG',
+            'photo_ai_source_ai_theme-a.jpeg',
+            'collage-2_ai_theme-c.jpg',
+            'photo-theme-a.jpg',
+            '_ai_theme-a.jpg',
+            'photo_ai_.jpg',
+            'photo_ai_Theme-a.jpg',
+            'photo_ai_theme-a.jpg.tmp',
+            'photo_ai_theme-a.png',
+        ];
+        $nestedDirectory = $directory . DIRECTORY_SEPARATOR . 'subfolder';
+        $namedDirectory = $directory . DIRECTORY_SEPARATOR . 'folder_ai_theme-d.jpg';
+        $nestedFile = $nestedDirectory . DIRECTORY_SEPARATOR . 'nested_ai_theme-e.jpg';
+
+        try {
+            foreach ($files as $filename) {
+                self::assertNotFalse(file_put_contents($directory . DIRECTORY_SEPARATOR . $filename, 'fixture'));
+            }
+            self::assertTrue(mkdir($nestedDirectory, 0700));
+            self::assertNotFalse(file_put_contents($nestedFile, 'fixture'));
+            self::assertTrue(mkdir($namedDirectory, 0700));
+
+            $counts = GalleryPublisher::countResultsBySlug($directory);
+            ksort($counts);
+
+            self::assertSame(['theme-a' => 3, 'theme-b' => 1, 'theme-c' => 1], $counts);
+        } finally {
+            foreach ($files as $filename) {
+                @unlink($directory . DIRECTORY_SEPARATOR . $filename);
+            }
+            @unlink($nestedFile);
+            @rmdir($nestedDirectory);
+            @rmdir($namedDirectory);
+            @rmdir($directory);
+        }
+    }
+
+    public function testCountResultsBySlugReturnsEmptyForMissingDirectory(): void
+    {
+        $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ai_gallery_missing_' . bin2hex(random_bytes(6));
+
+        self::assertSame([], GalleryPublisher::countResultsBySlug($directory));
+    }
 }

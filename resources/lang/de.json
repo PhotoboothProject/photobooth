@@ -49,6 +49,8 @@
   "ai:col_name": "Name",
   "ai:col_order": "Reihenfolge",
   "ai:col_preview": "Vorschau",
+  "ai:col_results": "Ergebnisse",
+  "ai:col_results_hint": "Fotos und Collagen mit diesem Stil, die aktuell in der Galerie gespeichert sind.",
   "ai:col_slug": "Slug",
   "ai:confirm_delete_theme": "Diesen KI-Stil löschen?",
   "ai:error_import_invalid_json": "Ungültige JSON-Datei.",

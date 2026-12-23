@@ -10,6 +10,7 @@ use Photobooth\Ai\AiJob;
 use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\AiSchema;
 use Photobooth\Ai\AutoThemeService;
+use Photobooth\Ai\GalleryPublisher;
 use Photobooth\Ai\ImageNormalizer;
 use Photobooth\Ai\PromptExpander;
 use Photobooth\Enum\FolderEnum;
@@ -349,6 +350,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 $themes = $configStore->themes();
+$resultCounts = GalleryPublisher::countResultsBySlug(FolderEnum::IMAGES->absolute());
 
 $csrfToken = (string) ($_SESSION['csrf'] ?? '');
 $adminApiUrl = PathUtility::getPublicPath('api/ai/admin.php');
@@ -479,6 +481,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                             <th class="py-2 pr-3 w-16"><?= aiAdminEscape($t('ai:col_preview')) ?></th>
                                             <th class="py-2 pr-3"><?= aiAdminEscape($t('ai:col_name')) ?></th>
                                             <th class="py-2 pr-3"><?= aiAdminEscape($t('ai:col_slug')) ?></th>
+                                            <th class="py-2 pr-3 text-right" scope="col" title="<?= aiAdminEscape($t('ai:col_results_hint')) ?>"><?= aiAdminEscape($t('ai:col_results')) ?></th>
                                             <th class="py-2 pr-3 text-right"><?= aiAdminEscape($t('ai:col_actions')) ?></th>
                                         </tr>
                                     </thead>
@@ -572,6 +575,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                     <?php endif; ?>
                                                 </td>
                                                 <td class="py-3 pr-3 text-xs text-gray-600"><?= aiAdminEscape($tSlug) ?></td>
+                                                <td class="py-3 pr-3 text-right tabular-nums"><?= $resultCounts[$tSlug] ?? 0 ?></td>
                                                 <td class="py-3 pr-3 text-right whitespace-nowrap space-x-1">
                                                     <button
                                                         type="button"
