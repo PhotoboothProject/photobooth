@@ -188,7 +188,7 @@ final class AutoThemeService
             $theme['autoError'] = '';
             $this->store->saveTheme($theme, true);
 
-            $gen = $this->promptGenerator->generate($config, '');
+            $gen = $this->promptGenerator->generate($config);
             if (!$gen['ok'] || empty($gen['prompt'])) {
                 $msg = (string) ($gen['message'] ?? 'Prompt generation failed.');
                 $theme['autoStatus'] = 'error';

@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../lib/boot.php';
 
 use Photobooth\Ai\AiRuntime;
+use Photobooth\Ai\AiSchema;
 use Photobooth\Ai\ModelListingProviderInterface;
 use Photobooth\Ai\PromptGenerator;
 use Photobooth\Service\ConfigurationService;
@@ -105,8 +106,20 @@ if ($action === 'list_models') {
 }
 
 if ($action === 'generate_theme_prompt') {
-    $topic = trim((string) ($input['topic'] ?? ''));
-    $result = (new PromptGenerator())->generate($config, $topic);
+    $topic = $input['topic'] ?? null;
+    if (!is_string($topic) || !mb_check_encoding($topic, 'UTF-8') || trim($topic) === '' || mb_strlen(trim($topic)) > AiSchema::NAME_MAX) {
+        aiAdminRespond(400, ['ok' => false, 'message' => 'Enter a theme name of up to ' . AiSchema::NAME_MAX . ' characters.']);
+    }
+    $input += ['prompt' => '', 'negativePrompt' => ''];
+    $prompt = $input['prompt'];
+    $negativePrompt = $input['negativePrompt'];
+    if (!is_string($prompt) || !mb_check_encoding($prompt, 'UTF-8') || mb_strlen($prompt) > AiSchema::PROMPT_MAX) {
+        aiAdminRespond(400, ['ok' => false, 'message' => 'Enter a prompt of up to ' . AiSchema::PROMPT_MAX . ' characters.']);
+    }
+    if (!is_string($negativePrompt) || !mb_check_encoding($negativePrompt, 'UTF-8') || mb_strlen($negativePrompt) > AiSchema::NEGATIVE_PROMPT_MAX) {
+        aiAdminRespond(400, ['ok' => false, 'message' => 'Enter a negative prompt of up to ' . AiSchema::NEGATIVE_PROMPT_MAX . ' characters.']);
+    }
+    $result = (new PromptGenerator())->generate($config, trim($topic), $prompt, $negativePrompt);
     aiAdminRespond(200, $result);
 }
 

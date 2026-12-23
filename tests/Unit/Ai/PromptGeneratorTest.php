@@ -6,6 +6,7 @@ namespace Photobooth\Tests\Unit\Ai;
 
 use Photobooth\Ai\ApiKey;
 use Photobooth\Ai\PromptGenerator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PromptGeneratorTest extends TestCase
@@ -72,7 +73,10 @@ final class PromptGeneratorTest extends TestCase
         $decodedBody = json_decode($seen['body'], true);
         $this->assertIsArray($decodedBody);
         $sentText = (string) ($decodedBody['contents'][0]['parts'][0]['text'] ?? '');
-        $this->assertStringContainsString('Lina’s', $sentText);
+        $this->assertStringContainsString('Event text: Lina’s Party', $sentText);
+        $this->assertStringContainsString('Event icon symbol: fa-birthday-cake', $sentText);
+        $this->assertStringContainsString('Start screen title: Lina’s', $sentText);
+        $this->assertStringContainsString('Start screen subtitle: 18th Birthday', $sentText);
         $this->assertStringNotContainsString('&rsquo;', $sentText);
     }
 
@@ -185,5 +189,116 @@ final class PromptGeneratorTest extends TestCase
         $this->assertTrue($res2['ok']);
         $this->assertSame('https://proxy.example.com/v1/chat/completions', $seenUrls[0]);
         $this->assertSame('https://proxy.example.com/v1/chat/completions', $seenUrls[1]);
+    }
+
+    /**
+     * @param array<string, mixed> $providerResult
+     * @param array<string, mixed> $expected
+     */
+    #[DataProvider('editorPromptCases')]
+    public function testEditorReviewsTheDraftUsingOnlyTheThemeName(string $prompt, string $negativePrompt, array $providerResult, array $expected): void
+    {
+        $submitted = '';
+        $generator = new PromptGenerator(
+            static function (string $method, string $url, array $headers, array|string|null $body) use (&$submitted, $providerResult): array {
+                self::assertIsString($body);
+                $submitted = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['messages'][0]['content'];
+
+                return [
+                    'status' => 200,
+                    'body' => json_encode([
+                        'choices' => [['message' => ['content' => json_encode($providerResult, JSON_THROW_ON_ERROR)]]],
+                    ], JSON_THROW_ON_ERROR),
+                    'error' => null,
+                    'timedOut' => false,
+                ];
+            },
+            static fn (): ?string => null,
+        );
+
+        $result = $generator->generate([
+            'ai' => ['provider' => 'openai', 'api_key' => 'k', 'text_model' => 'editor-model'],
+            'event' => ['textLeft' => 'Unrelated Bunny Festival', 'symbol' => 'event-festival-icon'],
+            'start_screen' => ['title' => 'Unrelated Easter Welcome', 'subtitle' => 'Easter subtitles'],
+        ], 'Polar Aurora', $prompt, $negativePrompt);
+
+        foreach (['Unrelated Bunny Festival', 'event-festival-icon', 'Unrelated Easter Welcome', 'Easter subtitles'] as $unrelated) {
+            $this->assertStringNotContainsString($unrelated, $submitted);
+        }
+        $this->assertSame(1, preg_match('/^\{".*\}$/m', $submitted, $data));
+        $this->assertSame(
+            ['name' => 'Polar Aurora', 'prompt' => $prompt, 'negativePrompt' => $negativePrompt],
+            json_decode($data[0] ?? '', true, flags: JSON_THROW_ON_ERROR),
+        );
+        foreach ($expected as $key => $value) {
+            $this->assertSame($value, $result[$key] ?? null);
+        }
+        if ($expected['keptExisting'] ?? false) {
+            $this->assertSame($expected, $result);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, array<string, mixed>, array<string, mixed>}>
+     */
+    public static function editorPromptCases(): iterable
+    {
+        $prompt = 'Keep the original subjects with copper lanterns under an aurora.';
+        $negativePrompt = 'extra people, duplicates, harsh lighting';
+
+        yield 'new prompt' => [
+            '',
+            '',
+            ['keepExisting' => false, 'prompt' => $prompt, 'negativePrompt' => $negativePrompt],
+            ['ok' => true, 'prompt' => $prompt, 'negativePrompt' => $negativePrompt],
+        ];
+        yield 'keep both' => [
+            " {$prompt}\n",
+            " {$negativePrompt}\n",
+            ['keepExisting' => true],
+            ['ok' => true, 'keptExisting' => true, 'model' => 'editor-model'],
+        ];
+        yield 'improve only positive' => [
+            'Copper lanterns',
+            " {$negativePrompt}\n",
+            ['keepExisting' => false, 'prompt' => $prompt, 'negativePrompt' => null],
+            ['ok' => true, 'prompt' => $prompt, 'negativePrompt' => " {$negativePrompt}\n"],
+        ];
+        yield 'improve only negative' => [
+            " {$prompt}\n",
+            'blurry',
+            ['keepExisting' => false, 'prompt' => null, 'negativePrompt' => $negativePrompt],
+            ['ok' => true, 'prompt' => " {$prompt}\n", 'negativePrompt' => $negativePrompt],
+        ];
+        yield 'generate positive with an existing negative' => [
+            '',
+            " {$negativePrompt}\n",
+            ['keepExisting' => false, 'prompt' => $prompt, 'negativePrompt' => null],
+            ['ok' => true, 'prompt' => $prompt, 'negativePrompt' => " {$negativePrompt}\n"],
+        ];
+        yield 'reject keep without positive' => [
+            '',
+            $negativePrompt,
+            ['keepExisting' => true],
+            ['ok' => false],
+        ];
+        yield 'reject keep without negative' => [
+            $prompt,
+            '',
+            ['keepExisting' => true],
+            ['ok' => false],
+        ];
+        yield 'reject retaining a blank field' => [
+            'Copper lanterns',
+            '',
+            ['keepExisting' => false, 'prompt' => $prompt, 'negativePrompt' => null],
+            ['ok' => false],
+        ];
+        yield 'reject an oversized replacement' => [
+            $prompt,
+            $negativePrompt,
+            ['keepExisting' => false, 'prompt' => str_repeat('A', 1499) . '{a|b}', 'negativePrompt' => null],
+            ['ok' => false],
+        ];
     }
 }

@@ -89,6 +89,7 @@
     const previewImage = document.getElementById('theme-preview-image');
     const modalFeedback = document.getElementById('ai-modal-feedback');
     const generatePromptBtn = document.getElementById('ai-generate-prompt-btn');
+    let themeEditorSession = 0;
 
     function setModalFeedback(message, kind) {
         if (!modalFeedback) {
@@ -110,39 +111,53 @@
         }
     }
 
-    if (generatePromptBtn) {
+    if (generatePromptBtn && nameInput && promptInput && negativeInput) {
         generatePromptBtn.addEventListener('click', async () => {
+            const topic = nameInput.value.trim();
+            if (!topic) {
+                setModalFeedback(root.dataset.msgPromptNameRequired, 'error');
+                nameInput.focus();
+                return;
+            }
+
+            const session = themeEditorSession;
+            const prompt = promptInput.value;
+            const negativePrompt = negativeInput.value;
             const icon = generatePromptBtn.querySelector('i');
             const origIconClass = icon ? icon.className : '';
             generatePromptBtn.disabled = true;
             if (icon) {
                 icon.className = 'fa fa-spinner fa-spin';
             }
-            setModalFeedback('Generiere Prompt aus Event- und Startseiten-Texten…', 'info');
+            setModalFeedback(root.dataset.msgPromptWorking, 'info');
             try {
-                const topic = nameInput ? nameInput.value.trim() : '';
-                const res = await postAdminAction('generate_theme_prompt', { topic });
-                if (res && res.ok && res.prompt) {
-                    if (promptInput) {
+                const res = await postAdminAction('generate_theme_prompt', { topic, prompt, negativePrompt });
+                if (session !== themeEditorSession) {
+                    return;
+                }
+                if (nameInput.value.trim() !== topic || promptInput.value !== prompt || negativeInput.value !== negativePrompt) {
+                    setModalFeedback(root.dataset.msgPromptDraftChanged, 'info');
+                    return;
+                }
+                if (res?.ok && res.keptExisting) {
+                    setModalFeedback(root.dataset.msgPromptKept, 'ok');
+                } else if (res?.ok && res.prompt) {
+                    if (res.prompt !== prompt) {
                         promptInput.value = String(res.prompt);
                         promptInput.dispatchEvent(new Event('input'));
                     }
-                    if (negativeInput && typeof res.negativePrompt === 'string') {
+                    if (typeof res.negativePrompt === 'string' && res.negativePrompt !== negativePrompt) {
                         negativeInput.value = res.negativePrompt;
                         negativeInput.dispatchEvent(new Event('input'));
                     }
-                    if (nameInput && nameInput.value.trim() === '' && res.name) {
-                        nameInput.value = String(res.name);
-                        if (slugInput && slugInput.value.trim() === '' && res.slug) {
-                            slugInput.value = String(res.slug);
-                        }
-                    }
-                    setModalFeedback('Prompt generiert' + (res.model ? ' (' + res.model + ')' : '') + '.', 'ok');
+                    setModalFeedback(root.dataset.msgPromptReady, 'ok');
                 } else {
-                    setModalFeedback((res && res.message) ? String(res.message) : 'Prompt-Generierung fehlgeschlagen.', 'error');
+                    setModalFeedback(res?.message || root.dataset.msgPromptError, 'error');
                 }
             } catch {
-                setModalFeedback('Prompt-Generierung fehlgeschlagen (Netzwerkfehler).', 'error');
+                if (session === themeEditorSession) {
+                    setModalFeedback(root.dataset.msgPromptError, 'error');
+                }
             } finally {
                 generatePromptBtn.disabled = false;
                 if (icon) {
@@ -156,6 +171,7 @@
         if (!modal) {
             return;
         }
+        themeEditorSession++;
         const isReadOnly = Boolean(readOnly);
         const isEdit = Boolean(theme && theme.id);
         if (modalTitle) {
@@ -219,6 +235,7 @@
 
     function closeThemeModal() {
         if (modal) {
+            themeEditorSession++;
             modal.classList.add('hidden');
         }
     }

@@ -405,6 +405,12 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                 data-msg-reorder-saved="<?= aiAdminEscape($t('ai:reorder_saved')) ?>"
                 data-msg-reorder-error="<?= aiAdminEscape($t('ai:error_reorder_failed')) ?>"
                 data-msg-generating="<?= aiAdminEscape($t('ai:status_running')) ?>"
+                data-msg-prompt-draft-changed="<?= aiAdminEscape($t('ai:prompt_draft_changed')) ?>"
+                data-msg-prompt-error="<?= aiAdminEscape($t('ai:prompt_error')) ?>"
+                data-msg-prompt-kept="<?= aiAdminEscape($t('ai:prompt_kept')) ?>"
+                data-msg-prompt-name-required="<?= aiAdminEscape($t('ai:prompt_name_required')) ?>"
+                data-msg-prompt-ready="<?= aiAdminEscape($t('ai:prompt_ready')) ?>"
+                data-msg-prompt-working="<?= aiAdminEscape($t('ai:prompt_working')) ?>"
                 data-heading-new="<?= aiAdminEscape($t('ai:theme_new_heading')) ?>"
                 data-heading-edit="<?= aiAdminEscape($t('ai:theme_edit_heading')) ?>"
             >
@@ -701,7 +707,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                         <button
                             type="button"
                             id="ai-generate-prompt-btn"
-                            title="Erzeugt Prompt &amp; Negativ-Prompt aus Event- und Startseiten-Texten"
+                            title="<?= aiAdminEscape($t('ai:prompt_generate_hint')) ?>"
                             class="<?= $isReadOnlyTheme ? 'hidden ' : '' ?>px-2.5 py-1 rounded border border-brand-1 text-brand-1 text-xs font-medium hover:bg-brand-1 hover:text-white transition cursor-pointer inline-flex items-center gap-1.5"
                         >
                             <i class="fa fa-wand-magic-sparkles" aria-hidden="true"></i>
