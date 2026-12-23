@@ -48,7 +48,7 @@ Use the Admin Panel → General → Screensaver and follow [Screensaver function
 
 ## How do I set up AI Themes?
 
-Use the Admin Panel → AI and the Theme Prompt Manager (`admin/ai/`), and follow [AI Themes](ai-themes.md) for provider setup (including OpenRouter and selfhosted ComfyUI), model caching, collage handling, privacy notes, and troubleshooting.
+Go to **Admin → AI** to get started. The [AI Themes guide](ai-themes.md) compares all seven providers and explains how to set up and test a theme.
 
 ---
 
