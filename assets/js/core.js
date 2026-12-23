@@ -34,6 +34,7 @@ const photoBooth = (function () {
             ONCE: 'once'
         };
 
+    const pendingGalleryImages = new Map();
     const api = {},
         startPage = $('.stage[data-stage="start"]'),
         loader = $('.stage[data-stage="loader"]'),
@@ -1327,18 +1328,51 @@ const photoBooth = (function () {
                 api.showQrCode(filename);
             });
 
+        let deletePending = false;
         resultPage
             .find('.deletebtn')
             .off('click')
             .on('click', async (ev) => {
                 ev.preventDefault();
+                if (deletePending || api.resultDeletePending) {
+                    return;
+                }
+                deletePending = true;
 
                 const really = config.delete.no_request
                     ? true
                     : await photoboothTools.confirm(
                           filename + ' ' + photoboothTools.getTranslation('really_delete_image')
                       );
-                if (really) {
+                if (!really || api.filename !== filename || resultPage.attr('data-img') !== filename) {
+                    deletePending = false;
+                    buttonDelete.trigger('blur');
+                    return;
+                }
+                if (options.onDeleted) {
+                    api.resultDeletePending = true;
+                    api.resetTimeOut();
+                    api.deleteImage(
+                        filename,
+                        (data) => {
+                            deletePending = false;
+                            api.resultDeletePending = false;
+                            if (data.success) {
+                                pendingGalleryImages.delete(filename);
+                                const href = new URL(
+                                    environment.publicFolders.images + '/' + filename,
+                                    document.baseURI
+                                ).href;
+                                galimages
+                                    .children('a')
+                                    .filter((_, tile) => tile.href === href)
+                                    .remove();
+                                options.onDeleted();
+                            }
+                        },
+                        { stayOnResult: true }
+                    );
+                } else {
                     files.forEach(function (file, index, array) {
                         photoboothTools.console.logDev('Index:', index);
                         photoboothTools.console.logDev('Array:', array);
@@ -1349,15 +1383,14 @@ const photoBooth = (function () {
                     setTimeout(function () {
                         photoboothTools.reloadPage();
                     }, notificationTimeout);
-                } else {
-                    buttonDelete.trigger('blur');
                 }
             });
 
         const isVideo = photoboothTools.isVideoFile(filename);
+        const cacheQuery = options.cacheKey ? '&v=' + encodeURIComponent(options.cacheKey) : '';
         const imageUrl = isVideo
             ? environment.publicFolders.api + '/qrcode.php?filename=' + filename
-            : environment.publicFolders.images + '/' + filename + '?filter=' + imgFilter;
+            : environment.publicFolders.images + '/' + filename + '?filter=' + imgFilter + cacheQuery;
 
         const preloadImage = new Image();
         preloadImage.onload = () => {
@@ -1368,6 +1401,7 @@ const photoBooth = (function () {
             resultPage.css({
                 '--stage-background-image': `url(${imageUrl})`
             });
+            api.resultFiles = files;
             resultPage.attr('data-img', filename);
             resultPage.attr('data-style', api.photoStyle || '');
             resultPage.addClass('stage--active');
@@ -1407,7 +1441,7 @@ const photoBooth = (function () {
             }
 
             if (!isVideo) {
-                api.addImage(filename, preloadImage);
+                api.addImage(filename, preloadImage, options.cacheKey);
             }
         };
 
@@ -1434,20 +1468,32 @@ const photoBooth = (function () {
         api.screensaver.resetTimer();
     };
 
-    api.addImage = function (imageName, loadedImage) {
+    api.addImage = function (imageName, loadedImage, cacheKey) {
         if (!config.gallery.enabled) {
             return;
         }
         const imageUrl = environment.publicFolders.images + '/' + imageName;
         const useThumb = config.gallery.use_thumb;
-        const thumbUrl = useThumb ? environment.publicFolders.thumbs + '/' + imageName : imageUrl;
+        const version = cacheKey ? '?v=' + encodeURIComponent(cacheKey) : '';
+        const thumbUrl = useThumb ? environment.publicFolders.thumbs + '/' + imageName + version : imageUrl;
+        const load = Symbol();
+        pendingGalleryImages.set(imageName, load);
 
         if (loadedImage) {
             loadThumbnail(loadedImage);
         } else {
             const image = new Image();
             image.addEventListener('load', () => loadThumbnail(image), { once: true });
+            image.addEventListener('error', finishLoad, { once: true });
             image.src = imageUrl;
+        }
+
+        function finishLoad() {
+            if (pendingGalleryImages.get(imageName) !== load) {
+                return false;
+            }
+            pendingGalleryImages.delete(imageName);
+            return true;
         }
 
         function loadThumbnail(image) {
@@ -1458,10 +1504,14 @@ const photoBooth = (function () {
 
             const thumbnail = new Image();
             thumbnail.addEventListener('load', () => appendGalleryImage(image, thumbnail), { once: true });
+            thumbnail.addEventListener('error', finishLoad, { once: true });
             thumbnail.src = thumbUrl;
         }
 
         function appendGalleryImage(image, thumbnail) {
+            if (!finishLoad()) {
+                return;
+            }
             let bigSizeW = image.width;
             let bigSizeH = image.height;
             const bigSize = bigSizeW + 'x' + bigSizeH;
@@ -1497,6 +1547,9 @@ const photoBooth = (function () {
             linkElement.attr('data-pswp-width', bigSizeW);
             linkElement.attr('data-pswp-height', bigSizeH);
             linkElement.attr('href', imageUrl);
+            if (version) {
+                linkElement.attr('data-pswp-src', imageUrl + version);
+            }
             linkElement.attr('data-med', thumbUrl);
             linkElement.attr('data-med-size', thumbnail.width + 'x' + thumbnail.height);
 
@@ -1547,9 +1600,9 @@ const photoBooth = (function () {
         }
     };
 
-    api.deleteImage = function (imageName, cb) {
-        const errorMsg =
-            photoboothTools.getTranslation('error') + '</br>' + photoboothTools.getTranslation('auto_reload');
+    api.deleteImage = function (imageName, cb, { stayOnResult = false } = {}) {
+        const reloadMsg = stayOnResult ? '' : '</br>' + photoboothTools.getTranslation('auto_reload');
+        const errorMsg = photoboothTools.getTranslation('error') + reloadMsg;
         $.ajax({
             url: environment.publicFolders.api + '/deletePhoto.php',
             method: 'POST',
@@ -1559,12 +1612,7 @@ const photoBooth = (function () {
             },
             success: (data) => {
                 if (data.success) {
-                    const msg =
-                        data.file +
-                        ' ' +
-                        photoboothTools.getTranslation('deleted_successfully') +
-                        '</br>' +
-                        photoboothTools.getTranslation('auto_reload');
+                    const msg = data.file + ' ' + photoboothTools.getTranslation('deleted_successfully') + reloadMsg;
                     photoboothTools.console.log('Deleted ' + data.file);
                     photoboothTools.overlay.showSuccess(msg);
                 } else {
@@ -1578,7 +1626,12 @@ const photoBooth = (function () {
             error: (jqXHR, textStatus) => {
                 photoboothTools.console.log('Error while deleting image: ', textStatus);
                 photoboothTools.overlay.showError(errorMsg);
-                setTimeout(() => photoboothTools.reloadPage(), notificationTimeout);
+                if (stayOnResult) {
+                    setTimeout(() => photoboothTools.overlay.close(), notificationTimeout);
+                    cb({ success: false });
+                } else {
+                    setTimeout(() => photoboothTools.reloadPage(), notificationTimeout);
+                }
             }
         });
     };

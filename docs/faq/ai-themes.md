@@ -36,5 +36,6 @@ These are USD estimates for 100 photo edits. The landscape examples use roughly 
 - In the theme editor, enter a style name and click **Generate prompt with AI** to create or review both prompts. The editor sends the style name and both prompt fields. The system Auto-Theme uses event and start screen text.
 - Collages process each photo separately. Preview generations also use the provider and count toward event usage.
 - Hosted providers receive the photos they process. ComfyUI runs on your own server. While AI Themes are enabled, Photobooth retains unframed originals so guests can retry or apply another theme.
+- Deleting an AI result on the result screen brings back the original. Guests can then generate a fresh version with the same theme or delete the original separately.
 - Set **Max jobs per event** in **Admin -> AI** to limit usage. `0` means unlimited.
 - If model loading shows no options, save the provider and its key/Base URL first, then click **Load models** again. Check the provider, model ID, and billing or account limits if a preview fails.

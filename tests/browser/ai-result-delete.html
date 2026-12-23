@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>AI result deletion regression check</title>
+    <div class="stage" data-stage="start"></div>
+    <div class="stage" data-stage="loader">
+        <div class="stage-message"></div>
+        <div class="buttonbar"></div>
+    </div>
+    <section class="stage stage--result" data-stage="result">
+        <button type="button" class="deletebtn" data-command="deletebtn">Delete</button>
+        <button type="button" data-ai-open-picker>AI themes</button>
+        <button type="button" class="is-hidden" data-ai-keep-original>Keep original</button>
+        <div data-ai-theme-bar data-label-queued="Queued" data-label-running="Running" data-label-error="AI failed">
+            <p data-ai-status class="is-hidden"></p>
+        </div>
+    </section>
+    <div data-ai-theme-picker class="is-hidden"><div data-ai-sidenav-list></div></div>
+    <div id="filternav" class="sidenav"></div>
+    <div id="gallery"><div class="gallery__inner"></div></div>
+    <div id="galimages"></div>
+    <video id="preview--video"></video>
+    <video id="preview--ipcam"></video>
+    <canvas id="video--sensor"></canvas>
+    <div id="previewframe--picture"></div>
+    <div id="previewframe--collage"></div>
+    <div id="video-background"></div>
+    <div id="videoAnimation"></div>
+    <video id="resultVideo"></video>
+    <div id="resultVideoQR"></div>
+    <pre id="result">Running…</pre>
+    <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
+    <script>
+        const config = {
+            preview: { asBackground: false, mode: 'none', bsm: false, camTakesPic: false },
+            commands: {},
+            picture: { time_to_live: 0, retry_timeout: 0, max_multi: 1 },
+            collage: { continuous_time: 0, layout: 'fixture', limit: 1, enabled: false },
+            custom: {},
+            video: {},
+            ui: { notification_timeout: 60000 },
+            screensaver: { enabled: false, mode: 'gallery', timeout_minutes: 0, switch_seconds: 60 },
+            filters: { defaults: 'plain', enabled: false },
+            get_request: {},
+            icons: { spinner: 'spinner', delete: 'delete', refresh: 'refresh' },
+            print: { auto: false, max_multi: 1 },
+            qr: { enabled: false, result: 'hidden' },
+            gallery: { enabled: true, use_thumb: true, newest_first: true, picture_width: 800, picture_height: 600 },
+            delete: { no_request: true },
+            dev: { loglevel: 0, reload_on_error: false },
+            selfie_mode: false,
+            sound: { enabled: false, countdown_enabled: false }
+        };
+        const environment = {
+            publicFolders: {
+                api: '../../api',
+                images: '../../resources/img/demo',
+                thumbs: '../../resources/img/demo/thumbnails'
+            }
+        };
+        const csrf = { key: 'csrf', token: 'fixture' };
+        const deleteRequests = [];
+        const delayedVariantThumbnails = [];
+        let pendingDelete = null;
+        let reloadCount = 0;
+        let holdNextVariantThumbnail = false;
+        const photoboothTools = {
+            console: { log() {}, logDev() {} },
+            overlay: {
+                showSuccess() {},
+                showError() {},
+                showWaiting() {},
+                close() {}
+            },
+            modal: { close() {} },
+            getTranslation: (key) => key,
+            confirm: async () => true,
+            reloadPage: () => reloadCount++,
+            isVideoFile: () => false,
+            ajaxWithCsrf: () => $.Deferred().resolve({}).promise()
+        };
+        const rotaryController = { focusSet() {} };
+        const remoteBuzzerClient = { inProgress() {} };
+        function initRemoteBuzzerFromDOM() {}
+        function initPhotoSwipeFromDOM() {}
+        function createScreensaver() {
+            return { resetTimer() {}, hide() {}, show() {} };
+        }
+
+        const nativeImageSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+        Object.defineProperty(HTMLImageElement.prototype, 'src', {
+            configurable: true,
+            get() {
+                return nativeImageSrc.get.call(this);
+            },
+            set(value) {
+                const src = String(value);
+                const thumbnails = '/resources/img/demo/thumbnails/';
+                if (src.includes(thumbnails)) {
+                    if (holdNextVariantThumbnail && src.includes('seal-station-norddeich-02.jpg')) {
+                        holdNextVariantThumbnail = false;
+                        delayedVariantThumbnails.push(this);
+                        return;
+                    }
+                    nativeImageSrc.set.call(this, src.replace('/thumbnails/', '/'));
+                    return;
+                }
+                nativeImageSrc.set.call(this, value);
+            }
+        });
+
+        $.ajax = (request) => {
+            if (!request.url.endsWith('/deletePhoto.php')) {
+                throw new Error('Unexpected Ajax request: ' + request.url);
+            }
+            deleteRequests.push(request.data.file);
+            pendingDelete = request;
+        };
+
+        window.fetch = async (url, options = {}) => {
+            if (url.endsWith('/csrf.php')) {
+                return Response.json({ token: 'fixture' });
+            }
+            if (url.endsWith('/ai/themes.php')) {
+                return Response.json({ ok: true, themes: [{ id: 'fixture-theme', name: 'Fixture theme' }] });
+            }
+            if (url.endsWith('/ai/transform.php')) {
+                const request = JSON.parse(options.body);
+                const jobNumber = window.transformRequests.push(request);
+                return Response.json({
+                    ok: true,
+                    job: {
+                        jobId: 'fixture-job-' + jobNumber,
+                        status: 'completed',
+                        outputFile: 'seal-station-norddeich-02.jpg'
+                    }
+                });
+            }
+            throw new Error('Unexpected fetch: ' + url);
+        };
+        window.transformRequests = [];
+    </script>
+    <script src="../../assets/js/core.js"></script>
+    <script src="../../assets/js/ai-themes.js"></script>
+    <script>
+        $(async function () {
+            const original = 'seal-station-norddeich-01.jpg';
+            const variant = 'seal-station-norddeich-02.jpg';
+            const result = document.getElementById('result');
+            const stage = document.querySelector('[data-stage="result"]');
+            const deleteButton = stage.querySelector('.deletebtn');
+
+            const waitFor = async (condition, reason) => {
+                const deadline = performance.now() + 5000;
+                while (!condition()) {
+                    if (performance.now() > deadline) {
+                        throw new Error(reason);
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 25));
+                }
+            };
+            const respondToDelete = (success) => {
+                const request = pendingDelete;
+                if (!request) {
+                    throw new Error('No delete request is pending');
+                }
+                pendingDelete = null;
+                if (success) {
+                    request.success({ success: true, file: request.data.file });
+                } else {
+                    request.error({}, 'error');
+                }
+            };
+            const releaseVariantThumbnail = () => {
+                const image = delayedVariantThumbnails.shift();
+                if (!image) {
+                    throw new Error('No delayed variant thumbnail is pending');
+                }
+                nativeImageSrc.set.call(image, environment.publicFolders.images + '/' + variant);
+                return image;
+            };
+            const showVariant = async (jobNumber) => {
+                stage.querySelector('[data-ai-open-picker]').click();
+                await waitFor(
+                    () => window.transformRequests.length === jobNumber && stage.getAttribute('data-img') === variant,
+                    'AI theme did not render variant for job ' + jobNumber
+                );
+            };
+
+            try {
+                await waitFor(() => typeof photoBooth !== 'undefined', 'Core script did not load');
+                photoBooth.photoStyle = 'photo';
+                photoBooth.renderPic(original, [original], { skipAutoPrint: true, skipPostCommand: true });
+                await waitFor(() => stage.getAttribute('data-img') === original, 'Original photo did not render');
+                const originalHref = new URL(environment.publicFolders.images + '/' + original, document.baseURI).href;
+                await waitFor(
+                    () =>
+                        Array.from(document.querySelectorAll('#galimages a')).some(
+                            (tile) => tile.href === originalHref
+                        ),
+                    'Original gallery tile did not render'
+                );
+                await waitFor(() => document.querySelector('[data-ai-theme-bar]'), 'AI theme bar did not initialize');
+
+                holdNextVariantThumbnail = true;
+                await showVariant(1);
+                await waitFor(() => delayedVariantThumbnails.length === 1, 'Variant thumbnail was not delayed');
+                if (photoBooth.filename !== variant) {
+                    throw new Error('The AI variant did not become the current result');
+                }
+
+                deleteButton.click();
+                await waitFor(() => pendingDelete !== null, 'Failed-delete request was not sent');
+                if (pendingDelete.data.file !== variant) {
+                    throw new Error('Failed delete should target only the AI variant');
+                }
+                deleteButton.click();
+                stage.querySelector('[data-ai-keep-original]').click();
+                if (
+                    deleteRequests.length !== 1 ||
+                    stage.getAttribute('data-img') !== variant ||
+                    photoBooth.filename !== variant ||
+                    window.transformRequests.length !== 1
+                ) {
+                    throw new Error('A pending delete must block duplicate deletes and keep-original changes');
+                }
+                respondToDelete(false);
+                await waitFor(() => !pendingDelete && photoboothTools.overlay, 'Failed-delete callback did not finish');
+                if (
+                    stage.getAttribute('data-img') !== variant ||
+                    photoBooth.filename !== variant ||
+                    reloadCount !== 0
+                ) {
+                    throw new Error('Failed delete must keep the AI variant visible without reloading');
+                }
+
+                deleteButton.click();
+                await waitFor(() => pendingDelete !== null, 'Retry-delete request was not sent');
+                if (pendingDelete.data.file !== variant) {
+                    throw new Error('Successful retry should still target only the AI variant');
+                }
+                respondToDelete(true);
+                await waitFor(
+                    () => stage.getAttribute('data-img') === original && photoBooth.filename === original,
+                    'Successful AI variant deletion did not restore the original photo'
+                );
+                const staleThumbnail = releaseVariantThumbnail();
+                await waitFor(
+                    () => staleThumbnail.complete && staleThumbnail.naturalWidth > 0,
+                    'Delayed variant thumbnail did not finish loading'
+                );
+                const variantHref = new URL(environment.publicFolders.images + '/' + variant, document.baseURI).href;
+                if (Array.from(document.querySelectorAll('#galimages a')).some((tile) => tile.href === variantHref)) {
+                    throw new Error('A delayed thumbnail recreated the deleted AI variant tile');
+                }
+                if (deleteRequests.length !== 2 || deleteRequests.some((file) => file !== variant)) {
+                    throw new Error('Variant deletion should send only the AI variant filename');
+                }
+
+                await showVariant(2);
+                if (window.transformRequests.length !== 2) {
+                    throw new Error('The same theme did not start a second transform after deletion');
+                }
+                if (!stage.style.getPropertyValue('--stage-background-image').includes('v=fixture-job-2')) {
+                    throw new Error('The repeated AI result did not use its new job cache key');
+                }
+                await waitFor(
+                    () =>
+                        Array.from(document.querySelectorAll('#galimages a')).some((tile) => tile.href === variantHref),
+                    'Regenerated variant gallery tile did not render'
+                );
+                const regeneratedTile = Array.from(document.querySelectorAll('#galimages a')).find(
+                    (tile) => tile.href === variantHref
+                );
+                const fullSizeSource = new URL(regeneratedTile.dataset.pswpSrc, document.baseURI);
+                if (
+                    new URL(regeneratedTile.href).search ||
+                    fullSizeSource.pathname !== new URL(variantHref).pathname ||
+                    fullSizeSource.searchParams.get('v') !== 'fixture-job-2'
+                ) {
+                    throw new Error('Regenerated gallery tile must keep its canonical href and use the new cache key');
+                }
+
+                deleteButton.click();
+                await waitFor(() => pendingDelete !== null, 'Original-photo delete request was not sent');
+                if (pendingDelete.data.file !== variant) {
+                    throw new Error('The active AI result should be targeted before restoring the original');
+                }
+                respondToDelete(true);
+                await waitFor(() => stage.getAttribute('data-img') === original, 'Second variant was not restored');
+                deleteButton.click();
+                await waitFor(
+                    () => deleteRequests.length === 4,
+                    'Ordinary delete did not separately send the restored original photo'
+                );
+                if (deleteRequests[2] !== variant || deleteRequests[3] !== original) {
+                    throw new Error('Variant and restored original deletes were not separate requests');
+                }
+                respondToDelete(true);
+                if (reloadCount !== 0) {
+                    throw new Error('Ordinary-delete reload ran before the filename assertion completed');
+                }
+
+                result.textContent = 'PASS: AI delete pending, failure, restore, retry, and separate original delete';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            }
+        });
+    </script>
+</html>

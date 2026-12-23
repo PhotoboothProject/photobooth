@@ -46,24 +46,32 @@ class FileDelete
      */
     public function deleteFiles(): void
     {
-        foreach ($this->paths as $path) {
+        $archivePath = $this->archiveTempFiles ? FolderEnum::TEMP->absolute() : null;
+        $paths = $this->paths;
+        if ($archivePath !== null && in_array($archivePath, $paths, true)) {
+            $paths = [$archivePath, ...array_diff($paths, [$archivePath])];
+        }
+
+        foreach ($paths as $path) {
             $file = $path . DIRECTORY_SEPARATOR . $this->file;
+            $archive = $path === $archivePath;
+            if ($archive ? !is_file($file) : !is_readable($file)) {
+                $this->unavailableFiles[] = $file;
+                continue;
+            }
+
             try {
-                if (is_readable($file)) {
-                    if ($path === FolderEnum::TEMP->absolute() && $this->archiveTempFiles) {
-                        FileUtility::moveToDeleted($file);
-                        continue;
-                    }
-                    if (!unlink($file)) {
-                        $this->success = false;
-                        $this->failedFiles[] = $file;
-                    }
-                } else {
-                    $this->unavailableFiles[] = $file;
-                }
+                $removed = $archive ? FileUtility::moveToDeleted($file) : unlink($file);
             } catch (\Exception $e) {
+                $removed = false;
+            }
+
+            if (!$removed) {
                 $this->success = false;
                 $this->failedFiles[] = $file;
+                if ($archive) {
+                    return;
+                }
             }
         }
     }

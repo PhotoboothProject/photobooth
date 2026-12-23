@@ -29,6 +29,7 @@
     let navCloseBtn = null;
 
     let currentOriginal = '';
+    let currentOriginalFiles = [];
     let currentStyle = '';
     let enablePicture = true;
     let enableCollage = false;
@@ -252,11 +253,35 @@
             return;
         }
         if (typeof photoBooth !== 'undefined' && typeof photoBooth.renderPic === 'function') {
-            photoBooth.renderPic(filename, [filename], {
+            const original = currentOriginal;
+            const fromAi = knownOutputs.has(filename);
+            const files = filename === original && currentOriginalFiles.length > 0 ? currentOriginalFiles : [filename];
+            photoBooth.renderPic(filename, files, {
                 skipAutoPrint: renderOptions.allowAutoPrint ? false : true,
                 skipPostCommand: true,
-                fromAi: Boolean(renderOptions.fromAi)
+                fromAi,
+                cacheKey: renderOptions.cacheKey,
+                onDeleted: fromAi ? () => handleDeletedResult(original, filename) : undefined
             });
+        }
+    }
+
+    function handleDeletedResult(original, filename) {
+        knownOutputs.delete(filename);
+        const cached = cacheByOriginal.get(original);
+        if (cached) {
+            for (const [themeId, output] of cached) {
+                if (output.filename === filename) {
+                    cached.delete(themeId);
+                }
+            }
+        }
+        if (
+            currentOriginal === original &&
+            photoBooth.filename === filename &&
+            stageEl.getAttribute('data-img') === filename
+        ) {
+            handleKeepOriginal();
         }
     }
 
@@ -507,12 +532,12 @@
             return;
         }
         knownOutputs.add(outputFile);
-        getCacheForOriginal(originalFile).set(themeId, outputFile);
+        getCacheForOriginal(originalFile).set(themeId, { filename: outputFile, cacheKey: job.jobId });
         activeThemeId = themeId;
         updateActiveCardHighlight();
         renderResultPic(outputFile, {
             allowAutoPrint: Boolean(autoTriggered) && job.status === 'completed',
-            fromAi: true
+            cacheKey: job.jobId
         });
         if (job.status === 'fallback') {
             setStatus(getLabel('fallback', ''), false);
@@ -522,9 +547,13 @@
         updateKeepButton();
     }
 
+    function isResultDeletePending() {
+        return typeof photoBooth !== 'undefined' && photoBooth.resultDeletePending;
+    }
+
     async function selectTheme(themeId, options = {}) {
         const autoTriggered = Boolean(options && options.autoTriggered);
-        if (!currentOriginal) {
+        if (!currentOriginal || isResultDeletePending()) {
             return;
         }
         const originalFile = currentOriginal;
@@ -536,7 +565,7 @@
             activeThemeId = themeId;
             updateActiveCardHighlight();
             setStatus('', false);
-            renderResultPic(cachedOutput);
+            renderResultPic(cachedOutput.filename, { cacheKey: cachedOutput.cacheKey });
             updateKeepButton();
             return;
         }
@@ -664,6 +693,7 @@
         const style = stageEl.getAttribute('data-style') || '';
         if (!imgName) {
             currentOriginal = '';
+            currentOriginalFiles = [];
             currentStyle = '';
             activeThemeId = null;
             cancelActiveJob({ restoreStage: false });
@@ -678,6 +708,7 @@
         if (!isStyleAllowed(style)) {
             cancelActiveJob();
             currentOriginal = imgName;
+            currentOriginalFiles = (typeof photoBooth !== 'undefined' && photoBooth.resultFiles) || [];
             currentStyle = style;
             activeThemeId = null;
             setPickerOpen(false);
@@ -703,6 +734,7 @@
         if (imgName !== currentOriginal || style !== currentStyle) {
             cancelActiveJob();
             currentOriginal = imgName;
+            currentOriginalFiles = (typeof photoBooth !== 'undefined' && photoBooth.resultFiles) || [];
             currentStyle = style;
             activeThemeId = null;
             setPickerOpen(false);
@@ -718,7 +750,7 @@
     }
 
     async function handleTogglePicker() {
-        if (!pickerEl) {
+        if (!pickerEl || isResultDeletePending()) {
             return;
         }
         const willOpen = pickerEl.classList.contains('is-hidden');
@@ -730,6 +762,9 @@
         if (!Array.isArray(themesCache)) {
             setStatus(getLabel('loading', ''), false);
             const themes = await fetchThemes();
+            if (isResultDeletePending()) {
+                return;
+            }
             setStatus('', false);
             if (themes.length === 1 && themes[0] && themes[0].id) {
                 setPickerOpen(false);
@@ -763,6 +798,9 @@
     }
 
     function handleKeepOriginal() {
+        if (isResultDeletePending()) {
+            return;
+        }
         cancelActiveJob();
         activeThemeId = null;
         setPickerOpen(false);

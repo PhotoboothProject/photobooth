@@ -85,6 +85,7 @@ foreach ($filesToDelete as $fileName) {
     $logData['files'][$fileName] = $singleLogData;
     if (!$singleLogData['success']) {
         $logData['success'] = false;
+        continue;
     }
 
     if ($config['database']['enabled']) {
