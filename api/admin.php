@@ -447,6 +447,7 @@ if ($action === 'reset') {
             exit;
         }
         try {
+            $configurationService->load();
             \Photobooth\Ai\AiRuntime::autoThemeService()->triggerIfNeeded($configurationService->getConfiguration());
         } catch (\Throwable $exception) {
             // Never block saving admin settings if background auto-theme trigger fails.
