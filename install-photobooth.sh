@@ -93,7 +93,7 @@ EXTRA_PACKAGES=(
 # go2rtc
 # Skip upstream 1.9.9+: exec handler rewrite breaks gphoto2 camera release (Device is busy, AlexxIT/go2rtc#2910)
 DEFAULT_GO2RTC_VERSION="1.9.8"
-GO2RTC_VERSIONS=("1.11.0-photobooth" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
+GO2RTC_VERSIONS=("1.11.1-photobooth" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
 GO2RTC_UPDATE_ONLY=false
 GO2RTC_EXTRA_PACKAGES=(
     "ffmpeg"
