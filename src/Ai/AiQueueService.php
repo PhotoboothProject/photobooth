@@ -93,7 +93,7 @@ final class AiQueueService
                 }
             }
             $sourcePath = $this->resolveSource($sourceFile);
-            if ($sourcePath === null) {
+            if ($sourcePath === null || ($sourceStyle === 'collage' && $this->resolveCollageSources($sourceFile, $collageLayout) === [])) {
                 return $this->reject($clientRequestId, $themeId, 'INVALID_SOURCE');
             }
             if (!$this->reserveUsage()) {
@@ -204,11 +204,12 @@ final class AiQueueService
                 ($this->sleeper)(250_000);
             }
 
-            $isCollage = ($state['sourceStyle'] ?? 'photo') === 'collage';
-            $collageSources = $isCollage
-                ? $this->resolveCollageSources((string) $state['sourceFile'])
-                : [];
-            if ($collageSources !== []) {
+            if (($state['sourceStyle'] ?? 'photo') === 'collage') {
+                $collageSources = $this->resolveCollageSources((string) $state['sourceFile'], $state['collageLayout'] ?? null);
+                if ($collageSources === []) {
+                    return $this->finish($state, 'failed', 'INVALID_SOURCE');
+                }
+
                 return $this->processCollage($state, $theme, $chain, $collageSources);
             }
 
@@ -417,12 +418,17 @@ final class AiQueueService
      *
      * @return list<string>
      */
-    private function resolveCollageSources(string $sourceFile): array
+    private function resolveCollageSources(string $sourceFile, ?string $collageLayout): array
     {
+        $settings = GalleryPublisher::collageSettings($collageLayout);
+        if ($settings === null) {
+            return [];
+        }
+        $limit = $settings['limit'];
         $base = pathinfo($sourceFile, PATHINFO_FILENAME);
         $ext = pathinfo($sourceFile, PATHINFO_EXTENSION) ?: 'jpg';
         $paths = [];
-        for ($i = 0; $i < 8; $i++) {
+        for ($i = 0; $i <= $limit; $i++) {
             $resolved = $this->resolveSource($base . '-' . $i . '.' . $ext);
             if ($resolved === null) {
                 break;
@@ -430,7 +436,7 @@ final class AiQueueService
             $paths[] = $resolved;
         }
 
-        return count($paths) >= 2 ? $paths : [];
+        return count($paths) === $limit ? $paths : [];
     }
 
     /**

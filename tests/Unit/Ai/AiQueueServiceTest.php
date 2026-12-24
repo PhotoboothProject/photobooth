@@ -365,6 +365,26 @@ class AiQueueServiceTest extends TestCase
         $this->assertSame([], glob($this->dir . '/data/images/*.jpg'));
     }
 
+    public function testMismatchedCollageFramesAreRejectedBeforeReservationAndRecheckedByWorker(): void
+    {
+        $this->addFrames();
+        $service = $this->service();
+        $extraFrame = $this->dir . '/data/tmp/a-3.jpg';
+        copy($this->dir . '/data/tmp/a.jpg', $extraFrame);
+        $rejected = $service->enqueue('o1', 'western', 'a.jpg', 'extra', false, 'collage', 'three');
+        $this->assertSame('INVALID_SOURCE', $rejected['errorCode']);
+        $this->assertSame(0, AiRuntime::usage()['eventCount']);
+        unlink($extraFrame);
+
+        $job = $service->enqueue('o1', 'western', 'a.jpg', 'missing', false, 'collage', 'three');
+        unlink($this->dir . '/data/tmp/a-2.jpg');
+        $result = $service->process($job['jobId']);
+        $this->assertIsArray($result);
+        $this->assertSame('failed', $result['status']);
+        $this->assertSame('INVALID_SOURCE', $result['errorCode']);
+        $this->assertSame(0, $result['attempts']);
+    }
+
     public function testCollageUsesSelectedThreeShotLayoutAndPublishesRawFrames(): void
     {
         $this->addFrames();

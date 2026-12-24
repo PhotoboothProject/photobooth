@@ -284,6 +284,21 @@ final class GalleryPublisher
         }
     }
 
+    /** @return array<string, mixed>|null */
+    public static function collageSettings(?string $collageLayout): ?array
+    {
+        $collage = ConfigurationService::getInstance()->getConfiguration()['collage'];
+        $collage['layout'] = $collageLayout ?? $collage['layout'];
+        if (Collage::readLayout($collage['layout'], $collage['orientation'])[1] === null) {
+            return null;
+        }
+        $limits = Collage::calculateLimit($collage);
+        $collage['limit'] = $limits['limit'];
+        $collage['placeholder'] = $limits['placeholderEnabled'];
+
+        return $collage;
+    }
+
     /**
      * Assembles transformed single collage photos from in-memory bytes directly into a GdImage.
      *
@@ -292,13 +307,8 @@ final class GalleryPublisher
     public static function assembleCollageFromBytes(array $rawImages, bool $applyFrame, ?string $collageLayout = null): ?GdImage
     {
         $config = ConfigurationService::getInstance()->getConfiguration();
-        if ($collageLayout !== null) {
-            $config['collage']['layout'] = $collageLayout;
-            $limits = Collage::calculateLimit($config['collage']);
-            $config['collage']['limit'] = $limits['limit'];
-            $config['collage']['placeholder'] = $limits['placeholderEnabled'];
-        }
-        if (count($rawImages) !== (int) $config['collage']['limit']) {
+        $config['collage'] = self::collageSettings($collageLayout);
+        if ($config['collage'] === null || count($rawImages) !== $config['collage']['limit']) {
             return null;
         }
         if (!$applyFrame) {
@@ -323,7 +333,13 @@ final class GalleryPublisher
         // Disable flip/rotation so AI frames are placed as returned by the provider.
         $collageConfig->pictureFlip = 'off';
         $collageConfig->pictureRotation = 0;
-        $rendered = Collage::renderCollagePreview($config, $images, null, $collageConfig, compositeText: true);
+        try {
+            $rendered = Collage::renderCollagePreview($config, $images, null, $collageConfig, compositeText: true);
+        } catch (\Throwable $e) {
+            LoggerService::getInstance()->getLogger('main')->warning('AI collage rendering failed.', ['error' => $e->getMessage()]);
+
+            return null;
+        }
 
         return $rendered !== false ? $rendered[0] : null;
     }
