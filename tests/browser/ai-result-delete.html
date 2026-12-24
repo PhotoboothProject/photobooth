@@ -24,6 +24,9 @@
         <div data-ai-sidenav-list></div>
         <p data-privacy>Photos are sent to an external AI service.</p>
     </div>
+    <div id="collageSelectorModal" class="hidden">
+        <button type="button" class="collageSelector__option" data-layout="2026" data-limit="3">2026</button>
+    </div>
     <div id="filternav" class="sidenav"></div>
     <div id="gallery"><div class="gallery__inner"></div></div>
     <div id="galimages"></div>
@@ -39,11 +42,26 @@
     <pre id="result">Running…</pre>
     <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
     <script>
+        const autoStatus = new URLSearchParams(location.search).get('auto');
+        const prints = [];
+        if (autoStatus) {
+            Object.assign(document.querySelector('[data-ai-theme-bar]').dataset, {
+                autoApply: '1',
+                autoThemeId: 'fixture-theme',
+                enableCollage: '1'
+            });
+        }
         const config = {
             preview: { asBackground: false, mode: 'none', bsm: false, camTakesPic: false },
             commands: {},
             picture: { time_to_live: 0, retry_timeout: 0, max_multi: 1 },
-            collage: { continuous_time: 0, layout: 'fixture', limit: 1, enabled: false },
+            collage: {
+                continuous_time: 0,
+                layout: 'fixture',
+                limit: 1,
+                enabled: Boolean(autoStatus),
+                allow_selection: true
+            },
             custom: {},
             video: {},
             ui: { notification_timeout: 60000 },
@@ -51,7 +69,7 @@
             filters: { defaults: 'plain', enabled: false },
             get_request: {},
             icons: { spinner: 'spinner', delete: 'delete', refresh: 'refresh' },
-            print: { auto: false, max_multi: 1 },
+            print: { auto: Boolean(autoStatus), auto_delay: 0, max_multi: 1 },
             qr: { enabled: false, result: 'hidden' },
             gallery: { enabled: true, use_thumb: true, newest_first: true, picture_width: 800, picture_height: 600 },
             delete: { no_request: true },
@@ -84,6 +102,7 @@
             getTranslation: (key) => key,
             confirm: async () => true,
             reloadPage: () => reloadCount++,
+            printImage: (file) => prints.push(file),
             isVideoFile: () => false,
             ajaxWithCsrf: () => $.Deferred().resolve({}).promise()
         };
@@ -135,14 +154,28 @@
             if (url.endsWith('/ai/transform.php')) {
                 const request = JSON.parse(options.body);
                 const jobNumber = window.transformRequests.push(request);
+                if (autoStatus === 'cancel') {
+                    return new Promise((resolve) => {
+                        window.respondToTransform = () =>
+                            resolve(
+                                Response.json({
+                                    ok: true,
+                                    job: { jobId: 'canceled-fixture-job', status: 'queued' }
+                                })
+                            );
+                    });
+                }
                 return Response.json({
                     ok: true,
                     job: {
                         jobId: 'fixture-job-' + jobNumber,
-                        status: 'completed',
+                        status: autoStatus || 'completed',
                         outputFile: 'seal-station-norddeich-02.jpg'
                     }
                 });
+            }
+            if (url.endsWith('/ai/cancel.php')) {
+                return Response.json({ ok: true });
             }
             throw new Error('Unexpected fetch: ' + url);
         };
@@ -202,10 +235,40 @@
                     () => window.transformRequests.length === jobNumber && stage.getAttribute('data-img') === variant,
                     'AI theme did not render variant for job ' + jobNumber
                 );
+                if (
+                    button.getClientRects().length ||
+                    !stage.querySelector('[data-ai-keep-original]').getClientRects().length
+                ) {
+                    throw new Error('The AI result must offer Keep original in place of the style picker');
+                }
             };
 
             try {
                 await waitFor(() => typeof photoBooth !== 'undefined', 'Core script did not load');
+                if (autoStatus) {
+                    photoBooth.thrill = (style) => {
+                        photoBooth.photoStyle = style;
+                        photoBooth.renderPic(original, [original], { collageLayout: photoBooth.collageLayout });
+                    };
+                    document.querySelector('.collageSelector__option').click();
+                    await waitFor(() => window.transformRequests.length === 1, 'Automatic transform did not start');
+                    const request = window.transformRequests[0];
+                    if (request.sourceStyle !== 'collage' || request.collageLayout !== '2026') {
+                        throw new Error('Automatic transform lost the selected collage layout');
+                    }
+                    if (autoStatus === 'cancel') {
+                        document.querySelector('[data-stage="loader"] .buttonbar button').click();
+                        window.respondToTransform();
+                    }
+                    await waitFor(() => prints.length, 'No automatic print was sent');
+                    await new Promise((resolve) => setTimeout(resolve, 200));
+                    const expected = autoStatus === 'completed' ? variant : original;
+                    if (prints.length !== 1 || prints[0] !== expected) {
+                        throw new Error('Expected one print of ' + expected + ', got ' + prints.join(', '));
+                    }
+                    result.textContent = 'PASS: selected layout and automatic print (' + autoStatus + ')';
+                    return;
+                }
                 photoBooth.photoStyle = 'photo';
                 photoBooth.renderPic(original, [original], { skipAutoPrint: true, skipPostCommand: true });
                 await waitFor(() => stage.getAttribute('data-img') === original, 'Original photo did not render');
@@ -261,6 +324,12 @@
                     () => stage.getAttribute('data-img') === original && photoBooth.filename === original,
                     'Successful AI variant deletion did not restore the original photo'
                 );
+                if (
+                    !stage.querySelector('[data-ai-open-picker]').getClientRects().length ||
+                    stage.querySelector('[data-ai-keep-original]').getClientRects().length
+                ) {
+                    throw new Error('Restoring the original must also restore the style picker button');
+                }
                 const staleThumbnail = releaseVariantThumbnail();
                 await waitFor(
                     () => staleThumbnail.complete && staleThumbnail.naturalWidth > 0,

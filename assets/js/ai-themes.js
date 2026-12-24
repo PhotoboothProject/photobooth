@@ -30,6 +30,7 @@
 
     let currentOriginal = '';
     let currentOriginalFiles = [];
+    let currentCollageLayout;
     let currentStyle = '';
     let enablePicture = true;
     let enableCollage = false;
@@ -40,6 +41,7 @@
     let activeThemeId = null;
     let activeJobId = null;
     let activePollId = 0;
+    let finishAutoPrint = null;
     let statusTimeout = null;
     let limitNoticeTimeout = null;
     let limitNoticeElement = null;
@@ -257,9 +259,10 @@
             const fromAi = knownOutputs.has(filename);
             const files = filename === original && currentOriginalFiles.length > 0 ? currentOriginalFiles : [filename];
             photoBooth.renderPic(filename, files, {
-                skipAutoPrint: renderOptions.allowAutoPrint ? false : true,
+                skipAutoPrint: true,
                 skipPostCommand: true,
                 fromAi,
+                collageLayout: currentCollageLayout,
                 cacheKey: renderOptions.cacheKey,
                 onDeleted: fromAi ? () => handleDeletedResult(original, filename) : undefined
             });
@@ -525,7 +528,7 @@
         return { status: 'timeout' };
     }
 
-    function finishWithOutput(originalFile, themeId, job, autoTriggered = false) {
+    function finishWithOutput(originalFile, themeId, job) {
         const outputFile = job && job.outputFile ? String(job.outputFile) : '';
         if (!outputFile) {
             setStatus(getLabel('error', ''), true);
@@ -535,24 +538,21 @@
         getCacheForOriginal(originalFile).set(themeId, { filename: outputFile, cacheKey: job.jobId });
         activeThemeId = themeId;
         updateActiveCardHighlight();
-        renderResultPic(outputFile, {
-            allowAutoPrint: Boolean(autoTriggered) && job.status === 'completed',
-            cacheKey: job.jobId
-        });
+        renderResultPic(outputFile, { cacheKey: job.jobId });
         if (job.status === 'fallback') {
             setStatus(getLabel('fallback', ''), false);
         } else {
             setStatus('', false);
         }
         updateKeepButton();
+        return job.status === 'completed' ? outputFile : undefined;
     }
 
     function isResultDeletePending() {
         return typeof photoBooth !== 'undefined' && photoBooth.resultDeletePending;
     }
 
-    async function selectTheme(themeId, options = {}) {
-        const autoTriggered = Boolean(options && options.autoTriggered);
+    async function selectTheme(themeId) {
         if (!currentOriginal || isResultDeletePending()) {
             return;
         }
@@ -586,6 +586,7 @@
             themeId,
             sourceFile: originalFile,
             sourceStyle: currentStyle || 'photo',
+            collageLayout: currentCollageLayout,
             clientRequestId
         });
 
@@ -646,8 +647,7 @@
 
         if (job.status === 'completed' || job.status === 'fallback') {
             setProgressVisible(false);
-            finishWithOutput(originalFile, themeId, job, autoTriggered);
-            return;
+            return finishWithOutput(originalFile, themeId, job);
         }
 
         activeJobId = String(job.jobId);
@@ -663,7 +663,7 @@
         setProgressVisible(false);
 
         if (finalJob.status === 'completed' || finalJob.status === 'fallback') {
-            finishWithOutput(originalFile, themeId, finalJob, autoTriggered);
+            return finishWithOutput(originalFile, themeId, finalJob);
         } else if (finalJob.status === 'canceled') {
             setStatus(getLabel('canceled', ''), false);
         } else if (finalJob.status === 'timeout') {
@@ -685,6 +685,18 @@
         return false;
     }
 
+    function applyAutomaticTheme() {
+        const print = typeof photoBooth !== 'undefined' ? photoBooth.resultAiAutoPrint : null;
+        const finish = (filename) => {
+            if (finishAutoPrint === finish) {
+                finishAutoPrint = null;
+                print?.(filename);
+            }
+        };
+        finishAutoPrint = finish;
+        selectTheme(autoThemeId).then(finish, () => finish());
+    }
+
     function handleStageImageChange() {
         if (!stageEl || !barEl) {
             return;
@@ -692,8 +704,10 @@
         const imgName = stageEl.getAttribute('data-img') || '';
         const style = stageEl.getAttribute('data-style') || '';
         if (!imgName) {
+            finishAutoPrint?.();
             currentOriginal = '';
             currentOriginalFiles = [];
+            currentCollageLayout = undefined;
             currentStyle = '';
             activeThemeId = null;
             cancelActiveJob({ restoreStage: false });
@@ -706,6 +720,7 @@
             return;
         }
         if (!isStyleAllowed(style)) {
+            finishAutoPrint?.();
             cancelActiveJob();
             currentOriginal = imgName;
             currentOriginalFiles = (typeof photoBooth !== 'undefined' && photoBooth.resultFiles) || [];
@@ -732,9 +747,12 @@
             return;
         }
         if (imgName !== currentOriginal || style !== currentStyle) {
+            finishAutoPrint?.();
             cancelActiveJob();
             currentOriginal = imgName;
             currentOriginalFiles = (typeof photoBooth !== 'undefined' && photoBooth.resultFiles) || [];
+            currentCollageLayout =
+                style === 'collage' && typeof photoBooth !== 'undefined' ? photoBooth.resultCollageLayout : undefined;
             currentStyle = style;
             activeThemeId = null;
             setPickerOpen(false);
@@ -742,7 +760,7 @@
             updateActiveCardHighlight();
             if (autoApply && autoThemeId !== '' && !autoTriggeredOriginals.has(imgName)) {
                 autoTriggeredOriginals.add(imgName);
-                selectTheme(autoThemeId, { autoTriggered: true });
+                applyAutomaticTheme();
                 return;
             }
         }
@@ -794,6 +812,7 @@
             return;
         }
         cancelActiveJob();
+        finishAutoPrint?.();
         activeThemeId = null;
         setPickerOpen(false);
         setStatus('', false);

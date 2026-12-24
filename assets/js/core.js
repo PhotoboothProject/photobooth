@@ -983,6 +983,7 @@ const photoBooth = (function () {
     };
 
     api.processPic = function (result) {
+        const collageLayout = api.collageLayout;
         startTime = new Date().getTime();
         loader.addClass('stage--active');
         startPage.removeClass('stage--active');
@@ -1018,7 +1019,7 @@ const photoBooth = (function () {
                     file: result.file,
                     filter: imgFilter,
                     style: api.photoStyle,
-                    collageLayout: api.collageLayout,
+                    collageLayout,
                     collageLimit: api.collageLimit
                 }
             })
@@ -1043,7 +1044,7 @@ const photoBooth = (function () {
                     } else if (api.photoStyle === PhotoStyle.CHROMA) {
                         api.renderChroma(data.file);
                     } else {
-                        api.renderPic(data.file, data.images);
+                        api.renderPic(data.file, data.images, { collageLayout });
                     }
                 } catch (error) {
                     photoboothTools.console.log('processPic.success: unexpected error:', error);
@@ -1298,12 +1299,16 @@ const photoBooth = (function () {
                     aiBar.getAttribute('data-enable-picture') !== '0'));
         const deferAutoPrintForAi = !options.fromAi && aiAutoForStyle && !photoboothTools.isVideoFile(filename);
 
-        if (config.print.auto && config.filters.enabled === false && !options.skipAutoPrint && !deferAutoPrintForAi) {
+        const shouldAutoPrint = config.print.auto && config.filters.enabled === false && !options.skipAutoPrint;
+        const printResult = (printFile = filename) => {
             setTimeout(function () {
-                photoboothTools.printImage(filename, 1, () => {
+                photoboothTools.printImage(printFile, 1, () => {
                     remoteBuzzerClient.inProgress(false);
                 });
             }, config.print.auto_delay);
+        };
+        if (shouldAutoPrint && !deferAutoPrintForAi) {
+            printResult();
         }
 
         buttonPrint.off('click').on('click', async (event) => {
@@ -1401,6 +1406,8 @@ const photoBooth = (function () {
                 '--stage-background-image': `url(${imageUrl})`
             });
             api.resultFiles = files;
+            api.resultCollageLayout = options.collageLayout;
+            api.resultAiAutoPrint = shouldAutoPrint && deferAutoPrintForAi ? printResult : null;
             resultPage.attr('data-img', filename);
             resultPage.attr('data-style', api.photoStyle || '');
             resultPage.addClass('stage--active');
@@ -1931,7 +1938,7 @@ const photoBooth = (function () {
 
         optionButtons.on('click', function () {
             const button = $(this);
-            setSelection(button.data('layout'), button.data('limit'));
+            setSelection(button.attr('data-layout'), button.data('limit'));
             closeModal();
             api.thrill(PhotoStyle.COLLAGE);
         });

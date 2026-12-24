@@ -25,6 +25,16 @@ if ($sourceStyle === 'collage' ? !$enableCollage : !$enablePicture) {
     aiRespond(403, ['ok' => false, 'errorCode' => 'STYLE_DISABLED']);
 }
 
+$collageLayout = $sourceStyle === 'collage' ? ($input['collageLayout'] ?? null) : null;
+if ($collageLayout !== null) {
+    $collage = $config['collage'];
+    $allowedLayouts = !empty($collage['allow_selection']) ? $collage['layouts_enabled'] : [];
+    $allowedLayouts[] = $collage['layout'];
+    if (!is_string($collageLayout) || !in_array($collageLayout, $allowedLayouts, true)) {
+        aiRespond(422, ['ok' => false, 'errorCode' => 'INVALID_LAYOUT']);
+    }
+}
+
 /** @var array<string, mixed> $config */
 $activeFilter = is_array($config['ai']['active_themes'] ?? null)
     ? array_values(array_filter(array_map('strval', $config['ai']['active_themes']), static fn (string $v): bool => $v !== ''))
@@ -40,6 +50,7 @@ $state = AiRuntime::service(aiSettings())->enqueue(
     (string) ($input['clientRequestId'] ?? ''),
     !empty($config['ai']['apply_frame_to_result']),
     $sourceStyle,
+    $collageLayout,
 );
 
 $failed = ($state['status'] ?? '') === 'failed';
