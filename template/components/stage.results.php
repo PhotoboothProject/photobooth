@@ -91,8 +91,7 @@ if ($config['filters']['enabled']) {
     echo ComponentUtility::renderButton('selectFilter', $config['icons']['filter'], 'imageFilter');
 }
 if ($aiUiVisible) {
-    $aiIcon = (string) ($config['icons']['ai'] ?? 'fa fa-masks-theater');
-    echo ComponentUtility::renderButton('ai:open_picker', $aiIcon, 'ai-theme-open-btn', true, [
+    echo ComponentUtility::renderButton('ai:open_picker', $config['icons']['ai'], 'ai-theme-open-btn', true, [
         'class' => 'is-hidden',
         'data-ai-open-picker' => 'true',
         'aria-controls' => 'aiThemeModal',
