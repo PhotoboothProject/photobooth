@@ -25,4 +25,3 @@ if (!AiJobStore::isValidId($arg)) {
 
 $state = AiRuntime::service([], false)->process($arg);
 exit($state !== null && in_array($state['status'] ?? '', ['completed', 'fallback'], true) ? 0 : 2);
-

@@ -11,21 +11,38 @@ use Photobooth\Ai\AiJobStore;
 use Photobooth\Ai\AiProviderInterface;
 use Photobooth\Ai\AiQueueService;
 use Photobooth\Ai\AiResult;
+use Photobooth\Ai\DryRunAdapter;
 use Photobooth\Ai\ProviderRegistry;
 use Photobooth\Ai\ThemeManager;
+use Photobooth\Service\ConfigurationService;
+use Photobooth\Utility\PathUtility;
 
 class AiQueueServiceTest extends TestCase
 {
     private string $dir;
+    private ?string $oldRoot;
+    private ?ConfigurationService $oldConfig;
     /** @var list<string> */
     private array $launched = [];
 
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/pb_ai_' . bin2hex(random_bytes(4));
-        mkdir($this->dir . '/tmp', 0o775, true);
+        foreach (['config', 'data/tmp', 'data/images', 'data/thumbs', 'template/collage/landscape'] as $folder) {
+            mkdir($this->dir . '/' . $folder, 0o775, true);
+        }
+        file_put_contents($this->dir . '/template/collage/landscape/three.json', json_encode([
+            'width' => 300,
+            'height' => 100,
+            'layout' => [['0', '0', '100', '100', '0'], ['100', '0', '100', '100', '0'], ['200', '0', '100', '100', '0']],
+        ]));
+        file_put_contents($this->dir . '/config/my.config.inc.php', "<?php return ['database' => ['enabled' => false], 'textoncollage' => ['enabled' => false], 'collage' => ['layout' => '2+2-2', 'limit' => 4]];");
+        $this->oldRoot = PathUtility::$rootPathCache;
+        $this->oldConfig = $GLOBALS[ConfigurationService::class] ?? null;
+        PathUtility::$rootPathCache = $this->dir . DIRECTORY_SEPARATOR;
+        unset($GLOBALS[ConfigurationService::class]);
         $image = imagecreatetruecolor(8, 8);
-        imagejpeg($image, $this->dir . '/tmp/a.jpg');
+        imagejpeg($image, $this->dir . '/data/tmp/a.jpg');
         file_put_contents($this->dir . '/themes.json', json_encode(['themes' => [
             ['id' => 'western', 'name' => 'W', 'slug' => 'western', 'enabled' => true, 'prompt' => 'p', 'profileIds' => ['dry']],
             ['id' => 'off', 'name' => 'O', 'slug' => 'off', 'enabled' => false, 'prompt' => 'p'],
@@ -34,6 +51,12 @@ class AiQueueServiceTest extends TestCase
 
     protected function tearDown(): void
     {
+        PathUtility::$rootPathCache = $this->oldRoot;
+        if ($this->oldConfig === null) {
+            unset($GLOBALS[ConfigurationService::class]);
+        } else {
+            $GLOBALS[ConfigurationService::class] = $this->oldConfig;
+        }
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST) as $f) {
             $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
         }
@@ -43,17 +66,25 @@ class AiQueueServiceTest extends TestCase
     /**
      * @param array<string, mixed> $settings
      */
-    private function service(array $settings = [], bool $profiles = true): AiQueueService
+    private function service(array $settings = [], ?callable $transform = null, ?callable $sleeper = null): AiQueueService
     {
         $this->launched = [];
+        $registry = new ProviderRegistry();
+        if ($transform !== null) {
+            $adapter = $this->createStub(AiProviderInterface::class);
+            $adapter->method('driver')->willReturn('dry_run');
+            $adapter->method('transform')->willReturnCallback($transform);
+            $registry->register($adapter);
+        }
 
         return new AiQueueService(
             store: new AiJobStore($this->dir . '/jobs'),
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $this->dir . '/out',
-            providerConfigs: $profiles ? [['id' => 'dry', 'driver' => 'dry_run', 'label' => 'D', 'enabled' => true]] : [],
+            sourceRootDir: $this->dir . '/data/tmp',
+            providerConfigs: [['id' => 'dry', 'driver' => 'dry_run', 'label' => 'D', 'enabled' => true]],
             themeManager: new ThemeManager($this->dir . '/themes.json'),
             settings: $settings,
+            sleeper: $sleeper,
+            registry: $registry,
             launcher: function (string $id): void {
                 $this->launched[] = $id;
             },
@@ -65,7 +96,7 @@ class AiQueueServiceTest extends TestCase
         $state = $this->service()->enqueue('o1', 'western', 'a.jpg', 'req1');
         $this->assertSame('queued', $state['status']);
         $this->assertSame([$state['jobId']], $this->launched);
-        $this->assertDirectoryDoesNotExist($this->dir . '/out');
+        $this->assertSame([], glob($this->dir . '/data/images/*.jpg'));
     }
 
     public function testIdempotencyKeyReturnsSameJob(): void
@@ -102,8 +133,10 @@ class AiQueueServiceTest extends TestCase
         $done = $service->process($job['jobId']);
         $this->assertIsArray($done);
         $this->assertSame('completed', $done['status']);
-        $this->assertFileExists($this->dir . '/out/' . $done['outputFile']);
-        $this->assertFileExists($this->dir . '/tmp/a.jpg');
+        $this->assertSame('a_ai_western.jpg', $done['outputFile']);
+        $this->assertFileExists($this->dir . '/data/images/' . $done['outputFile']);
+        $this->assertFileExists($this->dir . '/data/thumbs/' . $done['outputFile']);
+        $this->assertFileExists($this->dir . '/data/tmp/a.jpg');
         $status = $service->status('o1', $job['jobId']);
         $this->assertIsArray($status);
         $this->assertSame('completed', $status['status']);
@@ -117,7 +150,7 @@ class AiQueueServiceTest extends TestCase
         $processed = $service->process($job['jobId']);
         $this->assertIsArray($processed);
         $this->assertSame('canceled', $processed['status']);
-        $this->assertDirectoryDoesNotExist($this->dir . '/out');
+        $this->assertSame([], glob($this->dir . '/data/images/*.jpg'));
     }
 
     public function testStatusAndCancelAreOwnerBound(): void
@@ -170,8 +203,7 @@ class AiQueueServiceTest extends TestCase
 
         $service = new AiQueueService(
             store: new AiJobStore($this->dir . '/jobs'),
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $this->dir . '/out',
+            sourceRootDir: $this->dir . '/data/tmp',
             providerConfigs: [
                 ['id' => 'fail', 'driver' => 'fail_driver', 'label' => 'F', 'enabled' => true],
                 ['id' => 'dry', 'driver' => 'dry_run', 'label' => 'D', 'enabled' => true],
@@ -190,56 +222,17 @@ class AiQueueServiceTest extends TestCase
 
     public function testRateLimitRetriesOnceThenSucceeds(): void
     {
-        $out = $this->dir . '/out';
         $slept = 0;
         $calls = 0;
-        $registry = new ProviderRegistry();
-        $registry->register(new class ($calls, $out) implements AiProviderInterface {
-            public function __construct(private int &$calls, private string $out)
-            {
+        $service = $this->service(transform: static function (AiJob $job, array $profile) use (&$calls): AiResult {
+            if (++$calls === 1) {
+                return new AiResult(ok: false, status: 'failed', errorCode: 'PROVIDER_RATE_LIMIT');
             }
 
-            public function driver(): string
-            {
-                return 'flaky';
-            }
-
-            public function transform(AiJob $job, array $providerConfig): AiResult
-            {
-                $this->calls++;
-                if ($this->calls === 1) {
-                    return new AiResult(ok: false, status: 'failed', errorCode: 'PROVIDER_RATE_LIMIT');
-                }
-                if (!is_dir($this->out)) {
-                    mkdir($this->out, 0o775, true);
-                }
-                $target = $this->out . '/ok.jpg';
-                copy($job->sourceImagePath, $target);
-
-                return new AiResult(ok: true, status: 'completed', outputImagePath: $target);
-            }
-
-            public function testConnection(array $providerConfig): array
-            {
-                return ['ok' => true, 'message' => 'ok'];
-            }
+            return (new DryRunAdapter())->transform($job, $profile);
+        }, sleeper: static function () use (&$slept): void {
+            $slept++;
         });
-
-        file_put_contents($this->dir . '/themes.json', json_encode(['themes' => [
-            ['id' => 'western', 'name' => 'W', 'slug' => 'western', 'enabled' => true, 'prompt' => 'p', 'profileIds' => ['f1']],
-        ]]));
-
-        $service = new AiQueueService(
-            store: new AiJobStore($this->dir . '/jobs'),
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $out,
-            providerConfigs: [['id' => 'f1', 'driver' => 'flaky', 'label' => 'F', 'enabled' => true]],
-            themeManager: new ThemeManager($this->dir . '/themes.json'),
-            registry: $registry,
-            sleeper: static function () use (&$slept): void {
-                $slept++;
-            },
-        );
 
         $job = $service->enqueue('o1', 'western', 'a.jpg', 'retry1');
         $done = $service->process($job['jobId']);
@@ -287,8 +280,7 @@ class AiQueueServiceTest extends TestCase
         $waits = 0;
         $service = new AiQueueService(
             store: $store,
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $this->dir . '/out',
+            sourceRootDir: $this->dir . '/data/tmp',
             providerConfigs: [['id' => 'dry', 'driver' => 'dry_run', 'label' => 'D', 'enabled' => true]],
             themeManager: new ThemeManager($this->dir . '/themes.json'),
             sleeper: static function () use (&$waits): void {
@@ -315,194 +307,75 @@ class AiQueueServiceTest extends TestCase
         $this->assertSame('failed', $result['status']);
         $this->assertSame('JOB_TIMEOUT', $result['errorCode']);
         $this->assertGreaterThan(0, $waits);
-        $this->assertDirectoryDoesNotExist($this->dir . '/out');
+        $this->assertSame([], glob($this->dir . '/data/images/*.jpg'));
     }
 
-    public function testCancelDuringTransformKeepsCanceledAndSkipsPublisher(): void
+    public static function styles(): array
     {
-        $out = $this->dir . '/out';
-        $published = false;
-        $service = null;
-        $registry = new ProviderRegistry();
-        $registry->register(new class ($service, $out) implements AiProviderInterface {
-            public function __construct(private ?AiQueueService &$service, private string $out)
-            {
-            }
+        return [['photo'], ['collage']];
+    }
 
-            public function driver(): string
-            {
-                return 'cancel_mid_run';
-            }
+    #[DataProvider('styles')]
+    public function testCancelDuringTransformSkipsPublicationAndFurtherFrames(string $style): void
+    {
+        $this->addFrames();
+        $calls = 0;
+        $cancel = $this->service();
+        $service = $this->service(transform: static function (AiJob $job, array $profile) use ($cancel, &$calls): AiResult {
+            $calls++;
+            $cancel->cancel('o1', explode('_p', $job->jobId)[0]);
 
-            public function transform(AiJob $job, array $providerConfig): AiResult
-            {
-                $this->service?->cancel('o1', $job->jobId);
-                if (!is_dir($this->out)) {
-                    mkdir($this->out, 0o775, true);
-                }
-                $target = $this->out . '/mid.jpg';
-                copy($job->sourceImagePath, $target);
-
-                return new AiResult(ok: true, status: 'completed', outputImagePath: $target);
-            }
-
-            public function testConnection(array $providerConfig): array
-            {
-                return ['ok' => true, 'message' => 'ok'];
-            }
+            return (new DryRunAdapter())->transform($job, $profile);
         });
+        $queued = $service->enqueue('o1', 'western', 'a.jpg', 'cancel', false, $style, 'three');
+        $result = $service->process($queued['jobId']);
 
-        file_put_contents($this->dir . '/themes.json', json_encode(['themes' => [
-            ['id' => 'western', 'name' => 'W', 'slug' => 'western', 'enabled' => true, 'prompt' => 'p', 'profileIds' => ['c1']],
-        ]]));
-
-        $service = new AiQueueService(
-            store: new AiJobStore($this->dir . '/jobs'),
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $out,
-            providerConfigs: [['id' => 'c1', 'driver' => 'cancel_mid_run', 'label' => 'C', 'enabled' => true]],
-            themeManager: new ThemeManager($this->dir . '/themes.json'),
-            registry: $registry,
-            publisher: static function () use (&$published): string {
-                $published = true;
-
-                return 'published.jpg';
-            },
-        );
-
-        $job = $service->enqueue('o1', 'western', 'a.jpg', 'cm1');
-        $result = $service->process($job['jobId']);
         $this->assertIsArray($result);
         $this->assertSame('canceled', $result['status']);
-        $this->assertFalse($published);
-        $this->assertFileDoesNotExist($out . '/mid.jpg');
-        $status = $service->status('o1', $job['jobId']);
-        $this->assertIsArray($status);
-        $this->assertSame('canceled', $status['status']);
+        $this->assertSame(1, $calls);
+        $this->assertSame([], glob($this->dir . '/data/images/*.jpg'));
+        $this->assertSame([], glob($this->dir . '/data/tmp/*_ai_*.jpg'));
     }
 
-    public function testCollageTransformsAllSingleImagesAndAssembles(): void
+    #[DataProvider('styles')]
+    public function testResetDuringTransformCannotRestoreStateOrPublish(string $style): void
     {
-        foreach (['col.jpg', 'col-0.jpg', 'col-1.jpg', 'col-2.jpg'] as $fileName) {
-            copy($this->dir . '/tmp/a.jpg', $this->dir . '/tmp/' . $fileName);
-        }
+        $this->addFrames();
+        $store = new AiJobStore($this->dir . '/jobs');
+        $service = $this->service(transform: static function (AiJob $job, array $profile) use ($store): AiResult {
+            $store->resetMedia(static function (): void {
+            });
 
-        $assembledPaths = [];
-        $assemblerApplyFrame = null;
-        $publisherApplyFrame = null;
-        $publisherSourceStyle = null;
+            return (new DryRunAdapter())->transform($job, $profile);
+        });
+        $queued = $service->enqueue('o1', 'western', 'a.jpg', 'reset', false, $style, 'three');
+        $this->assertNull($service->process($queued['jobId']));
+        $this->assertNull($store->read($queued['jobId']));
+        $this->assertSame([], glob($this->dir . '/data/images/*.jpg'));
+    }
 
-        $service = new AiQueueService(
-            store: new AiJobStore($this->dir . '/jobs'),
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $this->dir . '/out',
-            providerConfigs: [['id' => 'dry', 'driver' => 'dry_run', 'label' => 'D', 'enabled' => true]],
-            themeManager: new ThemeManager($this->dir . '/themes.json'),
-            publisher: static function (string $aiFile, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle) use (&$publisherApplyFrame, &$publisherSourceStyle): string {
-                $publisherApplyFrame = $applyFrame;
-                $publisherSourceStyle = $sourceStyle;
-
-                return 'published_collage.jpg';
-            },
-            collageAssembler: static function (array $transformedPaths, string $destPath, bool $applyFrame) use (&$assembledPaths, &$assemblerApplyFrame): bool {
-                $assembledPaths = $transformedPaths;
-                $assemblerApplyFrame = $applyFrame;
-
-                return copy($transformedPaths[0], $destPath);
-            },
-        );
-
-        $job = $service->enqueue('o1', 'western', 'col.jpg', 'col-multi-1', true, 'collage');
+    public function testCollageUsesSelectedThreeShotLayoutAndPublishesRawFrames(): void
+    {
+        $this->addFrames();
+        $service = $this->service();
+        $job = $service->enqueue('o1', 'western', 'a.jpg', 'col-multi-1', false, 'collage', 'three');
         $result = $service->process($job['jobId']);
 
         $this->assertIsArray($result);
         $this->assertSame('completed', $result['status']);
-        $this->assertCount(3, $assembledPaths);
-        $this->assertSame(3, count(array_unique($assembledPaths)));
-        $this->assertTrue($assemblerApplyFrame);
-        $this->assertFalse($publisherApplyFrame);
-        $this->assertSame('collage', $publisherSourceStyle);
         $this->assertSame(['completed' => 3, 'total' => 3], $result['progress']);
-        foreach ($assembledPaths as $transformedPath) {
-            $this->assertFileDoesNotExist($transformedPath);
-        }
-        $usage = json_decode((string) file_get_contents($this->dir . '/jobs/usage.json'), true);
-        $this->assertIsArray($usage);
-        $this->assertSame(3, $usage['eventCount'] ?? null);
+        $this->assertSame('a_ai_western.jpg', $result['outputFile']);
+        $size = getimagesize($this->dir . '/data/images/' . $result['outputFile']);
+        $this->assertIsArray($size);
+        $this->assertSame(300, $size[0]);
+        $this->assertCount(3, glob($this->dir . '/data/tmp/*_ai_western.jpg') ?: []);
+        $this->assertSame(3, (new AiJobStore($this->dir . '/jobs'))->readUsage()['eventCount']);
     }
 
-    public function testCollageCancelDuringTransformIsNotOverwrittenByProgressUpdate(): void
+    private function addFrames(): void
     {
-        copy($this->dir . '/tmp/a.jpg', $this->dir . '/tmp/colc.jpg');
-        copy($this->dir . '/tmp/a.jpg', $this->dir . '/tmp/colc-0.jpg');
-        copy($this->dir . '/tmp/a.jpg', $this->dir . '/tmp/colc-1.jpg');
-
-        $out = $this->dir . '/ai-out';
-        $store = new AiJobStore($this->dir . '/jobs');
-        $registry = new ProviderRegistry();
-        $cancelingProvider = new class ($out, $store) implements AiProviderInterface {
-            public int $calls = 0;
-
-            public function __construct(
-                private readonly string $out,
-                private readonly AiJobStore $store,
-            ) {
-            }
-
-            public function driver(): string
-            {
-                return 'canceling';
-            }
-
-            public function transform(AiJob $job, array $providerConfig): AiResult
-            {
-                $this->calls++;
-                if (!is_dir($this->out)) {
-                    mkdir($this->out, 0o775, true);
-                }
-                $target = $this->out . '/' . $job->jobId . '.jpg';
-                copy($job->sourceImagePath, $target);
-                // Simulate user canceling the job while frame 0 is being transformed.
-                $baseId = explode('_p', $job->jobId)[0];
-                $current = $this->store->read($baseId);
-                if ($current !== null) {
-                    $current['status'] = 'canceled';
-                    $current['errorCode'] = 'CANCELED';
-                    $this->store->write($current);
-                }
-
-                return new AiResult(ok: true, status: 'completed', outputImagePath: $target);
-            }
-
-            public function testConnection(array $providerConfig): array
-            {
-                return ['ok' => true, 'message' => 'ok'];
-            }
-        };
-        $registry->register($cancelingProvider);
-
-        $published = false;
-        $service = new AiQueueService(
-            store: $store,
-            sourceRootDir: $this->dir . '/tmp',
-            aiOutputDir: $out,
-            providerConfigs: [['id' => 'dry', 'driver' => 'canceling', 'label' => 'C', 'enabled' => true]],
-            themeManager: new ThemeManager($this->dir . '/themes.json'),
-            registry: $registry,
-            publisher: static function () use (&$published): string {
-                $published = true;
-
-                return 'should_not_publish.jpg';
-            },
-            collageAssembler: static fn (array $transformedPaths, string $destPath): bool => copy($transformedPaths[0], $destPath),
-        );
-
-        $job = $service->enqueue('o1', 'western', 'colc.jpg', 'colc-1', false, 'collage');
-        $result = $service->process($job['jobId']);
-
-        $this->assertIsArray($result);
-        $this->assertSame('canceled', $result['status']);
-        $this->assertSame(1, $cancelingProvider->calls);
-        $this->assertFalse($published);
+        for ($index = 0; $index < 3; $index++) {
+            copy($this->dir . '/data/tmp/a.jpg', $this->dir . '/data/tmp/a-' . $index . '.jpg');
+        }
     }
 }

@@ -28,6 +28,58 @@ final class AiJobStore
         return $this->dir;
     }
 
+    /** @return resource */
+    public function lock(string $name)
+    {
+        $this->ensureDir();
+        $lock = fopen($this->dir . DIRECTORY_SEPARATOR . $name . '.lock', 'c');
+        if ($lock === false || !flock($lock, LOCK_EX)) {
+            throw new RuntimeException('Unable to lock AI queue.');
+        }
+
+        return $lock;
+    }
+
+    /**
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    public function withStateLock(string $jobId, callable $callback): mixed
+    {
+        if (!self::isValidId($jobId)) {
+            throw new RuntimeException('Invalid AI job id.');
+        }
+        $lock = $this->lock($jobId . '.state');
+        try {
+            return $callback();
+        } finally {
+            fclose($lock);
+        }
+    }
+
+    /** @param callable(): void $removeMedia */
+    public function resetMedia(callable $removeMedia): void
+    {
+        $lock = $this->lock('enqueue');
+        try {
+            // Wait for any publication already in progress before deleting the gallery.
+            foreach (glob($this->dir . DIRECTORY_SEPARATOR . 'ai_*.json') ?: [] as $file) {
+                $jobId = basename($file, '.json');
+                if (self::isValidId($jobId)) {
+                    $this->withStateLock($jobId, static function () use ($file): void {
+                        if (is_file($file) && !unlink($file)) {
+                            throw new RuntimeException('Unable to remove AI job.');
+                        }
+                    });
+                }
+            }
+            $removeMedia();
+        } finally {
+            fclose($lock);
+        }
+    }
+
     public function path(string $jobId): string
     {
         return $this->dir . DIRECTORY_SEPARATOR . $jobId . '.json';

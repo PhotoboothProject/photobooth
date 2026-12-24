@@ -160,15 +160,12 @@ final class AiRuntime
         return new AiQueueService(
             store: self::store(),
             sourceRootDir: FolderEnum::TEMP->absolute(),
-            aiOutputDir: '',
             providerConfigs: self::profiles(),
             themeManager: self::themeManager(),
             settings: $settings,
             registry: self::registry(),
             launcher: $launch ? [self::class, 'launchWorker'] : null,
-            publisher: GalleryPublisher::publish(...),
             jobDeadlineSeconds: max(AiQueueService::JOB_DEADLINE_SECONDS, $configTimeout + 20),
-            collageAssembler: GalleryPublisher::assembleCollage(...),
         );
     }
 

@@ -25,20 +25,6 @@ final class GalleryPublisher
     private const AI_FILENAME_SEPARATOR = '_ai_';
 
     /**
-     * @param array<string, mixed> $theme
-     * @return string|null File name inside the images folder, or null on failure.
-     */
-    public static function publish(string $aiFile, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle = 'photo'): ?string
-    {
-        $raw = @file_get_contents($aiFile);
-        if ($raw === false) {
-            return null;
-        }
-
-        return self::publishBytes($raw, $sourceFile, $theme, $applyFrame, $sourceStyle);
-    }
-
-    /**
      * Publishes raw AI image bytes directly to data/tmp (if keep_original), data/images, and data/thumbs.
      *
      * @param array<string, mixed> $theme
@@ -273,28 +259,6 @@ final class GalleryPublisher
     }
 
     /**
-     * Assembles transformed single collage photos using the configured Photobooth collage layout.
-     *
-     * @param list<string> $transformedPaths
-     */
-    public static function assembleCollage(array $transformedPaths, string $destPath, bool $applyFrame): bool
-    {
-        $config = ConfigurationService::getInstance()->getConfiguration();
-        if (!$applyFrame) {
-            $config['collage']['take_frame'] = 'off';
-        } elseif (trim((string) ($config['collage']['frame'] ?? '')) !== '') {
-            $resolved = self::resolveFramePath(trim((string) $config['collage']['frame']));
-            if ($resolved !== null) {
-                $config['collage']['frame'] = $resolved;
-            } else {
-                $config['collage']['take_frame'] = 'off';
-            }
-        }
-
-        return Collage::createCollage($config, $transformedPaths, $destPath);
-    }
-
-    /**
      * Saves a single raw AI collage frame directly into data/tmp as <base>-<index>_ai_<slug>.jpg when keep_original is enabled.
      *
      * @param array<string, mixed> $theme
@@ -325,9 +289,18 @@ final class GalleryPublisher
      *
      * @param list<string> $rawImages
      */
-    public static function assembleCollageFromBytes(array $rawImages, bool $applyFrame): ?GdImage
+    public static function assembleCollageFromBytes(array $rawImages, bool $applyFrame, ?string $collageLayout = null): ?GdImage
     {
         $config = ConfigurationService::getInstance()->getConfiguration();
+        if ($collageLayout !== null) {
+            $config['collage']['layout'] = $collageLayout;
+            $limits = Collage::calculateLimit($config['collage']);
+            $config['collage']['limit'] = $limits['limit'];
+            $config['collage']['placeholder'] = $limits['placeholderEnabled'];
+        }
+        if (count($rawImages) !== (int) $config['collage']['limit']) {
+            return null;
+        }
         if (!$applyFrame) {
             $config['collage']['take_frame'] = 'off';
         } elseif (trim((string) ($config['collage']['frame'] ?? '')) !== '') {

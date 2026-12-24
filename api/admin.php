@@ -67,43 +67,45 @@ if ($action === 'reset') {
 
     // Remove images, videos and database
     if ($resetOptions['remove_media']) {
-        $logger->info('Remove media.');
-        $imageFolders = [
-            FolderEnum::IMAGES->absolute(),
-            FolderEnum::KEYING->absolute(),
-            FolderEnum::PRINT->absolute(),
-            FolderEnum::QR->absolute(),
-            FolderEnum::TEST->absolute(),
-            FolderEnum::THUMBS->absolute(),
-            FolderEnum::TEMP->absolute(),
-        ];
-        $filesystem = (new Filesystem());
-        $finder = (new Finder())
-            ->files()
-            ->in($imageFolders)
-            ->name(['*.jpg', '*.mp4', '*.gif']);
-        foreach ($finder as $file) {
-            $logger->info($file->getRealPath() . ' deleted.');
-            $filesystem->remove($file->getRealPath());
-        }
-        $filesystem->remove(glob(FolderEnum::TEST->absolute() . DIRECTORY_SEPARATOR . '*-text.png') ?: []);
-
-        $aiJobsDir = FolderEnum::VAR->absolute() . DIRECTORY_SEPARATOR . 'ai-jobs';
-        if (is_dir($aiJobsDir)) {
-            foreach (['ai_*.json', 'ai_*.tmp', 'ai_*_in.jpg'] as $pattern) {
-                $filesystem->remove(glob($aiJobsDir . DIRECTORY_SEPARATOR . $pattern) ?: []);
+        \Photobooth\Ai\AiRuntime::store()->resetMedia(static function () use ($logger): void {
+            $logger->info('Remove media.');
+            $imageFolders = [
+                FolderEnum::IMAGES->absolute(),
+                FolderEnum::KEYING->absolute(),
+                FolderEnum::PRINT->absolute(),
+                FolderEnum::QR->absolute(),
+                FolderEnum::TEST->absolute(),
+                FolderEnum::THUMBS->absolute(),
+                FolderEnum::TEMP->absolute(),
+            ];
+            $filesystem = (new Filesystem());
+            $finder = (new Finder())
+                ->files()
+                ->in($imageFolders)
+                ->name(['*.jpg', '*.mp4', '*.gif']);
+            foreach ($finder as $file) {
+                $logger->info($file->getRealPath() . ' deleted.');
+                $filesystem->remove($file->getRealPath());
             }
-        }
+            $filesystem->remove(glob(FolderEnum::TEST->absolute() . DIRECTORY_SEPARATOR . '*-text.png') ?: []);
 
-        // delete db.txt under lock and remove lock file
-        $database = DatabaseManagerService::getInstance();
-        if ($database->clearDB()) {
-            $logger->debug($database->databaseFile . ' deleted.');
-        }
+            $aiJobsDir = FolderEnum::VAR->absolute() . DIRECTORY_SEPARATOR . 'ai-jobs';
+            if (is_dir($aiJobsDir)) {
+                foreach (['ai_*.tmp', 'ai_*_in.jpg'] as $pattern) {
+                    $filesystem->remove(glob($aiJobsDir . DIRECTORY_SEPARATOR . $pattern) ?: []);
+                }
+            }
 
-        // Clear gallery image metadata cache as media has been removed
-        ImageMetadataCacheService::getInstance()->clear();
-        $logger->debug('Image metadata cache cleared.');
+            // delete db.txt under lock and remove lock file
+            $database = DatabaseManagerService::getInstance();
+            if ($database->clearDB()) {
+                $logger->debug($database->databaseFile . ' deleted.');
+            }
+
+            // Clear gallery image metadata cache as media has been removed
+            ImageMetadataCacheService::getInstance()->clear();
+            $logger->debug('Image metadata cache cleared.');
+        });
     }
 
     // Remove print database
