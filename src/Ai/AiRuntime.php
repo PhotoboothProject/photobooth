@@ -141,9 +141,16 @@ final class AiRuntime
         return self::store()->readUsage();
     }
 
-    public static function incrementUsage(): void
+    /** @param array<string, mixed> $profile */
+    public static function transformPreview(AiJob $job, array $profile): AiResult
     {
-        self::store()->incrementUsage();
+        $adapter = self::registry()->get($profile['driver']);
+        $limit = (int) (ConfigurationService::getInstance()->getConfiguration()['ai']['max_jobs_per_event'] ?? 0);
+        if (!self::store()->reserveUsage($limit)) {
+            return new AiResult(ok: false, status: 'failed', errorCode: 'BUDGET_EXCEEDED');
+        }
+
+        return $adapter->transform($job, $profile);
     }
 
     /**
@@ -187,7 +194,6 @@ final class AiRuntime
                 return ['ok' => false, 'message' => 'No demo image found for preview generation.'];
             }
 
-            $adapter = self::registry()->get($profile['driver']);
             $profileForCall = $profile;
             if (!empty($theme['modelOverride'])) {
                 $profileForCall['model'] = (string) $theme['modelOverride'];
@@ -205,7 +211,7 @@ final class AiRuntime
                 providerOptions: ['aiOutputDir' => ''],
             );
             try {
-                $result = $adapter->transform($job, $profileForCall);
+                $result = self::transformPreview($job, $profileForCall);
             } finally {
                 if (is_file($normalizedPath)) {
                     @unlink($normalizedPath);
@@ -240,8 +246,6 @@ final class AiRuntime
                     @unlink($oldPath);
                 }
             }
-
-            self::incrementUsage();
 
             return ['ok' => true, 'previewImage' => $fileName];
         };

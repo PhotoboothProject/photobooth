@@ -78,7 +78,6 @@ if ($style === 'collage') {
     $responseStatus = 500;
     $responsePayload = ['ok' => false, 'errorCode' => 'ERROR'];
     try {
-        $adapter = AiRuntime::registry()->get($profile['driver']);
         $timeout = max(1, (int) ($profile['timeoutSeconds'] ?? 40));
         $rawPrompt = (string) ($theme['prompt'] ?? '');
         $rawNegativePrompt = (string) ($theme['negativePrompt'] ?? '');
@@ -100,7 +99,7 @@ if ($style === 'collage') {
                 timeoutSeconds: $timeout,
                 providerOptions: ['aiOutputDir' => ''],
             );
-            $result = $adapter->transform($job, $profile);
+            $result = AiRuntime::transformPreview($job, $profile);
             $rawFrameBytes = $result->outputImageBytes;
             if (!$result->ok || $rawFrameBytes === null || $rawFrameBytes === '') {
                 $responseStatus = 422;
@@ -122,7 +121,6 @@ if ($style === 'collage') {
                 $transformedPaths = [];
                 break;
             }
-            AiRuntime::incrementUsage();
             $transformedPaths[] = $gdFrame;
         }
 
@@ -198,7 +196,7 @@ try {
             timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
             providerOptions: ['aiOutputDir' => ''],
         );
-        $result = AiRuntime::registry()->get($profile['driver'])->transform($job, $profile);
+        $result = AiRuntime::transformPreview($job, $profile);
         $rawBytes = $result->outputImageBytes;
         if (!$result->ok || $rawBytes === null || $rawBytes === '') {
             $responseStatus = 422;
@@ -209,7 +207,6 @@ try {
                 $responseStatus = 422;
                 $responsePayload = ['ok' => false, 'errorCode' => 'UNSUPPORTED_MIME'];
             } else {
-                AiRuntime::incrementUsage();
                 $responseBytes = $rawBytes;
                 $responseMime = $mime;
                 if ($style === 'photo') {

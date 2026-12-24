@@ -7,10 +7,10 @@ namespace Photobooth\Tests\Unit\Ai;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Photobooth\Ai\AiJob;
-use Photobooth\Ai\AiJobStore;
 use Photobooth\Ai\AiProviderInterface;
 use Photobooth\Ai\AiQueueService;
 use Photobooth\Ai\AiResult;
+use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\DryRunAdapter;
 use Photobooth\Ai\ProviderRegistry;
 use Photobooth\Ai\ThemeManager;
@@ -36,7 +36,7 @@ class AiQueueServiceTest extends TestCase
             'height' => 100,
             'layout' => [['0', '0', '100', '100', '0'], ['100', '0', '100', '100', '0'], ['200', '0', '100', '100', '0']],
         ]));
-        file_put_contents($this->dir . '/config/my.config.inc.php', "<?php return ['database' => ['enabled' => false], 'textoncollage' => ['enabled' => false], 'collage' => ['layout' => '2+2-2', 'limit' => 4]];");
+        file_put_contents($this->dir . '/config/my.config.inc.php', "<?php return ['ai' => ['max_jobs_per_event' => 1], 'database' => ['enabled' => false], 'textoncollage' => ['enabled' => false], 'collage' => ['layout' => '2+2-2', 'limit' => 4]];");
         $this->oldRoot = PathUtility::$rootPathCache;
         $this->oldConfig = $GLOBALS[ConfigurationService::class] ?? null;
         PathUtility::$rootPathCache = $this->dir . DIRECTORY_SEPARATOR;
@@ -78,7 +78,7 @@ class AiQueueServiceTest extends TestCase
         }
 
         return new AiQueueService(
-            store: new AiJobStore($this->dir . '/jobs'),
+            store: AiRuntime::store(),
             sourceRootDir: $this->dir . '/data/tmp',
             providerConfigs: [['id' => 'dry', 'driver' => 'dry_run', 'label' => 'D', 'enabled' => true]],
             themeManager: new ThemeManager($this->dir . '/themes.json'),
@@ -126,6 +126,16 @@ class AiQueueServiceTest extends TestCase
         $this->assertSame('BUDGET_EXCEEDED', $service->enqueue('o1', 'western', 'a.jpg', 'b2')['errorCode']);
     }
 
+    public function testPreviewAndQueueShareTheEventBudget(): void
+    {
+        $profile = ['id' => 'dry', 'driver' => 'dry_run'];
+        $preview = new AiJob('preview', 'test', $this->dir . '/data/tmp/a.jpg', 'western', 'p');
+        $this->assertTrue(AiRuntime::transformPreview($preview, $profile)->ok);
+        $this->assertSame('BUDGET_EXCEEDED', AiRuntime::transformPreview($preview, $profile)->errorCode);
+        $this->assertSame('BUDGET_EXCEEDED', $this->service(['maxJobsPerEvent' => 1])->enqueue('o1', 'western', 'a.jpg', 'queue')['errorCode']);
+        $this->assertSame(1, AiRuntime::usage()['eventCount']);
+    }
+
     public function testProcessCompletesWithDryRunAndKeepsOriginal(): void
     {
         $service = $this->service();
@@ -166,7 +176,7 @@ class AiQueueServiceTest extends TestCase
     {
         $service = $this->service();
         $job = $service->enqueue('o1', 'western', 'a.jpg', 't1');
-        $store = new AiJobStore($this->dir . '/jobs');
+        $store = AiRuntime::store();
         $state = $store->read($job['jobId']);
         $state['status'] = 'running';
         $state['updatedAt'] = time() - 1000;
@@ -202,7 +212,7 @@ class AiQueueServiceTest extends TestCase
         });
 
         $service = new AiQueueService(
-            store: new AiJobStore($this->dir . '/jobs'),
+            store: AiRuntime::store(),
             sourceRootDir: $this->dir . '/data/tmp',
             providerConfigs: [
                 ['id' => 'fail', 'driver' => 'fail_driver', 'label' => 'F', 'enabled' => true],
@@ -240,11 +250,12 @@ class AiQueueServiceTest extends TestCase
         $this->assertSame('completed', $done['status']);
         $this->assertSame(2, $calls);
         $this->assertSame(1, $slept);
+        $this->assertSame(1, AiRuntime::usage()['eventCount']);
     }
 
     public function testCleanupExpiredRemovesOnlyOldFinalJobs(): void
     {
-        $store = new AiJobStore($this->dir . '/jobs');
+        $store = AiRuntime::store();
         $service = $this->service();
         $old = $service->enqueue('o1', 'western', 'a.jpg', 'old');
         $fresh = $service->enqueue('o1', 'western', 'a.jpg', 'fresh');
@@ -276,7 +287,7 @@ class AiQueueServiceTest extends TestCase
 
     public function testParallelLimitKeepsThirdJobQueuedAndTimesOutWithoutRunning(): void
     {
-        $store = new AiJobStore($this->dir . '/jobs');
+        $store = AiRuntime::store();
         $waits = 0;
         $service = new AiQueueService(
             store: $store,
@@ -341,7 +352,7 @@ class AiQueueServiceTest extends TestCase
     public function testResetDuringTransformCannotRestoreStateOrPublish(string $style): void
     {
         $this->addFrames();
-        $store = new AiJobStore($this->dir . '/jobs');
+        $store = AiRuntime::store();
         $service = $this->service(transform: static function (AiJob $job, array $profile) use ($store): AiResult {
             $store->resetMedia(static function (): void {
             });
@@ -369,7 +380,29 @@ class AiQueueServiceTest extends TestCase
         $this->assertIsArray($size);
         $this->assertSame(300, $size[0]);
         $this->assertCount(3, glob($this->dir . '/data/tmp/*_ai_western.jpg') ?: []);
-        $this->assertSame(3, (new AiJobStore($this->dir . '/jobs'))->readUsage()['eventCount']);
+        $this->assertSame(3, AiRuntime::usage()['eventCount']);
+    }
+
+    public function testCollageReservesNextFrameBeforeCompetingEnqueue(): void
+    {
+        $this->addFrames();
+        $calls = 0;
+        $competing = $this->service(['maxJobsPerEvent' => 2]);
+        $service = $this->service(['maxJobsPerEvent' => 2], transform: static function (AiJob $job, array $profile) use (&$calls, $competing): AiResult {
+            if (++$calls === 2) {
+                $other = $competing->enqueue('o2', 'western', 'a.jpg', 'competing');
+                self::assertSame('BUDGET_EXCEEDED', $other['errorCode']);
+            }
+
+            return (new DryRunAdapter())->transform($job, $profile);
+        });
+        $job = $service->enqueue('o1', 'western', 'a.jpg', 'limited', false, 'collage', 'three');
+        $result = $service->process($job['jobId']);
+
+        $this->assertIsArray($result);
+        $this->assertSame('BUDGET_EXCEEDED', $result['errorCode']);
+        $this->assertSame(2, $calls);
+        $this->assertSame(2, AiRuntime::usage()['eventCount']);
     }
 
     private function addFrames(): void

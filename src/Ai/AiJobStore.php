@@ -34,6 +34,9 @@ final class AiJobStore
         $this->ensureDir();
         $lock = fopen($this->dir . DIRECTORY_SEPARATOR . $name . '.lock', 'c');
         if ($lock === false || !flock($lock, LOCK_EX)) {
+            if (is_resource($lock)) {
+                fclose($lock);
+            }
             throw new RuntimeException('Unable to lock AI queue.');
         }
 
@@ -177,8 +180,10 @@ final class AiJobStore
     public function readUsage(): array
     {
         $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
-        $data = is_file($file) ? json_decode((string) @file_get_contents($file), true) : null;
-        $data = is_array($data) ? $data : [];
+        $data = is_file($file) ? json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR) : [];
+        if (!is_array($data)) {
+            throw new RuntimeException('Invalid AI usage counters.');
+        }
         $today = date('Y-m-d');
         $dayCount = ($data['day'] ?? '') === $today ? (int) ($data['dayCount'] ?? 0) : 0;
 
@@ -189,29 +194,26 @@ final class AiJobStore
         ];
     }
 
-    public function incrementUsage(): void
+    public function reserveUsage(int $maxPerEvent, int $maxPerDay = 0): bool
     {
-        if (!is_dir($this->dir) && !mkdir($this->dir, 0o775, true) && !is_dir($this->dir)) {
-            return;
-        }
-        $lock = fopen($this->dir . DIRECTORY_SEPARATOR . 'usage.lock', 'c+');
-        if ($lock === false) {
-            return;
-        }
+        $lock = $this->lock('usage');
         try {
-            if (!flock($lock, LOCK_EX)) {
-                return;
-            }
             $usage = $this->readUsage();
+            if (($maxPerEvent > 0 && $usage['eventCount'] >= $maxPerEvent) || ($maxPerDay > 0 && $usage['dayCount'] >= $maxPerDay)) {
+                return false;
+            }
             $usage['dayCount']++;
             $usage['eventCount']++;
             $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
             $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            if (file_put_contents($tmp, json_encode($usage, JSON_THROW_ON_ERROR)) === false || !rename($tmp, $file)) {
+            $json = json_encode($usage, JSON_THROW_ON_ERROR);
+            if (file_put_contents($tmp, $json) !== strlen($json) || !rename($tmp, $file)) {
                 @unlink($tmp);
+                throw new RuntimeException('Unable to reserve AI usage.');
             }
+
+            return true;
         } finally {
-            flock($lock, LOCK_UN);
             fclose($lock);
         }
     }

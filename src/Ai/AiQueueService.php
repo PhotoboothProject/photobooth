@@ -96,7 +96,7 @@ final class AiQueueService
             if ($sourcePath === null) {
                 return $this->reject($clientRequestId, $themeId, 'INVALID_SOURCE');
             }
-            if ($this->budgetExceeded()) {
+            if (!$this->reserveUsage()) {
                 return $this->reject($clientRequestId, $themeId, 'BUDGET_EXCEEDED');
             }
 
@@ -121,7 +121,6 @@ final class AiQueueService
                 'updatedAt' => $now,
             ];
             $this->store->write($state);
-            $this->countUsage();
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
@@ -269,7 +268,7 @@ final class AiQueueService
         $collageSeed = random_int(0, PHP_INT_MAX);
 
         foreach ($collageSources as $index => $singleSourcePath) {
-            if ($index > 0 && $this->budgetExceeded()) {
+            if ($index > 0 && !$this->reserveUsage()) {
                 return $this->finish($state, 'failed', 'BUDGET_EXCEEDED');
             }
 
@@ -292,9 +291,6 @@ final class AiQueueService
             $totalDurationMs += $res['durationMs'];
             $anyFallback = $anyFallback || $res['usedFallback'];
             $lastProfileId = $res['profileId'];
-            if ($index > 0) {
-                $this->countUsage();
-            }
             $state['progress']['completed'] = $index + 1;
             if (!$this->saveProgress($state)) {
                 return $this->store->read($jobId);
@@ -652,25 +648,11 @@ final class AiQueueService
         return array_values(array_filter(array_map(static fn ($id) => $byId[(string) $id] ?? null, $ids)));
     }
 
-    private function budgetExceeded(): bool
+    private function reserveUsage(): bool
     {
-        $usage = $this->readUsage();
-        $perDay = (int) ($this->settings['maxJobsPerDay'] ?? 0);
-        $perEvent = (int) ($this->settings['maxJobsPerEvent'] ?? 0);
-
-        return ($perDay > 0 && $usage['dayCount'] >= $perDay) || ($perEvent > 0 && $usage['eventCount'] >= $perEvent);
-    }
-
-    private function countUsage(): void
-    {
-        $this->store->incrementUsage();
-    }
-
-    /**
-     * @return array{day: string, dayCount: int, eventCount: int}
-     */
-    private function readUsage(): array
-    {
-        return $this->store->readUsage();
+        return $this->store->reserveUsage(
+            (int) ($this->settings['maxJobsPerEvent'] ?? 0),
+            (int) ($this->settings['maxJobsPerDay'] ?? 0),
+        );
     }
 }

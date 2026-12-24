@@ -195,8 +195,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $feedback = ['ok' => false, 'message' => $languageService->translate('ai:error_preview_generate') . ' (no demo image)'];
                 $editTheme = $targetTheme;
             } else {
-                $driver = $profile['driver'];
-                $adapter = AiRuntime::registry()->get($driver);
                 $profileForCall = $profile;
                 if (!empty($targetTheme['modelOverride'])) {
                     $profileForCall['model'] = (string) $targetTheme['modelOverride'];
@@ -214,7 +212,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     providerOptions: ['aiOutputDir' => ''],
                 );
                 try {
-                    $result = $adapter->transform($job, $profileForCall);
+                    $result = AiRuntime::transformPreview($job, $profileForCall);
                 } finally {
                     if (is_file($normalizedPath)) {
                         @unlink($normalizedPath);
@@ -264,7 +262,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                                         @unlink($previewDir . '/' . $oldPreview);
                                     }
                                 }
-                                AiRuntime::incrementUsage();
                                 $msg = $languageService->translate('ai:preview_generated');
                                 if ($result->text !== null && trim($result->text) !== '') {
                                     $msg .= ' ' . trim($result->text);
