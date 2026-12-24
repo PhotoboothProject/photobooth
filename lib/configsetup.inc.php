@@ -104,6 +104,15 @@ if (is_file($mailDb)) {
 }
 $printManager = PrintManagerService::getInstance();
 $printDbCount = $printManager->getPrintCountFromDB() ?? 0;
+$aiUsage = \Photobooth\Ai\AiRuntime::usage();
+\Photobooth\Ai\AiRuntime::autoThemeService()->ensureExists();
+$aiThemeOptions = [];
+foreach (\Photobooth\Ai\AiRuntime::configStore()->themes() as $aiTheme) {
+    $aiThemeId = (string) ($aiTheme['id'] ?? '');
+    if ($aiThemeId !== '') {
+        $aiThemeOptions[$aiThemeId] = (string) ($aiTheme['name'] ?? $aiThemeId);
+    }
+}
 $languageService = LanguageService::getInstance();
 $printers = PrintManagerService::getPrinters();
 if ($config['print']['printer'] !== '') {
@@ -1486,6 +1495,146 @@ return [
             'type' => 'checkbox',
             'name' => 'rembg[post_processing]',
             'value' => $config['rembg']['post_processing'],
+        ],
+    ],
+    'ai' => [
+        'view' => 'basic',
+        'ai_enabled' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'ai[enabled]',
+            'data-theme-field' => 'true',
+            'value' => $config['ai']['enabled'] ?? false,
+        ],
+        'ai_enable_picture' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'ai[enable_picture]',
+            'data-theme-field' => 'true',
+            'value' => $config['ai']['enable_picture'] ?? true,
+        ],
+        'ai_enable_collage' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'ai[enable_collage]',
+            'data-theme-field' => 'true',
+            'value' => $config['ai']['enable_collage'] ?? false,
+        ],
+        'ai_apply_frame_to_result' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'ai[apply_frame_to_result]',
+            'data-theme-field' => 'true',
+            'value' => $config['ai']['apply_frame_to_result'] ?? false,
+        ],
+        'ai_provider' => [
+            'view' => 'basic',
+            'type' => 'select',
+            'name' => 'ai[provider]',
+            'placeholder' => 'gemini',
+            'options' => [
+                'gemini' => 'Gemini',
+                'openai' => 'OpenAI',
+                'openai_compatible' => 'OpenAI-compatible',
+                'openrouter' => 'OpenRouter',
+                'replicate' => 'Replicate',
+                'comfyui' => 'ComfyUI',
+                'dry_run' => 'Dry Run (local)',
+            ],
+            'value' => $config['ai']['provider'] ?? 'gemini',
+        ],
+        'ai_api_key' => [
+            'view' => 'basic',
+            'type' => 'password',
+            'name' => 'ai[api_key]',
+            'placeholder' => '',
+            'value' => (string) ($config['ai']['api_key'] ?? ''),
+            'attributes' => [
+                'autocomplete' => 'off',
+            ],
+        ],
+        'ai_model' => [
+            'view' => 'basic',
+            'type' => 'input',
+            'name' => 'ai[model]',
+            'value' => $config['ai']['model'] ?? '',
+            'data-cached-models' => htmlspecialchars((string) json_encode(array_values(array_map('strval', is_array($config['ai']['cached_models'] ?? null) ? $config['ai']['cached_models'] : []))), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'data-cached-model-details' => htmlspecialchars((string) json_encode((object) ($config['ai']['cached_model_details'] ?? [])), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'data-cached-models-provider' => htmlspecialchars((string) ($config['ai']['cached_models_provider'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'data-cached-models-base-url' => htmlspecialchars((string) ($config['ai']['cached_models_base_url'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'data-model-picker-labels' => htmlspecialchars((string) json_encode([
+                'load' => $languageService->translate('ai:ai_load_models'),
+                'imageLabel' => $languageService->translate('ai:ai_model'),
+                'textLabel' => $languageService->translate('ai:ai_text_model'),
+                'search' => $languageService->translate('ai:model_picker_search'),
+                'choose' => $languageService->translate('ai:model_picker_choose'),
+                'manual' => $languageService->translate('ai:model_picker_manual'),
+                'list' => $languageService->translate('ai:model_picker_list'),
+                'image' => $languageService->translate('ai:model_picker_image'),
+                'text' => $languageService->translate('ai:model_picker_text'),
+                'other' => $languageService->translate('ai:model_picker_other'),
+                'noMatches' => $languageService->translate('ai:model_picker_no_matches'),
+                'available' => $languageService->translate('ai:model_picker_available'),
+                'loadError' => $languageService->translate('ai:model_picker_load_error'),
+                'saveProvider' => $languageService->translate('ai:model_picker_save_provider'),
+            ]), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+        ],
+        'ai_text_model' => [
+            'view' => 'basic',
+            'type' => 'input',
+            'name' => 'ai[text_model]',
+            'value' => $config['ai']['text_model'] ?? '',
+        ],
+        'ai_base_url' => [
+            'view' => 'advanced',
+            'type' => 'input',
+            'name' => 'ai[base_url]',
+            'placeholder' => 'http://127.0.0.1:8188',
+            'value' => $config['ai']['base_url'] ?? '',
+        ],
+        'ai_timeout_seconds' => [
+            'view' => 'advanced',
+            'type' => 'number',
+            'name' => 'ai[timeout_seconds]',
+            'placeholder' => '40',
+            'value' => $config['ai']['timeout_seconds'] ?? 40,
+        ],
+        'ai_max_jobs_per_event' => [
+            'view' => 'advanced',
+            'type' => 'number',
+            'name' => 'ai[max_jobs_per_event]',
+            'placeholder' => '0',
+            'value' => $config['ai']['max_jobs_per_event'] ?? 0,
+        ],
+        'ai_auto_apply' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'ai[auto_apply]',
+            'data-theme-field' => 'true',
+            'value' => $config['ai']['auto_apply'] ?? false,
+        ],
+        'ai_auto_apply_notice' => [
+            'view' => 'basic',
+            'type' => 'input',
+            'name' => 'ai[auto_apply_notice]',
+            'placeholder' => htmlspecialchars($languageService->translate('ai:start_auto_apply_notice')),
+            'data-theme-field' => 'true',
+            'value' => htmlentities((string) ($config['ai']['auto_apply_notice'] ?? '')),
+        ],
+        'ai_active_themes' => [
+            'view' => 'basic',
+            'type' => 'multi-select',
+            'name' => 'ai[active_themes]',
+            'data-theme-field' => 'true',
+            'options' => $aiThemeOptions,
+            'value' => $config['ai']['active_themes'] ?? [],
+        ],
+        'ai_manager' => [
+            'view' => 'basic',
+            'type' => 'button',
+            'placeholder' => 'ai:manager_title',
+            'name' => 'AIMANAGERBUTTON',
+            'value' => 'ai-manager',
         ],
     ],
     'video' => [
@@ -3447,6 +3596,13 @@ return [
             'placeholder' => htmlentities($defaultConfig['icons']['filter'] ?? ''),
             'value' => htmlentities($config['icons']['filter'] ?? ''),
         ],
+        'icons_ai' => [
+            'view' => 'expert',
+            'type' => 'icon',
+            'name' => 'icons[ai]',
+            'placeholder' => htmlentities($defaultConfig['icons']['ai'] ?? ''),
+            'value' => htmlentities($config['icons']['ai'] ?? ''),
+        ],
         'icons_chroma' => [
             'view' => 'expert',
             'type' => 'icon',
@@ -3971,6 +4127,17 @@ return [
             'name' => 'reset[remove_print_db]',
             'value' => false,
             'note' => $languageService->translate('reset:print_db_entries') . ': ' . $printDbCount,
+        ],
+        'reset_remove_ai_usage' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'reset[remove_ai_usage]',
+            'value' => false,
+            'note' => $aiUsage['eventCount'] === null ? '–' : sprintf(
+                $languageService->translate('reset:ai_usage_counts'),
+                $aiUsage['eventCount'],
+                (int) ($config['ai']['max_jobs_per_event'] ?? 0) > 0 ? (string) (int) $config['ai']['max_jobs_per_event'] : '∞'
+            ),
         ],
         'reset_remove_config' => [
             'view' => 'expert',

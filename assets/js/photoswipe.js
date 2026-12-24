@@ -16,6 +16,11 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         actionTap = config.pswp.tapAction === 'none' ? false : config.pswp.tapAction,
         actionDoubleTap = config.pswp.doubleTapAction === 'none' ? false : config.pswp.doubleTapAction;
 
+    function slideFilename(pswp) {
+        const { element, src } = pswp.currSlide.data;
+        return galleryFilename(element?.href ?? src);
+    }
+
     function galleryFilename(url) {
         return new URL(url, document.baseURI).pathname.split('/').pop();
     }
@@ -159,7 +164,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     html: '<i class="' + config.icons.mail + '"></i>',
 
                     onClick: (event, el, pswp) => {
-                        photoBooth.showMailForm(pswp.currSlide.data.src.split('\\').pop().split('/').pop());
+                        photoBooth.showMailForm(slideFilename(pswp));
                     }
                 });
             }
@@ -186,7 +191,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                         if (photoboothTools.isPrinting) {
                             photoboothTools.console.log('Printing already in progress!');
                         } else {
-                            const img = pswp.currSlide.data.src.split('\\').pop().split('/').pop();
+                            const img = slideFilename(pswp);
 
                             const copies = config.print.max_multi === 1 ? 1 : await photoboothTools.askCopies();
 
@@ -225,9 +230,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                                     $('.pswp').append(qrWrapper);
                                 });
                                 qrImage.src =
-                                    environment.publicFolders.api +
-                                    '/qrcode.php?filename=' +
-                                    pswp.currSlide.data.src.split('\\').pop().split('/').pop();
+                                    environment.publicFolders.api + '/qrcode.php?filename=' + slideFilename(pswp);
                                 qrImage.alt = 'QR-Code';
                                 qrImage.classList.add('pswp-qrcode__image');
                                 qrWrapper.append(qrImage);
@@ -244,7 +247,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     },
 
                     onClick: (event, el, pswp) => {
-                        const image = pswp.currSlide.data.src.split('\\').pop().split('/').pop();
+                        const image = slideFilename(pswp);
                         photoBooth.showQrCode(image);
                     }
                 });
@@ -260,10 +263,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
 
                     onInit: (el, pswp) => {
                         pswp.on('change', () => {
-                            el.href =
-                                environment.publicFolders.api +
-                                '/download.php?image=' +
-                                pswp.currSlide.data.src.split('\\').pop().split('/').pop();
+                            el.href = environment.publicFolders.api + '/download.php?image=' + slideFilename(pswp);
                         });
                     }
                 });
@@ -280,9 +280,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     onInit: (el, pswp) => {
                         pswp.on('change', () => {
                             el.href =
-                                environment.publicFolders.chroma +
-                                '/chromakeying.php?filename=' +
-                                pswp.currSlide.data.src.split('\\').pop().split('/').pop();
+                                environment.publicFolders.chroma + '/chromakeying.php?filename=' + slideFilename(pswp);
                         });
                     }
                 });
@@ -320,7 +318,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                         }
                         deletePending = true;
 
-                        const img = galleryFilename(pswp.currSlide.data.element?.href ?? pswp.currSlide.data.src);
+                        const img = slideFilename(pswp);
                         const msg = photoboothTools.getTranslation('really_delete_image');
                         const really = config.delete.no_request ? true : await photoboothTools.confirm(img + ' ' + msg);
                         if (!really) {

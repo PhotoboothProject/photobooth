@@ -26,3 +26,12 @@ Load the closest catalog skill. Add others when relevant and available. Continue
 4. Read [code patterns](../../docs/code-patterns.md) and [test best practices](../../docs/test-best-practices.md) when present and relevant.
 5. Run relevant `AGENTS.md` checks. Check user-visible changes in DDEV and visible Chrome when output matters. Rerun the original failure case after a fix. Use `photobooth-code-review` for requested final reviews. Reuse valid results.
 6. Update docs for changed behavior or settings. Add a changelog entry for new or user-facing changes when needed. Report changes, actual results, and material platform, device, or browser gaps.
+
+## Learned gotchas
+
+- **Overlay placement & stage exclusivity:** Mount `.sidenav` drawers directly under `<body>` (outside `.stage`), never inside `.stage--result` (cascade overrides `position: fixed`). Never activate two `.stage` elements (e.g. loader and result) at once; deactivate the current stage and restore it afterwards.
+- **Re-rendering results:** Calling `api.renderPic()` triggers configured side effects (`print.auto`, `post_photo`). Opt out via options when swapping variants of an already processed photo.
+- **Admin form helpers:** `AdminInput::renderInput()` already escapes values with `htmlspecialchars()`; do not pre-escape with `htmlentities()`. Field `note` hints are only rendered for checkboxes.
+- **Config registration & theming:** New configuration sections must be appended in `PhotoboothConfiguration.php` or Symfony Config strips them silently. Mark event-specific fields with `'data-theme-field' => 'true'` so Layout Themes save and switch them automatically.
+- **CLI workers & asset paths:** Dynamic image endpoints in config (such as `api/randomImg.php?dir=...`) may omit the leading slash and cannot be fetched via HTTP in CLI workers; resolve them locally with path validation. Guard `PHP_BINARY` with `PHP_SAPI === 'cli'` and pass `bypass_shell => true` for detached Windows `proc_open`.
+- **Single-source JSON validation:** Never trust client-supplied base URLs with stored secrets, and always verify HTTP error codes, `res.ok`, and JSON payload field names between JS callers and API handlers.

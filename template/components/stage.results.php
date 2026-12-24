@@ -1,9 +1,56 @@
 <?php
 
+declare(strict_types=1);
+
+use Photobooth\Service\LanguageService;
 use Photobooth\Utility\ComponentUtility;
+use Photobooth\Utility\PathUtility;
 
 echo '<div class="stage stage--result rotarygroup" data-stage="result">';
 echo '<div class="stage-inner">';
+
+$aiEnablePicture = !array_key_exists('enable_picture', $config['ai'] ?? []) || !empty($config['ai']['enable_picture']);
+$aiEnableCollage = !empty($config['ai']['enable_collage']);
+$aiUiVisible = !empty($config['ai']['enabled']) && ($aiEnablePicture || $aiEnableCollage);
+$languageService = LanguageService::getInstance();
+$esc = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+if ($aiUiVisible) {
+    $aiActiveThemes = array_values(array_filter(
+        is_array($config['ai']['active_themes'] ?? null) ? $config['ai']['active_themes'] : [],
+        static fn (mixed $v): bool => is_string($v) && trim($v) !== ''
+    ));
+    $aiAutoApply = !empty($config['ai']['auto_apply']) && count($aiActiveThemes) === 1;
+    $dataAttrs = [
+        'data-enable-picture' => $aiEnablePicture ? '1' : '0',
+        'data-enable-collage' => $aiEnableCollage ? '1' : '0',
+        'data-auto-apply' => $aiAutoApply ? '1' : '0',
+        'data-auto-theme-id' => $aiAutoApply ? trim($aiActiveThemes[0]) : '',
+        'data-previews-url' => PathUtility::getPublicPath('private/ai/previews'),
+        'data-label-loading' => $languageService->translate('ai:status_loading'),
+        'data-label-queued' => $languageService->translate('ai:status_queued'),
+        'data-label-running' => $languageService->translate('ai:status_running'),
+        'data-label-fallback' => $languageService->translate('ai:status_fallback'),
+        'data-label-canceled' => $languageService->translate('ai:status_canceled'),
+        'data-label-error' => $languageService->translate('ai:status_error'),
+        'data-label-limit' => $languageService->translate('ai:status_limit_reached'),
+        'data-label-timeout' => $languageService->translate('ai:status_timeout'),
+        'data-label-empty' => $languageService->translate('ai:themes_empty'),
+        'data-label-original' => $languageService->translate('ai:keep_original'),
+        'data-label-cancel' => $languageService->translate('cancel'),
+        'data-timeout-seconds' => (string) max(1, (int) ($config['ai']['timeout_seconds'] ?? 40)),
+    ];
+
+    $attrString = '';
+    foreach ($dataAttrs as $key => $value) {
+        $attrString .= ' ' . $key . '="' . $esc($value) . '"';
+    }
+
+    echo '<div class="ai-theme-bar" data-ai-theme-bar' . $attrString . '>';
+    echo '<div class="ai-theme-status is-hidden" data-ai-status aria-live="polite"></div>';
+    echo '</div>';
+}
+
 echo '<div class="buttonbar buttonbar--bottom">';
 
 if ($config['button']['homescreen']) {
@@ -42,6 +89,18 @@ if ($config['print']['from_result']) {
 }
 if ($config['filters']['enabled']) {
     echo ComponentUtility::renderButton('selectFilter', $config['icons']['filter'], 'imageFilter');
+}
+if ($aiUiVisible) {
+    echo ComponentUtility::renderButton('ai:open_picker', $config['icons']['ai'], 'ai-theme-open-btn', true, [
+        'class' => 'is-hidden',
+        'data-ai-open-picker' => 'true',
+        'aria-controls' => 'aiThemeModal',
+        'aria-expanded' => 'false',
+    ]);
+    echo ComponentUtility::renderButton('ai:keep_original', $config['icons']['close'], 'ai-theme-keep-btn', true, [
+        'class' => 'is-hidden',
+        'data-ai-keep-original' => 'true',
+    ]);
 }
 if ($config['picture']['allow_delete']) {
     echo ComponentUtility::renderButton('delete', $config['icons']['delete'], 'deletebtn');

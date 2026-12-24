@@ -72,15 +72,20 @@ class ConfigurationService
 
     public function update(array $data, ?string $expectedRevision = null): bool
     {
+        return $this->updateWithRevision($data, $expectedRevision) !== null;
+    }
+
+    public function updateWithRevision(array $data, ?string $expectedRevision = null): ?string
+    {
         $data = (new Processor())->processConfiguration(new PhotoboothConfiguration(), [$data]);
         $content = "<?php\n\nreturn " . ArrayUtility::export(ArrayUtility::diffRecursive($data, $this->defaultConfiguration)) . ";\n";
         $userConfigurationFile = PathUtility::getAbsolutePath('config/my.config.inc.php');
         if ($expectedRevision !== null && !$this->isCurrentRevision($expectedRevision)) {
-            return false;
+            return null;
         }
         if (file_put_contents($userConfigurationFile, $content)) {
             Helper::clearCache($userConfigurationFile);
-            return true;
+            return hash('sha256', $content);
         }
         throw new \RuntimeException('Config can not be saved!');
     }

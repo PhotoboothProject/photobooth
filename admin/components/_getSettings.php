@@ -51,6 +51,7 @@ foreach ($configsetup as $section => $fields) {
                 break;
             case 'input':
             case 'number':
+            case 'password':
                 echo AdminInput::renderInput($setting, $i18ntag);
                 break;
             case 'textarea':

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>AI theme reordering regression check</title>
+    <main id="ai-admin-root" data-admin-api="/reorder-test">
+        <p id="ai-reorder-status" role="status"></p>
+        <table><tbody id="ai-themes-tbody"></tbody></table>
+        <pre id="result">Running…</pre>
+    </main>
+    <script>
+        const tbody = document.getElementById('ai-themes-tbody');
+        const statuses = [];
+        const requests = [];
+        const order = () => Array.from(tbody.rows, row => row.dataset.themeId).join(',');
+        const button = (id, direction) => tbody.querySelector(`[data-theme-id="${id}"] [data-move-theme="${direction}"] button`);
+
+        for (const [index, id] of ['alpha', 'beta', 'gamma'].entries()) {
+            const row = tbody.insertRow();
+            row.dataset.themeId = id;
+            row.draggable = true;
+            row.insertCell().innerHTML =
+                `<form data-move-theme="up"><button ${index === 0 ? 'disabled' : ''}>Up</button></form>` +
+                `<form data-move-theme="down"><button ${index === 2 ? 'disabled' : ''}>Down</button></form>`;
+        }
+
+        let respond;
+        window.fetch = (_url, options) => new Promise(resolve => {
+            requests.push(JSON.parse(options.body));
+            respond = ok => resolve(new Response(JSON.stringify(ok ? { ok } : { ok, errorCode: 'STALE_ORDER' }), { status: ok ? 200 : 409 }));
+        });
+    </script>
+    <script src="../../assets/js/ai-admin.js"></script>
+    <script>
+        (async () => {
+            const assert = (condition, message) => {
+                if (!condition) throw new Error(message);
+            };
+            const submit = (id, direction) => {
+                const trigger = button(id, direction);
+                const event = new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: trigger });
+                trigger.form.dispatchEvent(event);
+                assert(event.defaultPrevented, 'Moving via arrow must prevent the original form navigation');
+            };
+            const finish = async ok => {
+                respond(ok);
+                for (let i = 0; i < 100 && tbody.hasAttribute('aria-busy'); i++) {
+                    await new Promise(resolve => window.setTimeout(resolve, 10));
+                }
+                assert(!tbody.hasAttribute('aria-busy'), 'Order request did not finish');
+                statuses.push(document.getElementById('ai-reorder-status').textContent);
+            };
+
+            const result = document.getElementById('result');
+            try {
+                button('beta', 'up').focus();
+                submit('beta', 'up');
+                assert(order() === 'beta,alpha,gamma', 'Moving up must update the visible order immediately');
+                assert(button('beta', 'up').disabled && document.activeElement === button('beta', 'down'), 'Boundary controls and keyboard focus must follow the row');
+                assert(requests[0].action === 'reorder_themes' && requests[0].orderedIds.join(',') === order(), 'Save the displayed order');
+                assert(requests[0].previousIds.join(',') === 'alpha,beta,gamma', 'Send the order before the move');
+                submit('gamma', 'up');
+                assert(requests.length === 1 && order() === 'beta,alpha,gamma', 'A move during save must not overwrite the pending order');
+                await finish(true);
+
+                submit('beta', 'down');
+                await finish(false);
+                assert(order() === 'beta,alpha,gamma' && button('beta', 'up').disabled, 'Failed save must restore the last order and controls');
+                assert(statuses[0] === 'Saved.' && statuses[1].includes('Reload the page'), 'Save and stale order must be announced');
+
+                const first = tbody.rows[0];
+                const last = tbody.rows[2];
+                first.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+                last.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: last.getBoundingClientRect().bottom }));
+                assert(order() === 'alpha,gamma,beta', 'Dragging must show the new position');
+                first.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+                assert(order() === 'beta,alpha,gamma' && requests.length === 2, 'Canceled drag must restore the last order without saving');
+
+                first.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+                last.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: last.getBoundingClientRect().bottom }));
+                last.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+                first.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+                await finish(true);
+                assert(order() === 'alpha,gamma,beta' && requests[2].orderedIds.join(',') === order(), 'Dropping must save the new order');
+                tbody.rows[2].remove();
+                button('gamma', 'down').disabled = true;
+                button('alpha', 'down').focus();
+                submit('alpha', 'down');
+                await finish(false);
+                assert(order() === 'alpha,gamma' && document.activeElement === button('alpha', 'down'), 'A rejected move between two styles must restore keyboard focus');
+                result.textContent = 'PASS';
+            } catch (error) {
+                result.textContent = 'FAIL ' + error.message;
+            }
+        })();
+    </script>
+</html>

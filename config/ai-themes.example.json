@@ -1,0 +1,54 @@
+{
+  "themes": [
+    {
+      "id": "funny-birthday",
+      "name": "Funny Birthday",
+      "slug": "funny-birthday",
+      "enabled": true,
+      "sortOrder": 140,
+      "profileIds": [],
+      "prompt": "Edit photo. Keep only original subjects: same count, identity, species, face and pose. If none, add none. Create birthday scene: {balloon wall and streamers|retro disco floor with confetti|sprinkle-covered cupcake room}. Add {party hats and feather boas|mini crowns and bow ties|foil necklaces and poppers}. Use {bright party flash|warm disco glow|soft fairy lights}. Clear faces, natural skin; no added people.",
+      "negativePrompt": "extra people, crowds, face swaps, pose changes, species swaps, hidden faces, extra limbs, waxy skin, harsh lighting, text, logos, watermarks"
+    },
+    {
+      "id": "romantic-wedding",
+      "name": "Romantic Wedding",
+      "slug": "romantic-wedding",
+      "enabled": true,
+      "sortOrder": 160,
+      "profileIds": [],
+      "prompt": "Edit photo. Keep only original subjects: same count, identity, species, face, pose, hair and clothes. If none, add none. Create romantic wedding scene: {rose arch in a garden|ivory pavilion with greenery|sunset vineyard terrace}. Add {floating petals|warm fairy lights|soft candle bokeh}. Use {golden sunset|pastel daylight|twilight glow}. Clear faces, natural skin; no added people.",
+      "negativePrompt": "extra people, crowds, face swaps, pose changes, species swaps, hidden faces, extra limbs, waxy skin, harsh lighting, text, logos, watermarks, changed outfits, added veils"
+    },
+    {
+      "id": "cozy-christmas",
+      "name": "Cozy Christmas",
+      "slug": "cozy-christmas",
+      "enabled": true,
+      "sortOrder": 180,
+      "profileIds": [],
+      "prompt": "Edit photo. Keep only original subjects: same count, identity, species, face, pose, hair and clothes. If none, add none. Create cozy Christmas scene: {glowing hearth with pine garlands|lit evergreen tree|snowy chalet window}. Add {red berries and candles|wrapped gifts and pinecones|gold ornaments and soft snow}. Use {warm hearth light|golden fairy lights|amber candlelight}. Clear faces, natural skin; no added people.",
+      "negativePrompt": "extra people, crowds, face swaps, pose changes, species swaps, hidden faces, extra limbs, waxy skin, harsh lighting, text, logos, watermarks, changed outfits, altered hair"
+    },
+    {
+      "id": "funny-christmas",
+      "name": "Funny Christmas",
+      "slug": "funny-christmas",
+      "enabled": true,
+      "sortOrder": 200,
+      "profileIds": [],
+      "prompt": "Edit photo. Keep only original subjects: same count, identity, species, face and pose. If none, add none. Christmas party: {chaotic toy workshop|festive winter chalet|disco booth with giant baubles}. Add {Santa hats and ugly sweaters|reindeer antlers and tinsel|elf collars and candy-cane scarves}. Use {bright party light|colorful disco glow|sparkling winter light}. Clear faces, natural skin; no added people.",
+      "negativePrompt": "extra people, crowds, face swaps, pose changes, species swaps, hidden faces, extra limbs, waxy skin, harsh lighting, text, logos, watermarks"
+    },
+    {
+      "id": "new-years-eve",
+      "name": "New Year's Eve Party",
+      "slug": "new-years-eve",
+      "enabled": true,
+      "sortOrder": 220,
+      "profileIds": [],
+      "prompt": "Edit photo. Keep only original subjects: same count, identity, species, face and pose. If none, add none. Create New Year's Eve party: {rooftop with distant fireworks|gold-lit lounge|festive party room}. Add {gold confetti|party poppers|sparkling glasses}. Use {champagne-gold light|sparkler glow|clean party flash}. Clear faces, natural skin; no added people.",
+      "negativePrompt": "extra people, crowds, face swaps, pose changes, species swaps, hidden faces, extra limbs, waxy skin, harsh lighting, text, logos, watermarks"
+    }
+  ]
+}

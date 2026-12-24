@@ -46,6 +46,12 @@ Use the Admin Panel → General → Screensaver and follow [Screensaver function
 
 ---
 
+## How do I set up AI Themes?
+
+Go to **Admin → AI** to get started. The [AI Themes guide](ai-themes.md) compares all seven providers and explains how to set up and test a theme.
+
+---
+
 ## How to change the language?
 
 Open [http://localhost/admin](http://localhost/admin) (

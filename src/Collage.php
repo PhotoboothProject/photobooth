@@ -487,8 +487,19 @@ class Collage
                 $placeholderOffset = 1;
             } else {
                 $srcIndex = $i - $placeholderOffset;
-                if (!isset($srcImagePaths[$srcIndex]) || !file_exists($srcImagePaths[$srcIndex])) {
-                    throw new \Exception('The file ' . ($srcImagePaths[$srcIndex] ?? 'undefined') . ' does not exist.');
+                if (!isset($srcImagePaths[$srcIndex])) {
+                    throw new \Exception('The file undefined does not exist.');
+                }
+                if ($srcImagePaths[$srcIndex] instanceof GdImage) {
+                    if (!$preview) {
+                        throw new \InvalidArgumentException('In-memory GdImage frames are only supported for renderCollagePreview().');
+                    }
+                    // Accept in-memory GdImage frames so AI collage previews/assembly avoid writing temp files.
+                    $editImages[] = $srcImagePaths[$srcIndex];
+                    continue;
+                }
+                if (!file_exists($srcImagePaths[$srcIndex])) {
+                    throw new \Exception('The file ' . $srcImagePaths[$srcIndex] . ' does not exist.');
                 }
                 $path = $srcImagePaths[$srcIndex];
                 if (!$preview) {
@@ -578,7 +589,7 @@ class Collage
             $sourceIndex = $i % $c->collageLimit;
             $tmpImg = $preview || $sourceIndex === $placeholderIndex
                 ? self::preparePicture($editImages[$i], $sourceIndex, $c, $filter, $imageHandler)
-                : $imageHandler->createFromImage($editImages[$i]);
+                : ($editImages[$i] instanceof GdImage ? $editImages[$i] : $imageHandler->createFromImage($editImages[$i]));
             if (!$tmpImg instanceof GdImage) {
                 throw new \Exception('Failed to create tmp image resource.');
             }
@@ -693,7 +704,7 @@ class Collage
 
         if (!$preview) {
             for ($i = 0; $i < $c->collageLimit; $i++) {
-                if ($i !== $placeholderIndex) {
+                if ($i !== $placeholderIndex && is_string($editImages[$i])) {
                     unlink($editImages[$i]);
                 }
             }
@@ -806,9 +817,23 @@ class Collage
         return $image === null ? $textCanvas : null;
     }
 
-    private static function preparePicture(string $path, int $index, CollageConfig $c, ?ImageFilterEnum $filter, Image $imageHandler): GdImage
+    private static function preparePicture(string|GdImage $path, int $index, CollageConfig $c, ?ImageFilterEnum $filter, Image $imageHandler): GdImage
     {
-        $image = $imageHandler->createFromImage($path);
+        if ($path instanceof GdImage) {
+            // Clone so repeated slots (e.g. double-strip layouts) are not flipped/filtered twice in place.
+            $w = imagesx($path);
+            $h = imagesy($path);
+            $image = imagecreatetruecolor($w, $h);
+            if (!$image instanceof GdImage) {
+                throw new \Exception('Failed to clone image resource.');
+            }
+            imagealphablending($image, false);
+            imagesavealpha($image, true);
+            imagecopy($image, $path, 0, 0, 0, 0, $w, $h);
+            imagealphablending($image, true);
+        } else {
+            $image = $imageHandler->createFromImage($path);
+        }
         if (!$image instanceof GdImage) {
             throw new \Exception('Failed to create image resource.');
         }

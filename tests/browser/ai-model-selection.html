@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>Admin AI model selection regression check</title>
+    <form>
+        <input type="hidden" name="configuration_revision" value="opened-revision" />
+        <select name="ai[provider]">
+            <option value="gemini">Gemini</option>
+            <option value="openai_compatible">OpenAI-compatible</option>
+        </select>
+        <input name="ai[base_url]" value="https://old.example/v1" />
+        <input name="ai[api_key]" type="password" value="old-secret" />
+        <div><input name="ai[model]" /></div>
+        <div><input name="ai[text_model]" /></div>
+        <input type="checkbox" name="ai[auto_apply]" />
+        <select name="ai[active_themes][]" multiple>
+            <option value="sample">Sample</option>
+        </select>
+    </form>
+    <pre id="result">Running…</pre>
+    <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
+    <script>
+        const photoboothTools = {
+            translations: null,
+            getTranslation(key) {
+                return this.translations[key];
+            }
+        };
+        let requests = 0;
+        let fetchCalls = 0;
+        let configSaves = 0;
+        let holdCatalog = false;
+        let releaseCatalog;
+        window.fetch = async (_url, options) => {
+            fetchCalls++;
+            let payload = null;
+            try {
+                payload = JSON.parse(options.body);
+            } catch {
+                // Config save requests use FormData.
+            }
+            if (payload?.action === 'list_models') {
+                requests++;
+                if (payload.driver !== 'gemini') {
+                    throw new Error('Unexpected model request for unsaved provider ' + payload.driver);
+                }
+                if (payload.configurationRevision !== (requests === 1 ? 'opened-revision' : 'catalog-revision')) {
+                    throw new Error('Model request must include the open form revision');
+                }
+                if (holdCatalog) {
+                    await new Promise((resolve) => { releaseCatalog = resolve; });
+                }
+                return new Response(JSON.stringify({
+                    ok: true,
+                    cacheSaved: requests === 1,
+                    configurationRevision: requests === 1 ? 'catalog-revision' : undefined,
+                    models: [
+                        'gemini-nano-banana-3',
+                        'google/gemini-nano-banana-2.1',
+                        'gemini-3.1-flash-lite',
+                        'text-embedding-3-small',
+                        'openai/text-embedding-3-small',
+                        'gateway/raw-id'
+                    ],
+                    modelDetails: {
+                        'gemini-nano-banana-3': { name: 'Nano Banana 3', kind: 'image' },
+                        'google/gemini-nano-banana-2.1': { name: 'Nano Banana 2.1', kind: 'image', resolutions: ['1K', '2K'] },
+                        'gemini-3.1-flash-lite': { name: 'Gemini Flash Lite', kind: 'text' },
+                        'text-embedding-3-small': { name: 'Compact Vector Encoder', kind: 'other' },
+                        'openai/text-embedding-3-small': { name: 'Embedding Service Mini', kind: 'other' }
+                    }
+                }));
+            }
+            configSaves++;
+            return new Response(JSON.stringify({ ok: true, status: 'success' }));
+        };
+    </script>
+    <script src="../../assets/js/admin/buttons.js"></script>
+    <script>
+        $(async function () {
+            const result = document.getElementById('result');
+            const form = document.querySelector('form');
+            const imageModel = 'ai[model]';
+            const textModel = 'ai[text_model]';
+
+            async function loadFrom(id, expectedRequests) {
+                const button = document.getElementById(id);
+                button.click();
+                for (let i = 0; i < 100 && button.disabled; i++) {
+                    await new Promise((resolve) => window.setTimeout(resolve, 10));
+                }
+                if (button.disabled || requests !== expectedRequests) {
+                    throw new Error('Model loading did not finish from ' + id);
+                }
+            }
+
+            function hasVisibleOption(select, value) {
+                return Array.from(select.options).some((option) => {
+                    const group = option.closest('optgroup');
+                    return option.value === value
+                        && !option.hidden
+                        && option.style.display !== 'none'
+                        && (!group || (!group.hidden && group.style.display !== 'none'));
+                });
+            }
+
+            function optionsInGroup(select, label) {
+                const group = Array.from(select.querySelectorAll('optgroup')).find((item) => item.label === label);
+                return group ? Array.from(group.querySelectorAll('option')) : [];
+            }
+
+            function typeSearch(id, value) {
+                const input = document.getElementById(id);
+                if (!input) {
+                    throw new Error('Missing model search input ' + id);
+                }
+                input.value = value;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            async function openDropdown(id) {
+                const panel = document.getElementById(id + '-dropdown');
+                if (panel.matches(':popover-open')) {
+                    return;
+                }
+                const toggled = new Promise((resolve) => panel.addEventListener('toggle', resolve, { once: true }));
+                document.getElementById(id + '-trigger').click();
+                await toggled;
+                if (!panel.matches(':popover-open') || document.activeElement?.id !== id + '-search') {
+                    throw new Error('Opening the dropdown must focus its embedded search field');
+                }
+            }
+
+            function choose(select, value) {
+                select.value = value;
+                select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+            }
+
+            try {
+                if (form.elements.namedItem('ai[active_themes][]').nextElementSibling?.tagName !== 'SPAN') {
+                    throw new Error('The AI form must initialize while translations are loading');
+                }
+                await loadFrom('ai-load-models', 1);
+                const imageSelect = document.getElementById('ai-model-select');
+                const textSelect = document.getElementById('ai-text-model-select');
+                const initial = new FormData(form);
+                if (initial.get(imageModel) !== '' || initial.get(textModel) !== '' || imageSelect.value !== '' || textSelect.value !== '') {
+                    throw new Error('Loading models must leave both empty fields unset');
+                }
+
+                const imageGroups = Array.from(imageSelect.querySelectorAll('optgroup'));
+                const textGroups = Array.from(textSelect.querySelectorAll('optgroup'));
+                if (imageGroups[0]?.label !== 'Image models' || textGroups[0]?.label !== 'Text models') {
+                    throw new Error('Preferred model groups must appear first with English fallback labels');
+                }
+                if (![...imageGroups, ...textGroups].some((group) => group.label === 'Other models')) {
+                    throw new Error('Utility models must use the Other models fallback label');
+                }
+
+                const bananaIds = ['gemini-nano-banana-3', 'google/gemini-nano-banana-2.1'];
+                for (const select of [imageSelect, textSelect]) {
+                    const imageGroup = optionsInGroup(select, 'Image models');
+                    for (const id of bananaIds) {
+                        const option = imageGroup.find((item) => item.value === id);
+                        if (!option) {
+                            throw new Error('Nano Banana ID missing from Image models: ' + id);
+                        }
+                        if (id === 'gemini-nano-banana-3' && !option.textContent.includes('Nano Banana 3')) {
+                            throw new Error('Nano Banana image option needs a friendly label');
+                        }
+                    }
+                }
+
+                const vectorOption = optionsInGroup(imageSelect, 'Other models').find((item) => item.value === 'text-embedding-3-small');
+                if (!vectorOption?.textContent.includes('Compact Vector Encoder')) {
+                    throw new Error('Friendly label must come from API model details');
+                }
+                const rawOption = optionsInGroup(imageSelect, 'Other models').find((item) => item.value === 'gateway/raw-id');
+                if (rawOption?.textContent !== 'gateway/raw-id') {
+                    throw new Error('The exact ID must be the fallback label');
+                }
+                const flashOption = optionsInGroup(textSelect, 'Text models').find((item) => item.value === 'gemini-3.1-flash-lite');
+                if (!flashOption?.textContent.includes('Gemini Flash Lite')) {
+                    throw new Error('Text model option must use API friendly name and exact ID');
+                }
+
+                form.elements.namedItem(imageModel).value = 'custom-image';
+                await loadFrom('ai-load-text-models', 2);
+                if (imageSelect.value !== 'custom-image') {
+                    throw new Error('Reloading from the text field must preserve the custom image model');
+                }
+
+                if (document.getElementById('ai-model-select-search').getClientRects().length) {
+                    throw new Error('Search must stay inside the closed dropdown');
+                }
+                await openDropdown('ai-model-select');
+                typeSearch('ai-model-select-search', 'nano banana');
+                if (!bananaIds.every((id) => hasVisibleOption(imageSelect, id))) {
+                    throw new Error('Friendly search must find both Nano Banana image models');
+                }
+                if (hasVisibleOption(imageSelect, 'text-embedding-3-small')) {
+                    throw new Error('Friendly search must hide unrelated image options');
+                }
+                if (new FormData(form).get(imageModel) !== 'custom-image' || hasVisibleOption(imageSelect, 'custom-image')) {
+                    throw new Error('Searching must hide the custom option without changing its submitted value');
+                }
+                imageSelect.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+                if (new FormData(form).get(imageModel) !== 'custom-image') {
+                    throw new Error('Enter without a selected search result must preserve the submitted model');
+                }
+                if (new FormData(form).get('configuration_revision') !== 'catalog-revision') {
+                    throw new Error('A catalog that could not be cached must preserve the open form revision');
+                }
+                imageSelect.value = 'google/gemini-nano-banana-2.1';
+                imageSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                if (new FormData(form).get(imageModel) !== 'google/gemini-nano-banana-2.1' ||
+                    !document.getElementById('ai-model-select-details').textContent.includes('1K, 2K')) {
+                    throw new Error('Selection must keep the ID and show the returned resolution tiers');
+                }
+
+                await openDropdown('ai-text-model-select');
+                typeSearch('ai-text-model-select-search', 'openai/text-embedding');
+                if (!hasVisibleOption(textSelect, 'openai/text-embedding-3-small')) {
+                    throw new Error('Raw ID search must find utility model');
+                }
+                typeSearch('ai-text-model-select-search', '');
+                choose(textSelect, 'gemini-3.1-flash-lite');
+                if (new FormData(form).get(textModel) !== 'gemini-3.1-flash-lite') {
+                    throw new Error('Selecting a text model must update the value submitted by the form');
+                }
+
+                const provider = form.elements.namedItem('ai[provider]');
+                const imageSearch = document.getElementById('ai-model-select-search');
+                const textSearch = document.getElementById('ai-text-model-select-search');
+                await openDropdown('ai-model-select');
+                const load = document.getElementById('ai-load-models');
+                holdCatalog = true;
+                load.click();
+                const fetchesBeforeSwitch = fetchCalls;
+                const requestsBeforeSwitch = requests;
+                const savesBeforeSwitch = configSaves;
+                provider.value = 'openai_compatible';
+                provider.dispatchEvent(new Event('change', { bubbles: true }));
+                await new Promise((resolve) => window.setTimeout(resolve, 20));
+
+                const cleared = new FormData(form);
+                if ([imageModel, textModel, 'ai[base_url]', 'ai[api_key]'].some((name) => cleared.get(name) !== '')) {
+                    throw new Error('Provider change must clear models, base URL, and API key in the form');
+                }
+                if (imageSelect.options.length || textSelect.options.length || imageSearch.value || textSearch.value) {
+                    throw new Error('Provider change must clear old model options and searches');
+                }
+                if (document.getElementById('ai-model-select-dropdown').matches(':popover-open') ||
+                    document.getElementById('ai-text-model-select-dropdown').matches(':popover-open')) {
+                    throw new Error('Provider change must close model dropdowns');
+                }
+                if (fetchCalls !== fetchesBeforeSwitch || requests !== requestsBeforeSwitch || configSaves !== savesBeforeSwitch) {
+                    throw new Error('Provider change must not fetch models or save config');
+                }
+
+                provider.value = 'gemini';
+                provider.dispatchEvent(new Event('change', { bubbles: true }));
+                releaseCatalog();
+                for (let i = 0; i < 100 && load.disabled; i++) {
+                    await new Promise((resolve) => window.setTimeout(resolve, 10));
+                }
+                load.click();
+                const afterReturn = new FormData(form);
+                if ([imageModel, textModel, 'ai[base_url]', 'ai[api_key]'].some((name) => afterReturn.get(name) !== '') ||
+                    load.disabled || imageSelect.options.length || textSelect.options.length || fetchCalls !== fetchesBeforeSwitch) {
+                    throw new Error('Switching back must not restore cleared values or cached models');
+                }
+                result.textContent = 'PASS';
+            } catch (error) {
+                result.textContent = 'FAIL ' + error.message;
+            }
+        });
+    </script>
+</html>
