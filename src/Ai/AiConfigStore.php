@@ -90,6 +90,7 @@ final class AiConfigStore
      */
     public function saveTheme(array $theme, bool $allowSystem = false): array
     {
+        $creating = ($theme['id'] ?? '') === '';
         $theme = $this->cleanTheme($theme);
         if (
             (($theme['id'] ?? null) === AiSchema::AUTO_THEME_ID || ($theme['slug'] ?? null) === AiSchema::AUTO_THEME_ID)
@@ -98,12 +99,15 @@ final class AiConfigStore
             return ['id' => 'SYSTEM_THEME_READONLY'];
         }
 
-        return $this->withLock(function () use ($theme): array {
+        return $this->withLock(function () use ($theme, $creating): array {
             $themes = $this->themes();
             $others = [];
             foreach ($themes as $existing) {
                 if (($existing['id'] ?? null) !== $theme['id']) {
                     $others[] = (string) ($existing['slug'] ?? '');
+                } elseif ($creating) {
+                    // A new slug also becomes the ID, which survives later slug changes.
+                    return ['slug' => 'SLUG_NOT_UNIQUE'];
                 }
             }
             $errors = AiSchema::validateTheme($theme, $others);
@@ -176,26 +180,27 @@ final class AiConfigStore
         if ($id === AiSchema::AUTO_THEME_ID) {
             return null;
         }
-        foreach ($this->themes() as $theme) {
+        $themes = $this->themes();
+        foreach ($themes as $theme) {
             if (($theme['id'] ?? null) !== $id) {
                 continue;
             }
-            $slugs = array_map(static fn (array $t): string => (string) ($t['slug'] ?? ''), $this->themes());
+            $taken = array_merge(array_column($themes, 'slug'), array_column($themes, 'id'));
             $base = (string) $theme['slug'];
             $n = 2;
             do {
                 $suffix = '-' . $n;
                 $candidate = rtrim(substr($base, 0, 64 - strlen($suffix)), '-') . $suffix;
                 $n++;
-            } while (in_array($candidate, $slugs, true));
+            } while (in_array($candidate, $taken, true));
             $copy = $theme;
-            $copy['id'] = $copy['slug'] = $candidate;
+            $copy['slug'] = $candidate;
             $nameSuffix = ' (' . ($n - 1) . ')';
             $copy['name'] = rtrim(mb_substr((string) $theme['name'], 0, AiSchema::NAME_MAX - mb_strlen($nameSuffix))) . $nameSuffix;
             $copy['enabled'] = true;
-            unset($copy['sortOrder']);
+            unset($copy['id'], $copy['sortOrder']);
 
-            return $this->saveTheme($copy) === [] ? $copy['id'] : null;
+            return $this->saveTheme($copy) === [] ? $candidate : null;
         }
 
         return null;
@@ -219,6 +224,7 @@ final class AiConfigStore
             $clean = [];
             $errors = [];
             $slugs = [];
+            $ids = [];
             foreach ($themes as $theme) {
                 if (!is_array($theme)) {
                     return ['_' => ['themes' => 'INVALID_DOCUMENT']];
@@ -228,6 +234,12 @@ final class AiConfigStore
                     continue;
                 }
                 $themeErrors = AiSchema::validateTheme($theme, $slugs);
+                if (is_string($theme['id'])) {
+                    if (isset($ids[$theme['id']])) {
+                        $themeErrors['id'] ??= 'ID_NOT_UNIQUE';
+                    }
+                    $ids[$theme['id']] = true;
+                }
                 if (!isset($themeErrors['profileIds'])) {
                     foreach ($theme['profileIds'] as $profileId) {
                         if (!in_array($profileId, $knownProfiles, true)) {

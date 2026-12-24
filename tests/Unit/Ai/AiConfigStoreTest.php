@@ -88,6 +88,29 @@ class AiConfigStoreTest extends TestCase
         $this->assertSame('portrait.json', $profiles[0]['workflowTemplate']);
     }
 
+    public function testOnlyAnExplicitIdCanUpdateAnExistingTheme(): void
+    {
+        $theme = ['slug' => 'space', 'name' => 'Space', 'prompt' => 'Stars'];
+        $this->assertSame([], $this->store->saveTheme($theme));
+        $new = ['id' => '', 'prompt' => 'Planets'] + $theme;
+        $this->assertSame(['slug' => 'SLUG_NOT_UNIQUE'], $this->store->saveTheme($new));
+        $this->assertSame('Stars', $this->store->themes()[0]['prompt']);
+
+        $edited = ['id' => 'space', 'slug' => 'space-2'] + $theme;
+        $this->assertSame([], $this->store->saveTheme($edited));
+        $this->assertSame(['slug' => 'SLUG_NOT_UNIQUE'], $this->store->saveTheme($theme));
+        $this->assertSame(['space-2'], array_column($this->store->themes(), 'slug'));
+    }
+
+    public function testDuplicateSkipsIdsOfRenamedThemes(): void
+    {
+        $theme = ['slug' => 'space', 'name' => 'Space', 'prompt' => 'Stars'];
+        $this->assertSame([], $this->store->saveTheme($theme));
+        $this->assertSame([], $this->store->saveTheme(['id' => 'space-2', 'slug' => 'moon'] + $theme));
+        $this->assertSame('space-3', $this->store->duplicateTheme('space'));
+        $this->assertSame(['space', 'moon', 'space-3'], array_column($this->store->themes(), 'slug'));
+    }
+
     public function testThemeCrudDuplicateReorderAndImportExport(): void
     {
         $this->assertSame([], $this->store->saveProfile([
@@ -151,6 +174,13 @@ class AiConfigStoreTest extends TestCase
         ]]);
         $this->assertSame(['neon' => ['profileIds' => 'UNKNOWN_PROFILE']], $unknownProfileImport);
         $this->assertCount(3, $this->store->themes());
+
+        $duplicateIdImport = $this->store->importThemes(['themes' => [
+            ['id' => 'space', 'slug' => 'moon', 'name' => 'Moon', 'prompt' => 'Moonlight'],
+            ['slug' => 'space', 'name' => 'Space', 'prompt' => 'Stars'],
+        ]]);
+        $this->assertSame(['space' => ['id' => 'ID_NOT_UNIQUE']], $duplicateIdImport);
+        $this->assertSame($exported, $this->store->exportThemes());
 
         $this->assertSame([], $this->store->importThemes(['themes' => [
             ['slug' => 'neon', 'name' => 'Neon', 'prompt' => 'Cyberpunk neon', 'enabled' => true],
