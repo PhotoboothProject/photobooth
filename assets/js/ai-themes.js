@@ -750,7 +750,7 @@
     }
 
     async function handleTogglePicker() {
-        if (!pickerEl || isResultDeletePending()) {
+        if (!pickerEl || !currentOriginal || !isStyleAllowed(currentStyle) || isResultDeletePending()) {
             return;
         }
         const willOpen = pickerEl.classList.contains('is-hidden');
@@ -759,33 +759,25 @@
             return;
         }
 
+        const original = currentOriginal;
         if (!Array.isArray(themesCache)) {
             setStatus(getLabel('loading', ''), false);
             const themes = await fetchThemes();
-            if (isResultDeletePending()) {
+            if (currentOriginal !== original || isResultDeletePending()) {
                 return;
             }
             setStatus('', false);
-            if (themes.length === 1 && themes[0] && themes[0].id) {
-                setPickerOpen(false);
-                selectTheme(String(themes[0].id));
-                return;
-            }
             renderThemeCards(themes);
             if (themes.length > 0) {
                 setPickerOpen(true);
+            } else {
+                setStatus(getLabel('empty', ''), false);
             }
             return;
         }
 
         if (themesCache.length === 0) {
             setStatus(getLabel('empty', ''), false);
-            return;
-        }
-
-        if (themesCache.length === 1 && themesCache[0] && themesCache[0].id) {
-            setPickerOpen(false);
-            selectTheme(String(themesCache[0].id));
             return;
         }
 

@@ -1,7 +1,12 @@
 <!doctype html>
 <html lang="en">
     <meta charset="utf-8" />
-    <title>AI result deletion regression check</title>
+    <title>AI result actions regression check</title>
+    <style>
+        .is-hidden {
+            display: none;
+        }
+    </style>
     <div class="stage" data-stage="start"></div>
     <div class="stage" data-stage="loader">
         <div class="stage-message"></div>
@@ -15,7 +20,10 @@
             <p data-ai-status class="is-hidden"></p>
         </div>
     </section>
-    <div data-ai-theme-picker class="is-hidden"><div data-ai-sidenav-list></div></div>
+    <div data-ai-theme-picker class="is-hidden">
+        <div data-ai-sidenav-list></div>
+        <p data-privacy>Photos are sent to an external AI service.</p>
+    </div>
     <div id="filternav" class="sidenav"></div>
     <div id="gallery"><div class="gallery__inner"></div></div>
     <div id="galimages"></div>
@@ -180,7 +188,16 @@
                 return image;
             };
             const showVariant = async (jobNumber) => {
-                stage.querySelector('[data-ai-open-picker]').click();
+                const button = stage.querySelector('[data-ai-open-picker]');
+                button.click();
+                if (
+                    button.getAttribute('aria-expanded') !== 'true' ||
+                    !document.querySelector('[data-privacy]').getClientRects().length ||
+                    window.transformRequests.length !== jobNumber - 1
+                ) {
+                    throw new Error('The single-style picker must show the notice before starting a job');
+                }
+                document.querySelector('[data-theme-id="fixture-theme"]').click();
                 await waitFor(
                     () => window.transformRequests.length === jobNumber && stage.getAttribute('data-img') === variant,
                     'AI theme did not render variant for job ' + jobNumber

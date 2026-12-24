@@ -65,6 +65,7 @@
             try {
                 await waitFor(() => document.querySelector('[data-theme-id="fixture"]'), 'Theme was not loaded');
                 document.querySelector('[data-ai-open-picker]').click();
+                document.querySelector('[data-theme-id="fixture"]').click();
                 await waitFor(() => photoboothTools.overlay.element, 'No warning for the 422 budget rejection');
                 const message = photoboothTools.overlay.element;
                 if (message.dataset.type !== 'warning' || message.textContent !== 'AI generation limit reached.') {
