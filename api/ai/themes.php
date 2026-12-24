@@ -35,6 +35,6 @@ aiRespond(200, [
     'usage' => [
         'eventCount' => $usage['eventCount'],
         'maxJobsPerEvent' => $maxJobs,
-        'limitReached' => $maxJobs > 0 && $usage['eventCount'] >= $maxJobs,
+        'limitReached' => $maxJobs > 0 && $usage['eventCount'] !== null && $usage['eventCount'] >= $maxJobs,
     ],
 ]);

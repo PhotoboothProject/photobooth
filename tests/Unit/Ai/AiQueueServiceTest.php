@@ -136,6 +136,17 @@ class AiQueueServiceTest extends TestCase
         $this->assertSame(1, AiRuntime::usage()['eventCount']);
     }
 
+    public function testDamagedUsageAllowsDisplayButRejectsReservations(): void
+    {
+        $store = AiRuntime::store();
+        $this->assertTrue($store->reserveUsage(1));
+        file_put_contents($store->dir() . '/usage.json', '{}');
+
+        $this->assertNull(AiRuntime::usage()['eventCount']);
+        $this->expectException(\RuntimeException::class);
+        $store->reserveUsage(1);
+    }
+
     public function testProcessCompletesWithDryRunAndKeepsOriginal(): void
     {
         $service = $this->service();

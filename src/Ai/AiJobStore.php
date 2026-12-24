@@ -180,17 +180,21 @@ final class AiJobStore
     public function readUsage(): array
     {
         $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
-        $data = is_file($file) ? json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR) : [];
-        if (!is_array($data)) {
+        $today = date('Y-m-d');
+        $raw = @file_get_contents($file);
+        if ($raw === false && !is_file($file)) {
+            return ['day' => $today, 'dayCount' => 0, 'eventCount' => 0];
+        }
+        $data = $raw === false ? null : json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($data) || !is_string($data['day'] ?? null) || !is_int($data['dayCount'] ?? null)
+            || !is_int($data['eventCount'] ?? null) || $data['dayCount'] < 0 || $data['eventCount'] < 0) {
             throw new RuntimeException('Invalid AI usage counters.');
         }
-        $today = date('Y-m-d');
-        $dayCount = ($data['day'] ?? '') === $today ? (int) ($data['dayCount'] ?? 0) : 0;
 
         return [
             'day' => $today,
-            'dayCount' => $dayCount,
-            'eventCount' => (int) ($data['eventCount'] ?? 0),
+            'dayCount' => $data['day'] === $today ? $data['dayCount'] : 0,
+            'eventCount' => $data['eventCount'],
         ];
     }
 

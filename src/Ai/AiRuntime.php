@@ -134,11 +134,15 @@ final class AiRuntime
     }
 
     /**
-     * @return array{day: string, dayCount: int, eventCount: int}
+     * @return array{day: string, dayCount: int|null, eventCount: int|null}
      */
     public static function usage(): array
     {
-        return self::store()->readUsage();
+        try {
+            return self::store()->readUsage();
+        } catch (\JsonException | \RuntimeException) {
+            return ['day' => date('Y-m-d'), 'dayCount' => null, 'eventCount' => null];
+        }
     }
 
     /** @param array<string, mixed> $profile */

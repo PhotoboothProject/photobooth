@@ -4133,7 +4133,7 @@ return [
             'type' => 'checkbox',
             'name' => 'reset[remove_ai_usage]',
             'value' => false,
-            'note' => sprintf(
+            'note' => $aiUsage['eventCount'] === null ? '–' : sprintf(
                 $languageService->translate('reset:ai_usage_counts'),
                 $aiUsage['eventCount'],
                 (int) ($config['ai']['max_jobs_per_event'] ?? 0) > 0 ? (string) (int) $config['ai']['max_jobs_per_event'] : '∞'

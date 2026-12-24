@@ -11,7 +11,7 @@ $showGalleryPrintCount = !empty($config['print']['from_gallery']) && (int) ($con
 $aiMaxJobs = (int) ($config['ai']['max_jobs_per_event'] ?? 0);
 $showGalleryAiCount = !empty($config['ai']['enabled']) && $aiMaxJobs > 0;
 $aiEventCount = $showGalleryAiCount ? AiRuntime::usage()['eventCount'] : 0;
-$aiLimitReached = $showGalleryAiCount && $aiEventCount >= $aiMaxJobs;
+$aiLimitReached = $showGalleryAiCount && $aiEventCount !== null && $aiEventCount >= $aiMaxJobs;
 
 ?>
 <div id="gallery" class="gallery rotarygroup">
@@ -31,7 +31,7 @@ $aiLimitReached = $showGalleryAiCount && $aiEventCount >= $aiMaxJobs;
             <?php endif; ?>
             <?php if ($showGalleryAiCount): ?>
                 <span id="gallery-ai-count" role="status" class="<?= $aiLimitReached ? 'error' : '' ?>">
-                    <?= htmlspecialchars($languageService->translate('ai:gallery_count_label')) ?> <span class="gallery-ai-count-value"><?= $aiEventCount ?></span>
+                    <?= htmlspecialchars($languageService->translate('ai:gallery_count_label')) ?> <span class="gallery-ai-count-value"><?= $aiEventCount ?? '–' ?></span>
                 </span>
             <?php endif; ?>
         </div>

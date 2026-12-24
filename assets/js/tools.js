@@ -729,8 +729,8 @@ const photoboothTools = (function () {
                 if (!usage || typeof usage.maxJobsPerEvent !== 'number' || usage.maxJobsPerEvent <= 0) {
                     return;
                 }
-                counter.find('.gallery-ai-count-value').text(String(usage.eventCount ?? 0));
-                counter.toggleClass('error', usage.limitReached === true).removeClass('warning');
+                counter.find('.gallery-ai-count-value').text(String(usage.eventCount ?? '–'));
+                counter.toggleClass('error', usage.limitReached === true).toggleClass('warning', usage.eventCount === null);
             },
             error: () => {
                 counter.addClass('warning').removeClass('error');
