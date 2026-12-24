@@ -4,11 +4,12 @@
     "license": "MIT",
     "require": {
         "php": "^8.4.1",
+        "ext-curl": "*",
+        "ext-fileinfo": "*",
         "ext-gd": "*",
         "ext-mbstring": "*",
         "ext-xml": "*",
         "ext-zip": "*",
-        "ext-fileinfo": "*",
         "endroid/qr-code": "^6.0",
         "league/commonmark": "^2.4",
         "league/flysystem": "^3.29",

@@ -44,6 +44,7 @@ final class IconsConfiguration
                 ->scalarNode('mail_close')->defaultValue('fa fa-times')->end()
                 ->scalarNode('mail_submit')->defaultValue('fa fa-spinner fa-spin')->end()
                 ->scalarNode('filter')->defaultValue('fa fa-wand-magic-sparkles')->end()
+                ->scalarNode('ai')->defaultValue('fa fa-wand-magic-sparkles')->end()
                 ->scalarNode('chroma')->defaultValue('fa fa-paint-brush')->end()
                 ->scalarNode('fullscreen')->defaultValue('fa fa-maximize')->end()
                 ->scalarNode('share')->defaultValue('fa fa-share-alt')->end()

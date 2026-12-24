@@ -298,7 +298,11 @@ try {
             $imageHandler->addErrorData('Warning: Failed to change picture permissions.');
         }
 
-        if (!$config['picture']['keep_original']) {
+        $aiKeepTmp = !empty($config['ai']['enabled']) && (
+            ($vars['isCollage'] && !empty($config['ai']['enable_collage']))
+            || (!$vars['isCollage'] && !$vars['isChroma'] && (!array_key_exists('enable_picture', $config['ai']) || !empty($config['ai']['enable_picture'])))
+        );
+        if (!$config['picture']['keep_original'] && !$aiKeepTmp) {
             if (!unlink($vars['tmpFile'])) {
                 $imageHandler->addErrorData('Warning: Failed to remove temporary photo.');
             }
