@@ -28,6 +28,8 @@ These are USD estimates for 100 photo edits. The landscape examples use roughly 
 
 `gemini-nano-banana-2.1` has the same output prices as Nano Banana 3. `gemini-3.1-flash-lite-image` costs $3.36 per 100 at 1K and has lower input rates. `gemini-3-pro-image` costs $13.40 per 100 at either size. The older `gemini-3.1-flash-image` costs $6.70 / $10.10 at 1K / 2K. [Google pricing](https://ai.google.dev/gemini-api/docs/pricing)
 
+In the ComfyUI API workflow, put `{{IMAGE}}` in the `LoadImage` input that reads the photo and `{{PROMPT}}` in the input that encodes the positive prompt. You can also use `{{NEGATIVE_PROMPT}}` and `{{MODEL}}` in their respective inputs. Photobooth checks the required placeholders before uploading the photo.
+
 ## Before the event
 
 - Theme Prompt Manager imports replace the regular themes. Export first if you may need the existing themes later.

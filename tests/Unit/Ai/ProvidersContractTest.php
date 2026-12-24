@@ -635,6 +635,21 @@ class ProvidersContractTest extends TestCase
         );
     }
 
+    public function testComfyUiRequiresImageAndPromptInInputValuesBeforeUpload(): void
+    {
+        $adapter = new ComfyUiAdapter(static fn (): never => self::fail('Invalid workflow must not upload the photo.'));
+        foreach (['{{IMAGE}}' => '{{PROMPT}}', '{{PROMPT}}' => '{{IMAGE}}'] as $missing => $present) {
+            $workflow = [
+                '1' => ['inputs' => [$missing => $present], '_meta' => ['title' => $missing]],
+                '2' => ['inputs' => $missing],
+            ];
+            file_put_contents($this->dir . '/config/ai-workflows/default.example.json', json_encode($workflow, JSON_THROW_ON_ERROR));
+            $result = $adapter->transform($this->job(), []);
+            $this->assertSame('INVALID_WORKFLOW_TEMPLATE', $result->errorCode);
+            $this->assertStringContainsString($missing, (string) $result->errorMessage);
+        }
+    }
+
     public function testAdaptersSanitizeTraversalThemeIdWithinOutputDir(): void
     {
         $outDirReal = realpath($this->dir . '/out');

@@ -82,6 +82,19 @@ final class ComfyUiAdapter implements AiProviderInterface, ModelListingProviderI
             return $this->fail($providerId, $start, 'PROVIDER_ERROR', 'ComfyUI workflow JSON must decode to an object.');
         }
 
+        $missing = ['{{IMAGE}}', '{{PROMPT}}'];
+        $inputs = array_filter(array_column($workflow, 'inputs'), 'is_array');
+        array_walk_recursive($inputs, static function (mixed $value) use (&$missing): void {
+            foreach ($missing as $key => $placeholder) {
+                if (is_string($value) && str_contains($value, $placeholder)) {
+                    unset($missing[$key]);
+                }
+            }
+        });
+        if ($missing !== []) {
+            return $this->fail($providerId, $start, 'INVALID_WORKFLOW_TEMPLATE', 'Missing ComfyUI input placeholders: ' . implode(', ', $missing));
+        }
+
         $timeout = max(5, (int) ($providerConfig['timeoutSeconds'] ?? $job->timeoutSeconds));
         $deadline = $start + ($timeout * 1_000_000_000);
         $pollBudgetUs = $timeout * 1_000_000;
