@@ -7,6 +7,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/admin_boot.php';
 
 use Photobooth\Ai\AiJob;
+use Photobooth\Ai\AiResult;
 use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\AiSchema;
 use Photobooth\Ai\AutoThemeService;
@@ -21,6 +22,7 @@ use Photobooth\Utility\ImageUtility;
 use Photobooth\Utility\PathUtility;
 
 const AI_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+const AI_PREVIEW_MAX_PIXELS = 24_000_000;
 const AI_ALLOWED_PREVIEW_MIMES = [
     'image/jpeg' => 'jpg',
     'image/png' => 'png',
@@ -50,6 +52,21 @@ function aiAdminFormatErrors(array $errors): string
     }
 
     return implode(', ', $parts);
+}
+
+/** @param array<string, mixed> $upload */
+function aiAdminPreviewUploadPath(array $upload): ?string
+{
+    $path = $upload['tmp_name'] ?? null;
+    $size = $upload['size'] ?? 0;
+    if (($upload['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($path) || !is_uploaded_file($path)
+        || !is_int($size) || $size < 1 || $size > ImageNormalizer::MAX_BYTES) {
+        return null;
+    }
+    $info = @getimagesize($path);
+
+    return $info !== false && isset(AI_ALLOWED_PREVIEW_MIMES[$info['mime']])
+        && $info[0] > 0 && $info[1] > 0 && $info[0] * $info[1] <= AI_PREVIEW_MAX_PIXELS ? $path : null;
 }
 
 $languageService = LanguageService::getInstance();
@@ -179,11 +196,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
             $profiles = AiRuntime::profiles();
             $profile = $profiles[0] ?? null;
-            try {
-                $demoImages = ImageUtility::getDemoImages(1, true, false);
-                $sourcePath = $demoImages[0] ?? '';
-            } catch (\Throwable) {
-                $sourcePath = '';
+            $upload = $_FILES['preview_source'] ?? [];
+            $hasUpload = ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+            $sourcePath = $hasUpload ? aiAdminPreviewUploadPath($upload) : null;
+            if (!$hasUpload) {
+                try {
+                    $sourcePath = ImageUtility::getDemoImages(1, true, false)[0] ?? null;
+                } catch (\Throwable) {
+                    $sourcePath = null;
+                }
             }
 
             if ($targetTheme === null) {
@@ -191,8 +212,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             } elseif ($profile === null || !is_string($profile['driver'] ?? null) || !AiRuntime::registry()->has($profile['driver'])) {
                 $feedback = ['ok' => false, 'message' => $languageService->translate('ai:error_preview_generate') . ' (no provider)'];
                 $editTheme = $targetTheme;
-            } elseif ($sourcePath === '' || !is_file($sourcePath)) {
-                $feedback = ['ok' => false, 'message' => $languageService->translate('ai:error_preview_generate') . ' (no demo image)'];
+            } elseif ($sourcePath === null || !is_file($sourcePath)) {
+                $feedback = ['ok' => false, 'message' => $hasUpload
+                    ? $languageService->translate('ai:error_preview_upload')
+                    : $languageService->translate('ai:error_preview_generate') . ' (no demo image)'];
                 $editTheme = $targetTheme;
             } else {
                 $profileForCall = $profile;
@@ -200,19 +223,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     $profileForCall['model'] = (string) $targetTheme['modelOverride'];
                 }
                 $normalizedPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'preview_in_' . bin2hex(random_bytes(6)) . '.jpg';
-                $inputPath = ImageNormalizer::normalize($sourcePath, $normalizedPath) ?? $sourcePath;
-                $job = new AiJob(
-                    jobId: 'preview_' . bin2hex(random_bytes(6)),
-                    clientRequestId: 'preview_' . $themeId,
-                    sourceImagePath: $inputPath,
-                    themeId: $themeId,
-                    prompt: PromptExpander::expand((string) ($targetTheme['prompt'] ?? '')),
-                    negativePrompt: PromptExpander::expand((string) ($targetTheme['negativePrompt'] ?? '')),
-                    timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
-                    providerOptions: ['aiOutputDir' => ''],
-                );
                 try {
-                    $result = AiRuntime::transformPreview($job, $profileForCall);
+                    $inputPath = ImageNormalizer::normalize($sourcePath, $normalizedPath);
+                    if ($hasUpload && $inputPath === null) {
+                        $result = new AiResult(ok: false, status: 'failed', errorCode: 'INVALID_PREVIEW_SOURCE');
+                    } else {
+                        $job = new AiJob(
+                            jobId: 'preview_' . bin2hex(random_bytes(6)),
+                            clientRequestId: 'preview_' . $themeId,
+                            sourceImagePath: $inputPath ?? $sourcePath,
+                            themeId: $themeId,
+                            prompt: PromptExpander::expand((string) ($targetTheme['prompt'] ?? '')),
+                            negativePrompt: PromptExpander::expand((string) ($targetTheme['negativePrompt'] ?? '')),
+                            timeoutSeconds: max(1, (int) ($profile['timeoutSeconds'] ?? 40)),
+                            providerOptions: ['aiOutputDir' => ''],
+                        );
+                        $result = AiRuntime::transformPreview($job, $profileForCall);
+                    }
                 } finally {
                     if (is_file($normalizedPath)) {
                         @unlink($normalizedPath);
@@ -222,7 +249,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 if (!$result->ok || $bytes === null || $bytes === '') {
                     $feedback = [
                         'ok' => false,
-                        'message' => $languageService->translate('ai:error_preview_generate') . ' (' . ($result->errorCode ?? 'ERROR') . ($result->errorMessage ? ': ' . $result->errorMessage : '') . ')',
+                        'message' => $result->errorCode === 'INVALID_PREVIEW_SOURCE'
+                            ? $languageService->translate('ai:error_preview_upload')
+                            : $languageService->translate('ai:error_preview_generate') . ' (' . ($result->errorCode ?? 'ERROR') . ($result->errorMessage ? ': ' . $result->errorMessage : '') . ')',
                     ];
                     $editTheme = $targetTheme;
                 } else {
@@ -744,6 +773,12 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                 ><?= aiAdminEscape($themeForm['negativePrompt'] ?? '') ?></textarea>
             </div>
 
+            <div id="theme-preview-source" class="md:col-span-2 <?= $isReadOnlyTheme ? 'hidden' : '' ?>">
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="theme-preview-file"><?= aiAdminEscape($languageService->translate('ai:preview_source')) ?></label>
+                <input id="theme-preview-file" type="file" name="preview_source" accept="image/jpeg,image/png,image/webp" aria-describedby="theme-preview-file-help" class="block w-full text-sm text-gray-700">
+                <p id="theme-preview-file-help" class="mt-1 text-xs text-gray-500"><?= aiAdminEscape($languageService->translate('ai:preview_source_help')) ?></p>
+            </div>
+
             <div class="md:col-span-2 flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-gray-200">
                 <button
                     type="submit"
@@ -756,6 +791,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                     type="submit"
                     name="action"
                     value="save_and_preview"
+                    formenctype="multipart/form-data"
                     id="ai-modal-generate-btn"
                     class="<?= $isReadOnlyTheme ? 'hidden ' : '' ?>order-2 h-12 px-5 rounded-full border-2 border-green-600 text-green-700 font-bold hover:bg-green-600 hover:text-white transition cursor-pointer"
                 ><?= aiAdminEscape($languageService->translate('ai:action_generate_preview')) ?></button>

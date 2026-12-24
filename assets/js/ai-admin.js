@@ -88,6 +88,8 @@
     const negativeInput = document.getElementById('theme-negative-prompt');
     const previewWrapper = document.getElementById('theme-preview-wrapper');
     const previewImage = document.getElementById('theme-preview-image');
+    const previewSource = document.getElementById('theme-preview-source');
+    const previewFile = document.getElementById('theme-preview-file');
     const modalFeedback = document.getElementById('ai-modal-feedback');
     const generatePromptBtn = document.getElementById('ai-generate-prompt-btn');
     let themeEditorSession = 0;
@@ -214,6 +216,11 @@
                 previewWrapper.classList.add('hidden');
             }
         }
+        if (previewFile) {
+            previewFile.value = '';
+            previewFile.disabled = isReadOnly;
+        }
+        previewSource?.classList.toggle('hidden', isReadOnly);
         [nameInput, slugInput, promptInput, negativeInput].forEach((el) => {
             if (el) {
                 el.readOnly = isReadOnly;
