@@ -730,7 +730,9 @@ const photoboothTools = (function () {
                     return;
                 }
                 counter.find('.gallery-ai-count-value').text(String(usage.eventCount ?? '–'));
-                counter.toggleClass('error', usage.limitReached === true).toggleClass('warning', usage.eventCount === null);
+                counter
+                    .toggleClass('error', usage.limitReached === true)
+                    .toggleClass('warning', usage.eventCount === null);
             },
             error: () => {
                 counter.addClass('warning').removeClass('error');
