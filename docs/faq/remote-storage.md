@@ -12,6 +12,8 @@ Photobooth shows the local result as soon as it is ready and uploads the photo a
 
 Photobooth creates missing folders and writes photos to `<path>/images` and thumbnails to `<path>/thumbs`. If **Keep original images in tmp folder** is enabled, it also uploads the original files from `data/tmp/` to `<path>/originals`, including each shot in a collage. The gallery and photo QR codes use the processed images. Video outputs and chroma captures hidden by `keying.show_all` stay on Photobooth.
 
+AI results use the same queue and QR upload status. This includes the finished AI photo or collage and its thumbnail, plus the unprocessed AI photo or individual AI collage shots if original retention is enabled.
+
 ## Let guests download their photos
 
 Set `url` to the web address that serves the destination folder, for example `https://example.com/photobooth/%title%`. This is the address guests open in their browsers. A local address works if their phones can reach it. Leave `url` empty to use the standard Photobooth QR setting.

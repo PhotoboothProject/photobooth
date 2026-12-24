@@ -535,6 +535,7 @@
             return;
         }
         knownOutputs.add(outputFile);
+        photoBooth.triggerRemoteUpload([outputFile]);
         getCacheForOriginal(originalFile).set(themeId, { filename: outputFile, cacheKey: job.jobId });
         activeThemeId = themeId;
         updateActiveCardHighlight();

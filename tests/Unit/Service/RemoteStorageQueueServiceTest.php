@@ -3,8 +3,11 @@
 namespace Photobooth\Tests\Unit\Service;
 
 use JsonException;
+use Photobooth\Ai\GalleryPublisher;
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Service\ConfigurationService;
+use Photobooth\Service\DatabaseManagerService;
+use Photobooth\Service\ImageMetadataCacheService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\RemoteStorageQueueService;
 use Photobooth\Service\RemoteStorageService;
@@ -28,7 +31,7 @@ final class RemoteStorageQueueServiceTest extends TestCase
         PathUtility::$rootPathCache = $this->root . DIRECTORY_SEPARATOR;
         mkdir(FolderEnum::IMAGES->absolute(), 0700, true);
         mkdir(FolderEnum::THUMBS->absolute(), 0700, true);
-        foreach ([ConfigurationService::class, LoggerService::class, RemoteStorageService::class] as $class) {
+        foreach ([ConfigurationService::class, DatabaseManagerService::class, ImageMetadataCacheService::class, LoggerService::class, RemoteStorageQueueService::class, RemoteStorageService::class] as $class) {
             $this->services[$class] = $GLOBALS[$class] ?? null;
             unset($GLOBALS[$class]);
         }
@@ -214,6 +217,40 @@ final class RemoteStorageQueueServiceTest extends TestCase
         self::assertSame('pending', $queue->getStatusForFiles(['other.jpg'])['other.jpg']['status']);
     }
 
+    public function testRegeneratingAnOriginalReplacesItsDeleteOnlyAtTheActiveDestination(): void
+    {
+        $queue = $this->open('event.test');
+        $other = $this->open('other.test');
+        $file = 'collage-0_ai_theme.jpg';
+        $temp = FolderEnum::TEMP->absolute();
+        mkdir($temp, 0700, true);
+        file_put_contents($temp . '/' . $file, 'first original');
+
+        foreach ([$queue, $other] as $destination) {
+            $destination->enqueue([], [$file]);
+            $upload = $destination->claimNext();
+            self::assertNotNull($upload);
+            self::assertTrue($destination->markDone($upload));
+        }
+        $queue->delete([$file], true);
+        $oldDelete = $queue->claimNext();
+        self::assertNotNull($oldDelete);
+        $queue->markFailed($oldDelete, 'Remote delete failed', true);
+        $oldSelector = array_values(array_filter($queue->getEntries(), static fn (array $entry): bool => !$entry['blocked']))[0]['id'];
+
+        file_put_contents($temp . '/' . $file, 'regenerated original');
+        $queue->enqueue([], [$file]);
+
+        self::assertFalse($queue->retryEntry($oldSelector));
+        $otherDelete = $other->claimNext();
+        self::assertNotNull($otherDelete);
+        self::assertSame('delete', $otherDelete['operation']);
+        $queue->delete([$file], true);
+        $newDelete = $queue->claimNext();
+        self::assertNotNull($newDelete);
+        self::assertSame('delete', $newDelete['operation']);
+    }
+
     public function testConnectionBackoffGrowsToTheConfiguredCapAndResetsAfterSuccess(): void
     {
         $settings = ['retry_max_delay_minutes' => 1];
@@ -345,6 +382,66 @@ final class RemoteStorageQueueServiceTest extends TestCase
         } finally {
             $worker->releaseDrainLock();
         }
+    }
+
+    public function testAiPublisherQueuesGalleryAndRetainedOriginalForDeferredRemoteStorage(): void
+    {
+        $queue = $this->open('event.test');
+        mkdir(FolderEnum::TEMP->absolute(), 0700, true);
+        file_put_contents($this->root . '/config/my.config.inc.php', '<?php return ' . var_export([
+            'ftp' => [
+                'enabled' => true,
+                'host' => 'event.test',
+                'path' => 'photos/%title%',
+                'title' => 'Event',
+            ],
+            'picture' => ['keep_original' => true, 'take_frame' => true, 'frame' => 'frame.png'],
+        ], true) . ';');
+        unset($GLOBALS[ConfigurationService::class], $GLOBALS[RemoteStorageService::class]);
+        $frame = imagecreatetruecolor(64, 48);
+        self::assertInstanceOf(\GdImage::class, $frame);
+        imagefill($frame, 0, 0, 0xFF0000);
+        self::assertTrue(imagepng($frame, $this->root . '/frame.png'));
+        ConfigurationService::getInstance();
+        $image = imagecreatetruecolor(64, 48);
+        self::assertInstanceOf(\GdImage::class, $image);
+        imagefill($image, 0, 0, 0x0000FF);
+        ob_start();
+        imagejpeg($image);
+        $bytes = ob_get_clean();
+        self::assertIsString($bytes);
+
+        $name = GalleryPublisher::publishBytes($bytes, 'capture.jpg', ['slug' => 'theme'], true);
+
+        self::assertSame('capture_ai_theme.jpg', $name);
+        self::assertFileExists(FolderEnum::IMAGES->absolute() . '/' . $name);
+        self::assertFileExists(FolderEnum::THUMBS->absolute() . '/' . $name);
+        self::assertFileExists(FolderEnum::TEMP->absolute() . '/' . $name);
+        $raw = imagecreatefromjpeg(FolderEnum::TEMP->absolute() . '/' . $name);
+        $framed = imagecreatefromjpeg(FolderEnum::IMAGES->absolute() . '/' . $name);
+        self::assertInstanceOf(\GdImage::class, $raw);
+        self::assertInstanceOf(\GdImage::class, $framed);
+        self::assertNotSame(imagecolorat($raw, 0, 0), imagecolorat($framed, 0, 0));
+        $entries = $queue->getEntries();
+        self::assertEqualsCanonicalizing(['upload', 'original'], array_column($entries, 'operation'));
+        self::assertSame([$name, $name], array_column($entries, 'file'));
+
+        $claim = $queue->claimNext();
+        self::assertNotNull($claim);
+        self::assertSame('upload', $claim['operation']);
+        $queue->delete([$name], true);
+        self::assertSame(['delete'], array_column($queue->getEntries(), 'operation'));
+
+        $collage = imagecreatetruecolor(64, 48);
+        self::assertInstanceOf(\GdImage::class, $collage);
+        $collageName = GalleryPublisher::publishGdImage($collage, 'collage.jpg', ['slug' => 'theme'], false, 'collage', [$bytes, $bytes]);
+        self::assertSame('collage_ai_theme.jpg', $collageName);
+        self::assertFileExists(FolderEnum::TEMP->absolute() . '/collage-0_ai_theme.jpg');
+        self::assertFileExists(FolderEnum::TEMP->absolute() . '/collage-1_ai_theme.jpg');
+        $entries = $queue->getEntries();
+        self::assertEqualsCanonicalizing(['delete', 'upload', 'original', 'original'], array_column($entries, 'operation'));
+        self::assertContains('collage-0_ai_theme.jpg', array_column($entries, 'file'));
+        self::assertContains('collage-1_ai_theme.jpg', array_column($entries, 'file'));
     }
 
     public function testInvalidQueueCannotBeOverwrittenByEnqueue(): void

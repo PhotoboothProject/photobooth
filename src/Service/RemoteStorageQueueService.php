@@ -82,8 +82,16 @@ class RemoteStorageQueueService
 
     private function enqueueUpload(array &$entries, string $file, string $operation, string $revision): void
     {
-        $id = $this->destination . ($operation === 'original' ? ':original:' : ':') . $file;
+        $photoId = $this->destination . ':' . $file;
+        $id = $operation === 'original' ? $this->destination . ':original:' . $file : $photoId;
         $previous = $entries[$id] ?? null;
+        if ($operation === 'original' && ($entries[$photoId]['operation'] ?? null) === 'delete') {
+            // A retry of the old delete must not remove this regenerated original.
+            $remoteMayExist = ($previous['remoteMayExist'] ?? false) || $entries[$photoId]['status'] !== self::STATUS_DONE;
+            unset($entries[$photoId]);
+            $entries[$id] = $this->newEntry($id, $file, $operation, $this->destination, $revision, $remoteMayExist);
+            return;
+        }
         if ($previous !== null && $previous['operation'] === $operation && $previous['revision'] === $revision) {
             return;
         }

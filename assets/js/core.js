@@ -1486,7 +1486,11 @@ const photoBooth = (function () {
                 }
 
                 let qrStatus;
-                if (config.ftp.enabled && config.ftp.url.trim() && api.remoteUploadFiles.includes(filename)) {
+                if (
+                    config.ftp.enabled &&
+                    config.ftp.url.trim() &&
+                    (options.fromAi || api.remoteUploadFiles.includes(filename))
+                ) {
                     qrStatus = document.createElement('span');
                     qrStatus.id = 'qrUploadStatus';
                     qrStatus.classList.add('stage-code__status');
