@@ -1681,7 +1681,7 @@ const photoBooth = (function () {
             success: (data) => {
                 const deletedImages = data.deletedImages ?? (data.success ? [imageName] : []);
                 deletedImages.forEach((filename) => pendingGalleryImages.delete(filename));
-                if (data.deletedImages?.length) {
+                if (deletedImages.length > 0) {
                     api.triggerRemoteUpload();
                 }
                 if (data.success) {

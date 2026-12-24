@@ -127,6 +127,8 @@ class RemoteStorageQueueService
                 if ($entry['operation'] === 'delete') {
                     continue;
                 }
+                // An original can accompany an already uploaded result even if its own upload is still pending.
+                $entry['remoteMayExist'] = $entry['remoteMayExist'] || $entry['operation'] === 'original';
                 self::rememberMediaDestination($data, $entry);
                 unset($data['entries'][$id]);
             }
