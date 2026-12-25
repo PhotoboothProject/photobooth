@@ -64,12 +64,12 @@ final class ThemeSorter
         array $activeThemeIds = [],
         ?callable $shuffler = null,
     ): array {
-        $items = array_values($themes);
+        $items = $themes;
         $mode = self::normalizeMode($sortMode);
 
         if ($mode === self::MODE_RANDOM) {
             if ($shuffler !== null) {
-                return array_values($shuffler($items));
+                return $shuffler($items);
             }
             for ($i = count($items) - 1; $i > 0; $i--) {
                 $j = random_int(0, $i);

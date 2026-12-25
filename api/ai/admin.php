@@ -158,7 +158,7 @@ if ($action === 'set_sort_mode') {
         'ok' => true,
         'sortMode' => $sortMode,
         'configurationRevision' => $newRevision,
-        'orderedIds' => array_values(array_map('strval', $orderedIds)),
+        'orderedIds' => array_map('strval', $orderedIds),
     ]);
 }
 
@@ -180,7 +180,7 @@ if ($action === 'toggle_pin') {
         'ok' => true,
         'id' => $themeId,
         'pinned' => $pinned,
-        'orderedIds' => array_values(array_map('strval', $orderedIds)),
+        'orderedIds' => array_map('strval', $orderedIds),
     ]);
 }
 
