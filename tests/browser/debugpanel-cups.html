@@ -40,13 +40,16 @@
         }
 
         async function flush() {
-            await new Promise((resolve) => setTimeout(resolve, 0));
+            for (let i = 0; i < 5; i++) {
+                await new Promise((resolve) => setTimeout(resolve, 10));
+            }
         }
 
         async function checkCups() {
             const result = document.getElementById('result');
             const autoRefresh = document.getElementById('autorefreshInput');
             try {
+                await flush();
                 // Case 1: Enable button sends POST with action, printer, and CSRF, and updates content.
                 await debugPanel.fetchContent();
                 let btn = document.querySelector('.cups-enable-btn');
