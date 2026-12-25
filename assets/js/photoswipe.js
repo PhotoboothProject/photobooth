@@ -1,5 +1,6 @@
 /* exported initPhotoSwipeFromDOM */
 /* globals photoBooth photoboothTools rotaryController remoteBuzzerClient */
+/* eslint-disable n/no-unsupported-features/node-builtins -- Browser-only script using standard Fetch API. */
 
 let globalGalleryHandle;
 
@@ -63,9 +64,33 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         pswp.dispatch('change');
     }
 
+    function syncOpenGalleryWithTile(outputFile) {
+        const pswp = globalGalleryHandle?.pswp;
+        if (!pswp || pswp.isDestroying) {
+            return;
+        }
+        if (!pswp.opener.isOpen) {
+            pswp.on('openingAnimationEnd', () => syncOpenGalleryWithTile(outputFile));
+            return;
+        }
+        const updatedItems = $(gallerySelector).children('a').get();
+        const targetIndex = updatedItems.findIndex((tile) => galleryFilename(tile.href) === outputFile);
+        if (targetIndex === -1) {
+            return;
+        }
+        pswp.goTo(pswp.currIndex);
+        pswp.options.dataSource.items = updatedItems;
+        pswp.currIndex = pswp.potentialIndex = targetIndex;
+        pswp.animations.stopAllPan();
+        pswp.contentLoader.destroy();
+        pswp.mainScroll.itemHolders.forEach((holder, i) => pswp.setContent(holder, targetIndex + i - 1, true));
+        pswp.contentLoader.updateLazy();
+        pswp.dispatch('change');
+    }
+
     function removeDeletedImages(filenames) {
         const deleted = new Set(filenames);
-        const isDeleted = (item) => deleted.has(galleryFilename(item.href));
+        const isDeleted = (item) => deleted.has(galleryFilename(item?.href ?? item?.element?.href ?? item?.src));
         const list = $(gallerySelector);
         list.children('a')
             .filter((_, item) => isDeleted(item))
@@ -132,7 +157,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
 
         gallery.on('uiRegister', function () {
             // counter - 5, zoom button - 10, info - 15, close - 20.
-            const orderNumber = [7, 8, 9, 11, 12, 13, 14];
+            const orderNumber = [7, 8, 9, 11, 12, 13, 14, 16];
 
             if (config.pswp.caption) {
                 gallery.pswp.ui.registerElement({
@@ -298,6 +323,127 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                         // toggle slideshow on/off
                         $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
                         setSlideshowState(ssButtonClass, !ssRunning);
+                    }
+                });
+            }
+
+            if (config.ai && config.ai.enabled && config.ai.gallery_button) {
+                let checkSeq = 0;
+                let currentSlideAiTarget = null;
+                let aiJobActive = false;
+
+                const setAiButtonState = (el, visible, target) => {
+                    currentSlideAiTarget = visible ? target : null;
+                    el.hidden = !visible;
+                    el.disabled = !visible;
+                    el.classList.toggle('is-hidden', !visible);
+                };
+
+                const checkCurrentSlideAi = async (el, pswp) => {
+                    const seq = ++checkSeq;
+                    setAiButtonState(el, false, null);
+                    if (!pswp || pswp.isDestroying || !pswp.currSlide) {
+                        return;
+                    }
+                    const filename = slideFilename(pswp);
+                    if (!filename) {
+                        return;
+                    }
+                    try {
+                        const res = await fetch(
+                            environment.publicFolders.api + '/galleryAi.php?file=' + encodeURIComponent(filename),
+                            {
+                                cache: 'no-store',
+                                credentials: 'same-origin'
+                            }
+                        );
+                        if (seq !== checkSeq || !pswp || pswp.isDestroying) {
+                            return;
+                        }
+                        if (!res.ok) {
+                            return;
+                        }
+                        const data = await res.json();
+                        if (seq !== checkSeq || !pswp || pswp.isDestroying) {
+                            return;
+                        }
+                        if (data && data.ok && data.enabled && data.available && data.originalFile) {
+                            setAiButtonState(el, true, {
+                                originalFile: String(data.originalFile),
+                                sourceStyle: data.sourceStyle === 'collage' ? 'collage' : 'photo'
+                            });
+                        }
+                    } catch {
+                        if (seq === checkSeq) {
+                            setAiButtonState(el, false, null);
+                        }
+                    }
+                };
+
+                gallery.pswp.ui.registerElement({
+                    name: 'ai',
+                    ariaLabel: 'AI',
+                    order: orderNumber.shift() ?? 16,
+                    isButton: true,
+                    html:
+                        '<i class="' +
+                        ((config.icons && (config.icons.ai || config.icons.filter)) || 'fa fa-wand-magic-sparkles') +
+                        '"></i>',
+                    onInit: (el, pswp) => {
+                        setAiButtonState(el, false, null);
+                        pswp.on('change', () => {
+                            checkCurrentSlideAi(el, pswp);
+                        });
+                        if (pswp.currSlide) {
+                            checkCurrentSlideAi(el, pswp);
+                        }
+                    },
+                    onClick: (event, el) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (el.disabled || !currentSlideAiTarget || aiJobActive) {
+                            return;
+                        }
+                        if (
+                            typeof window.photoboothAi === 'undefined' ||
+                            typeof window.photoboothAi.openForGallery !== 'function'
+                        ) {
+                            return;
+                        }
+                        if (ssRunning) {
+                            setSlideshowState(ssButtonClass, false);
+                            $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                        }
+                        aiJobActive = true;
+                        const target = currentSlideAiTarget;
+                        window.photoboothAi.openForGallery({
+                            sourceFile: target.originalFile,
+                            sourceStyle: target.sourceStyle,
+                            onCancel: () => {
+                                aiJobActive = false;
+                            },
+                            onError: () => {
+                                aiJobActive = false;
+                            },
+                            onComplete: (outputFile, job) => {
+                                photoboothTools.refreshGalleryAiCount();
+                                if (
+                                    !outputFile ||
+                                    typeof photoBooth === 'undefined' ||
+                                    typeof photoBooth.addImage !== 'function'
+                                ) {
+                                    aiJobActive = false;
+                                    return;
+                                }
+                                photoBooth.addImage(outputFile, null, job && job.jobId, (tileEl) => {
+                                    aiJobActive = false;
+                                    if (!tileEl) {
+                                        return;
+                                    }
+                                    syncOpenGalleryWithTile(outputFile);
+                                });
+                            }
+                        });
                     }
                 });
             }

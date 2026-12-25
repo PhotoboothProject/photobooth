@@ -42,6 +42,10 @@
     let activeJobId = null;
     let activePollId = 0;
     let finishAutoPrint = null;
+    let gallerySession = null;
+    let galleryNoticeTimeout = null;
+    let galleryNoticeElement = null;
+    let galleryNoticeMessage = '';
     let statusTimeout = null;
     let limitNoticeTimeout = null;
     let limitNoticeElement = null;
@@ -91,10 +95,8 @@
     }
 
     function getLabel(name, fallback) {
-        if (!barEl) {
-            return fallback;
-        }
-        const value = barEl.getAttribute('data-label-' + name);
+        const attr = 'data-label-' + name;
+        const value = (barEl && barEl.getAttribute(attr)) || (pickerEl && pickerEl.getAttribute(attr));
         return value && value.trim() !== '' ? value : fallback;
     }
 
@@ -201,7 +203,11 @@
 
     function keepAlive() {
         const hasResultImage = stageEl && Boolean(stageEl.getAttribute('data-img'));
-        if (hasResultImage && typeof photoBooth !== 'undefined' && typeof photoBooth.resetTimeOut === 'function') {
+        if (
+            (gallerySession || hasResultImage) &&
+            typeof photoBooth !== 'undefined' &&
+            typeof photoBooth.resetTimeOut === 'function'
+        ) {
             photoBooth.resetTimeOut();
         }
     }
@@ -241,10 +247,11 @@
         if (!pickerEl) {
             return;
         }
+        const currentTheme = gallerySession ? gallerySession.activeThemeId : activeThemeId;
         const items = pickerEl.querySelectorAll('.ai-theme-card[data-theme-id]');
         items.forEach((item) => {
             const itemTheme = item.getAttribute('data-theme-id') || '';
-            const isActive = activeThemeId !== null && itemTheme === activeThemeId;
+            const isActive = currentTheme !== null && itemTheme === currentTheme;
             item.classList.toggle('ai-theme-card--active', isActive);
             item.setAttribute('aria-pressed', isActive ? 'true' : 'false');
         });
@@ -382,6 +389,8 @@
             return;
         }
 
+        const currentTheme = gallerySession ? gallerySession.activeThemeId : activeThemeId;
+
         themes.forEach((theme) => {
             if (!theme || !theme.id) {
                 return;
@@ -393,9 +402,9 @@
             item.type = 'button';
             item.className = 'ai-theme-card rotaryfocus';
             item.setAttribute('data-theme-id', themeId);
-            item.setAttribute('aria-pressed', activeThemeId === themeId ? 'true' : 'false');
+            item.setAttribute('aria-pressed', currentTheme === themeId ? 'true' : 'false');
 
-            if (activeThemeId === themeId) {
+            if (currentTheme === themeId) {
                 item.classList.add('ai-theme-card--active');
             }
 
@@ -422,6 +431,12 @@
             item.appendChild(label);
 
             item.addEventListener('click', () => {
+                if (gallerySession) {
+                    const session = gallerySession;
+                    pickerEl.classList.add('is-hidden');
+                    selectGalleryTheme(session, themeId);
+                    return;
+                }
                 setPickerOpen(false);
                 selectTheme(themeId);
             });
@@ -825,24 +840,379 @@
         updateKeepButton();
     }
 
+    function dismissGalleryNotice() {
+        window.clearTimeout(galleryNoticeTimeout);
+        galleryNoticeTimeout = null;
+        const overlay = typeof photoboothTools !== 'undefined' ? photoboothTools.overlay : null;
+        if (
+            galleryNoticeElement &&
+            overlay &&
+            overlay.element === galleryNoticeElement &&
+            galleryNoticeElement.innerHTML === galleryNoticeMessage
+        ) {
+            overlay.close();
+        }
+        galleryNoticeElement = null;
+        galleryNoticeMessage = '';
+    }
+
+    function showGalleryNotice(message, isWarning = false) {
+        dismissGalleryNotice();
+        const overlay = typeof photoboothTools !== 'undefined' ? photoboothTools.overlay : null;
+        if (!overlay) {
+            return;
+        }
+        if (isWarning && typeof overlay.showWarning === 'function') {
+            overlay.showWarning(message);
+        } else if (typeof overlay.showError === 'function') {
+            overlay.showError(message);
+        } else {
+            return;
+        }
+        galleryNoticeElement = overlay.element;
+        galleryNoticeMessage = overlay.element ? overlay.element.innerHTML : '';
+        galleryNoticeTimeout = window.setTimeout(dismissGalleryNotice, ERROR_NOTICE_MS);
+    }
+
+    function showGalleryError(jobOrStatus) {
+        if (jobOrStatus && jobOrStatus.errorCode === 'BUDGET_EXCEEDED') {
+            showGalleryNotice(getLabel('limit', getLabel('error', '')), true);
+        } else if (jobOrStatus && jobOrStatus.status === 'timeout') {
+            showGalleryNotice(getLabel('timeout', getLabel('error', '')), false);
+        } else {
+            showGalleryNotice(getLabel('error', ''), false);
+        }
+    }
+
+    function showGalleryWaiting(session, message) {
+        dismissGalleryNotice();
+        const overlay = typeof photoboothTools !== 'undefined' ? photoboothTools.overlay : null;
+        if (!overlay || typeof overlay.showInteractiveWaiting !== 'function') {
+            return;
+        }
+        session.isWaiting = true;
+        overlay.showInteractiveWaiting(message, getLabel('cancel', 'Abbrechen'), () => cancelGalleryJob(session));
+    }
+
+    function restoreGalleryFocus() {
+        if (typeof rotaryController !== 'undefined' && typeof rotaryController.focusSet === 'function') {
+            rotaryController.focusSet('.pswp');
+        }
+    }
+
+    function closeGalleryPicker(invokeCancel = true) {
+        if (pickerEl) {
+            pickerEl.classList.add('is-hidden');
+        }
+        const session = gallerySession;
+        if (invokeCancel && session) {
+            gallerySession = null;
+            restoreGalleryFocus();
+            session.onCancel?.();
+            return;
+        }
+        restoreGalleryFocus();
+    }
+
+    function cancelGalleryJob(session, options = {}) {
+        if (!session || session !== gallerySession || session.canceled) {
+            return;
+        }
+        session.canceled = true;
+        session.isWaiting = false;
+        session.activePollId += 1;
+        const jobToCancel = session.activeJobId;
+        session.activeJobId = null;
+        gallerySession = null;
+        photoboothTools?.overlay?.close?.();
+        restoreGalleryFocus();
+        if (jobToCancel) {
+            cancelRemoteJob(jobToCancel);
+        }
+        if (options.silent !== true) {
+            session.onCancel?.();
+        }
+    }
+
+    async function pollGalleryJob(session, jobId, pollId) {
+        let delay = POLL_MIN_MS;
+        const started = Date.now();
+        const maxWaitMs =
+            session.sourceStyle === 'collage'
+                ? Math.max(MAX_WAIT_COLLAGE_MS, (configuredTimeoutSec * 4 + 20) * 1000)
+                : Math.max(MAX_WAIT_MS, (configuredTimeoutSec + 20) * 1000);
+
+        while (Date.now() - started < maxWaitMs) {
+            if (session !== gallerySession || session.canceled || pollId !== session.activePollId) {
+                return null;
+            }
+            keepAlive();
+            try {
+                const res = await fetch(apiBase + '/ai/status.php?jobId=' + encodeURIComponent(jobId), {
+                    cache: 'no-store',
+                    credentials: 'same-origin'
+                });
+                if (session !== gallerySession || session.canceled || pollId !== session.activePollId) {
+                    return null;
+                }
+                if (res.status >= 500) {
+                    delay = Math.min(POLL_MAX_MS, Math.round(delay * 1.5));
+                    await wait(delay);
+                    continue;
+                }
+                const data = await res.json();
+                const job = data && data.job ? data.job : null;
+                const status = job && job.status ? String(job.status) : 'failed';
+
+                if (status === 'queued') {
+                    showGalleryWaiting(session, getLabel('queued', ''));
+                } else if (status === 'running') {
+                    const progress =
+                        job && job.progress && job.progress.total > 1
+                            ? ' (' + job.progress.completed + '/' + job.progress.total + ')'
+                            : '';
+                    showGalleryWaiting(session, getLabel('running', '') + progress);
+                }
+
+                if (status === 'completed' || status === 'fallback' || status === 'failed' || status === 'canceled') {
+                    return job || { status: 'failed' };
+                }
+                delay = POLL_MIN_MS;
+            } catch {
+                delay = Math.min(POLL_MAX_MS, Math.round(delay * 1.5));
+            }
+            await wait(delay);
+        }
+
+        return { status: 'timeout' };
+    }
+
+    function finishGallerySession(session, job) {
+        if (session !== gallerySession || session.canceled) {
+            return;
+        }
+        session.isWaiting = false;
+        const outputFile = job && job.outputFile ? String(job.outputFile) : '';
+        photoboothTools?.overlay?.close?.();
+        gallerySession = null;
+        if (!outputFile) {
+            showGalleryError(job);
+            restoreGalleryFocus();
+            session.onError?.(new Error('AI_MISSING_OUTPUT'));
+            return;
+        }
+        restoreGalleryFocus();
+        session.onComplete?.(outputFile, job);
+    }
+
+    async function selectGalleryTheme(session, themeId) {
+        if (!session || session !== gallerySession || session.canceled) {
+            return;
+        }
+        session.activeThemeId = themeId;
+        updateActiveCardHighlight();
+        const myPollId = ++session.activePollId;
+        showGalleryWaiting(session, getLabel('queued', ''));
+        keepAlive();
+
+        const token = await fetchCsrfToken();
+        if (session !== gallerySession || session.canceled || myPollId !== session.activePollId) {
+            return;
+        }
+
+        const clientRequestId = 'ai_gallery_' + session.sourceFile + '_' + themeId + '_' + Date.now();
+        const requestBody = JSON.stringify({
+            themeId,
+            sourceFile: session.sourceFile,
+            sourceStyle: session.sourceStyle || 'photo',
+            clientRequestId
+        });
+
+        let job;
+        try {
+            const sendTransform = async (currentToken) => {
+                const headers = { 'Content-Type': 'application/json' };
+                if (currentToken) {
+                    headers['X-CSRF-Token'] = currentToken;
+                }
+                const res = await fetch(apiBase + '/ai/transform.php', {
+                    method: 'POST',
+                    headers,
+                    credentials: 'same-origin',
+                    body: requestBody
+                });
+                let data = null;
+                try {
+                    data = await res.json();
+                } catch {
+                    // Non-JSON error body
+                }
+                return { res, data };
+            };
+
+            let { res, data } = await sendTransform(token);
+            if (
+                res.status === 403 &&
+                data &&
+                data.errorCode === 'CSRF_INVALID' &&
+                session === gallerySession &&
+                !session.canceled &&
+                myPollId === session.activePollId
+            ) {
+                csrfToken = '';
+                const freshToken = await fetchCsrfToken();
+                if (session !== gallerySession || session.canceled || myPollId !== session.activePollId) {
+                    return;
+                }
+                if (freshToken) {
+                    ({ res, data } = await sendTransform(freshToken));
+                }
+            }
+
+            if (session !== gallerySession || session.canceled || myPollId !== session.activePollId) {
+                if (data && data.job && data.job.jobId) {
+                    cancelRemoteJob(String(data.job.jobId));
+                }
+                return;
+            }
+
+            if (!res.ok || !data || !data.ok || !data.job || !data.job.jobId || data.job.status === 'failed') {
+                photoboothTools?.overlay?.close?.();
+                gallerySession = null;
+                showGalleryError(data && data.job);
+                restoreGalleryFocus();
+                session.onError?.(new Error((data && (data.job?.errorCode || data.errorCode)) || 'AI_FAILED'));
+                return;
+            }
+            job = data.job;
+        } catch (err) {
+            if (session === gallerySession && !session.canceled && myPollId === session.activePollId) {
+                photoboothTools?.overlay?.close?.();
+                gallerySession = null;
+                showGalleryError(null);
+                restoreGalleryFocus();
+                session.onError?.(err instanceof Error ? err : new Error('AI_NETWORK_ERROR'));
+            }
+            return;
+        }
+
+        if (job.status === 'completed' || job.status === 'fallback') {
+            finishGallerySession(session, job);
+            return;
+        }
+
+        session.activeJobId = String(job.jobId);
+        const finalJob = await pollGalleryJob(session, session.activeJobId, myPollId);
+        if (session !== gallerySession || session.canceled || myPollId !== session.activePollId || finalJob === null) {
+            return;
+        }
+
+        const timedOutJobId = session.activeJobId;
+        session.activeJobId = null;
+
+        if (finalJob.status === 'completed' || finalJob.status === 'fallback') {
+            finishGallerySession(session, finalJob);
+            return;
+        }
+
+        photoboothTools?.overlay?.close?.();
+        gallerySession = null;
+        if (finalJob.status === 'canceled') {
+            showGalleryNotice(getLabel('canceled', ''), false);
+            restoreGalleryFocus();
+            session.onCancel?.();
+        } else if (finalJob.status === 'timeout') {
+            cancelRemoteJob(timedOutJobId);
+            showGalleryError({ status: 'timeout' });
+            restoreGalleryFocus();
+            session.onError?.(new Error('TIMEOUT'));
+        } else {
+            showGalleryError(finalJob);
+            restoreGalleryFocus();
+            session.onError?.(new Error(finalJob.errorCode || 'AI_FAILED'));
+        }
+    }
+
+    async function openForGallery(options) {
+        if (!pickerEl) {
+            init();
+        }
+        if (!options || !options.sourceFile || !pickerEl) {
+            options?.onError?.(new Error('AI_PICKER_UNAVAILABLE'));
+            return;
+        }
+        if (gallerySession) {
+            cancelGalleryJob(gallerySession, { silent: true });
+        }
+
+        const session = {
+            sourceFile: String(options.sourceFile),
+            sourceStyle: options.sourceStyle === 'collage' ? 'collage' : 'photo',
+            activeThemeId: options.activeThemeId || null,
+            activeJobId: null,
+            activePollId: 0,
+            isWaiting: false,
+            onComplete: options.onComplete,
+            onCancel: options.onCancel,
+            onError: options.onError,
+            canceled: false
+        };
+        gallerySession = session;
+
+        let themes = themesCache;
+        if (!Array.isArray(themes)) {
+            themes = await fetchThemes();
+            if (session !== gallerySession || session.canceled) {
+                return;
+            }
+        }
+
+        if (!Array.isArray(themes) || themes.length === 0) {
+            gallerySession = null;
+            showGalleryNotice(getLabel('empty', ''), true);
+            restoreGalleryFocus();
+            session.onError?.(new Error('AI_THEMES_EMPTY'));
+            return;
+        }
+
+        renderThemeCards(themes);
+        updateActiveCardHighlight();
+        pickerEl.classList.remove('is-hidden');
+        keepAlive();
+        if (typeof rotaryController !== 'undefined' && typeof rotaryController.focusSet === 'function') {
+            rotaryController.focusSet($(pickerEl));
+        }
+    }
+
+    window.photoboothAi = {
+        openForGallery
+    };
+
     function init() {
         barEl = document.querySelector('[data-ai-theme-bar]');
         stageEl = document.querySelector('.stage--result');
-        if (!barEl || !stageEl) {
+        pickerEl = document.querySelector('[data-ai-theme-picker]');
+        if (!pickerEl && (!barEl || !stageEl)) {
             return;
         }
 
         apiBase = resolveApiBase();
-        previewsUrl = barEl.getAttribute('data-previews-url') || '';
-        enablePicture = barEl.getAttribute('data-enable-picture') !== '0';
-        enableCollage = barEl.getAttribute('data-enable-collage') === '1';
-        autoApply = barEl.getAttribute('data-auto-apply') === '1';
-        autoThemeId = (barEl.getAttribute('data-auto-theme-id') || '').trim();
-        configuredTimeoutSec = Math.max(1, parseInt(barEl.getAttribute('data-timeout-seconds') || '40', 10) || 40);
-        openBtn = stageEl.querySelector('[data-ai-open-picker]');
-        keepBtn = stageEl.querySelector('[data-ai-keep-original]');
-        statusEl = barEl.querySelector('[data-ai-status]');
-        pickerEl = document.querySelector('[data-ai-theme-picker]');
+        previewsUrl =
+            (barEl && barEl.getAttribute('data-previews-url')) ||
+            (pickerEl && pickerEl.getAttribute('data-previews-url')) ||
+            '';
+        enablePicture = barEl ? barEl.getAttribute('data-enable-picture') !== '0' : true;
+        enableCollage = barEl ? barEl.getAttribute('data-enable-collage') === '1' : false;
+        autoApply = barEl ? barEl.getAttribute('data-auto-apply') === '1' : false;
+        autoThemeId = barEl ? (barEl.getAttribute('data-auto-theme-id') || '').trim() : '';
+        const rawTimeout =
+            (barEl && barEl.getAttribute('data-timeout-seconds')) ||
+            (pickerEl && pickerEl.getAttribute('data-timeout-seconds')) ||
+            '40';
+        configuredTimeoutSec = Math.max(1, parseInt(rawTimeout, 10) || 40);
+        openBtn = stageEl ? stageEl.querySelector('[data-ai-open-picker]') : null;
+        keepBtn = stageEl ? stageEl.querySelector('[data-ai-keep-original]') : null;
+        statusEl = barEl ? barEl.querySelector('[data-ai-status]') : null;
         listEl = pickerEl ? pickerEl.querySelector('[data-ai-sidenav-list]') : null;
         navCloseBtn = pickerEl ? pickerEl.querySelector('[data-ai-nav-close]') : null;
 
@@ -853,7 +1223,13 @@
             keepBtn.addEventListener('click', handleKeepOriginal);
         }
         if (navCloseBtn) {
-            navCloseBtn.addEventListener('click', () => setPickerOpen(false));
+            navCloseBtn.addEventListener('click', () => {
+                if (gallerySession) {
+                    closeGalleryPicker(true);
+                } else {
+                    setPickerOpen(false);
+                }
+            });
         }
         if (pickerEl) {
             // Restart the auto-reload timer while the user interacts with the picker.
@@ -862,33 +1238,64 @@
             });
             pickerEl.addEventListener('click', (ev) => {
                 if (ev.target === pickerEl) {
-                    setPickerOpen(false);
+                    if (gallerySession) {
+                        closeGalleryPicker(true);
+                    } else {
+                        setPickerOpen(false);
+                    }
                 }
             });
-            document.addEventListener('keydown', (ev) => {
-                if (ev.key === 'Escape' && !pickerEl.classList.contains('is-hidden')) {
-                    setPickerOpen(false);
-                }
-            });
+            document.addEventListener(
+                'keydown',
+                (ev) => {
+                    if (ev.key !== 'Escape') {
+                        return;
+                    }
+                    if (gallerySession) {
+                        if (!pickerEl.classList.contains('is-hidden')) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            ev.stopImmediatePropagation();
+                            closeGalleryPicker(true);
+                        } else if (
+                            gallerySession.isWaiting ||
+                            gallerySession.activeJobId ||
+                            document.querySelector('.overlay.overlay--interactive')
+                        ) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            ev.stopImmediatePropagation();
+                            cancelGalleryJob(gallerySession);
+                        }
+                        return;
+                    }
+                    if (!pickerEl.classList.contains('is-hidden')) {
+                        setPickerOpen(false);
+                    }
+                },
+                true
+            );
         }
 
-        const observer = new MutationObserver((mutations) => {
-            for (const mutation of mutations) {
-                if (
-                    mutation.type === 'attributes' &&
-                    (mutation.attributeName === 'data-img' || mutation.attributeName === 'data-style')
-                ) {
-                    handleStageImageChange();
-                    break;
+        if (stageEl && barEl) {
+            const observer = new MutationObserver((mutations) => {
+                for (const mutation of mutations) {
+                    if (
+                        mutation.type === 'attributes' &&
+                        (mutation.attributeName === 'data-img' || mutation.attributeName === 'data-style')
+                    ) {
+                        handleStageImageChange();
+                        break;
+                    }
                 }
-            }
-        });
-        observer.observe(stageEl, {
-            attributes: true,
-            attributeFilter: ['data-img', 'data-style']
-        });
+            });
+            observer.observe(stageEl, {
+                attributes: true,
+                attributeFilter: ['data-img', 'data-style']
+            });
 
-        handleStageImageChange();
+            handleStageImageChange();
+        }
         fetchCsrfToken();
         fetchThemes().then((themes) => {
             if (Array.isArray(themes) && themes.length > 0 && pickerEl) {

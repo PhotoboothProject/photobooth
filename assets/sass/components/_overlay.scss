@@ -25,6 +25,12 @@
   z-index: 16777373;
   pointer-events: none;
 
+  &--interactive {
+    flex-direction: column;
+    gap: 1rem;
+    pointer-events: auto;
+  }
+
   &[data-type='success'] {
     --overlay-color: var(--success-color);
   }
