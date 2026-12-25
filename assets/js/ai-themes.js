@@ -203,11 +203,20 @@
 
     function keepAlive() {
         const hasResultImage = stageEl && Boolean(stageEl.getAttribute('data-img'));
-        if (
-            (gallerySession || hasResultImage) &&
-            typeof photoBooth !== 'undefined' &&
-            typeof photoBooth.resetTimeOut === 'function'
-        ) {
+        if (typeof photoBooth === 'undefined' || typeof photoBooth.resetTimeOut !== 'function') {
+            return;
+        }
+        if (gallerySession) {
+            if (
+                typeof onStandaloneGalleryView === 'undefined' &&
+                typeof photoBooth.isTimeOutPending === 'function' &&
+                photoBooth.isTimeOutPending()
+            ) {
+                photoBooth.resetTimeOut();
+            }
+            return;
+        }
+        if (hasResultImage) {
             photoBooth.resetTimeOut();
         }
     }
@@ -890,8 +899,17 @@
         if (!overlay || typeof overlay.showInteractiveWaiting !== 'function') {
             return;
         }
+        const wasWaiting = Boolean(session.isWaiting);
         session.isWaiting = true;
         overlay.showInteractiveWaiting(message, getLabel('cancel', 'Abbrechen'), () => cancelGalleryJob(session));
+        if (
+            !wasWaiting &&
+            overlay.element &&
+            typeof rotaryController !== 'undefined' &&
+            typeof rotaryController.focusSet === 'function'
+        ) {
+            rotaryController.focusSet($(overlay.element));
+        }
     }
 
     function restoreGalleryFocus() {
@@ -900,18 +918,22 @@
         }
     }
 
-    function closeGalleryPicker(invokeCancel = true) {
+    function closeGalleryPicker(invokeCancel = true, options = {}) {
         if (pickerEl) {
             pickerEl.classList.add('is-hidden');
         }
         const session = gallerySession;
         if (invokeCancel && session) {
             gallerySession = null;
-            restoreGalleryFocus();
+            if (options.restoreFocus !== false) {
+                restoreGalleryFocus();
+            }
             session.onCancel?.();
             return;
         }
-        restoreGalleryFocus();
+        if (options.restoreFocus !== false) {
+            restoreGalleryFocus();
+        }
     }
 
     function cancelGalleryJob(session, options = {}) {
@@ -925,7 +947,9 @@
         session.activeJobId = null;
         gallerySession = null;
         photoboothTools?.overlay?.close?.();
-        restoreGalleryFocus();
+        if (options.restoreFocus !== false) {
+            restoreGalleryFocus();
+        }
         if (jobToCancel) {
             cancelRemoteJob(jobToCancel);
         }
@@ -994,13 +1018,15 @@
         session.isWaiting = false;
         const outputFile = job && job.outputFile ? String(job.outputFile) : '';
         photoboothTools?.overlay?.close?.();
-        gallerySession = null;
         if (!outputFile) {
+            gallerySession = null;
             showGalleryError(job);
             restoreGalleryFocus();
             session.onError?.(new Error('AI_MISSING_OUTPUT'));
             return;
         }
+        document.dispatchEvent(new CustomEvent('photobooth.galleryImageAdded', { detail: { filename: outputFile } }));
+        gallerySession = null;
         restoreGalleryFocus();
         session.onComplete?.(outputFile, job);
     }
@@ -1184,8 +1210,24 @@
         }
     }
 
+    function cancelGallery() {
+        if (pickerEl && gallerySession) {
+            pickerEl.classList.add('is-hidden');
+        }
+        if (gallerySession) {
+            cancelGalleryJob(gallerySession, { silent: true, restoreFocus: false });
+        }
+        dismissGalleryNotice();
+    }
+
+    function isGalleryActive() {
+        return gallerySession !== null;
+    }
+
     window.photoboothAi = {
-        openForGallery
+        openForGallery,
+        cancelGallery,
+        isGalleryActive
     };
 
     function init() {

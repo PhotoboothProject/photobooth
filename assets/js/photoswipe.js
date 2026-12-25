@@ -102,6 +102,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
     }
 
     const openPhotoSwipe = function (selector, galIndex) {
+        let aiJobActive = false;
         const gallery = new PhotoSwipeLightbox({
             mainClass: 'rotarygroup',
             gallery: selector,
@@ -143,6 +144,8 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         });
 
         gallery.on('close', function () {
+            aiJobActive = false;
+            window.photoboothAi?.cancelGallery?.();
             photoboothTools.modal.close();
             if (ssRunning) {
                 setSlideshowState(ssButtonClass, false);
@@ -156,8 +159,8 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         });
 
         gallery.on('uiRegister', function () {
-            // counter - 5, zoom button - 10, info - 15, close - 20.
-            const orderNumber = [7, 8, 9, 11, 12, 13, 14, 16];
+            // counter - 5, preloader - 7 (margin-right: auto), ai - 7.1, zoom button - 10, info - 15, close - 20.
+            const orderNumber = [7.5, 8, 9, 11, 12, 13, 14, 16];
 
             if (config.pswp.caption) {
                 gallery.pswp.ui.registerElement({
@@ -175,6 +178,141 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                                 captionHTML = currSlideElement.querySelector('img').getAttribute('alt');
                             }
                             el.innerHTML = captionHTML || '';
+                        });
+                    }
+                });
+            }
+
+            if (config.ai && config.ai.enabled && config.ai.gallery_button) {
+                let checkSeq = 0;
+                let currentSlideAiTarget = null;
+
+                const setAiButtonState = (el, visible, target) => {
+                    currentSlideAiTarget = visible ? target : null;
+                    el.hidden = !visible;
+                    el.disabled = !visible;
+                    el.classList.toggle('is-hidden', !visible);
+                    el.classList.toggle('rotaryfocus', visible);
+                    if (!visible && el.classList.contains('focused')) {
+                        el.classList.remove('focused');
+                        if (
+                            typeof rotaryController !== 'undefined' &&
+                            typeof rotaryController.focusSet === 'function'
+                        ) {
+                            rotaryController.focusSet('.pswp');
+                        }
+                    }
+                };
+
+                const checkCurrentSlideAi = async (el, pswp) => {
+                    const seq = ++checkSeq;
+                    currentSlideAiTarget = null;
+                    if (!pswp || pswp.isDestroying || !pswp.currSlide) {
+                        setAiButtonState(el, false, null);
+                        return;
+                    }
+                    const filename = slideFilename(pswp);
+                    if (!filename || photoboothTools.isVideoFile(filename)) {
+                        setAiButtonState(el, false, null);
+                        return;
+                    }
+                    try {
+                        const res = await fetch(
+                            environment.publicFolders.api + '/galleryAi.php?file=' + encodeURIComponent(filename),
+                            {
+                                cache: 'no-store',
+                                credentials: 'same-origin'
+                            }
+                        );
+                        if (seq !== checkSeq || !pswp || pswp.isDestroying) {
+                            return;
+                        }
+                        if (!res.ok) {
+                            setAiButtonState(el, false, null);
+                            return;
+                        }
+                        const data = await res.json();
+                        if (seq !== checkSeq || !pswp || pswp.isDestroying) {
+                            return;
+                        }
+                        if (data && data.ok && data.enabled && data.available && data.originalFile) {
+                            setAiButtonState(el, true, {
+                                originalFile: String(data.originalFile),
+                                sourceStyle: data.sourceStyle === 'collage' ? 'collage' : 'photo'
+                            });
+                        } else {
+                            setAiButtonState(el, false, null);
+                        }
+                    } catch {
+                        if (seq === checkSeq) {
+                            setAiButtonState(el, false, null);
+                        }
+                    }
+                };
+
+                gallery.pswp.ui.registerElement({
+                    name: 'ai',
+                    ariaLabel: 'AI',
+                    order: 7.1,
+                    isButton: true,
+                    html:
+                        '<i class="' +
+                        ((config.icons && (config.icons.ai || config.icons.filter)) || 'fa fa-wand-magic-sparkles') +
+                        '"></i>',
+                    onInit: (el, pswp) => {
+                        setAiButtonState(el, false, null);
+                        pswp.on('change', () => {
+                            checkCurrentSlideAi(el, pswp);
+                        });
+                        if (pswp.currSlide) {
+                            checkCurrentSlideAi(el, pswp);
+                        }
+                    },
+                    onClick: (event, el) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (el.disabled || !currentSlideAiTarget || aiJobActive) {
+                            return;
+                        }
+                        if (
+                            typeof window.photoboothAi === 'undefined' ||
+                            typeof window.photoboothAi.openForGallery !== 'function'
+                        ) {
+                            return;
+                        }
+                        if (ssRunning) {
+                            setSlideshowState(ssButtonClass, false);
+                            $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                        }
+                        aiJobActive = true;
+                        const target = currentSlideAiTarget;
+                        window.photoboothAi.openForGallery({
+                            sourceFile: target.originalFile,
+                            sourceStyle: target.sourceStyle,
+                            onCancel: () => {
+                                aiJobActive = false;
+                            },
+                            onError: () => {
+                                aiJobActive = false;
+                            },
+                            onComplete: (outputFile, job) => {
+                                photoboothTools.refreshGalleryAiCount();
+                                if (
+                                    !outputFile ||
+                                    typeof photoBooth === 'undefined' ||
+                                    typeof photoBooth.addImage !== 'function'
+                                ) {
+                                    aiJobActive = false;
+                                    return;
+                                }
+                                photoBooth.addImage(outputFile, null, job && job.jobId, (tileEl) => {
+                                    aiJobActive = false;
+                                    if (!tileEl) {
+                                        return;
+                                    }
+                                    syncOpenGalleryWithTile(outputFile);
+                                });
+                            }
                         });
                     }
                 });
@@ -327,127 +465,6 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                 });
             }
 
-            if (config.ai && config.ai.enabled && config.ai.gallery_button) {
-                let checkSeq = 0;
-                let currentSlideAiTarget = null;
-                let aiJobActive = false;
-
-                const setAiButtonState = (el, visible, target) => {
-                    currentSlideAiTarget = visible ? target : null;
-                    el.hidden = !visible;
-                    el.disabled = !visible;
-                    el.classList.toggle('is-hidden', !visible);
-                };
-
-                const checkCurrentSlideAi = async (el, pswp) => {
-                    const seq = ++checkSeq;
-                    setAiButtonState(el, false, null);
-                    if (!pswp || pswp.isDestroying || !pswp.currSlide) {
-                        return;
-                    }
-                    const filename = slideFilename(pswp);
-                    if (!filename) {
-                        return;
-                    }
-                    try {
-                        const res = await fetch(
-                            environment.publicFolders.api + '/galleryAi.php?file=' + encodeURIComponent(filename),
-                            {
-                                cache: 'no-store',
-                                credentials: 'same-origin'
-                            }
-                        );
-                        if (seq !== checkSeq || !pswp || pswp.isDestroying) {
-                            return;
-                        }
-                        if (!res.ok) {
-                            return;
-                        }
-                        const data = await res.json();
-                        if (seq !== checkSeq || !pswp || pswp.isDestroying) {
-                            return;
-                        }
-                        if (data && data.ok && data.enabled && data.available && data.originalFile) {
-                            setAiButtonState(el, true, {
-                                originalFile: String(data.originalFile),
-                                sourceStyle: data.sourceStyle === 'collage' ? 'collage' : 'photo'
-                            });
-                        }
-                    } catch {
-                        if (seq === checkSeq) {
-                            setAiButtonState(el, false, null);
-                        }
-                    }
-                };
-
-                gallery.pswp.ui.registerElement({
-                    name: 'ai',
-                    ariaLabel: 'AI',
-                    order: orderNumber.shift() ?? 16,
-                    isButton: true,
-                    html:
-                        '<i class="' +
-                        ((config.icons && (config.icons.ai || config.icons.filter)) || 'fa fa-wand-magic-sparkles') +
-                        '"></i>',
-                    onInit: (el, pswp) => {
-                        setAiButtonState(el, false, null);
-                        pswp.on('change', () => {
-                            checkCurrentSlideAi(el, pswp);
-                        });
-                        if (pswp.currSlide) {
-                            checkCurrentSlideAi(el, pswp);
-                        }
-                    },
-                    onClick: (event, el) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        if (el.disabled || !currentSlideAiTarget || aiJobActive) {
-                            return;
-                        }
-                        if (
-                            typeof window.photoboothAi === 'undefined' ||
-                            typeof window.photoboothAi.openForGallery !== 'function'
-                        ) {
-                            return;
-                        }
-                        if (ssRunning) {
-                            setSlideshowState(ssButtonClass, false);
-                            $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
-                        }
-                        aiJobActive = true;
-                        const target = currentSlideAiTarget;
-                        window.photoboothAi.openForGallery({
-                            sourceFile: target.originalFile,
-                            sourceStyle: target.sourceStyle,
-                            onCancel: () => {
-                                aiJobActive = false;
-                            },
-                            onError: () => {
-                                aiJobActive = false;
-                            },
-                            onComplete: (outputFile, job) => {
-                                photoboothTools.refreshGalleryAiCount();
-                                if (
-                                    !outputFile ||
-                                    typeof photoBooth === 'undefined' ||
-                                    typeof photoBooth.addImage !== 'function'
-                                ) {
-                                    aiJobActive = false;
-                                    return;
-                                }
-                                photoBooth.addImage(outputFile, null, job && job.jobId, (tileEl) => {
-                                    aiJobActive = false;
-                                    if (!tileEl) {
-                                        return;
-                                    }
-                                    syncOpenGalleryWithTile(outputFile);
-                                });
-                            }
-                        });
-                    }
-                });
-            }
-
             if (config.gallery.allow_delete) {
                 gallery.pswp.ui.registerElement({
                     name: 'delete',
@@ -488,6 +505,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
 
         gallery.on('afterInit', () => {
             $('.pswp__button').addClass('rotaryfocus');
+            $('.pswp__button--ai.is-hidden').removeClass('rotaryfocus');
             if (!config.no_request) {
                 $('.pswp__button--delete').removeClass('rotaryfocus');
             }

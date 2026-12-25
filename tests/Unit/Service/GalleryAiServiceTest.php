@@ -253,6 +253,12 @@ final class GalleryAiServiceTest extends TestCase
         $this->createTmpFile('col_1-3.jpg');
         self::assertSame([
             'enabled' => true,
+            'available' => false,
+            'originalFile' => null,
+            'sourceStyle' => 'collage',
+        ], GalleryAiService::resolveOriginalInTmp('col_1.jpg', $threeFrameConfig, $this->tmpDir));
+        self::assertSame([
+            'enabled' => true,
             'available' => true,
             'originalFile' => 'col_1.jpg',
             'sourceStyle' => 'collage',

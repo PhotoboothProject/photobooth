@@ -408,17 +408,41 @@
                 await waitFor(
                     () => {
                         const btn = document.querySelector('.pswp__button--ai');
-                        return btn && !btn.hidden && !btn.disabled && !btn.classList.contains('is-hidden');
+                        return (
+                            btn &&
+                            !btn.hidden &&
+                            !btn.disabled &&
+                            !btn.classList.contains('is-hidden') &&
+                            btn.classList.contains('rotaryfocus')
+                        );
                     },
-                    'AI button did not become visible/enabled for non-AI image with tmp original'
+                    'AI button did not become visible/enabled with rotaryfocus for non-AI image with tmp original'
                 );
 
-                // Open modal and verify Escape closes #aiThemeModal without closing PhotoSwipe
+                // Verify toolbar placement: directly after preloader and before zoom/delete
+                const topBarChildren = Array.from(document.querySelectorAll('.pswp__top-bar > *'));
+                const preloaderIdx = topBarChildren.findIndex((el) => el.classList.contains('pswp__preloader'));
+                const aiIdx = topBarChildren.findIndex((el) => el.classList.contains('pswp__button--ai'));
+                const zoomIdx = topBarChildren.findIndex((el) => el.classList.contains('pswp__button--zoom'));
+                const deleteIdx = topBarChildren.findIndex((el) => el.classList.contains('pswp__button--delete'));
+                if (preloaderIdx === -1 || aiIdx !== preloaderIdx + 1 || (zoomIdx !== -1 && aiIdx > zoomIdx) || (deleteIdx !== -1 && aiIdx > deleteIdx)) {
+                    throw new Error(
+                        'AI button must sit directly after preloader and before zoom/delete, got order: ' +
+                            topBarChildren.map((el) => el.className).join(' | ')
+                    );
+                }
+
+                // Verify opening modal with time_to_live > 0 and no pending timeout does NOT arm reload timer
+                config.picture.time_to_live = 5;
                 document.querySelector('.pswp__button--ai').click();
                 await waitFor(
                     () => !modal.classList.contains('is-hidden') && document.querySelector('[data-theme-id="western"]'),
                     'AI modal did not open with theme cards'
                 );
+                if (photoBooth.isTimeOutPending()) {
+                    throw new Error('Opening gallery AI modal must not arm a reload timeout when none is pending');
+                }
+                config.picture.time_to_live = 0;
                 document.dispatchEvent(
                     new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })
                 );
@@ -467,9 +491,10 @@
                     !disabledBtn ||
                     !disabledBtn.hidden ||
                     !disabledBtn.disabled ||
-                    !disabledBtn.classList.contains('is-hidden')
+                    !disabledBtn.classList.contains('is-hidden') ||
+                    disabledBtn.classList.contains('rotaryfocus')
                 ) {
-                    throw new Error('AI button must be hidden and disabled when tmp original is missing');
+                    throw new Error('AI button must be hidden, disabled, and without rotaryfocus when tmp original is missing');
                 }
                 disabledBtn.click();
                 await settle();
@@ -593,7 +618,54 @@
                     'Deleting the final slide after syncOpenGalleryWithTile did not close PhotoSwipe'
                 );
 
-                result.textContent = 'PASS: gallery AI button states, Escape, Cancel, live PhotoSwipe update, and post-AI delete';
+                // 8. Closing PhotoSwipe during an active waiting overlay cancels the job and clears overlay
+                const imgLink = document.createElement('a');
+                imgLink.href = '../../resources/img/demo/seal-station-norddeich-01.jpg';
+                imgLink.setAttribute('data-pswp-width', '1200');
+                imgLink.setAttribute('data-pswp-height', '800');
+                const imgThumb = document.createElement('img');
+                imgThumb.src = '../../resources/img/demo/seal-station-norddeich-01.jpg';
+                imgThumb.alt = 'Close cancel check';
+                imgLink.appendChild(imgThumb);
+                gallery.innerHTML = '';
+                gallery.appendChild(imgLink);
+                imgLink.click();
+                await waitFor(
+                    () => {
+                        const btn = document.querySelector('.pswp__button--ai');
+                        return (
+                            globalGalleryHandle &&
+                            globalGalleryHandle.pswp &&
+                            globalGalleryHandle.pswp.opener &&
+                            globalGalleryHandle.pswp.opener.isOpen &&
+                            btn &&
+                            !btn.hidden &&
+                            !btn.disabled
+                        );
+                    },
+                    'PhotoSwipe did not reopen for close-while-waiting check'
+                );
+                document.querySelector('.pswp__button--ai').click();
+                await waitFor(() => !modal.classList.contains('is-hidden'), 'AI modal did not open for close-while-waiting check');
+                window.nextTransformPlan = { jobId: 'job-close-cancel', status: 'queued' };
+                document.querySelector('[data-theme-id="western"]').click();
+                await waitFor(
+                    () =>
+                        document.querySelector('.overlay.overlay--interactive [data-overlay-cancel]') &&
+                        window.photoboothAi.isGalleryActive(),
+                    'Interactive overlay or active session did not start for close-while-waiting check'
+                );
+                globalGalleryHandle.pswp.close();
+                await waitFor(
+                    () =>
+                        !document.querySelector('.pswp') &&
+                        !document.querySelector('.overlay') &&
+                        window.cancelRequests.includes('job-close-cancel') &&
+                        !window.photoboothAi.isGalleryActive(),
+                    'Closing PhotoSwipe during active AI job did not cancel job and clear overlay'
+                );
+
+                result.textContent = 'PASS: gallery AI button placement, no-jump, rotaryfocus, timeout, Escape, Cancel, close cleanup, live PhotoSwipe update, and post-AI delete';
             } catch (error) {
                 result.textContent = 'FAIL: ' + error.message;
                 throw error;

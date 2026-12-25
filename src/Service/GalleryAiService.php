@@ -153,6 +153,15 @@ final class GalleryAiService
                 }
             }
 
+            if (self::resolveSafeFile($rootPrefix, $originalBase . '-' . $limit . '.' . $origExt) !== null) {
+                return [
+                    'enabled' => true,
+                    'available' => false,
+                    'originalFile' => null,
+                    'sourceStyle' => 'collage',
+                ];
+            }
+
             return [
                 'enabled' => true,
                 'available' => true,

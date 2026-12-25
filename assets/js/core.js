@@ -1482,7 +1482,8 @@ const photoBooth = (function () {
         const imageUrl = environment.publicFolders.images + '/' + imageName;
         const useThumb = config.gallery.use_thumb;
         const version = cacheKey ? '?v=' + encodeURIComponent(cacheKey) : '';
-        const thumbUrl = useThumb ? environment.publicFolders.thumbs + '/' + imageName + version : imageUrl;
+        const imageLoadUrl = imageUrl + version;
+        const thumbUrl = useThumb ? environment.publicFolders.thumbs + '/' + imageName + version : imageLoadUrl;
         const load = Symbol();
         pendingGalleryImages.set(imageName, load);
 
@@ -1492,7 +1493,7 @@ const photoBooth = (function () {
             const image = new Image();
             image.addEventListener('load', () => loadThumbnail(image), { once: true });
             image.addEventListener('error', handleLoadError, { once: true });
-            image.src = imageUrl;
+            image.src = imageLoadUrl;
         }
 
         function finishLoad() {
@@ -1504,9 +1505,8 @@ const photoBooth = (function () {
         }
 
         function handleLoadError() {
-            if (finishLoad()) {
-                onComplete?.(null);
-            }
+            finishLoad();
+            onComplete?.(null);
         }
 
         function loadThumbnail(image) {
@@ -1523,6 +1523,7 @@ const photoBooth = (function () {
 
         function appendGalleryImage(image, thumbnail) {
             if (!finishLoad()) {
+                onComplete?.(null);
                 return;
             }
             let bigSizeW = image.width;
