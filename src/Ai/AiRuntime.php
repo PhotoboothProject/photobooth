@@ -145,6 +145,18 @@ final class AiRuntime
         }
     }
 
+    /**
+     * @return array<string, array{count: int, lastUsed: int}>
+     */
+    public static function themeUsage(): array
+    {
+        try {
+            return self::store()->readThemeUsage();
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
     /** @param array<string, mixed> $profile */
     public static function transformPreview(AiJob $job, array $profile): AiResult
     {

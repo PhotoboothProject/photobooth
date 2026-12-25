@@ -179,11 +179,97 @@ final class AiJobStore
      */
     public function readUsage(): array
     {
+        $doc = $this->readUsageDocument();
+
+        return [
+            'day' => $doc['day'],
+            'dayCount' => $doc['dayCount'],
+            'eventCount' => $doc['eventCount'],
+        ];
+    }
+
+    /**
+     * Read-only per-theme usage stats (never creates directories or files).
+     *
+     * @return array<string, array{count: int, lastUsed: int}>
+     */
+    public function readThemeUsage(): array
+    {
+        $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
+        if (!is_file($file)) {
+            return [];
+        }
+        $raw = @file_get_contents($file);
+        if ($raw === false) {
+            return [];
+        }
+        try {
+            $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return [];
+        }
+        if (!is_array($data)) {
+            return [];
+        }
+
+        return $this->sanitizeThemeUsage($data['themes'] ?? null);
+    }
+
+    public function recordThemeUsage(string $themeId, ?int $timestamp = null): void
+    {
+        $themeId = trim($themeId);
+        if ($themeId === '') {
+            return;
+        }
+        $usedAt = max(0, $timestamp ?? time());
+        $lock = $this->lock('usage');
+        try {
+            try {
+                $usage = $this->readUsageDocument();
+            } catch (JsonException $e) {
+                throw new RuntimeException('Invalid AI usage counters.', 0, $e);
+            }
+            $existing = $usage['themes'][$themeId] ?? ['count' => 0, 'lastUsed' => 0];
+            $usage['themes'][$themeId] = [
+                'count' => $existing['count'] + 1,
+                'lastUsed' => max($existing['lastUsed'], $usedAt),
+            ];
+            $this->writeUsageDocument($usage, 'Unable to record AI theme usage.');
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    public function reserveUsage(int $maxPerEvent, int $maxPerDay = 0): bool
+    {
+        $lock = $this->lock('usage');
+        try {
+            $usage = $this->readUsageDocument();
+            if (($maxPerEvent > 0 && $usage['eventCount'] >= $maxPerEvent) || ($maxPerDay > 0 && $usage['dayCount'] >= $maxPerDay)) {
+                return false;
+            }
+            $usage['dayCount']++;
+            $usage['eventCount']++;
+            $this->writeUsageDocument($usage, 'Unable to reserve AI usage.');
+
+            return true;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
+     * @return array{day: string, dayCount: int, eventCount: int, themes: array<string, array{count: int, lastUsed: int}>}
+     */
+    private function readUsageDocument(): array
+    {
         $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
         $today = date('Y-m-d');
         $raw = @file_get_contents($file);
         if ($raw === false && !is_file($file)) {
-            return ['day' => $today, 'dayCount' => 0, 'eventCount' => 0];
+            return ['day' => $today, 'dayCount' => 0, 'eventCount' => 0, 'themes' => []];
         }
         $data = $raw === false ? null : json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($data) || !is_string($data['day'] ?? null) || !is_int($data['dayCount'] ?? null)
@@ -195,31 +281,54 @@ final class AiJobStore
             'day' => $today,
             'dayCount' => $data['day'] === $today ? $data['dayCount'] : 0,
             'eventCount' => $data['eventCount'],
+            'themes' => $this->sanitizeThemeUsage($data['themes'] ?? null),
         ];
     }
 
-    public function reserveUsage(int $maxPerEvent, int $maxPerDay = 0): bool
+    /**
+     * @param array{day: string, dayCount: int, eventCount: int, themes: array<string, array{count: int, lastUsed: int}>} $usage
+     */
+    private function writeUsageDocument(array $usage, string $errorMessage): void
     {
-        $lock = $this->lock('usage');
-        try {
-            $usage = $this->readUsage();
-            if (($maxPerEvent > 0 && $usage['eventCount'] >= $maxPerEvent) || ($maxPerDay > 0 && $usage['dayCount'] >= $maxPerDay)) {
-                return false;
-            }
-            $usage['dayCount']++;
-            $usage['eventCount']++;
-            $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
-            $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            $json = json_encode($usage, JSON_THROW_ON_ERROR);
-            if (file_put_contents($tmp, $json) !== strlen($json) || !rename($tmp, $file)) {
-                @unlink($tmp);
-                throw new RuntimeException('Unable to reserve AI usage.');
-            }
-
-            return true;
-        } finally {
-            fclose($lock);
+        $payload = [
+            'day' => $usage['day'],
+            'dayCount' => $usage['dayCount'],
+            'eventCount' => $usage['eventCount'],
+        ];
+        if ($usage['themes'] !== []) {
+            $payload['themes'] = $usage['themes'];
         }
+        $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
+        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        $json = json_encode($payload, JSON_THROW_ON_ERROR);
+        if (file_put_contents($tmp, $json) !== strlen($json) || !rename($tmp, $file)) {
+            @unlink($tmp);
+            throw new RuntimeException($errorMessage);
+        }
+    }
+
+    /**
+     * @return array<string, array{count: int, lastUsed: int}>
+     */
+    private function sanitizeThemeUsage(mixed $rawThemes): array
+    {
+        if (!is_array($rawThemes)) {
+            return [];
+        }
+        $clean = [];
+        foreach ($rawThemes as $id => $entry) {
+            if (!is_string($id) || $id === '' || !is_array($entry)) {
+                continue;
+            }
+            $count = $entry['count'] ?? null;
+            $lastUsed = $entry['lastUsed'] ?? null;
+            if (!is_int($count) || $count < 0 || !is_int($lastUsed) || $lastUsed < 0) {
+                continue;
+            }
+            $clean[$id] = ['count' => $count, 'lastUsed' => $lastUsed];
+        }
+
+        return $clean;
     }
 
     public function ensureDir(): void

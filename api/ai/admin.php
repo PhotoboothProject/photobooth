@@ -8,6 +8,7 @@ use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\AiSchema;
 use Photobooth\Ai\ModelListingProviderInterface;
 use Photobooth\Ai\PromptGenerator;
+use Photobooth\Ai\ThemeSorter;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\LoggerService;
 
@@ -58,6 +59,7 @@ if ($sessionToken === '' || !hash_equals($sessionToken, $csrfToken)) {
 $action = (string) ($input['action'] ?? '');
 $registry = AiRuntime::registry();
 $configStore = AiRuntime::configStore();
+$activeThemeIds = ThemeSorter::normalizeActiveThemeIds(is_array($config['ai']['active_themes'] ?? null) ? $config['ai']['active_themes'] : []);
 
 if ($action === 'list_models') {
     $driver = $config['ai']['provider'];
@@ -128,6 +130,60 @@ if ($action === 'regenerate_auto_theme') {
     aiAdminRespond(200, $result);
 }
 
+if ($action === 'set_sort_mode') {
+    $sortMode = $input['sortMode'] ?? null;
+    $expectedRevision = $input['configurationRevision'] ?? null;
+    if (!is_string($sortMode) || !in_array($sortMode, ThemeSorter::MODES, true)) {
+        aiAdminRespond(400, ['ok' => false, 'errorCode' => 'INVALID_SORT_MODE']);
+    }
+    if (!is_string($expectedRevision) || $expectedRevision === '') {
+        aiAdminRespond(400, ['ok' => false, 'errorCode' => 'INVALID_PAYLOAD']);
+    }
+    $updated = $configService->getProcessedConfiguration();
+    $updated['ai']['sort_mode'] = $sortMode;
+    try {
+        $newRevision = $configService->updateWithRevision($updated, $expectedRevision);
+    } catch (\Throwable $e) {
+        LoggerService::getInstance()->getLogger('main')->warning('AI sort mode could not be saved: ' . $e->getMessage());
+        aiAdminRespond(500, ['ok' => false, 'errorCode' => 'CONFIG_SAVE_FAILED']);
+    }
+    if ($newRevision === null) {
+        aiAdminRespond(409, ['ok' => false, 'errorCode' => 'CONFIG_CONFLICT']);
+    }
+    $orderedIds = array_column(
+        ThemeSorter::sort($configStore->themes(), $sortMode, AiRuntime::themeUsage(), $activeThemeIds),
+        'id',
+    );
+    aiAdminRespond(200, [
+        'ok' => true,
+        'sortMode' => $sortMode,
+        'configurationRevision' => $newRevision,
+        'orderedIds' => array_values(array_map('strval', $orderedIds)),
+    ]);
+}
+
+if ($action === 'toggle_pin') {
+    $themeId = $input['themeId'] ?? null;
+    $pinned = $input['pinned'] ?? null;
+    if (!is_string($themeId) || $themeId === '' || !is_bool($pinned)) {
+        aiAdminRespond(400, ['ok' => false, 'errorCode' => 'INVALID_PAYLOAD']);
+    }
+    if (!$configStore->togglePin($themeId, $pinned)) {
+        aiAdminRespond(404, ['ok' => false, 'errorCode' => 'THEME_NOT_FOUND']);
+    }
+    $sortMode = ThemeSorter::normalizeMode((string) ($config['ai']['sort_mode'] ?? ThemeSorter::MODE_MANUAL));
+    $orderedIds = array_column(
+        ThemeSorter::sort($configStore->themes(), $sortMode, AiRuntime::themeUsage(), $activeThemeIds),
+        'id',
+    );
+    aiAdminRespond(200, [
+        'ok' => true,
+        'id' => $themeId,
+        'pinned' => $pinned,
+        'orderedIds' => array_values(array_map('strval', $orderedIds)),
+    ]);
+}
+
 if ($action === 'reorder_themes') {
     $orderedIds = $input['orderedIds'] ?? null;
     $previousIds = $input['previousIds'] ?? null;
@@ -136,10 +192,57 @@ if ($action === 'reorder_themes') {
     if (!$validIds($orderedIds) || !$validIds($previousIds)) {
         aiAdminRespond(400, ['ok' => false, 'errorCode' => 'INVALID_PAYLOAD']);
     }
-    if (!$configStore->reorderThemes($orderedIds, $previousIds)) {
+    $sortMode = ThemeSorter::normalizeMode((string) ($config['ai']['sort_mode'] ?? ThemeSorter::MODE_MANUAL));
+    if ($sortMode === ThemeSorter::MODE_MANUAL) {
+        if (!$configStore->reorderThemes($orderedIds, $previousIds, false)) {
+            aiAdminRespond(409, ['ok' => false, 'errorCode' => 'STALE_ORDER']);
+        }
+        aiAdminRespond(200, ['ok' => true, 'sortMode' => ThemeSorter::MODE_MANUAL]);
+    }
+
+    $expectedRevision = $input['configurationRevision'] ?? null;
+    if (!is_string($expectedRevision) || $expectedRevision === '' || !$configService->isCurrentRevision($expectedRevision)) {
+        aiAdminRespond(409, ['ok' => false, 'errorCode' => 'CONFIG_CONFLICT']);
+    }
+    $previousSortOrders = [];
+    foreach ($configStore->themes() as $theme) {
+        $id = (string) ($theme['id'] ?? '');
+        if ($id !== '') {
+            $previousSortOrders[$id] = isset($theme['sortOrder']) && is_numeric($theme['sortOrder'])
+                ? (int) $theme['sortOrder']
+                : null;
+        }
+    }
+    if (!$configStore->reorderThemes($orderedIds, $previousIds, true)) {
         aiAdminRespond(409, ['ok' => false, 'errorCode' => 'STALE_ORDER']);
     }
-    aiAdminRespond(200, ['ok' => true]);
+    $updated = $configService->getProcessedConfiguration();
+    $updated['ai']['sort_mode'] = ThemeSorter::MODE_MANUAL;
+    try {
+        $newRevision = $configService->updateWithRevision($updated, $expectedRevision);
+    } catch (\Throwable $e) {
+        try {
+            $configStore->restoreSortOrders($previousSortOrders);
+        } catch (\Throwable) {
+            // Keep reporting the original config save failure.
+        }
+        LoggerService::getInstance()->getLogger('main')->warning('AI sort mode switch failed during reorder: ' . $e->getMessage());
+        aiAdminRespond(500, ['ok' => false, 'errorCode' => 'CONFIG_SAVE_FAILED']);
+    }
+    if ($newRevision === null) {
+        try {
+            $configStore->restoreSortOrders($previousSortOrders);
+        } catch (\Throwable) {
+            // Still report the revision conflict.
+        }
+        aiAdminRespond(409, ['ok' => false, 'errorCode' => 'CONFIG_CONFLICT']);
+    }
+    aiAdminRespond(200, [
+        'ok' => true,
+        'sortMode' => ThemeSorter::MODE_MANUAL,
+        'switchedFrom' => $sortMode,
+        'configurationRevision' => $newRevision,
+    ]);
 }
 
 aiAdminRespond(400, ['ok' => false, 'errorCode' => 'UNKNOWN_ACTION']);

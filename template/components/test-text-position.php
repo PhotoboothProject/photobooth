@@ -127,12 +127,20 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
         <?php
         $aiTestThemes = [];
         if (!empty($config['ai']['enabled'])) {
-            $aiActive = array_filter(array_map('strval', (array) ($config['ai']['active_themes'] ?? [])));
+            $aiActive = \Photobooth\Ai\ThemeSorter::normalizeActiveThemeIds(
+                is_array($config['ai']['active_themes'] ?? null) ? $config['ai']['active_themes'] : [],
+            );
             foreach (\Photobooth\Ai\AiRuntime::themeManager()->loadThemes(true) as $aiTheme) {
                 if ($aiActive === [] || in_array((string) $aiTheme['id'], $aiActive, true)) {
                     $aiTestThemes[] = $aiTheme;
                 }
             }
+            $aiTestThemes = \Photobooth\Ai\ThemeSorter::sort(
+                $aiTestThemes,
+                (string) ($config['ai']['sort_mode'] ?? \Photobooth\Ai\ThemeSorter::MODE_MANUAL),
+                \Photobooth\Ai\AiRuntime::themeUsage(),
+                $aiActive,
+            );
         }
         ?>
         <?php if ($aiTestThemes !== []): ?>
