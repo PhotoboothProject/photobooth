@@ -1235,7 +1235,7 @@ function setup_printer_groups() {
     local cups_sudoers_file="/etc/sudoers.d/022_www-data-cups"
     local cups_sudoers_tmp
     cups_sudoers_tmp="$(mktemp)"
-    echo 'www-data ALL=(root) NOPASSWD: /usr/sbin/cupsenable -- *' >"$cups_sudoers_tmp"
+    echo 'www-data ALL=(root) NOPASSWD: /usr/sbin/cupsenable ^[A-Za-z0-9_][A-Za-z0-9_.-]*$' >"$cups_sudoers_tmp"
     chmod 0440 "$cups_sudoers_tmp"
     if command -v visudo >/dev/null 2>&1 && ! visudo -cf "$cups_sudoers_tmp" >/dev/null 2>&1; then
         rm -f "$cups_sudoers_tmp"
@@ -1274,6 +1274,17 @@ function remove_printer_groups() {
         fi
     else
         info "www-data is not a member of lpadmin group. No action needed."
+    fi
+
+    # Remove www-data from adm group
+    if groups www-data | grep -q "\badm\b"; then
+        if gpasswd -d www-data adm >/dev/null 2>&1; then
+            info "Printer Group Removal" "Removed www-data from adm group."
+        else
+            warn "Failed to remove www-data from adm group."
+        fi
+    else
+        info "Printer Group Removal" "www-data is not a member of adm group. No action needed."
     fi
 
     if [ -f /etc/sudoers.d/022_www-data-cups ]; then
@@ -3386,6 +3397,9 @@ function printer_setup() {
                         ;;
                     2)
                         confirm "Printer Setup" "Failed to add www-data to lpadmin group."
+                        ;;
+                    3)
+                        confirm "Printer Setup" "Failed to install CUPS sudoers rule."
                         ;;
                    *)
                         confirm "Printer Setup" "An unknown error occurred during group setup."

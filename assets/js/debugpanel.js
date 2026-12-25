@@ -11,6 +11,7 @@ class DebugPanel {
         this.buttons.forEach((button) => {
             button.addEventListener('click', async (event) => {
                 this.currentNavigationId = event.currentTarget.id;
+                this.cupsFeedback = '';
                 this.updateMenu();
                 await this.fetchContent();
             });
@@ -36,12 +37,16 @@ class DebugPanel {
 
         this.adminContent = document.querySelector('.adminContent');
         this.debugContent = document.querySelector('.debugcontent');
+        this.cupsEnabling = false;
+        this.cupsFeedback = '';
         this.debugContent.addEventListener('click', async (event) => {
             const btn = event.target.closest('.cups-enable-btn');
-            if (!btn) {
+            if (!btn || this.cupsEnabling) {
                 return;
             }
             const navigationId = this.currentNavigationId;
+            this.cupsEnabling = true;
+            this.cupsFeedback = '';
             btn.disabled = true;
             const body = new URLSearchParams();
             body.set('action', 'cupsenable');
@@ -57,21 +62,37 @@ class DebugPanel {
                     return;
                 }
                 if (!response.ok) {
-                    throw new Error(html || 'cupsenable failed');
+                    let message = html || 'cupsenable failed';
+                    try {
+                        const parsed = JSON.parse(html);
+                        if (parsed && typeof parsed.error === 'string' && parsed.error !== '') {
+                            message = parsed.error;
+                        }
+                    } catch {
+                        // Use raw response text when not JSON.
+                    }
+                    throw new Error(message);
                 }
+                const { scrollLeft, scrollTop } = this.adminContent;
                 this.debugContent.innerHTML = '<pre class="break-all whitespace-pre-wrap">' + html + '</pre>';
+                this.adminContent.scrollTo(scrollLeft, scrollTop);
             } catch (error) {
                 if (navigationId !== this.currentNavigationId) {
                     return;
                 }
-                btn.disabled = false;
-                const feedback = this.debugContent.querySelector('.cups-feedback');
-                const message = error instanceof Error ? error.message : String(error);
-                if (feedback) {
-                    feedback.textContent = 'Failed: ' + message;
-                } else {
-                    this.debugContent.textContent = message;
+                if (btn.isConnected) {
+                    btn.disabled = false;
                 }
+                const message = error instanceof Error ? error.message : String(error);
+                this.cupsFeedback = 'Failed: ' + message;
+                const feedback = this.debugContent.querySelector('.cups-feedback');
+                if (feedback) {
+                    feedback.textContent = this.cupsFeedback;
+                } else {
+                    this.debugContent.textContent = this.cupsFeedback;
+                }
+            } finally {
+                this.cupsEnabling = false;
             }
         });
 
@@ -91,7 +112,7 @@ class DebugPanel {
     }
 
     async refreshContent() {
-        if (this.autorefresh) {
+        if (this.autorefresh && !(this.cupsEnabling && this.currentNavigationId === 'nav-cupslog')) {
             await this.fetchContent(true);
         }
     }
@@ -126,6 +147,12 @@ class DebugPanel {
                 }
                 const { scrollLeft, scrollTop } = this.adminContent;
                 this.debugContent.innerHTML = '<pre class="break-all whitespace-pre-wrap">' + html + '</pre>';
+                if (navigationId === 'nav-cupslog' && this.cupsFeedback) {
+                    const feedback = this.debugContent.querySelector('.cups-feedback');
+                    if (feedback) {
+                        feedback.textContent = this.cupsFeedback;
+                    }
+                }
                 if (keepOpenProcesses) {
                     for (const details of this.debugContent.querySelectorAll('details[data-process-id]')) {
                         details.open = openProcesses.has(details.dataset.processId);

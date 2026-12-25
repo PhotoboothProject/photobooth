@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>Debug panel CUPS regression check</title>
+    <button class="debugNavItem" id="nav-cupslog">CUPS Log</button>
+    <button class="debugNavItem" id="nav-other">Other</button>
+    <input type="checkbox" id="autorefreshInput" aria-label="Auto-refresh" />
+    <div class="adminContent"><div class="debugcontent"></div></div>
+    <p id="result">Running…</p>
+    <script>
+        const environment = { publicFolders: { api: '/api' } };
+        const csrf = { key: 'csrf', token: 'fixture' };
+        const cupsDisabledHtml =
+            '<div class="cups-actions"><button type="button" class="cups-enable-btn" data-printer="DNP_DS620">Reset / Enable DNP_DS620</button></div>' +
+            '<div class="cups-feedback"></div>' +
+            '<h3>Status</h3>printer DNP_DS620 disabled';
+        const cupsEnabledHtml =
+            '<div class="cups-feedback"></div><h3>Status</h3>printer DNP_DS620 is idle';
+
+        let currentHtml = cupsDisabledHtml;
+        let getCount = 0;
+        let postCalls = [];
+        let postHandler = async () => new Response(cupsEnabledHtml);
+
+        window.fetch = async (url, options = {}) => {
+            if ((options.method || 'GET').toUpperCase() === 'POST') {
+                postCalls.push({ url, body: options.body });
+                return postHandler(url, options);
+            }
+            getCount++;
+            return new Response(currentHtml);
+        };
+    </script>
+    <script src="../../assets/js/debugpanel.js"></script>
+    <script>
+        function assert(condition, message) {
+            if (!condition) {
+                throw new Error(message);
+            }
+        }
+
+        async function flush() {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+
+        async function checkCups() {
+            const result = document.getElementById('result');
+            const autoRefresh = document.getElementById('autorefreshInput');
+            try {
+                // Case 1: Enable button sends POST with action, printer, and CSRF, and updates content.
+                await debugPanel.fetchContent();
+                let btn = document.querySelector('.cups-enable-btn');
+                assert(btn, 'Initial CUPS enable button should be rendered');
+                currentHtml = cupsEnabledHtml;
+                btn.click();
+                await flush();
+
+                assert(postCalls.length === 1, 'Expected 1 POST call for cupsenable');
+                assert(postCalls[0].url === '/api/serverInfo.php', 'Unexpected POST URL: ' + postCalls[0].url);
+                assert(postCalls[0].body.get('action') === 'cupsenable', 'Expected action=cupsenable');
+                assert(postCalls[0].body.get('printer') === 'DNP_DS620', 'Expected printer=DNP_DS620');
+                assert(postCalls[0].body.get('csrf') === 'fixture', 'Expected csrf=fixture');
+                assert(!document.querySelector('.cups-enable-btn'), 'Enable button should disappear after success');
+
+                // Case 2: Auto-refresh is skipped while cupsenable POST is in flight.
+                currentHtml = cupsDisabledHtml;
+                await debugPanel.fetchContent();
+                btn = document.querySelector('.cups-enable-btn');
+                let resolvePending;
+                postHandler = () =>
+                    new Promise((resolve) => {
+                        resolvePending = resolve;
+                    });
+                autoRefresh.checked = true;
+                debugPanel.autorefresh = true;
+                const getCountBefore = getCount;
+                btn.click();
+                assert(btn.disabled, 'Button must be disabled while POST is in flight');
+                await debugPanel.refreshContent();
+                assert(getCount === getCountBefore, 'Auto-refresh must be skipped while cupsenable POST is in flight');
+                resolvePending(new Response(cupsEnabledHtml));
+                await flush();
+                assert(!document.querySelector('.cups-enable-btn'), 'Pending POST completion should update view');
+
+                // Case 3: JSON error response is escaped via textContent, persists across refresh, clears on tab switch.
+                currentHtml = cupsDisabledHtml;
+                await debugPanel.fetchContent();
+                btn = document.querySelector('.cups-enable-btn');
+                postHandler = async () =>
+                    new Response(JSON.stringify({ error: '<img src=x> denied' }), {
+                        status: 500,
+                        headers: { 'Content-Type': 'application/json' }
+                    });
+                btn.click();
+                await flush();
+                let feedback = document.querySelector('.cups-feedback');
+                assert(feedback && feedback.textContent === 'Failed: <img src=x> denied', 'JSON error must display cleanly');
+                assert(!document.querySelector('.cups-feedback img'), 'Error message must not inject HTML');
+                assert(!document.querySelector('.cups-enable-btn').disabled, 'Button must re-enable after error');
+
+                await debugPanel.refreshContent();
+                feedback = document.querySelector('.cups-feedback');
+                assert(
+                    feedback && feedback.textContent === 'Failed: <img src=x> denied',
+                    'CUPS error must persist across auto-refresh'
+                );
+
+                document.getElementById('nav-other').click();
+                await flush();
+                assert(debugPanel.cupsFeedback === '', 'Tab switch must clear CUPS feedback');
+
+                // Case 4: Stale POST response after tab switch is ignored.
+                document.getElementById('nav-cupslog').click();
+                await flush();
+                btn = document.querySelector('.cups-enable-btn');
+                let resolveStale;
+                postHandler = () =>
+                    new Promise((resolve) => {
+                        resolveStale = resolve;
+                    });
+                currentHtml = '<p>Other tab content</p>';
+                btn.click();
+                document.getElementById('nav-other').click();
+                await flush();
+                resolveStale(new Response(cupsEnabledHtml));
+                await flush();
+                assert(
+                    document.querySelector('.debugcontent').textContent.includes('Other tab content'),
+                    'Stale POST response must not overwrite another tab'
+                );
+
+                result.textContent = 'PASS: all 4 CUPS debug panel checks passed';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            } finally {
+                autoRefresh.checked = false;
+                debugPanel.autorefresh = false;
+            }
+        }
+
+        checkCups();
+    </script>
+</html>

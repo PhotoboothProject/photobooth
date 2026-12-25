@@ -5,7 +5,7 @@
 require_once __DIR__ . '/../admin/admin_boot.php';
 
 use Photobooth\Service\PrintManagerService;
-use Photobooth\Utility\Environment;
+use Photobooth\Environment;
 use Photobooth\Utility\PathUtility;
 
 header('Content-Type: application/json');
@@ -28,7 +28,7 @@ function handleDebugPanel(string $content, array $config): string|false
         case 'nav-serverprocesses':
             return getServerProcessesHtml();
         case 'nav-cupslog':
-            if (!Environment::isLinux() || !function_exists('shell_exec')) {
+            if (!Environment::isLinux() || !function_exists('exec')) {
                 http_response_code(400);
                 return json_encode(['error' => 'CUPS status is only available on Linux']);
             }
@@ -314,8 +314,12 @@ function tailFileLines(string $filePath, int $maxLines = 50, int $maxBytes = 655
             return '';
         }
         $offset = max(0, $size - $maxBytes);
+        $length = $size - $offset;
+        if ($length <= 0) {
+            return '';
+        }
         fseek($handle, $offset, SEEK_SET);
-        $data = fread($handle, $size - $offset);
+        $data = fread($handle, $length);
         if ($data === false || $data === '') {
             return '';
         }
@@ -404,23 +408,22 @@ function enableCupsPrinter(string $printer): string|false
     $arg = escapeshellarg($printer);
     $directOut = [];
     $code = 0;
-    exec('/usr/sbin/cupsenable -- ' . $arg . ' 2>&1', $directOut, $code);
+    exec('/usr/sbin/cupsenable ' . $arg . ' 2>&1', $directOut, $code);
     $sudoOut = [];
     if ($code !== 0) {
-        exec('sudo -n /usr/sbin/cupsenable -- ' . $arg . ' 2>&1', $sudoOut, $code);
+        exec('sudo -n /usr/sbin/cupsenable ' . $arg . ' 2>&1', $sudoOut, $code);
     }
 
-    $html = getCupsStatusHtml();
     if ($code !== 0) {
         $errors = array_filter([
             implode("\n", $directOut),
             implode("\n", $sudoOut),
         ]);
-        $msg = htmlspecialchars(!empty($errors) ? implode(' | ', $errors) : 'cupsenable failed', ENT_QUOTES);
-        $html = '<div class="cups-feedback" style="color: #dc2626; margin-bottom: 0.5rem;">Failed: ' . $msg . '</div>' . $html;
+        http_response_code(500);
+        return json_encode(['error' => !empty($errors) ? implode(' | ', $errors) : 'cupsenable failed']);
     }
 
-    return $html;
+    return getCupsStatusHtml();
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'cupsenable') {
