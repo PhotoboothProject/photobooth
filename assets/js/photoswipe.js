@@ -125,7 +125,9 @@ function initPhotoSwipeFromDOM(gallerySelector) {
             }
             if (typeof rotaryController !== 'undefined') {
                 setTimeout(() => {
-                    rotaryController.focusSet('#gallery');
+                    if ($('#gallery').hasClass('gallery--open')) {
+                        rotaryController.focusSet('#gallery');
+                    }
                 }, 300);
             }
         });

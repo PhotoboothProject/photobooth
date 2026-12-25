@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>Gallery auto-close regression check</title>
+    <link rel="icon" href="data:," />
+    <div class="stage" data-stage="start"></div>
+    <div class="stage" data-stage="loader">
+        <div class="stage-message"></div>
+        <div class="buttonbar"></div>
+    </div>
+    <section class="stage stage--result" data-stage="result"></section>
+    <div id="gallery">
+        <div class="gallery__inner">
+            <div id="galimages"></div>
+        </div>
+    </div>
+    <div id="filternav" class="sidenav"></div>
+    <video id="preview--video"></video>
+    <video id="preview--ipcam"></video>
+    <canvas id="video--sensor"></canvas>
+    <div id="previewframe--picture"></div>
+    <div id="previewframe--collage"></div>
+    <div id="video-background"></div>
+    <div id="screensaver-overlay"></div>
+    <p id="result">Running…</p>
+    <script>
+        const timers = new Map();
+        let nextTimerId = 1;
+        const origSetTimeout = window.setTimeout.bind(window);
+        const origClearTimeout = window.clearTimeout.bind(window);
+
+        window.setTimeout = (fn, ms, ...args) => {
+            const id = nextTimerId++;
+            timers.set(id, { fn, ms, args });
+            return id;
+        };
+        window.clearTimeout = (id) => {
+            timers.delete(id);
+        };
+
+        function findTimersByMs(ms) {
+            return Array.from(timers.entries()).filter(([, t]) => t.ms === ms);
+        }
+
+        function fireTimer(id) {
+            const entry = timers.get(id);
+            if (!entry) {
+                return false;
+            }
+            timers.delete(id);
+            entry.fn(...entry.args);
+            return true;
+        }
+
+        const config = {
+            ui: { notification_timeout: 5, keep_images: true, local_timezone: 'UTC' },
+            gallery: { enabled: true, scrollbar: false, auto_close_time: 10 },
+            screensaver: { enabled: false, mode: 'image', timeout_minutes: 0, switch_seconds: 60 },
+            filters: { defaults: 'plain', enabled: false },
+            collage: { enabled: false, layout: '2+2', limit: 4, allow_selection: false },
+            picture: { enabled: true, cntdwn_time: 0, key: 0 },
+            video: { enabled: false, cntdwn_time: 0 },
+            custom: { enabled: false, cntdwn_time: 0, key: 0 },
+            print: { from_result: false, from_gallery: false, max_multi: 1, key: 0 },
+            preview: { mode: 'none', style: 'fill', bsm: false, showFrame: false },
+            commands: {},
+            dev: { loglevel: 0, reload_on_error: false },
+            selfie_mode: false,
+            delete: { no_request: false },
+            qr: { enabled: false },
+            mail: { enabled: false },
+            download: { enabled: false },
+            keying: { enabled: false },
+            get_request: {}
+        };
+        const environment = { publicFolders: { api: '/api', images: '/images', thumbs: '/thumbs' } };
+        const csrf = { key: 'csrf', token: 'fixture' };
+        let modalCloseCalls = 0;
+        let pswpCloseCalls = 0;
+        const globalGalleryHandle = {
+            pswp: {
+                close() {
+                    pswpCloseCalls++;
+                }
+            }
+        };
+        const photoboothTools = {
+            isPrinting: false,
+            overlay: { element: null, close() {} },
+            modal: {
+                close() {
+                    modalCloseCalls++;
+                }
+            },
+            console: { log() {}, logDev() {} },
+            getTranslation: (k) => k,
+            refreshGalleryPrintCount() {},
+            refreshGalleryAiCount() {}
+        };
+        const photoboothPreview = { startVideo() {}, stopPreview() {} };
+        const rotaryController = { focusSet() {} };
+        const remoteBuzzerClient = { inProgress() {} };
+        const createScreensaver = () => ({ resetTimer() {}, show() {}, hide() {} });
+        const initPhotoSwipeFromDOM = () => {};
+        const initRemoteBuzzerFromDOM = () => {};
+    </script>
+    <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
+    <script src="../../assets/js/core.js"></script>
+    <script>
+        function assert(condition, message) {
+            if (!condition) {
+                throw new Error(message);
+            }
+        }
+
+        function runTests() {
+            const result = document.getElementById('result');
+            const galleryEl = document.getElementById('gallery');
+            try {
+                // Case 1: Opening gallery closes after inactivity and calls pswp.close().
+                timers.clear();
+                pswpCloseCalls = 0;
+                modalCloseCalls = 0;
+                photoBooth.openGallery();
+                assert(galleryEl.classList.contains('gallery--open'), 'Gallery should be open');
+                let autoCloseTimers = findTimersByMs(10000);
+                assert(autoCloseTimers.length === 1, 'Expected 1 auto-close timer (10000ms)');
+                fireTimer(autoCloseTimers[0][0]);
+                assert(!galleryEl.classList.contains('gallery--open'), 'Gallery should close after timeout');
+                assert(pswpCloseCalls === 1, 'pswp.close() should be called on auto-close');
+
+                // Case 2: Capture-phase listener resets timer even when target calls stopPropagation().
+                timers.clear();
+                photoBooth.openGallery();
+                const firstTimerId = findTimersByMs(10000)[0][0];
+                const stopper = document.createElement('button');
+                stopper.addEventListener('click', (e) => e.stopPropagation());
+                galleryEl.appendChild(stopper);
+                stopper.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+                const resetTimerId = findTimersByMs(10000)[0][0];
+                assert(resetTimerId !== firstTimerId, 'Capture-phase click must reset auto-close timer');
+                stopper.remove();
+                photoBooth.closeGallery();
+
+                // Case 3: Defer close while printing or progress overlay active; close once idle.
+                timers.clear();
+                photoBooth.openGallery();
+                photoboothTools.isPrinting = true;
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(galleryEl.classList.contains('gallery--open'), 'Must stay open while isPrinting');
+                assert(findTimersByMs(10000).length === 1, 'Must reschedule auto-close while isPrinting');
+                photoboothTools.isPrinting = false;
+
+                const progressOverlay = document.createElement('div');
+                progressOverlay.dataset.type = 'progress';
+                photoboothTools.overlay.element = progressOverlay;
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(galleryEl.classList.contains('gallery--open'), 'Must stay open during progress overlay');
+                photoboothTools.overlay.element = null;
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(!galleryEl.classList.contains('gallery--open'), 'Must close once idle');
+
+                // Case 4: Closes modal and cancels open dialog.dialog (but not print-pin-dialog).
+                timers.clear();
+                modalCloseCalls = 0;
+                const dialog = document.createElement('dialog');
+                dialog.className = 'dialog';
+                dialog.setAttribute('open', '');
+                let dialogCanceled = false;
+                dialog.addEventListener('cancel', () => {
+                    dialogCanceled = true;
+                    dialog.remove();
+                });
+                document.body.appendChild(dialog);
+                const pinDialog = document.createElement('dialog');
+                pinDialog.className = 'dialog print-pin-dialog';
+                pinDialog.setAttribute('open', '');
+                let pinCanceled = false;
+                pinDialog.addEventListener('cancel', () => {
+                    pinCanceled = true;
+                });
+                document.body.appendChild(pinDialog);
+
+                photoBooth.openGallery();
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(modalCloseCalls === 1, 'photoboothTools.modal.close() must be called');
+                assert(dialogCanceled, 'Open dialog.dialog must receive cancel event');
+                assert(!pinCanceled, 'print-pin-dialog must not be canceled');
+                pinDialog.remove();
+
+                // Case 5: Standalone gallery view does not schedule auto-close.
+                timers.clear();
+                window.onStandaloneGalleryView = true;
+                photoBooth.openGallery();
+                assert(findTimersByMs(10000).length === 0, 'Standalone gallery must not schedule auto-close');
+                delete window.onStandaloneGalleryView;
+                photoBooth.closeGallery();
+
+                result.textContent = 'PASS: all 5 gallery auto-close checks passed';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            } finally {
+                window.setTimeout = origSetTimeout;
+                window.clearTimeout = origClearTimeout;
+            }
+        }
+
+        runTests();
+    </script>
+</html>

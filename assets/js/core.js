@@ -120,12 +120,16 @@ const photoBooth = (function () {
     };
 
     let galleryCloseTimeout;
-    const galleryAutoCloseEvents = ['click', 'touchstart', 'pointerdown', 'keydown', 'wheel', 'scroll'];
+    const galleryAutoCloseEvents = ['click', 'touchstart', 'pointerdown', 'keydown', 'input', 'wheel', 'scroll'];
     const maxGalleryAutoCloseSeconds = 2147483;
 
     const getGalleryAutoCloseMs = function () {
         const seconds = parseInt(config.gallery?.auto_close_time, 10) || 0;
         return seconds > 0 ? Math.min(seconds, maxGalleryAutoCloseSeconds) * 1000 : 0;
+    };
+
+    const isGalleryBusy = function () {
+        return Boolean(photoboothTools.isPrinting) || photoboothTools.overlay?.element?.dataset?.type === 'progress';
     };
 
     const resetGalleryCloseTimeout = function () {
@@ -135,6 +139,10 @@ const photoBooth = (function () {
             return;
         }
         galleryCloseTimeout = setTimeout(() => {
+            if (isGalleryBusy()) {
+                resetGalleryCloseTimeout();
+                return;
+            }
             api.closeGallery();
         }, autoCloseMs);
     };
@@ -1631,7 +1639,15 @@ const photoBooth = (function () {
     };
 
     api.closeGallery = function () {
+        const wasOpen = gallery.hasClass('gallery--open');
         stopGalleryAutoClose();
+
+        if (wasOpen) {
+            photoboothTools.modal.close();
+            document.querySelectorAll('dialog.dialog[open]:not(.print-pin-dialog)').forEach((dialog) => {
+                dialog.dispatchEvent(new Event('cancel'));
+            });
+        }
 
         if (typeof globalGalleryHandle !== 'undefined') {
             if (globalGalleryHandle.pswp) {
