@@ -35,6 +35,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.
 - Added a font configuration section for UI texts so fonts/colors can be set centrally ( fixes #986 )
 - Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times
+- Optional gallery auto-close timeout (`gallery.auto_close_time`) to automatically close the gallery overlay after inactivity (`0` = disabled).
 - Screensaver images and videos can be uploaded to `private/screensavers` through the admin upload page (@reloxx13).
 - Added edge and alignment guides to the photo and collage test pages (@reloxx13).
 - Edit photo and collage captions in the test pages with a live preview, drag controls, sliders, and centering presets. The photo test also lets you preview and adjust frame extension, and saved captions keep their placement when image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use its caption settings (@reloxx13).

@@ -1829,6 +1829,16 @@ return [
             'name' => 'gallery[figcaption]',
             'value' => $config['gallery']['figcaption'],
         ],
+        'gallery_auto_close_time' => [
+            'view' => 'basic',
+            'type' => 'number',
+            'placeholder' => $defaultConfig['gallery']['auto_close_time'],
+            'name' => 'gallery[auto_close_time]',
+            'value' => $config['gallery']['auto_close_time'],
+            'attributes' => [
+                'min' => '0',
+            ],
+        ],
         'pswp_caption' => [
             'view' => 'basic',
             'type' => 'checkbox',

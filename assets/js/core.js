@@ -119,6 +119,44 @@ const photoBooth = (function () {
         }
     };
 
+    let galleryCloseTimeout;
+    const galleryAutoCloseEvents = ['click', 'touchstart', 'pointerdown', 'keydown', 'wheel', 'scroll'];
+    const maxGalleryAutoCloseSeconds = 2147483;
+
+    const getGalleryAutoCloseMs = function () {
+        const seconds = parseInt(config.gallery?.auto_close_time, 10) || 0;
+        return seconds > 0 ? Math.min(seconds, maxGalleryAutoCloseSeconds) * 1000 : 0;
+    };
+
+    const resetGalleryCloseTimeout = function () {
+        clearTimeout(galleryCloseTimeout);
+        const autoCloseMs = getGalleryAutoCloseMs();
+        if (autoCloseMs <= 0 || !gallery.hasClass('gallery--open')) {
+            return;
+        }
+        galleryCloseTimeout = setTimeout(() => {
+            api.closeGallery();
+        }, autoCloseMs);
+    };
+
+    const stopGalleryAutoClose = function () {
+        clearTimeout(galleryCloseTimeout);
+        galleryAutoCloseEvents.forEach((eventName) => {
+            document.removeEventListener(eventName, resetGalleryCloseTimeout, { capture: true });
+        });
+    };
+
+    const startGalleryAutoClose = function () {
+        stopGalleryAutoClose();
+        if (typeof onStandaloneGalleryView !== 'undefined' || getGalleryAutoCloseMs() <= 0) {
+            return;
+        }
+        galleryAutoCloseEvents.forEach((eventName) => {
+            document.addEventListener(eventName, resetGalleryCloseTimeout, { capture: true, passive: true });
+        });
+        resetGalleryCloseTimeout();
+    };
+
     api.reset = function () {
         loader.css('--stage-background', 'var(--background-countdown-color)');
         loader.removeClass('stage--active');
@@ -127,6 +165,7 @@ const photoBooth = (function () {
         loaderMessage.removeClass('stage-message--error');
         resultPage.removeAttr('style data-img data-style');
         resultPage.removeClass('stage--active');
+        stopGalleryAutoClose();
         gallery.removeClass('gallery--open');
         gallery.find('.gallery__inner').hide();
         previewVideo.hide();
@@ -1583,6 +1622,8 @@ const photoBooth = (function () {
         photoboothTools.refreshGalleryPrintCount();
         photoboothTools.refreshGalleryAiCount();
 
+        startGalleryAutoClose();
+
         setTimeout(() => {
             gallery.find('.gallery__inner').show();
             rotaryController.focusSet(gallery);
@@ -1590,6 +1631,8 @@ const photoBooth = (function () {
     };
 
     api.closeGallery = function () {
+        stopGalleryAutoClose();
+
         if (typeof globalGalleryHandle !== 'undefined') {
             if (globalGalleryHandle.pswp) {
                 globalGalleryHandle.pswp.close();
