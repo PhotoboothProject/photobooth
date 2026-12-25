@@ -15,6 +15,8 @@
     let csrfPromise = null;
     let themesCache = null;
     let themesPromise = null;
+    let themesRefreshPromise = null;
+    let pendingThemesRender = false;
 
     const knownOutputs = new Set();
     const cacheByOriginal = new Map();
@@ -213,6 +215,10 @@
         const wasOpen = !pickerEl.classList.contains('is-hidden');
         pickerEl.classList.toggle('is-hidden', !open);
         openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (!open && pendingThemesRender && Array.isArray(themesCache)) {
+            pendingThemesRender = false;
+            renderThemeCards(themesCache, { silentEmpty: true });
+        }
         if (open || wasOpen) {
             keepAlive();
         }
@@ -356,6 +362,42 @@
         return themesPromise;
     }
 
+    async function refreshThemes() {
+        if (themesCache === null) {
+            return;
+        }
+        if (themesRefreshPromise) {
+            return themesRefreshPromise;
+        }
+        themesRefreshPromise = (async () => {
+            try {
+                const res = await fetch(apiBase + '/ai/themes.php', {
+                    cache: 'no-store',
+                    credentials: 'same-origin'
+                });
+                if (!res.ok) {
+                    return;
+                }
+                const data = await res.json();
+                if (!data || !data.ok || !Array.isArray(data.themes)) {
+                    return;
+                }
+                themesCache = data.themes;
+                if (pickerEl && pickerEl.classList.contains('is-hidden')) {
+                    pendingThemesRender = false;
+                    renderThemeCards(themesCache, { silentEmpty: true });
+                } else {
+                    pendingThemesRender = true;
+                }
+            } catch {
+                // Keep cached themes on transient refresh failures.
+            } finally {
+                themesRefreshPromise = null;
+            }
+        })();
+        return themesRefreshPromise;
+    }
+
     function clearNode(node) {
         while (node.firstChild) {
             node.removeChild(node.firstChild);
@@ -370,7 +412,7 @@
         return previewsUrl.replace(/\/+$/, '') + '/' + encodeURIComponent(file);
     }
 
-    function renderThemeCards(themes) {
+    function renderThemeCards(themes, options = {}) {
         const target = listEl || pickerEl;
         if (!target) {
             return;
@@ -378,7 +420,9 @@
         clearNode(target);
 
         if (!Array.isArray(themes) || themes.length === 0) {
-            setStatus(getLabel('empty', ''), false);
+            if (!options.silentEmpty) {
+                setStatus(getLabel('empty', ''), false);
+            }
             return;
         }
 
@@ -545,6 +589,9 @@
             setStatus('', false);
         }
         updateKeepButton();
+        if (job.status === 'completed') {
+            void refreshThemes();
+        }
         return job.status === 'completed' ? outputFile : undefined;
     }
 
@@ -747,6 +794,7 @@
             return;
         }
         if (imgName !== currentOriginal || style !== currentStyle) {
+            const isNewOriginal = imgName !== currentOriginal;
             finishAutoPrint?.();
             cancelActiveJob();
             currentOriginal = imgName;
@@ -758,6 +806,9 @@
             setPickerOpen(false);
             setStatus('', false);
             updateActiveCardHighlight();
+            if (isNewOriginal && themesCache !== null) {
+                void refreshThemes();
+            }
             if (autoApply && autoThemeId !== '' && !autoTriggeredOriginals.has(imgName)) {
                 autoTriggeredOriginals.add(imgName);
                 applyAutomaticTheme();

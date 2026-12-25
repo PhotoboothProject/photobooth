@@ -14,9 +14,11 @@ use Photobooth\Ai\AutoThemeService;
 use Photobooth\Ai\GalleryPublisher;
 use Photobooth\Ai\ImageNormalizer;
 use Photobooth\Ai\PromptExpander;
+use Photobooth\Ai\ThemeSorter;
 use Photobooth\Enum\FolderEnum;
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\AssetService;
+use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\LanguageService;
 use Photobooth\Utility\ImageUtility;
 use Photobooth\Utility\PathUtility;
@@ -70,6 +72,9 @@ function aiAdminPreviewUploadPath(array $upload): ?string
 }
 
 $languageService = LanguageService::getInstance();
+$configService = ConfigurationService::getInstance();
+$currentSortMode = ThemeSorter::normalizeMode((string) ($config['ai']['sort_mode'] ?? ThemeSorter::MODE_MANUAL));
+$activeThemeIds = ThemeSorter::normalizeActiveThemeIds(is_array($config['ai']['active_themes'] ?? null) ? $config['ai']['active_themes'] : []);
 
 $configStore = AiRuntime::configStore();
 AiRuntime::autoThemeService()->ensureExists();
@@ -123,6 +128,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 'profileIds' => is_array($existingTheme['profileIds'] ?? null) ? array_values(array_map('strval', $existingTheme['profileIds'])) : [],
                 'modelOverride' => is_string($existingTheme['modelOverride'] ?? null) ? $existingTheme['modelOverride'] : '',
                 'previewImage' => (string) ($existingTheme['previewImage'] ?? ''),
+                'pinned' => !empty($existingTheme['pinned']),
                 'enabled' => true,
             ];
             $errors = $configStore->saveTheme($themeInput);
@@ -315,16 +321,90 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     } elseif ($action === 'move_theme') {
         $themeId = (string) ($_POST['theme_id'] ?? '');
         $direction = (string) ($_POST['direction'] ?? '');
-        $orderedThemes = $configStore->themes();
-        $ids = array_values(array_map(static fn (array $th): string => (string) ($th['id'] ?? ''), $orderedThemes));
+        $storedThemes = $configStore->themes();
+        $currentIdList = array_values(array_map(static fn (array $th): string => (string) ($th['id'] ?? ''), $storedThemes));
+        $postedPreviousRaw = $_POST['previous_ids'] ?? null;
+        $postedPrevious = null;
+        if (is_string($postedPreviousRaw) && $postedPreviousRaw !== '') {
+            try {
+                $decodedPrev = json_decode($postedPreviousRaw, true, 16, JSON_THROW_ON_ERROR);
+                if (
+                    is_array($decodedPrev)
+                    && array_is_list($decodedPrev)
+                    && array_all($decodedPrev, static fn (mixed $v): bool => is_string($v) && $v !== '')
+                    && count($decodedPrev) === count($currentIdList)
+                    && count(array_unique($decodedPrev)) === count($currentIdList)
+                    && array_diff($currentIdList, $decodedPrev) === []
+                ) {
+                    $postedPrevious = $decodedPrev;
+                }
+            } catch (JsonException) {
+                $postedPrevious = null;
+            }
+        }
+        if ($postedPrevious !== null) {
+            $ids = $postedPrevious;
+        } elseif ($currentSortMode === ThemeSorter::MODE_RANDOM) {
+            $ids = $currentIdList;
+        } else {
+            $ids = array_values(array_map(
+                static fn (array $th): string => (string) ($th['id'] ?? ''),
+                ThemeSorter::sort($storedThemes, $currentSortMode, AiRuntime::themeUsage(), $activeThemeIds),
+            ));
+        }
         $idx = array_search($themeId, $ids, true);
         if ($idx !== false && in_array($direction, ['up', 'down'], true)) {
             $target = $idx + ($direction === 'up' ? -1 : 1);
             if (isset($ids[$target])) {
                 $previousIds = $ids;
                 [$ids[$idx], $ids[$target]] = [$ids[$target], $ids[$idx]];
-                $saved = $configStore->reorderThemes($ids, $previousIds);
-                $feedback = ['ok' => $saved, 'message' => $languageService->translate($saved ? 'ai:reorder_saved' : 'ai:error_reorder_conflict')];
+                if ($currentSortMode === ThemeSorter::MODE_MANUAL) {
+                    $saved = $configStore->reorderThemes($ids, $previousIds, false);
+                    $feedback = ['ok' => $saved, 'message' => $languageService->translate($saved ? 'ai:reorder_saved' : 'ai:error_reorder_conflict')];
+                } else {
+                    $postedRevision = (string) ($_POST['configuration_revision'] ?? '');
+                    if ($postedRevision === '' || !$configService->isCurrentRevision($postedRevision)) {
+                        $feedback = ['ok' => false, 'message' => $languageService->translate('ai:error_config_conflict')];
+                    } else {
+                        $previousSortOrders = [];
+                        foreach ($storedThemes as $th) {
+                            $id = (string) ($th['id'] ?? '');
+                            if ($id !== '') {
+                                $previousSortOrders[$id] = isset($th['sortOrder']) && is_numeric($th['sortOrder'])
+                                    ? (int) $th['sortOrder']
+                                    : null;
+                            }
+                        }
+                        if (!$configStore->reorderThemes($ids, $previousIds, true)) {
+                            $feedback = ['ok' => false, 'message' => $languageService->translate('ai:error_reorder_conflict')];
+                        } else {
+                            $updated = $configService->getProcessedConfiguration();
+                            $updated['ai']['sort_mode'] = ThemeSorter::MODE_MANUAL;
+                            try {
+                                $newRevision = $configService->updateWithRevision($updated, $postedRevision);
+                            } catch (\Throwable) {
+                                try {
+                                    $configStore->restoreSortOrders($previousSortOrders);
+                                } catch (\Throwable) {
+                                    // Preserve original failure feedback.
+                                }
+                                $newRevision = false;
+                            }
+                            if ($newRevision === false) {
+                                $feedback = ['ok' => false, 'message' => $languageService->translate('ai:error_reorder_failed')];
+                            } elseif ($newRevision === null) {
+                                try {
+                                    $configStore->restoreSortOrders($previousSortOrders);
+                                } catch (\Throwable) {
+                                    // Preserve conflict feedback.
+                                }
+                                $feedback = ['ok' => false, 'message' => $languageService->translate('ai:error_config_conflict')];
+                            } else {
+                                $feedback = ['ok' => true, 'message' => $languageService->translate('ai:reorder_switched_manual')];
+                            }
+                        }
+                    }
+                }
             }
         }
     } elseif ($action === 'import_themes') {
@@ -374,7 +454,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     }
 }
 
-$themes = $configStore->themes();
+$themes = ThemeSorter::sort($configStore->themes(), $currentSortMode, AiRuntime::themeUsage(), $activeThemeIds);
+$renderedThemeIdsJson = json_encode(array_values(array_map(static fn (array $th): string => (string) ($th['id'] ?? ''), $themes)), JSON_THROW_ON_ERROR);
+$configRevision = $configService->getConfigurationRevision();
+$sortModeLabels = [
+    ThemeSorter::MODE_MANUAL => $languageService->translate('ai:sort_mode_manual'),
+    ThemeSorter::MODE_NAME => $languageService->translate('ai:sort_mode_name'),
+    ThemeSorter::MODE_MOST_USED => $languageService->translate('ai:sort_mode_most_used'),
+    ThemeSorter::MODE_LAST_USED => $languageService->translate('ai:sort_mode_last_used'),
+    ThemeSorter::MODE_RANDOM => $languageService->translate('ai:sort_mode_random'),
+    ThemeSorter::MODE_ENABLED_FIRST => $languageService->translate('ai:sort_mode_enabled_first'),
+];
 $resultCounts = GalleryPublisher::countResultsBySlug(FolderEnum::IMAGES->absolute());
 
 $csrfToken = (string) ($_SESSION['csrf'] ?? '');
@@ -414,9 +504,17 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                 class="flex flex-1 flex-col bg-content-1 rounded-xl ml-5 mr-5 mb-5 overflow-hidden"
                 data-admin-api="<?= aiAdminEscape($adminApiUrl) ?>"
                 data-csrf="<?= aiAdminEscape($csrfToken) ?>"
+                data-config-revision="<?= aiAdminEscape($configRevision) ?>"
                 data-msg-reorder-saved="<?= aiAdminEscape($languageService->translate('ai:reorder_saved')) ?>"
+                data-msg-reorder-switched-manual="<?= aiAdminEscape($languageService->translate('ai:reorder_switched_manual')) ?>"
                 data-msg-reorder-error="<?= aiAdminEscape($languageService->translate('ai:error_reorder_failed')) ?>"
                 data-msg-reorder-conflict="<?= aiAdminEscape($languageService->translate('ai:error_reorder_conflict')) ?>"
+                data-msg-sort-saved="<?= aiAdminEscape($languageService->translate('ai:sort_saved')) ?>"
+                data-msg-config-conflict="<?= aiAdminEscape($languageService->translate('ai:error_config_conflict')) ?>"
+                data-msg-pin-error="<?= aiAdminEscape($languageService->translate('ai:error_toggle_failed')) ?>"
+                data-label-pin="<?= aiAdminEscape($languageService->translate('ai:action_pin')) ?>"
+                data-label-unpin="<?= aiAdminEscape($languageService->translate('ai:action_unpin')) ?>"
+                data-label-pinned-badge="<?= aiAdminEscape($languageService->translate('ai:pinned_badge')) ?>"
                 data-msg-generating="<?= aiAdminEscape($languageService->translate('ai:status_running')) ?>"
                 data-msg-prompt-draft-changed="<?= aiAdminEscape($languageService->translate('ai:prompt_draft_changed')) ?>"
                 data-msg-prompt-error="<?= aiAdminEscape($languageService->translate('ai:prompt_error')) ?>"
@@ -467,6 +565,17 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <h2 class="text-xl font-semibold text-brand-1"><?= aiAdminEscape($languageService->translate('ai:themes_heading')) ?></h2>
                             <div class="flex flex-wrap items-center gap-3">
+                                <label class="flex items-center gap-2 text-xs font-medium text-gray-700" for="ai-sort-mode">
+                                    <span><?= aiAdminEscape($languageService->translate('ai:ai_sort_mode')) ?></span>
+                                    <select
+                                        id="ai-sort-mode"
+                                        class="h-10 rounded-md border border-gray-300 bg-white px-3 text-xs font-medium text-gray-800 focus:border-brand-1 focus:outline-none"
+                                    >
+                                        <?php foreach ($sortModeLabels as $modeValue => $modeLabel): ?>
+                                            <option value="<?= aiAdminEscape($modeValue) ?>"<?= $currentSortMode === $modeValue ? ' selected' : '' ?>><?= aiAdminEscape($modeLabel) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </label>
                                 <button
                                     type="button"
                                     id="ai-theme-new-btn"
@@ -519,6 +628,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                             $tPrompt = (string) ($theme['prompt'] ?? '');
                                             $tNegative = (string) ($theme['negativePrompt'] ?? '');
                                             $isSystem = $tid === AiSchema::AUTO_THEME_ID || !empty($theme['system']);
+                                            $isPinned = !empty($theme['pinned']);
                                             $isAutoActive = $isSystem && AutoThemeService::isActiveInConfig($config);
                                             $autoStatus = (string) ($theme['autoStatus'] ?? 'idle');
                                             $autoError = (string) ($theme['autoError'] ?? '');
@@ -526,13 +636,15 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                             $tPreview = basename((string) ($theme['previewImage'] ?? ''));
                                             $hasPreview = $tPreview !== '' && is_file($previewRootDir . '/' . $tPreview);
                                             ?>
-                                            <tr class="border-b border-gray-200 hover:bg-gray-50 cursor-move" draggable="true" data-theme-id="<?= aiAdminEscape($tid) ?>">
+                                            <tr class="border-b border-gray-200 hover:bg-gray-50 cursor-move" draggable="true" data-theme-id="<?= aiAdminEscape($tid) ?>" data-pinned="<?= $isPinned ? '1' : '0' ?>">
                                                 <td class="py-3 pr-3 whitespace-nowrap">
                                                     <form method="post" action="<?= aiAdminEscape($selfUrl) ?>" class="inline" data-move-theme="up">
                                                         <input type="hidden" name="csrf" value="<?= aiAdminEscape($csrfToken) ?>">
                                                         <input type="hidden" name="action" value="move_theme">
                                                         <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
                                                         <input type="hidden" name="direction" value="up">
+                                                        <input type="hidden" name="previous_ids" value="<?= aiAdminEscape($renderedThemeIdsJson) ?>">
+                                                        <input type="hidden" name="configuration_revision" value="<?= aiAdminEscape($configRevision) ?>">
                                                         <button
                                                             type="submit"
                                                             aria-label="<?= aiAdminEscape($languageService->translate('ai:move_up')) ?>"
@@ -546,6 +658,8 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         <input type="hidden" name="action" value="move_theme">
                                                         <input type="hidden" name="theme_id" value="<?= aiAdminEscape($tid) ?>">
                                                         <input type="hidden" name="direction" value="down">
+                                                        <input type="hidden" name="previous_ids" value="<?= aiAdminEscape($renderedThemeIdsJson) ?>">
+                                                        <input type="hidden" name="configuration_revision" value="<?= aiAdminEscape($configRevision) ?>">
                                                         <button
                                                             type="submit"
                                                             aria-label="<?= aiAdminEscape($languageService->translate('ai:move_down')) ?>"
@@ -586,6 +700,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                         <?php if ($isSystem): ?>
                                                             <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-xs font-semibold">Auto</span>
                                                         <?php endif; ?>
+                                                        <span data-pinned-badge class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-semibold<?= $isPinned ? '' : ' hidden' ?>"><?= aiAdminEscape($languageService->translate('ai:pinned_badge')) ?></span>
                                                     </div>
                                                     <?php if ($isSystem): ?>
                                                         <?php if ($autoStatus === 'generating'): ?>
@@ -602,6 +717,14 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                 <td class="py-3 pr-3 text-xs text-gray-600"><?= aiAdminEscape($tSlug) ?></td>
                                                 <td class="py-3 pr-3 text-right tabular-nums"><?= $resultCounts[$tSlug] ?? 0 ?></td>
                                                 <td class="py-3 pr-3 text-right whitespace-nowrap space-x-1">
+                                                    <button
+                                                        type="button"
+                                                        data-pin-theme="<?= aiAdminEscape($tid) ?>"
+                                                        aria-pressed="<?= $isPinned ? 'true' : 'false' ?>"
+                                                        aria-label="<?= aiAdminEscape($languageService->translate($isPinned ? 'ai:action_unpin' : 'ai:action_pin')) ?>"
+                                                        title="<?= aiAdminEscape($languageService->translate($isPinned ? 'ai:action_unpin' : 'ai:action_pin')) ?>"
+                                                        class="inline-flex items-center justify-center w-8 h-8 rounded border transition cursor-pointer <?= $isPinned ? 'border-amber-500 bg-amber-100 text-amber-800 hover:bg-amber-200' : 'border-gray-300 text-gray-500 hover:bg-gray-100 hover:text-gray-800' ?>"
+                                                    ><i class="fa fa-thumbtack" aria-hidden="true"></i></button>
                                                     <button
                                                         type="button"
                                                         aria-label="<?= aiAdminEscape($isSystem ? 'Ansehen' : $languageService->translate('ai:action_edit')) ?>"

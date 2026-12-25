@@ -436,6 +436,108 @@ class AiQueueServiceTest extends TestCase
         $this->assertSame(2, AiRuntime::usage()['eventCount']);
     }
 
+    public function testThemeUsageTracksCompletedPhotoAndSingleCollageOnly(): void
+    {
+        $this->addFrames();
+        $service = $this->service();
+
+        $photo = $service->enqueue('o1', 'western', 'a.jpg', 'usage-photo');
+        $donePhoto = $service->process($photo['jobId']);
+        $this->assertIsArray($donePhoto);
+        $this->assertSame('completed', $donePhoto['status']);
+        $usage = AiRuntime::themeUsage();
+        $this->assertSame(1, $usage['western']['count']);
+        $this->assertGreaterThan(0, $usage['western']['lastUsed']);
+
+        $collage = $service->enqueue('o1', 'western', 'a.jpg', 'usage-collage', false, 'collage', 'three');
+        $doneCollage = $service->process($collage['jobId']);
+        $this->assertIsArray($doneCollage);
+        $this->assertSame('completed', $doneCollage['status']);
+        $this->assertSame(2, AiRuntime::themeUsage()['western']['count']);
+        $this->assertSame(4, AiRuntime::usage()['eventCount']);
+
+        // Failed job does not increment theme usage
+        $failing = $this->service(transform: static fn (): AiResult => new AiResult(ok: false, status: 'failed', errorCode: 'PROVIDER_ERROR'));
+        $failedJob = $failing->enqueue('o1', 'western', 'a.jpg', 'usage-fail');
+        $failedDone = $failing->process($failedJob['jobId']);
+        $this->assertIsArray($failedDone);
+        $this->assertSame('failed', $failedDone['status']);
+        $this->assertSame(2, AiRuntime::themeUsage()['western']['count']);
+
+        // Canceled job does not increment theme usage
+        $cancel = $this->service();
+        $cancelService = $this->service(transform: static function (AiJob $job, array $profile) use ($cancel): AiResult {
+            $cancel->cancel('o1', $job->jobId);
+
+            return (new DryRunAdapter())->transform($job, $profile);
+        });
+        $canceledJob = $cancelService->enqueue('o1', 'western', 'a.jpg', 'usage-cancel');
+        $canceledDone = $cancelService->process($canceledJob['jobId']);
+        $this->assertIsArray($canceledDone);
+        $this->assertSame('canceled', $canceledDone['status']);
+        $this->assertSame(2, AiRuntime::themeUsage()['western']['count']);
+
+        // Budget exceeded does not increment theme usage
+        $limited = $this->service(['maxJobsPerEvent' => 1]);
+        $this->assertSame('BUDGET_EXCEEDED', $limited->enqueue('o1', 'western', 'a.jpg', 'usage-limit')['errorCode']);
+        $this->assertSame(2, AiRuntime::themeUsage()['western']['count']);
+    }
+
+    public function testFallbackAndUsageWriteErrorBehavior(): void
+    {
+        file_put_contents($this->dir . '/themes.json', json_encode(['themes' => [
+            ['id' => 'western', 'name' => 'W', 'slug' => 'western', 'enabled' => true, 'prompt' => 'p', 'profileIds' => ['fail', 'dry']],
+        ]]));
+
+        $registry = new ProviderRegistry();
+        $registry->register(new class () implements AiProviderInterface {
+            public function driver(): string
+            {
+                return 'fail_driver';
+            }
+
+            public function transform(AiJob $job, array $providerConfig): AiResult
+            {
+                return new AiResult(ok: false, status: 'failed', errorCode: 'PROVIDER_ERROR');
+            }
+
+            public function testConnection(array $providerConfig): array
+            {
+                return ['ok' => false, 'message' => 'no'];
+            }
+        });
+
+        $fallbackService = new AiQueueService(
+            store: AiRuntime::store(),
+            sourceRootDir: $this->dir . '/data/tmp',
+            providerConfigs: [
+                ['id' => 'fail', 'driver' => 'fail_driver', 'label' => 'F', 'enabled' => true],
+                ['id' => 'dry', 'driver' => 'dry_run', 'label' => 'D', 'enabled' => true],
+            ],
+            themeManager: new ThemeManager($this->dir . '/themes.json'),
+            registry: $registry,
+        );
+        $fbJob = $fallbackService->enqueue('o1', 'western', 'a.jpg', 'usage-fb');
+        $fbDone = $fallbackService->process($fbJob['jobId']);
+        $this->assertIsArray($fbDone);
+        $this->assertSame('fallback', $fbDone['status']);
+        $this->assertSame([], AiRuntime::themeUsage());
+
+        // Corrupt usage.json during transform must not fail completed job or remove published output
+        $store = AiRuntime::store();
+        $service = $this->service(transform: static function (AiJob $job, array $profile) use ($store): AiResult {
+            file_put_contents($store->dir() . '/usage.json', '{corrupt');
+
+            return (new DryRunAdapter())->transform($job, $profile);
+        });
+        $job = $service->enqueue('o1', 'western', 'a.jpg', 'usage-corrupt');
+        $done = $service->process($job['jobId']);
+        $this->assertIsArray($done);
+        $this->assertSame('completed', $done['status']);
+        $this->assertFileExists($this->dir . '/data/images/' . $done['outputFile']);
+        $this->assertSame('{corrupt', file_get_contents($store->dir() . '/usage.json'));
+    }
+
     private function addFrames(): void
     {
         for ($index = 0; $index < 3; $index++) {

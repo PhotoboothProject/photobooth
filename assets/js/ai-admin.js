@@ -371,7 +371,7 @@
         });
     }
 
-    // The arrows and drag-and-drop persist the same order.
+    // The arrows, drag-and-drop, sort mode, and pin toggle share one in-flight guard.
     const tbody = document.getElementById('ai-themes-tbody');
     if (!tbody) {
         return;
@@ -379,9 +379,26 @@
 
     const themeRows = () => Array.from(tbody.rows);
     const reorderStatus = document.getElementById('ai-reorder-status');
+    const sortModeSelect = document.getElementById('ai-sort-mode');
+    let currentSortMode = sortModeSelect ? sortModeSelect.value : 'manual';
     let draggedRow = null;
     let dragStartRows = [];
-    let savingOrder = false;
+    let mutationInFlight = false;
+
+    function updateHiddenMoveInputs() {
+        const idsJson = JSON.stringify(themeRows().map((row) => row.dataset.themeId || ''));
+        const rev = root.dataset.configRevision || '';
+        tbody.querySelectorAll('form[data-move-theme]').forEach((form) => {
+            const prevInput = form.querySelector('input[name="previous_ids"]');
+            if (prevInput) {
+                prevInput.value = idsJson;
+            }
+            const revInput = form.querySelector('input[name="configuration_revision"]');
+            if (revInput) {
+                revInput.value = rev;
+            }
+        });
+    }
 
     function updateMoveButtons() {
         themeRows().forEach((row) => {
@@ -390,10 +407,43 @@
         });
     }
 
+    function setBusy(busy) {
+        mutationInFlight = busy;
+        if (busy) {
+            tbody.setAttribute('aria-busy', 'true');
+        } else {
+            tbody.removeAttribute('aria-busy');
+        }
+        if (sortModeSelect) {
+            sortModeSelect.disabled = busy;
+        }
+    }
+
+    function applyServerRowOrder(orderedIds) {
+        if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+            return;
+        }
+        const rowsById = new Map(themeRows().map((row) => [row.dataset.themeId || '', row]));
+        const reorderedRows = [];
+        orderedIds.forEach((id) => {
+            const row = rowsById.get(String(id));
+            if (row) {
+                reorderedRows.push(row);
+                rowsById.delete(String(id));
+            }
+        });
+        rowsById.forEach((row) => reorderedRows.push(row));
+        // Move existing <tr> nodes in-place so direct listeners on row buttons stay attached.
+        tbody.append(...reorderedRows);
+        updateMoveButtons();
+        updateHiddenMoveInputs();
+    }
+
     function restoreRows(previousRows) {
         const focused = document.activeElement;
         tbody.append(...previousRows);
         updateMoveButtons();
+        updateHiddenMoveInputs();
         if (focused instanceof HTMLElement && tbody.contains(focused)) {
             const target = focused.matches(':disabled')
                 ? focused.closest('tr').querySelector('[data-move-theme] button:not(:disabled)')
@@ -408,31 +458,151 @@
             return;
         }
 
-        savingOrder = true;
-        tbody.setAttribute('aria-busy', 'true');
+        const previousSortMode = currentSortMode;
+        setBusy(true);
         updateMoveButtons();
         let errorMessage = root.dataset.msgReorderError || 'Reorder failed.';
         try {
             const data = await postAdminAction('reorder_themes', {
                 orderedIds: rows.map((row) => row.dataset.themeId),
-                previousIds: previousRows.map((row) => row.dataset.themeId)
+                previousIds: previousRows.map((row) => row.dataset.themeId),
+                configurationRevision: root.dataset.configRevision || ''
             });
             if (data.ok) {
-                reorderStatus.textContent = root.dataset.msgReorderSaved || 'Saved.';
+                if (typeof data.configurationRevision === 'string' && data.configurationRevision !== '') {
+                    root.dataset.configRevision = data.configurationRevision;
+                }
+                if (data.switchedFrom && data.switchedFrom !== 'manual') {
+                    currentSortMode = 'manual';
+                    if (sortModeSelect) {
+                        sortModeSelect.value = 'manual';
+                    }
+                    reorderStatus.textContent =
+                        root.dataset.msgReorderSwitchedManual ||
+                        root.dataset.msgReorderSaved ||
+                        'Switched to manual sorting and saved order.';
+                } else {
+                    reorderStatus.textContent = root.dataset.msgReorderSaved || 'Saved.';
+                }
+                updateHiddenMoveInputs();
                 return;
             }
             if (data.errorCode === 'STALE_ORDER') {
                 errorMessage = root.dataset.msgReorderConflict || 'Style order changed. Reload the page and try again.';
+            } else if (data.errorCode === 'CONFIG_CONFLICT') {
+                errorMessage =
+                    root.dataset.msgConfigConflict ||
+                    root.dataset.msgReorderConflict ||
+                    'Configuration changed. Reload the page and try again.';
             }
         } catch {
             // Restore the same order for a rejected request or a network failure.
         } finally {
-            savingOrder = false;
-            tbody.removeAttribute('aria-busy');
+            setBusy(false);
+        }
+        currentSortMode = previousSortMode;
+        if (sortModeSelect) {
+            sortModeSelect.value = previousSortMode;
         }
         restoreRows(previousRows);
         reorderStatus.textContent = errorMessage;
     }
+
+    function updatePinButtonVisual(btn, row, pinned) {
+        const label = pinned ? root.dataset.labelUnpin || 'Unpin' : root.dataset.labelPin || 'Pin';
+        row.dataset.pinned = pinned ? '1' : '0';
+        btn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+        btn.setAttribute('aria-label', label);
+        btn.setAttribute('title', label);
+        btn.classList.toggle('border-amber-500', pinned);
+        btn.classList.toggle('bg-amber-100', pinned);
+        btn.classList.toggle('text-amber-800', pinned);
+        btn.classList.toggle('hover:bg-amber-200', pinned);
+        btn.classList.toggle('border-gray-300', !pinned);
+        btn.classList.toggle('text-gray-500', !pinned);
+        btn.classList.toggle('hover:bg-gray-100', !pinned);
+        btn.classList.toggle('hover:text-gray-800', !pinned);
+        const badge = row.querySelector('[data-pinned-badge]');
+        if (badge) {
+            badge.classList.toggle('hidden', !pinned);
+        }
+    }
+
+    if (sortModeSelect) {
+        sortModeSelect.addEventListener('change', async () => {
+            if (mutationInFlight || draggedRow) {
+                sortModeSelect.value = currentSortMode;
+                return;
+            }
+            const nextMode = sortModeSelect.value;
+            const previousMode = currentSortMode;
+            setBusy(true);
+            let errorMessage = root.dataset.msgReorderError || 'Reorder failed.';
+            try {
+                const data = await postAdminAction('set_sort_mode', {
+                    sortMode: nextMode,
+                    configurationRevision: root.dataset.configRevision || ''
+                });
+                if (data.ok) {
+                    currentSortMode = nextMode;
+                    if (typeof data.configurationRevision === 'string' && data.configurationRevision !== '') {
+                        root.dataset.configRevision = data.configurationRevision;
+                    }
+                    applyServerRowOrder(data.orderedIds);
+                    reorderStatus.textContent = root.dataset.msgSortSaved || root.dataset.msgReorderSaved || 'Saved.';
+                    return;
+                }
+                if (data.errorCode === 'CONFIG_CONFLICT') {
+                    errorMessage =
+                        root.dataset.msgConfigConflict ||
+                        root.dataset.msgReorderConflict ||
+                        'Configuration changed. Reload the page and try again.';
+                }
+            } catch {
+                // Revert select on network failure.
+            } finally {
+                setBusy(false);
+            }
+            currentSortMode = previousMode;
+            sortModeSelect.value = previousMode;
+            reorderStatus.textContent = errorMessage;
+        });
+    }
+
+    tbody.addEventListener('click', async (ev) => {
+        if (!(ev.target instanceof Element)) {
+            return;
+        }
+        const pinBtn = ev.target.closest('button[data-pin-theme]');
+        if (!pinBtn) {
+            return;
+        }
+        const row = pinBtn.closest('tr[data-theme-id]');
+        if (!row || mutationInFlight || draggedRow) {
+            return;
+        }
+        const themeId = pinBtn.dataset.pinTheme || row.dataset.themeId || '';
+        const nextPinned = pinBtn.getAttribute('aria-pressed') !== 'true';
+        setBusy(true);
+        pinBtn.disabled = true;
+        try {
+            const data = await postAdminAction('toggle_pin', { themeId, pinned: nextPinned });
+            if (data.ok) {
+                updatePinButtonVisual(pinBtn, row, Boolean(data.pinned));
+                if (currentSortMode === 'enabled_first' && Array.isArray(data.orderedIds)) {
+                    applyServerRowOrder(data.orderedIds);
+                }
+                reorderStatus.textContent = root.dataset.msgSortSaved || root.dataset.msgReorderSaved || 'Saved.';
+                return;
+            }
+            reorderStatus.textContent = root.dataset.msgPinError || data.message || 'Failed to update pin status.';
+        } catch {
+            reorderStatus.textContent = root.dataset.msgPinError || 'Failed to update pin status.';
+        } finally {
+            pinBtn.disabled = false;
+            setBusy(false);
+        }
+    });
 
     tbody.addEventListener('submit', (ev) => {
         const form = ev.target;
@@ -440,7 +610,7 @@
             return;
         }
         ev.preventDefault();
-        if (savingOrder || draggedRow) {
+        if (mutationInFlight || draggedRow) {
             return;
         }
 
@@ -468,7 +638,7 @@
     });
 
     tbody.addEventListener('dragstart', (ev) => {
-        if (savingOrder) {
+        if (mutationInFlight) {
             ev.preventDefault();
             return;
         }
