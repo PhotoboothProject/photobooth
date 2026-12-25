@@ -55,6 +55,7 @@ echo getNavItemDebug('rembglog');
 echo getNavItemDebug('devlog');
 if (Environment::isLinux()) {
     echo getNavItemDebug('serverprocesses');
+    echo getNavItemDebug('cupslog');
 }
 echo getNavItemDebug('bootconfig');
 echo getNavItemDebug('printdb');

@@ -1224,6 +1224,30 @@ function setup_printer_groups() {
         return 2
     fi
 
+    # Add www-data to adm group for reading /var/log/cups/error_log
+    if gpasswd -a www-data adm >/dev/null 2>&1; then
+        info "Printer Group Setup" "Added www-data to adm group (CUPS log access)."
+    else
+        warn "Failed to add www-data to adm group."
+    fi
+
+    # Allow www-data to re-enable paused CUPS queues via sudo without password
+    local cups_sudoers_file="/etc/sudoers.d/022_www-data-cups"
+    local cups_sudoers_tmp
+    cups_sudoers_tmp="$(mktemp)"
+    echo 'www-data ALL=(root) NOPASSWD: /usr/sbin/cupsenable -- *' >"$cups_sudoers_tmp"
+    chmod 0440 "$cups_sudoers_tmp"
+    if command -v visudo >/dev/null 2>&1 && ! visudo -cf "$cups_sudoers_tmp" >/dev/null 2>&1; then
+        rm -f "$cups_sudoers_tmp"
+        warn "Invalid CUPS sudoers rule; skipping."
+        return 3
+    fi
+    if ! mv "$cups_sudoers_tmp" "$cups_sudoers_file"; then
+        rm -f "$cups_sudoers_tmp"
+        warn "Failed to install CUPS sudoers rule."
+        return 3
+    fi
+
     return 0
 }
 
@@ -1250,6 +1274,10 @@ function remove_printer_groups() {
         fi
     else
         info "www-data is not a member of lpadmin group. No action needed."
+    fi
+
+    if [ -f /etc/sudoers.d/022_www-data-cups ]; then
+        rm -f /etc/sudoers.d/022_www-data-cups >/dev/null 2>&1 || warn "Failed to remove CUPS sudoers rule."
     fi
 
     return 0

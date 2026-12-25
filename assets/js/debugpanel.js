@@ -36,6 +36,44 @@ class DebugPanel {
 
         this.adminContent = document.querySelector('.adminContent');
         this.debugContent = document.querySelector('.debugcontent');
+        this.debugContent.addEventListener('click', async (event) => {
+            const btn = event.target.closest('.cups-enable-btn');
+            if (!btn) {
+                return;
+            }
+            const navigationId = this.currentNavigationId;
+            btn.disabled = true;
+            const body = new URLSearchParams();
+            body.set('action', 'cupsenable');
+            body.set('printer', btn.dataset.printer || '');
+            body.set(csrf.key, csrf.token);
+            try {
+                const response = await fetch(environment.publicFolders.api + '/serverInfo.php', {
+                    method: 'POST',
+                    body
+                });
+                const html = await response.text();
+                if (navigationId !== this.currentNavigationId) {
+                    return;
+                }
+                if (!response.ok) {
+                    throw new Error(html || 'cupsenable failed');
+                }
+                this.debugContent.innerHTML = '<pre class="break-all whitespace-pre-wrap">' + html + '</pre>';
+            } catch (error) {
+                if (navigationId !== this.currentNavigationId) {
+                    return;
+                }
+                btn.disabled = false;
+                const feedback = this.debugContent.querySelector('.cups-feedback');
+                const message = error instanceof Error ? error.message : String(error);
+                if (feedback) {
+                    feedback.textContent = 'Failed: ' + message;
+                } else {
+                    this.debugContent.textContent = message;
+                }
+            }
+        });
 
         if (this.buttons.length) {
             this.buttons[0].click();
@@ -95,7 +133,7 @@ class DebugPanel {
                 }
                 if (['nav-devlog', 'nav-remotebuzzerlog', 'nav-synctodrivelog'].includes(navigationId)) {
                     this.adminContent.scrollTo(0, this.adminContent.scrollHeight);
-                } else if (refreshing && ['nav-serverprocesses', 'nav-printdb'].includes(navigationId)) {
+                } else if (refreshing && ['nav-serverprocesses', 'nav-printdb', 'nav-cupslog'].includes(navigationId)) {
                     this.adminContent.scrollTo(scrollLeft, scrollTop);
                 } else {
                     this.adminContent.scrollTo(0, 0);

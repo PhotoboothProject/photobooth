@@ -251,6 +251,7 @@
   "configurationChangedReload": "The configuration changed after you opened this page. Please reload it.",
   "confirm": "confirm",
   "csrf_session_reloading": "Session expired. Reloading...",
+  "cupslog": "CUPS Log",
   "current_version": "Installed:",
   "currentPhpVersion": "Current PHP version:",
   "custom": "Custom",

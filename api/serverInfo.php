@@ -5,6 +5,7 @@
 require_once __DIR__ . '/../admin/admin_boot.php';
 
 use Photobooth\Service\PrintManagerService;
+use Photobooth\Utility\Environment;
 use Photobooth\Utility\PathUtility;
 
 header('Content-Type: application/json');
@@ -26,6 +27,12 @@ function handleDebugPanel(string $content, array $config): string|false
             return json_encode(maskedConfig($config), JSON_PRETTY_PRINT);
         case 'nav-serverprocesses':
             return getServerProcessesHtml();
+        case 'nav-cupslog':
+            if (!Environment::isLinux() || !function_exists('shell_exec')) {
+                http_response_code(400);
+                return json_encode(['error' => 'CUPS status is only available on Linux']);
+            }
+            return getCupsStatusHtml();
         case 'nav-bootconfig':
             return readFileContents('/boot/config.txt');
         case 'nav-installlog':
@@ -294,6 +301,131 @@ function maskedConfig(array $config): array
     return $maskRecursive($config);
 }
 
-if (!empty($_GET['content'])) {
+function tailFileLines(string $filePath, int $maxLines = 50, int $maxBytes = 65536): string
+{
+    $handle = @fopen($filePath, 'rb');
+    if ($handle === false) {
+        return '';
+    }
+    try {
+        fseek($handle, 0, SEEK_END);
+        $size = ftell($handle);
+        if ($size === false || $size <= 0) {
+            return '';
+        }
+        $offset = max(0, $size - $maxBytes);
+        fseek($handle, $offset, SEEK_SET);
+        $data = fread($handle, $size - $offset);
+        if ($data === false || $data === '') {
+            return '';
+        }
+        $lines = preg_split('/\r?\n/', rtrim($data, "\r\n")) ?: [];
+        if ($offset > 0 && count($lines) > 1) {
+            array_shift($lines);
+        }
+        return implode("\n", array_slice($lines, -$maxLines));
+    } finally {
+        fclose($handle);
+    }
+}
+
+function getCupsStatusHtml(): string
+{
+    $output = [];
+    $code = 0;
+    if (function_exists('exec')) {
+        exec('LC_ALL=C /usr/bin/lpstat -p -d 2>&1', $output, $code);
+    }
+    $rawStatus = implode("\n", $output);
+    $disabled = [];
+    if ($code === 0) {
+        foreach ($output as $line) {
+            if (preg_match('/^printer\s+([A-Za-z0-9_][A-Za-z0-9_.-]*)\s+disabled\b/', $line, $m)) {
+                $disabled[] = $m[1];
+            }
+        }
+    }
+
+    $html = '<h2 class="center">CUPS</h2>' . "\r\n";
+    if (!empty($disabled)) {
+        $html .= '<div class="cups-actions" style="margin: 0.5rem 0;">';
+        foreach ($disabled as $printer) {
+            $safe = htmlspecialchars($printer, ENT_QUOTES);
+            $html .= '<button type="button" class="cups-enable-btn" data-printer="' . $safe . '" style="margin-right: 0.5rem; padding: 0.35rem 0.75rem; background: #2563eb; color: #fff; border-radius: 0.375rem; cursor: pointer;">Reset / Enable ' . $safe . '</button>';
+        }
+        $html .= '</div>' . "\r\n";
+    }
+    $html .= '<div class="cups-feedback" style="color: #dc2626; margin: 0.25rem 0;"></div>' . "\r\n";
+    $html .= '<h3>Status (lpstat -p -d)</h3>' . "\r\n";
+    $html .= htmlspecialchars($rawStatus !== '' ? $rawStatus : 'No output from lpstat.', ENT_QUOTES) . "\r\n\r\n";
+
+    $logFile = '/var/log/cups/error_log';
+    $html .= '<h3>Error Log (' . htmlspecialchars($logFile, ENT_QUOTES) . ')</h3>' . "\r\n";
+    if (!file_exists($logFile)) {
+        $html .= 'Log file does not exist.';
+    } elseif (!is_readable($logFile)) {
+        $html .= 'Not readable by web server user (add www-data to group adm).';
+    } else {
+        $tail = tailFileLines($logFile, 50, 65536);
+        $html .= htmlspecialchars($tail !== '' ? $tail : 'Log is empty.', ENT_QUOTES);
+    }
+
+    return $html;
+}
+
+function enableCupsPrinter(string $printer): string|false
+{
+    if (!Environment::isLinux() || !function_exists('exec')) {
+        http_response_code(400);
+        return json_encode(['error' => 'CUPS control is only available on Linux']);
+    }
+
+    if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/', $printer)) {
+        http_response_code(400);
+        return json_encode(['error' => 'Invalid printer name']);
+    }
+
+    $output = [];
+    $listCode = 0;
+    exec('LC_ALL=C /usr/bin/lpstat -p 2>/dev/null', $output, $listCode);
+    $allowed = [];
+    if ($listCode === 0) {
+        foreach ($output as $line) {
+            if (preg_match('/^printer\s+([A-Za-z0-9_][A-Za-z0-9_.-]*)\b/', $line, $m)) {
+                $allowed[] = $m[1];
+            }
+        }
+    }
+    if (!in_array($printer, $allowed, true)) {
+        http_response_code(400);
+        return json_encode(['error' => 'Unknown printer']);
+    }
+
+    $arg = escapeshellarg($printer);
+    $directOut = [];
+    $code = 0;
+    exec('/usr/sbin/cupsenable -- ' . $arg . ' 2>&1', $directOut, $code);
+    $sudoOut = [];
+    if ($code !== 0) {
+        exec('sudo -n /usr/sbin/cupsenable -- ' . $arg . ' 2>&1', $sudoOut, $code);
+    }
+
+    $html = getCupsStatusHtml();
+    if ($code !== 0) {
+        $errors = array_filter([
+            implode("\n", $directOut),
+            implode("\n", $sudoOut),
+        ]);
+        $msg = htmlspecialchars(!empty($errors) ? implode(' | ', $errors) : 'cupsenable failed', ENT_QUOTES);
+        $html = '<div class="cups-feedback" style="color: #dc2626; margin-bottom: 0.5rem;">Failed: ' . $msg . '</div>' . $html;
+    }
+
+    return $html;
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'cupsenable') {
+    checkCsrfOrFail($_POST);
+    echo enableCupsPrinter((string) ($_POST['printer'] ?? ''));
+} elseif (!empty($_GET['content'])) {
     echo handleDebugPanel($_GET['content'], $config);
 }
