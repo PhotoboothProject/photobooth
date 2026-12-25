@@ -245,6 +245,8 @@
 <ul>
 <li>Theme Prompt Manager imports replace the regular themes. Export first if you may need the existing themes later.</li>
 <li>Drag a theme or use its arrow buttons to move it. Photobooth saves the order as you go.</li>
+<li>Choose a <strong>Style sort order</strong> in <strong>Admin -&gt; AI</strong> or directly in the AI Style Manager (<code>manual</code>, <code>name</code>, <code>most_used</code>, <code>last_used</code>, <code>random</code>, <code>enabled_first</code>). Pin styles to keep them on top in <code>enabled_first</code>. Moving a style manually while another mode is active saves the current visual order and switches back to <code>manual</code>.</li>
+<li>Usage counters for <code>most_used</code> and <code>last_used</code> are stored in <code>var/ai-jobs/usage.json</code> and cleared by <strong>Reset AI usage counters</strong> in the admin reset section.</li>
 <li>The <strong>Results</strong> column counts the photos and collages currently saved in the gallery for each style.</li>
 <li>In the theme editor, enter a style name and click <strong>Generate prompt with AI</strong> to create or review both prompts. The editor sends the style name and both prompt fields. The system Auto-Theme uses event and start screen text.</li>
 <li>Collages process each photo separately. Preview generations also use the provider and count toward event usage.</li>
