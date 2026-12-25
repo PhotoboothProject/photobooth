@@ -34,6 +34,8 @@ In the ComfyUI API workflow, put `{{IMAGE}}` in the `LoadImage` input that reads
 
 - Theme Prompt Manager imports replace the regular themes. Export first if you may need the existing themes later.
 - Drag a theme or use its arrow buttons to move it. Photobooth saves the order as you go.
+- Choose a **Style sort order** in **Admin -> AI** or directly in the AI Style Manager (`manual`, `name`, `most_used`, `last_used`, `random`, `enabled_first`). Pin styles to keep them on top in `enabled_first`. Moving a style manually while another mode is active saves the current visual order and switches back to `manual`.
+- Usage counters for `most_used` and `last_used` are stored in `var/ai-jobs/usage.json` and cleared by **Reset AI usage counters** in the admin reset section.
 - The **Results** column counts the photos and collages currently saved in the gallery for each style.
 - In the theme editor, enter a style name and click **Generate prompt with AI** to create or review both prompts. The editor sends the style name and both prompt fields. The system Auto-Theme uses event and start screen text.
 - Collages process each photo separately. Preview generations also use the provider and count toward event usage.

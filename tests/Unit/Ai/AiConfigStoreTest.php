@@ -200,4 +200,102 @@ class AiConfigStoreTest extends TestCase
         ]);
         $this->assertSame('SYSTEM_THEME_READONLY', $reservedErrors['id']);
     }
+
+    public function testPinnedMetadataAndTogglePinIncludingAutoTheme(): void
+    {
+        $this->assertSame([], $this->store->saveTheme([
+            'slug' => 'space',
+            'name' => 'Space',
+            'prompt' => 'Stars',
+            'enabled' => true,
+            'pinned' => true,
+        ]));
+        $this->assertTrue($this->store->themes()[0]['pinned'] ?? false);
+
+        // Omitting pinned during edit preserves existing pinned state
+        $this->assertSame([], $this->store->saveTheme([
+            'id' => 'space',
+            'slug' => 'space',
+            'name' => 'Space Updated',
+            'prompt' => 'Galaxies',
+            'enabled' => true,
+        ]));
+        $this->assertTrue($this->store->themes()[0]['pinned'] ?? false);
+
+        // Explicit pinned => false clears the key
+        $this->assertSame([], $this->store->saveTheme([
+            'id' => 'space',
+            'slug' => 'space',
+            'name' => 'Space Updated',
+            'prompt' => 'Galaxies',
+            'enabled' => true,
+            'pinned' => false,
+        ]));
+        $this->assertArrayNotHasKey('pinned', $this->store->themes()[0]);
+
+        // Duplicate starts unpinned
+        $this->assertTrue($this->store->togglePin('space', true));
+        $dupSlug = $this->store->duplicateTheme('space');
+        $this->assertSame('space-2', $dupSlug);
+        $byId = array_column($this->store->themes(), null, 'id');
+        $this->assertTrue($byId['space']['pinned'] ?? false);
+        $this->assertArrayNotHasKey('pinned', $byId['space-2']);
+
+        // Import preserves pinned => true
+        $this->assertSame([], $this->store->importThemes(['themes' => [
+            ['slug' => 'retro', 'name' => 'Retro', 'prompt' => 'Film grain', 'enabled' => true, 'pinned' => true],
+        ]]));
+        $this->assertTrue($this->store->themes()[0]['pinned'] ?? false);
+
+        // togglePin works on system auto-theme and returns false for unknown id
+        $this->assertSame([], $this->store->saveTheme([
+            'id' => 'event-auto',
+            'slug' => 'event-auto',
+            'name' => 'Auto',
+            'prompt' => 'Auto prompt',
+            'enabled' => true,
+            'system' => true,
+        ], true));
+        $this->assertTrue($this->store->togglePin('event-auto', true));
+        $byId = array_column($this->store->themes(), null, 'id');
+        $this->assertTrue($byId['event-auto']['pinned'] ?? false);
+        $this->assertTrue($this->store->togglePin('event-auto', false));
+        $byId = array_column($this->store->themes(), null, 'id');
+        $this->assertArrayNotHasKey('pinned', $byId['event-auto']);
+        $this->assertFalse($this->store->togglePin('does-not-exist', true));
+    }
+
+    public function testReorderVisualBaselineValidationAndRestoreSortOrders(): void
+    {
+        foreach (['a', 'b', 'c'] as $id) {
+            $this->assertSame([], $this->store->saveTheme([
+                'slug' => $id,
+                'name' => strtoupper($id),
+                'prompt' => 'Prompt ' . $id,
+                'enabled' => true,
+            ]));
+        }
+
+        // Strict mode rejects visual permutation
+        $this->assertFalse($this->store->reorderThemes(['c', 'a', 'b'], ['b', 'a', 'c'], false));
+        // Visual baseline accepts exact permutation of current IDs
+        $this->assertTrue($this->store->reorderThemes(['c', 'a', 'b'], ['b', 'a', 'c'], true));
+        $this->assertSame(['c', 'a', 'b'], array_column($this->store->themes(), 'id'));
+
+        // Rejects duplicate, missing, or unknown IDs
+        $this->assertFalse($this->store->reorderThemes(['c', 'c', 'b'], ['c', 'a', 'b'], true));
+        $this->assertFalse($this->store->reorderThemes(['c', 'a'], ['c', 'a', 'b'], true));
+        $this->assertFalse($this->store->reorderThemes(['c', 'a', 'x'], ['c', 'a', 'b'], true));
+        $this->assertFalse($this->store->reorderThemes(['c', 'a', 'b'], ['c', 'c', 'b'], true));
+        $this->assertFalse($this->store->reorderThemes(['c', 'a', 'b'], ['c', 'a'], true));
+        $this->assertFalse($this->store->reorderThemes(['c', 'a', 'b'], ['c', 'a', 'x'], true));
+
+        // restoreSortOrders reverts sortOrder without touching concurrent pinned change
+        $this->assertTrue($this->store->togglePin('b', true));
+        $this->store->restoreSortOrders(['a' => 10, 'b' => 20, 'c' => 30]);
+        $themes = $this->store->themes();
+        $this->assertSame(['a', 'b', 'c'], array_column($themes, 'id'));
+        $byId = array_column($themes, null, 'id');
+        $this->assertTrue($byId['b']['pinned'] ?? false);
+    }
 }

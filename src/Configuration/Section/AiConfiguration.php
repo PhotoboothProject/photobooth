@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Photobooth\Configuration\Section;
 
+use Photobooth\Ai\ThemeSorter;
 use Symfony\Component\Config\Definition\Builder\NodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 
@@ -49,6 +50,10 @@ final class AiConfiguration
                     ->defaultValue([])
                     ->scalarPrototype()->end()
                 ->end()
+                ->enumNode('sort_mode')
+                    ->values(ThemeSorter::MODES)
+                    ->defaultValue(ThemeSorter::MODE_MANUAL)
+                    ->end()
                 ->arrayNode('cached_models')
                     ->defaultValue([])
                     ->scalarPrototype()->end()

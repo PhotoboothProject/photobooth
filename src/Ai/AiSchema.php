@@ -155,6 +155,9 @@ final class AiSchema
         if (isset($theme['sortOrder']) && !is_int($theme['sortOrder'])) {
             $errors['sortOrder'] = 'INVALID_SORT_ORDER';
         }
+        if (array_key_exists('pinned', $theme) && !is_bool($theme['pinned'])) {
+            $errors['pinned'] = 'INVALID_PINNED';
+        }
 
         return $errors;
     }

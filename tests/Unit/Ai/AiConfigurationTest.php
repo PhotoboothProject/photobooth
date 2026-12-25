@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Photobooth\Tests\Unit\Ai;
 
+use Photobooth\Ai\ThemeSorter;
 use Photobooth\Configuration\PhotoboothConfiguration;
 use Photobooth\Configuration\Section\AiConfiguration;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Utility\PathUtility;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
 
 final class AiConfigurationTest extends TestCase
@@ -61,6 +63,55 @@ final class AiConfigurationTest extends TestCase
                 self::assertSame([$id], $stored['cached_models']);
                 self::assertSame($config['ai']['cached_model_details'], $stored['cached_model_details']);
             }
+        } finally {
+            PathUtility::$rootPathCache = $oldRoot;
+            if (is_file($file)) {
+                unlink($file);
+            }
+            rmdir($root . '/config');
+            rmdir($root);
+        }
+    }
+
+    public function testSortModeDefaultsToManualValidatesEnumAndPersists(): void
+    {
+        $processor = new Processor();
+        $configuration = new PhotoboothConfiguration();
+
+        self::assertSame('manual', $processor->processConfiguration($configuration, [])['ai']['sort_mode']);
+        self::assertSame('manual', $processor->processConfiguration($configuration, [['ai' => ['enabled' => true]]])['ai']['sort_mode']);
+
+        foreach (ThemeSorter::MODES as $mode) {
+            self::assertSame($mode, $processor->processConfiguration($configuration, [['ai' => ['sort_mode' => $mode]]])['ai']['sort_mode']);
+        }
+
+        try {
+            $processor->processConfiguration($configuration, [['ai' => ['sort_mode' => 'invalid_mode']]]);
+            self::fail('Invalid sort_mode must be rejected.');
+        } catch (InvalidConfigurationException) {
+            // Expected
+        }
+
+        $oldRoot = PathUtility::$rootPathCache;
+        $root = sys_get_temp_dir() . '/photobooth-sort-' . bin2hex(random_bytes(6));
+        mkdir($root . '/config', 0700, true);
+        PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
+        $file = $root . '/config/my.config.inc.php';
+
+        try {
+            $service = new ConfigurationService();
+            $config = $service->getProcessedConfiguration();
+            $config['ai']['sort_mode'] = 'most_used';
+            self::assertTrue($service->update($config, $service->getConfigurationRevision()));
+            self::assertSame('most_used', (new ConfigurationService())->getProcessedConfiguration()['ai']['sort_mode']);
+            self::assertStringContainsString("'sort_mode' => 'most_used'", (string) file_get_contents($file));
+
+            $service = new ConfigurationService();
+            $config = $service->getProcessedConfiguration();
+            $config['ai']['sort_mode'] = 'manual';
+            self::assertTrue($service->update($config, $service->getConfigurationRevision()));
+            self::assertSame('manual', (new ConfigurationService())->getProcessedConfiguration()['ai']['sort_mode']);
+            self::assertStringNotContainsString('sort_mode', (string) file_get_contents($file));
         } finally {
             PathUtility::$rootPathCache = $oldRoot;
             if (is_file($file)) {

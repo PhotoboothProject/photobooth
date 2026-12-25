@@ -91,6 +91,7 @@ final class AiConfigStore
     public function saveTheme(array $theme, bool $allowSystem = false): array
     {
         $creating = ($theme['id'] ?? '') === '';
+        $hasExplicitPinned = array_key_exists('pinned', $theme);
         $theme = $this->cleanTheme($theme);
         if (
             (($theme['id'] ?? null) === AiSchema::AUTO_THEME_ID || ($theme['slug'] ?? null) === AiSchema::AUTO_THEME_ID)
@@ -99,7 +100,7 @@ final class AiConfigStore
             return ['id' => 'SYSTEM_THEME_READONLY'];
         }
 
-        return $this->withLock(function () use ($theme, $creating): array {
+        return $this->withLock(function () use ($theme, $creating, $hasExplicitPinned): array {
             $themes = $this->themes();
             $others = [];
             foreach ($themes as $existing) {
@@ -125,6 +126,9 @@ final class AiConfigStore
                 if (($existing['id'] ?? null) === $theme['id']) {
                     if (!isset($theme['sortOrder']) && isset($existing['sortOrder'])) {
                         $theme['sortOrder'] = (int) $existing['sortOrder'];
+                    }
+                    if (!$hasExplicitPinned && !empty($existing['pinned'])) {
+                        $theme['pinned'] = true;
                     }
                     $themes[$i] = $theme;
                     $found = true;
@@ -154,15 +158,55 @@ final class AiConfigStore
     }
 
     /**
+     * Toggles pinned state for any existing theme (including the system auto-theme).
+     */
+    public function togglePin(string $id, bool $pinned): bool
+    {
+        return $this->withLock(function () use ($id, $pinned): bool {
+            $themes = $this->themes();
+            foreach ($themes as $i => $theme) {
+                if (($theme['id'] ?? null) !== $id) {
+                    continue;
+                }
+                if ($pinned) {
+                    $themes[$i]['pinned'] = true;
+                } else {
+                    unset($themes[$i]['pinned']);
+                }
+                $this->write('themes.json', ['themes' => $themes]);
+
+                return true;
+            }
+
+            return false;
+        });
+    }
+
+    /**
      * @param list<string> $orderedIds
      * @param list<string> $previousIds
      */
-    public function reorderThemes(array $orderedIds, array $previousIds): bool
+    public function reorderThemes(array $orderedIds, array $previousIds, bool $allowVisualBaseline = false): bool
     {
-        return $this->withLock(function () use ($orderedIds, $previousIds): bool {
+        return $this->withLock(function () use ($orderedIds, $previousIds, $allowVisualBaseline): bool {
             $themes = $this->themes();
             $currentIds = array_map(static fn (array $theme): string => (string) ($theme['id'] ?? ''), $themes);
-            if ($currentIds !== $previousIds || count($orderedIds) !== count($currentIds) || array_diff($currentIds, $orderedIds) !== []) {
+            if (
+                count($orderedIds) !== count($currentIds)
+                || count(array_unique($orderedIds)) !== count($currentIds)
+                || array_diff($currentIds, $orderedIds) !== []
+            ) {
+                return false;
+            }
+            if ($allowVisualBaseline) {
+                if (
+                    count($previousIds) !== count($currentIds)
+                    || count(array_unique($previousIds)) !== count($currentIds)
+                    || array_diff($currentIds, $previousIds) !== []
+                ) {
+                    return false;
+                }
+            } elseif ($currentIds !== $previousIds) {
                 return false;
             }
             $positions = array_flip($orderedIds);
@@ -172,6 +216,30 @@ final class AiConfigStore
             $this->write('themes.json', ['themes' => $themes]);
 
             return true;
+        });
+    }
+
+    /**
+     * Restores only sortOrder per theme ID so concurrent metadata edits stay intact.
+     *
+     * @param array<string, int|null> $sortOrdersById
+     */
+    public function restoreSortOrders(array $sortOrdersById): void
+    {
+        $this->withLock(function () use ($sortOrdersById): void {
+            $themes = $this->themes();
+            foreach ($themes as $i => $theme) {
+                $id = (string) ($theme['id'] ?? '');
+                if (!array_key_exists($id, $sortOrdersById)) {
+                    continue;
+                }
+                if ($sortOrdersById[$id] === null) {
+                    unset($themes[$i]['sortOrder']);
+                } else {
+                    $themes[$i]['sortOrder'] = $sortOrdersById[$id];
+                }
+            }
+            $this->write('themes.json', ['themes' => $themes]);
         });
     }
 
@@ -198,7 +266,7 @@ final class AiConfigStore
             $nameSuffix = ' (' . ($n - 1) . ')';
             $copy['name'] = rtrim(mb_substr((string) $theme['name'], 0, AiSchema::NAME_MAX - mb_strlen($nameSuffix))) . $nameSuffix;
             $copy['enabled'] = true;
-            unset($copy['id'], $copy['sortOrder']);
+            unset($copy['id'], $copy['sortOrder'], $copy['pinned']);
 
             return $this->saveTheme($copy) === [] ? $candidate : null;
         }
@@ -334,6 +402,9 @@ final class AiConfigStore
         }
         if (isset($theme['sortOrder']) && is_numeric($theme['sortOrder'])) {
             $clean['sortOrder'] = (int) $theme['sortOrder'];
+        }
+        if (!empty($theme['pinned'])) {
+            $clean['pinned'] = true;
         }
         if (!empty($theme['system']) || $id === AiSchema::AUTO_THEME_ID) {
             $clean['system'] = true;

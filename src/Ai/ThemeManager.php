@@ -15,7 +15,7 @@ final class ThemeManager
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
     public function loadThemes(bool $onlyEnabled = false): array
     {
@@ -54,11 +54,7 @@ final class ThemeManager
             $result[] = $theme;
         }
 
-        usort($result, static function (array $a, array $b): int {
-            return ((int) ($a['sortOrder'] ?? 0)) <=> ((int) ($b['sortOrder'] ?? 0));
-        });
-
-        return $result;
+        return ThemeSorter::sort($result, ThemeSorter::MODE_MANUAL);
     }
 
     /**

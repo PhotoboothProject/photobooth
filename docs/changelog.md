@@ -18,6 +18,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 **Features**
 
 - Add AI theme support, with optional source image uploads for style previews.
+- Add selectable AI style sort order (`manual`, `name`, `most_used`, `last_used`, `random`, `enabled_first`) with style pinning, persistent usage tracking in `var/ai-jobs/usage.json`, and automatic switch to `manual` on drag or arrow reordering.
 - Add an optional AI button in the gallery viewer to apply styles using pre-processed originals from `tmp`.
 - Virtual keyboard for email (layouts/colors, toggle), multi-recipient email, and configurable email fields.
 - Uploadable/optional private keying backgrounds; configurable rotation ranges; CollageLayoutEnum; adjustable collage video previews; collage color presets; auto-enable background/frame and preview toggles; placeholder limits.
