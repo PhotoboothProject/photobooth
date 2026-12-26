@@ -580,9 +580,10 @@ final class AiQueueService
     private function finish(array $state, string $status, ?string $errorCode, ?callable $publish = null): ?array
     {
         $jobId = (string) $state['jobId'];
+        $justCompleted = false;
 
         // Cancel and media reset must see either an unpublished job or the final gallery result.
-        return $this->store->withStateLock($jobId, function () use ($jobId, $state, $status, $errorCode, $publish): ?array {
+        $result = $this->store->withStateLock($jobId, function () use ($jobId, $state, $status, $errorCode, $publish, &$justCompleted): ?array {
             $current = $this->store->read($jobId);
             if ($current === null || $current['status'] !== $state['status']) {
                 return $current;
@@ -598,9 +599,27 @@ final class AiQueueService
             $state['errorCode'] = $errorCode;
             $state['updatedAt'] = time();
             $this->store->write($state);
+            $justCompleted = ($status === 'completed');
 
             return $state;
         });
+
+        // Record theme usage after releasing the state lock so usage.lock stays a strict leaf lock.
+        if ($justCompleted) {
+            try {
+                $this->store->recordThemeUsage((string) ($state['themeId'] ?? ''));
+            } catch (\Throwable $e) {
+                if (isset($GLOBALS[\Photobooth\Service\LoggerService::class]) && $GLOBALS[\Photobooth\Service\LoggerService::class] instanceof \Photobooth\Service\LoggerService) {
+                    try {
+                        $GLOBALS[\Photobooth\Service\LoggerService::class]->getLogger('main')->warning('Failed to record AI theme usage: ' . $e->getMessage());
+                    } catch (\Throwable) {
+                        // Logging must never fail a published job.
+                    }
+                }
+            }
+        }
+
+        return $result;
     }
 
     /**

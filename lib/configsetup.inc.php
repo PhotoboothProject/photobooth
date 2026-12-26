@@ -1,5 +1,6 @@
 <?php
 
+use Photobooth\Ai\ThemeSorter;
 use Photobooth\Enum\ImageFilterEnum;
 use Photobooth\Enum\MailSecurityTypeEnum;
 use Photobooth\Enum\RemoteStorageTypeEnum;
@@ -1628,6 +1629,20 @@ return [
             'data-theme-field' => 'true',
             'options' => $aiThemeOptions,
             'value' => $config['ai']['active_themes'] ?? [],
+        ],
+        'ai_sort_mode' => [
+            'view' => 'basic',
+            'type' => 'select',
+            'name' => 'ai[sort_mode]',
+            'options' => [
+                ThemeSorter::MODE_MANUAL => $languageService->translate('ai:sort_mode_manual'),
+                ThemeSorter::MODE_NAME => $languageService->translate('ai:sort_mode_name'),
+                ThemeSorter::MODE_MOST_USED => $languageService->translate('ai:sort_mode_most_used'),
+                ThemeSorter::MODE_LAST_USED => $languageService->translate('ai:sort_mode_last_used'),
+                ThemeSorter::MODE_RANDOM => $languageService->translate('ai:sort_mode_random'),
+                ThemeSorter::MODE_ENABLED_FIRST => $languageService->translate('ai:sort_mode_enabled_first'),
+            ],
+            'value' => $config['ai']['sort_mode'] ?? ThemeSorter::MODE_MANUAL,
         ],
         'ai_manager' => [
             'view' => 'basic',
