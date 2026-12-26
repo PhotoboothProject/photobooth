@@ -26,7 +26,7 @@ include PathUtility::getAbsolutePath('template/components/main.head.php');
     </script>
 
 <?php
-$aiGalleryModalEnabled = !empty($config['ai']['enabled']) && !empty($config['ai']['gallery_button']);
+$aiGalleryModalEnabled = !empty($config['gallery']['enabled']) && !empty($config['ai']['enabled']) && !empty($config['ai']['gallery_button']);
 if ($aiGalleryModalEnabled) {
     include PathUtility::getAbsolutePath('template/components/ai.modal.php');
 }

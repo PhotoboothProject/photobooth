@@ -1080,6 +1080,9 @@
         gallerySession = null;
         restoreGalleryFocus();
         session.onComplete?.(outputFile, job);
+        if (job.status === 'completed') {
+            void refreshThemes();
+        }
     }
 
     async function selectGalleryTheme(session, themeId) {
@@ -1338,9 +1341,16 @@
                     }
                 }
             });
+            const blockedGalleryKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'z', 'Z']);
             document.addEventListener(
                 'keydown',
                 (ev) => {
+                    if (gallerySession && blockedGalleryKeys.has(ev.key)) {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        ev.stopImmediatePropagation();
+                        return;
+                    }
                     if (ev.key !== 'Escape') {
                         return;
                     }
@@ -1364,6 +1374,22 @@
                     }
                     if (!pickerEl.classList.contains('is-hidden')) {
                         setPickerOpen(false);
+                    }
+                },
+                true
+            );
+            document.addEventListener(
+                'focusin',
+                (ev) => {
+                    if (!gallerySession) {
+                        return;
+                    }
+                    const target = ev.target;
+                    if (
+                        target instanceof Element &&
+                        (target.closest('#aiThemeModal') || target.closest('.overlay--interactive'))
+                    ) {
+                        ev.stopPropagation();
                     }
                 },
                 true

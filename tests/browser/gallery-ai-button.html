@@ -164,7 +164,8 @@
                 pictureTime: 0,
                 allow_delete: true,
                 use_slideshow: false,
-                scrollbar: false
+                scrollbar: false,
+                db_check_time: 60
             },
             pswp: {
                 imageClickAction: 'close',
@@ -227,7 +228,16 @@
         window.transformRequests = [];
         window.cancelRequests = [];
         window.deleteRequests = [];
+        window.statusRequests = [];
         window.nextTransformPlan = null;
+
+        $.getJSON = (request) => {
+            const deferred = $.Deferred();
+            const entry = { request, deferred };
+            window.statusRequests.push(entry);
+            deferred.done((data) => request.success?.(data));
+            return deferred.promise();
+        };
 
         const themesPayload = () => ({
             ok: true,
@@ -339,6 +349,7 @@
     <script src="../../assets/js/photoswipe.js"></script>
     <script src="../../assets/js/core.js"></script>
     <script src="../../assets/js/ai-themes.js"></script>
+    <script src="../../assets/js/gallery-updatecheck.js"></script>
     <script>
         $(async function () {
             const result = document.getElementById('result');
@@ -443,6 +454,45 @@
                     throw new Error('Opening gallery AI modal must not arm a reload timeout when none is pending');
                 }
                 config.picture.time_to_live = 0;
+
+                // Verify PhotoSwipe navigation/zoom keys are blocked while gallerySession is active
+                const initialFilename = currentFilename(viewer);
+                const initialZoom = viewer.currSlide.currZoomLevel;
+                for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'z']) {
+                    const keyEv = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+                    document.dispatchEvent(keyEv);
+                    if (!keyEv.defaultPrevented) {
+                        throw new Error('Key ' + key + ' was not prevented while gallery AI session is active');
+                    }
+                }
+                if (currentFilename(viewer) !== initialFilename || viewer.currSlide.currZoomLevel !== initialZoom) {
+                    throw new Error('Blocked navigation/zoom keys mutated PhotoSwipe slide or zoom');
+                }
+
+                // Verify focusin inside #aiThemeModal does not bubble to document focus trap
+                let modalFocusBubbled = false;
+                const onModalFocusBubble = () => {
+                    modalFocusBubbled = true;
+                };
+                document.addEventListener('focusin', onModalFocusBubble);
+                document.querySelector('[data-theme-id="western"]').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+                document.removeEventListener('focusin', onModalFocusBubble);
+                if (modalFocusBubbled) {
+                    throw new Error('focusin inside #aiThemeModal must stop propagation while gallerySession is active');
+                }
+
+                // Verify gallery-updatecheck is suppressed during active gallerySession
+                let reloadCount = 0;
+                const origReloadPage = photoboothTools.reloadPage;
+                photoboothTools.reloadPage = () => {
+                    reloadCount += 1;
+                };
+                const statusBefore = window.statusRequests.length;
+                checkForUpdates();
+                if (window.statusRequests.length !== statusBefore) {
+                    throw new Error('checkForUpdates must not request status while gallerySession is active');
+                }
+
                 document.dispatchEvent(
                     new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })
                 );
@@ -451,6 +501,22 @@
                 if (!document.querySelector('.pswp') || globalGalleryHandle.pswp !== viewer || viewer.isDestroying) {
                     throw new Error('Escape on #aiThemeModal must not close PhotoSwipe underneath');
                 }
+
+                // Verify gallery-updatecheck counter handles overlapping galleryImageAdded and re-checks inside success callback
+                checkForUpdates();
+                const baselineReq = window.statusRequests.at(-1);
+                baselineReq.deferred.resolve({ dbsize: 1 });
+                document.dispatchEvent(new CustomEvent('photobooth.galleryImageAdded'));
+                const addReq1 = window.statusRequests.at(-1);
+                document.dispatchEvent(new CustomEvent('photobooth.galleryImageAdded'));
+                const addReq2 = window.statusRequests.at(-1);
+                addReq1.deferred.resolve({ dbsize: 2 });
+                const whileSecondSyncing = window.statusRequests.length;
+                checkForUpdates();
+                if (window.statusRequests.length !== whileSecondSyncing) {
+                    throw new Error('checkForUpdates must remain suppressed while an overlapping galleryImageAdded sync is active');
+                }
+                addReq2.deferred.resolve({ dbsize: 3 });
 
                 // Re-open modal, start job, verify sourceFile and interactive overlay Cancel
                 document.querySelector('.pswp__button--ai').click();
@@ -468,11 +534,37 @@
                     () => document.querySelector('.overlay.overlay--interactive [data-overlay-cancel]'),
                     'Interactive progress overlay with Cancel button did not appear'
                 );
+                let overlayFocusBubbled = false;
+                const onOverlayFocusBubble = () => {
+                    overlayFocusBubbled = true;
+                };
+                document.addEventListener('focusin', onOverlayFocusBubble);
+                document
+                    .querySelector('.overlay.overlay--interactive [data-overlay-cancel]')
+                    .dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+                document.removeEventListener('focusin', onOverlayFocusBubble);
+                if (overlayFocusBubbled) {
+                    throw new Error('focusin inside .overlay--interactive must stop propagation while gallerySession is active');
+                }
+                // In-flight update check that started before AI session must be suppressed on resolution
                 document.querySelector('.overlay.overlay--interactive [data-overlay-cancel]').click();
                 await waitFor(
                     () => window.cancelRequests.includes('job-cancel-1') && !document.querySelector('.overlay'),
                     'Cancel button did not cancel job and close overlay'
                 );
+                checkForUpdates();
+                const inFlightReq = window.statusRequests.at(-1);
+                document.querySelector('.pswp__button--ai').click();
+                await waitFor(() => !modal.classList.contains('is-hidden'), 'AI modal did not reopen for in-flight update check');
+                inFlightReq.deferred.resolve({ dbsize: 99 });
+                if (reloadCount !== 0) {
+                    throw new Error('In-flight checkForUpdates must not reload when gallerySession became active before success');
+                }
+                document.dispatchEvent(
+                    new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })
+                );
+                await waitFor(() => modal.classList.contains('is-hidden'), 'Escape did not close #aiThemeModal after in-flight check');
+                photoboothTools.reloadPage = origReloadPage;
                 if (!document.querySelector('.pswp') || currentFilename(viewer) !== 'seal-station-norddeich-01.jpg') {
                     throw new Error('Canceling AI job must keep PhotoSwipe open on current slide');
                 }

@@ -64,13 +64,12 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         pswp.dispatch('change');
     }
 
-    function syncOpenGalleryWithTile(outputFile) {
-        const pswp = globalGalleryHandle?.pswp;
-        if (!pswp || pswp.isDestroying) {
+    function syncOpenGalleryWithTile(outputFile, originPswp) {
+        if (!originPswp || globalGalleryHandle?.pswp !== originPswp || originPswp.isDestroying) {
             return;
         }
-        if (!pswp.opener.isOpen) {
-            pswp.on('openingAnimationEnd', () => syncOpenGalleryWithTile(outputFile));
+        if (!originPswp.opener.isOpen) {
+            originPswp.on('openingAnimationEnd', () => syncOpenGalleryWithTile(outputFile, originPswp));
             return;
         }
         const updatedItems = $(gallerySelector).children('a').get();
@@ -78,14 +77,16 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         if (targetIndex === -1) {
             return;
         }
-        pswp.goTo(pswp.currIndex);
-        pswp.options.dataSource.items = updatedItems;
-        pswp.currIndex = pswp.potentialIndex = targetIndex;
-        pswp.animations.stopAllPan();
-        pswp.contentLoader.destroy();
-        pswp.mainScroll.itemHolders.forEach((holder, i) => pswp.setContent(holder, targetIndex + i - 1, true));
-        pswp.contentLoader.updateLazy();
-        pswp.dispatch('change');
+        originPswp.goTo(originPswp.currIndex);
+        originPswp.options.dataSource.items = updatedItems;
+        originPswp.currIndex = originPswp.potentialIndex = targetIndex;
+        originPswp.animations.stopAllPan();
+        originPswp.contentLoader.destroy();
+        originPswp.mainScroll.itemHolders.forEach((holder, i) =>
+            originPswp.setContent(holder, targetIndex + i - 1, true)
+        );
+        originPswp.contentLoader.updateLazy();
+        originPswp.dispatch('change');
     }
 
     function removeDeletedImages(filenames) {
@@ -183,7 +184,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                 });
             }
 
-            if (config.ai && config.ai.enabled && config.ai.gallery_button) {
+            if (config.gallery?.enabled && config.ai && config.ai.enabled && config.ai.gallery_button) {
                 let checkSeq = 0;
                 let currentSlideAiTarget = null;
 
@@ -286,6 +287,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                         }
                         aiJobActive = true;
                         const target = currentSlideAiTarget;
+                        const originPswp = gallery.pswp;
                         window.photoboothAi.openForGallery({
                             sourceFile: target.originalFile,
                             sourceStyle: target.sourceStyle,
@@ -310,7 +312,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                                     if (!tileEl) {
                                         return;
                                     }
-                                    syncOpenGalleryWithTile(outputFile);
+                                    syncOpenGalleryWithTile(outputFile, originPswp);
                                 });
                             }
                         });
