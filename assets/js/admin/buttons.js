@@ -26,11 +26,14 @@ $(function () {
 
     $('#reset-btn').on('click', function (e) {
         e.preventDefault();
+        const elem = $(this);
+        if (elem.hasClass('saving')) {
+            return;
+        }
         const msg = photoboothTools.getTranslation('really_delete');
         const really = confirm(msg);
-        const elem = $(this);
-        elem.addClass('saving');
         if (really) {
+            elem.addClass('saving');
             // show loader
             $('.pageLoader').addClass('isActive');
             $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
@@ -50,15 +53,17 @@ $(function () {
                     if (data.status === 'success') {
                         window.location.reload();
                     } else {
-                        photoboothTools.console.logDev(data.message);
-                        window.location.reload();
+                        alert(data.message || photoboothTools.getTranslation('reset:failed'));
                     }
                 })
                 .catch((error) => {
                     photoboothTools.console.logDev('Error:', error);
+                    alert(photoboothTools.getTranslation('reset:failed'));
+                })
+                .finally(() => {
+                    $('.pageLoader').removeClass('isActive');
+                    elem.removeClass('saving');
                 });
-        } else {
-            elem.removeClass('saving');
         }
     });
 
@@ -117,6 +122,24 @@ $(function () {
         return false;
     });
 
+    // keep the default port in sync with the selected connection type
+    $('[name="ftp[type]"]').on('change', function () {
+        const defaultPorts = { ftp: '21', sftp: '22' };
+        const port = $('[name="ftp[port]"]');
+        const newPort = defaultPorts[$(this).val()];
+        const current = String(port.val());
+        if (newPort && (current === '' || Object.values(defaultPorts).includes(current))) {
+            port.val(newPort);
+        }
+    });
+
+    const remotePassword = $('[name="ftp[password]"]');
+    const savedRemotePassword = remotePassword.val();
+    $('[name="ftp[host]"], [name="ftp[username]"], [name="ftp[type]"], [name="ftp[port]"]').on('change', () => {
+        if (remotePassword.val() === savedRemotePassword) {
+            remotePassword.val('');
+        }
+    });
     $('#ai-manager').on('click', function (ev) {
         ev.preventDefault();
         window.open('../admin/ai/');
@@ -618,7 +641,6 @@ $(function () {
 
     $('#test-connection').on('click', function (e) {
         e.preventDefault();
-        const elem = $(this);
 
         // show loader
         $('.pageLoader').addClass('isActive');
@@ -628,7 +650,7 @@ $(function () {
             url: '../api/testFtpConnection.php',
             dataType: 'json',
             data: (function () {
-                const formData = $('form').serializeArray();
+                const formData = $('form [name^="ftp["]').serializeArray();
                 if (typeof csrf !== 'undefined') {
                     formData.push({ name: csrf.key, value: csrf.token });
                 }
@@ -642,7 +664,17 @@ $(function () {
                     photoboothTools.console.log(el);
                     $('#ftp\\:' + el).addClass('required');
                 });
-                alert(photoboothTools.getTranslation(resp.message));
+                let message = photoboothTools.getTranslation(resp.message);
+                if (resp.detail) {
+                    message += '\n\n' + resp.detail;
+                }
+                if (resp.path) {
+                    message += '\n\n' + photoboothTools.getTranslation('ftp:test_path') + '\n' + resp.path;
+                }
+                if (resp.link) {
+                    message += '\n\n' + photoboothTools.getTranslation('ftp:test_link') + '\n' + resp.link;
+                }
+                alert(message);
             },
 
             error: (jqXHR) => {
@@ -650,18 +682,16 @@ $(function () {
             },
 
             complete: (jqXHR, textStatus) => {
-                const status = jqXHR.status;
-                let classes = 'isActive isSuccess';
-                let findClasses = '.success span';
-                if (status != 200 || jqXHR.responseJSON.response != 'success' || textStatus != 'success') {
-                    classes = 'isActive isError';
-                    findClasses = '.error span';
-                }
+                const response = jqXHR.responseJSON || {};
+                const failed = jqXHR.status != 200 || response.response != 'success' || textStatus != 'success';
+                // show the actual outcome: the toast headline defaults to "success"
+                const message = response.message || (failed ? 'ftp:no_connection' : 'ftp:connected');
 
                 $('.pageLoader').removeClass('isActive');
-                $('.adminToast').addClass(classes);
-                const msg = elem.find(findClasses).html();
-                $('.adminToast').find('.headline').html(msg);
+                $('.adminToast')
+                    .removeClass('isSuccess isError')
+                    .addClass(failed ? 'isActive isError' : 'isActive isSuccess');
+                $('.adminToast').find('.headline').text(photoboothTools.getTranslation(message));
 
                 setTimeout(function () {
                     $('.adminToast').removeClass('isActive');

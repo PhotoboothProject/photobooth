@@ -19,22 +19,41 @@ asort($images['thumbs']);
 $firstImage = $images['images'][0] ?? null;
 $totalImages = count($images['images']);
 
-$requestUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off' ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'];
-$urlPrefix = $requestUrl;
-if (substr($urlPrefix, -4) === '.php') {
-    $baseName = basename($urlPrefix);
-    $urlPrefix = rtrim($urlPrefix, $baseName);
+$requestHost = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off' ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'];
+$requestUrl = $requestHost . $_SERVER['REQUEST_URI'];
+$requestPath = explode('?', $_SERVER['REQUEST_URI'], 2)[0];
+if (str_ends_with($requestPath, '.php')) {
+    $requestPath = substr($requestPath, 0, strrpos($requestPath, '/') + 1);
 }
-if (substr($urlPrefix, -1) !== '/') {
-    $urlPrefix .= '/';
+$urlPrefix = $requestHost . rtrim($requestPath, '/') . '/';
+$mediaPath = static fn (string $file): string => implode('/', array_map('rawurlencode', explode('/', str_replace('\\', '/', $file))));
+
+$ogImage = $urlPrefix . $mediaPath($firstImage ?? '');
+
+// Deep link to a single photo (?photo=<filename>): the gallery opens with
+// that photo already shown in the lightbox (download, share, back to gallery).
+$requestedPhoto = isset($_GET['photo']) && is_string($_GET['photo']) ? basename($_GET['photo']) : null;
+$requestedKey = null;
+if ($requestedPhoto !== null) {
+    foreach ($images['images'] as $key => $file) {
+        if (basename($file) === $requestedPhoto) {
+            $requestedKey = $key;
+            $ogImage = $urlPrefix . $mediaPath($file);
+            break;
+        }
+    }
 }
 
-$ogImage = $urlPrefix . $firstImage;
-
-header('Cache-Control: max-age=' . $templateConfig['meta']['max-age']);
+if ($requestedPhoto !== null && $requestedKey === null) {
+    // The QR code may have been scanned before the upload finished.
+    header('Cache-Control: no-store');
+} else {
+    header('Cache-Control: max-age=' . $templateConfig['meta']['max-age']);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     zipFilesAndDownload($images['images'], $templateConfig);
+    exit;
 }
 
 function zipFilesAndDownload($files, $templateConfig)
@@ -87,24 +106,17 @@ $styles .= '</style>' . PHP_EOL;
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link
-        rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css"
-        integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg=="
-        crossorigin="anonymous"
-        referrerpolicy="no-referrer"
-    />
 
     <!--  Essential META Tags -->
     <meta property="og:title" content="<?= $templateConfig['meta']['title'] ?>">
     <meta property="og:type" content="article" />
-    <meta property="og:image" content="<?= $ogImage ?>">
-    <meta property="og:url" content="<?= $requestUrl ?>">
+    <meta property="og:image" content="<?= htmlspecialchars($ogImage) ?>">
+    <meta property="og:url" content="<?= htmlspecialchars($requestUrl) ?>">
     <meta name="twitter:card" content="summary_large_image">
 
     <!--  Non-Essential, But Recommended -->
     <meta property="og:site_name" content="<?= $templateConfig['meta']['sitename'] ?>">
-    <meta name="twitter:image" content="<?= $ogImage ?>">
+    <meta name="twitter:image" content="<?= htmlspecialchars($ogImage) ?>">
     <title><?= $templateConfig['meta']['title'] ?></title>
 
     <?= $styles ?>
@@ -137,7 +149,7 @@ $styles .= '</style>' . PHP_EOL;
         }
 
         .front-cover {
-            background-image: linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,.85)), url(<?= $urlPrefix . $firstImage ?>);
+            background-image: linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,.85)), url('<?= $mediaPath($firstImage ?? '') ?>');
             background-position: center;
             background-repeat: no-repeat;
             background-size: cover;
@@ -250,7 +262,7 @@ $styles .= '</style>' . PHP_EOL;
         .lightbox-action-bar-outer {
             position: absolute;
             width: 100%;
-            height: 10vh;
+            min-height: 10vh;
             background-color: rgba(33, 33, 33, 0.90);
             display: flex;
             justify-content: center;
@@ -258,15 +270,17 @@ $styles .= '</style>' . PHP_EOL;
         }
 
         .lightbox-action-bar {
-            width: clamp(200px, 40vw, 1000px);
             color: white;
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
-            justify-content: space-between;
+            justify-content: center;
+            gap: 0.5rem 1rem;
+            padding: 0.5rem;
         }
 
         .lightbox-action-bar > a {
-            margin: 0 1rem;
+            text-decoration: underline;
         }
     </style>
 </head>
@@ -281,43 +295,50 @@ $styles .= '</style>' . PHP_EOL;
             <?php foreach ($images['images'] as $key => $filename) { ?>
                 <?php
                     $filename = basename($filename);
-                $image = $urlPrefix . $templateConfig['paths']['images'] . '/' . $filename;
+                $image = $urlPrefix . $mediaPath($templateConfig['paths']['images'] . '/' . $filename);
                 $thumbnail = $image;
                 $possibleThumbnail = $templateConfig['paths']['thumbs'] . '/' . $filename;
                 if (file_exists($possibleThumbnail)) {
-                    $thumbnail = $urlPrefix . $possibleThumbnail;
+                    $thumbnail = $urlPrefix . $mediaPath($possibleThumbnail);
                 }
                 ?>
                 <a class="gallery-list-item" id="gallery-list-item-<?= $key ?>" href="#lightbox-uid-<?= $key ?>">
                     <figure>
-                        <img src="<?= $thumbnail ?>" alt="<?= basename($filename) ?>" loading="lazy" />
+                        <img src="<?= htmlspecialchars($thumbnail) ?>" alt="<?= htmlspecialchars(basename($filename)) ?>" loading="lazy" />
                     </figure>
                 </a>
                 <div class="lightbox" id="lightbox-uid-<?= $key ?>">
                     <div class="lightbox-content">
                         <div class="lightbox-action-bar-outer">
                             <div class="lightbox-action-bar">
-                                <a href="<?= $image ?>" download="<?= $templateConfig['files']['download_prefix'] ?>_<?= basename($image) ?>">
-                                    <i class="fa-solid fa-download"></i>
+                                <a href="<?= htmlspecialchars($image) ?>" download="<?= htmlspecialchars($templateConfig['files']['download_prefix'] . '_' . $filename) ?>">
+                                    <?= htmlspecialchars($templateConfig['labels']['download']) ?>
                                 </a>
                                 <a href="whatsapp://send?text=<?= urlencode(sprintf($templateConfig['labels']['share'], $image))?>">
-                                    <i class="fa-brands fa-whatsapp"></i>
+                                    WhatsApp
                                 </a>
-                                <a href="#gallery-list-item-<?= $key ?>" title="<?= $templateConfig['labels']['close'] ?>">
-                                    <i class="fa-solid fa-xmark"></i>
+                                <a href="#gallery-list-item-<?= $key ?>">
+                                    <?= htmlspecialchars($templateConfig['labels']['close']) ?>
                                 </a>
                             </div>
                         </div>
-                        <img src="<?= $image ?>" alt="<?= $image ?>" loading="lazy" />
+                        <img src="<?= htmlspecialchars($image) ?>" alt="<?= htmlspecialchars($filename) ?>" loading="lazy" />
                     </div>
                 </div>
             <?php } ?>
         </div>
     </div>
     <div class="container">
-        <form target="_blank" action="" method="post" onsubmit="return confirm('<?= sprintf($templateConfig['labels']['download_confirmation_images'], $totalImages) ?>')">
-            <button type="submit" class="big-button"><?= $templateConfig['labels']['download'] ?></button>
+        <form target="_blank" action="" method="post" onsubmit="return confirm(<?= htmlspecialchars(json_encode(sprintf($templateConfig['labels']['download_confirmation_images'], $totalImages), JSON_THROW_ON_ERROR)) ?>)">
+            <button type="submit" class="big-button"><?= htmlspecialchars($templateConfig['labels']['download']) ?></button>
         </form>
     </div>
+    <?php if ($requestedKey !== null) { ?>
+        <script>
+            if (!location.hash) {
+                location.replace('#lightbox-uid-<?= (int) $requestedKey ?>');
+            }
+        </script>
+    <?php } ?>
 </body>
 </html>

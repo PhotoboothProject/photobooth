@@ -2,7 +2,6 @@
 
 require_once __DIR__ . '/../admin_boot.php';
 
-use Photobooth\Environment;
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\AssetService;
 use Photobooth\Service\LanguageService;
@@ -47,13 +46,15 @@ include PathUtility::getAbsolutePath('admin/components/navItem.debug.php');
                             <ul class="w-full h-full flex flex-col overflow-x-hidden overflow-y-auto">
                                 <li class="flex w-full h-6 shrink-0"></li>
 <?php
+echo getNavItemDebug('environmentinfo');
 echo getNavItemDebug('myconfig');
 echo getNavItemDebug('remotebuzzerlog');
 echo getNavItemDebug('synctodrivelog');
 echo getNavItemDebug('remotestoragelog');
+echo getNavItemDebug('remotestoragequeue');
 echo getNavItemDebug('rembglog');
 echo getNavItemDebug('devlog');
-if (Environment::isLinux()) {
+if (PHP_OS_FAMILY === 'Linux' && function_exists('shell_exec')) {
     echo getNavItemDebug('serverprocesses');
 }
 echo getNavItemDebug('bootconfig');

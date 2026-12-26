@@ -579,6 +579,9 @@
             return;
         }
         knownOutputs.add(outputFile);
+        if (typeof photoBooth !== 'undefined' && typeof photoBooth.triggerRemoteUpload === 'function') {
+            photoBooth.triggerRemoteUpload([outputFile]);
+        }
         getCacheForOriginal(originalFile).set(themeId, { filename: outputFile, cacheKey: job.jobId });
         activeThemeId = themeId;
         updateActiveCardHighlight();

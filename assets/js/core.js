@@ -98,6 +98,9 @@ const photoBooth = (function () {
     api.photoStyle = '';
     api.collageLayout = config.collage.layout;
     api.collageLimit = config.collage.limit;
+    api.remoteUploadFiles = [];
+    let remoteUploadRequest = null;
+    let pendingRemoteUpload = null;
 
     api.isTimeOutPending = function () {
         return typeof timeOut !== 'undefined';
@@ -127,6 +130,7 @@ const photoBooth = (function () {
         loaderMessage.removeClass('stage-message--error');
         resultPage.removeAttr('style data-img data-style');
         resultPage.removeClass('stage--active');
+        document.getElementById('resultQR')?.remove();
         gallery.removeClass('gallery--open');
         gallery.find('.gallery__inner').hide();
         previewVideo.hide();
@@ -141,6 +145,10 @@ const photoBooth = (function () {
     };
 
     api.init = function () {
+        if (config.ftp.enabled && typeof onStandaloneGalleryView === 'undefined') {
+            api.triggerRemoteUpload();
+            setInterval(api.triggerRemoteUpload, 30000);
+        }
         api.reset();
         startPage.addClass('stage--active');
         if (usesBackgroundPreview) {
@@ -1039,6 +1047,11 @@ const photoBooth = (function () {
                         photoboothTools.getRequest(getUrl);
                     }
 
+                    api.remoteUploadFiles = data.error ? [] : data.remoteUploads || [];
+                    if (api.remoteUploadFiles.length > 0) {
+                        api.triggerRemoteUpload(api.remoteUploadFiles);
+                    }
+
                     if (data.error) {
                         api.errorPic(data);
                     } else if (api.photoStyle === PhotoStyle.CHROMA) {
@@ -1065,6 +1078,8 @@ const photoBooth = (function () {
 
     api.processVideo = function (result) {
         startTime = new Date().getTime();
+        // videos are not uploaded to the remote storage
+        api.remoteUploadFiles = [];
 
         videoSensor.hide();
         previewVideo.hide();
@@ -1285,6 +1300,15 @@ const photoBooth = (function () {
         const text = document.createElement('p');
         text.innerHTML = qrHelpText;
         body.appendChild(text);
+
+        if (config.ftp.enabled && config.ftp.url.trim()) {
+            const uploadStatus = document.createElement('p');
+            uploadStatus.setAttribute('role', 'status');
+            body.appendChild(uploadStatus);
+            pollRemoteUpload(filename, uploadStatus, (status) => {
+                uploadStatus.textContent = status ? photoboothTools.getTranslation(status) : '';
+            });
+        }
     };
 
     api.renderPic = function (filename, files, options = {}) {
@@ -1422,13 +1446,33 @@ const photoBooth = (function () {
                 const qrWrapper = document.createElement('div');
                 qrWrapper.id = 'resultQR';
                 qrWrapper.setAttribute('class', 'stage-code ' + config.qr.result);
+                qrWrapper.style.display = 'none';
 
                 const qrResultImage = document.createElement('img');
                 qrResultImage.addEventListener('load', () => {
-                    resultPage.append(qrWrapper);
+                    qrWrapper.style.display = '';
+                    if (qrStatus) {
+                        pollRemoteUpload(filename, qrStatus, (status) => {
+                            qrStatus.hidden = !status;
+                            if (!status) {
+                                return;
+                            }
+                            const failed = status === 'remoteUploadFailed';
+                            const done = status === 'remoteUploadDone';
+                            qrStatus.classList.toggle('status--failed', failed);
+                            qrStatus.classList.toggle('status--done', done);
+                            qrStatus.firstElementChild.className = failed
+                                ? config.icons.admin_save_error
+                                : done
+                                  ? config.icons.admin_save_success
+                                  : config.icons.spinner;
+                            qrStatus.title = photoboothTools.getTranslation(status);
+                            qrStatus.setAttribute('aria-label', qrStatus.title);
+                        });
+                    }
                 });
+                qrResultImage.addEventListener('error', () => qrWrapper.remove());
 
-                qrResultImage.src = environment.publicFolders.api + '/qrcode.php?filename=' + filename;
                 qrResultImage.alt = 'QR-Code';
                 qrResultImage.classList.add('stage-code__image');
                 qrWrapper.append(qrResultImage);
@@ -1440,6 +1484,24 @@ const photoBooth = (function () {
                     qrCaption.textContent = qrShortText;
                     qrWrapper.append(qrCaption);
                 }
+
+                let qrStatus;
+                if (
+                    config.ftp.enabled &&
+                    config.ftp.url.trim() &&
+                    (options.fromAi || api.remoteUploadFiles.includes(filename))
+                ) {
+                    qrStatus = document.createElement('span');
+                    qrStatus.id = 'qrUploadStatus';
+                    qrStatus.classList.add('stage-code__status');
+                    qrStatus.setAttribute('role', 'img');
+                    qrStatus.innerHTML = '<i class="' + config.icons.spinner + '"></i>';
+                    qrStatus.title = photoboothTools.getTranslation('remoteUploadPending');
+                    qrStatus.setAttribute('aria-label', qrStatus.title);
+                    qrWrapper.append(qrStatus);
+                }
+                resultPage.append(qrWrapper);
+                qrResultImage.src = environment.publicFolders.api + '/qrcode.php?filename=' + filename;
             }
 
             if (!$('.sidenav.sidenav--open').length && !$('#aiThemeModal:not(.is-hidden)').length) {
@@ -1619,6 +1681,9 @@ const photoBooth = (function () {
             success: (data) => {
                 const deletedImages = data.deletedImages ?? (data.success ? [imageName] : []);
                 deletedImages.forEach((filename) => pendingGalleryImages.delete(filename));
+                if (deletedImages.length > 0) {
+                    api.triggerRemoteUpload();
+                }
                 if (data.success) {
                     const msg = data.file + ' ' + photoboothTools.getTranslation('deleted_successfully') + reloadMsg;
                     photoboothTools.console.log('Deleted ' + data.file);
@@ -1643,6 +1708,64 @@ const photoBooth = (function () {
             }
         });
     };
+
+    api.triggerRemoteUpload = function (files = []) {
+        if (!config.ftp.enabled) {
+            return;
+        }
+        if (remoteUploadRequest) {
+            pendingRemoteUpload = [...new Set([...(pendingRemoteUpload || []), ...files])];
+            return;
+        }
+        remoteUploadRequest = photoboothTools.ajaxWithCsrf({
+            method: 'POST',
+            url: environment.publicFolders.api + '/remoteStorageUpload.php',
+            data: { files: files.join(',') },
+            timeout: 60000
+        });
+        remoteUploadRequest.always(() => {
+            remoteUploadRequest = null;
+            if (pendingRemoteUpload !== null) {
+                const files = pendingRemoteUpload;
+                pendingRemoteUpload = null;
+                api.triggerRemoteUpload(files);
+            }
+        });
+    };
+
+    function pollRemoteUpload(file, element, setStatus) {
+        const statusUrl =
+            environment.publicFolders.api + '/remoteStorageUpload.php?status&files=' + encodeURIComponent(file);
+        const poll = () => {
+            if (!element.isConnected) {
+                return;
+            }
+
+            let finished = false;
+            $.getJSON(statusUrl)
+                .done((result) => {
+                    const state = result.files[file]?.status;
+                    const pending = state === 'pending' || state === 'uploading';
+                    finished = !pending && state !== 'failed';
+                    setStatus(
+                        pending
+                            ? 'remoteUploadPending'
+                            : state === 'done'
+                              ? 'remoteUploadDone'
+                              : state === 'failed'
+                                ? 'remoteUploadFailed'
+                                : ''
+                    );
+                })
+                .always(() => {
+                    if (!finished) {
+                        setTimeout(poll, 2000);
+                    }
+                });
+        };
+
+        poll();
+    }
 
     $('.imageFilter').on('click', function (e) {
         e.preventDefault();
