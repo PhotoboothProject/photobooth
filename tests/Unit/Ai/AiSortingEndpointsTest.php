@@ -294,8 +294,10 @@ final class AiSortingEndpointsTest extends TestCase
         self::assertSame(0, $usageStore->readUsage()['eventCount']);
         self::assertNotSame([], $usageStore->readThemeUsage());
 
-        // api/admin.php reset[remove_ai_theme_usage] clears themeUsage and removes usage.json when counters are 0
-        $resetThemes = $this->httpRequest(
+        // api/admin.php reset[remove_ai_theme_usage] clears themeUsage while preserving non-zero counters
+        $usageStore->reserveUsage(0);
+        $usageStore->recordThemeUsage('alpha', 1700000700);
+        $resetThemesKeepCounters = $this->httpRequest(
             'POST',
             '/api/admin.php',
             http_build_query([
@@ -305,7 +307,26 @@ final class AiSortingEndpointsTest extends TestCase
             ]),
             'application/x-www-form-urlencoded',
         );
-        self::assertSame(200, $resetThemes['status']);
+        self::assertSame(200, $resetThemesKeepCounters['status']);
+        self::assertSame(1, $usageStore->readUsage()['dayCount']);
+        self::assertSame(1, $usageStore->readUsage()['eventCount']);
+        self::assertSame([], $usageStore->readThemeUsage());
+        self::assertFileExists($this->root . '/var/ai-jobs/usage.json');
+
+        // api/admin.php reset[remove_ai_usage] resets day/event counters and removes usage.json when themeUsage is empty
+        $resetEmpty = $this->httpRequest(
+            'POST',
+            '/api/admin.php',
+            http_build_query([
+                'csrf' => $this->csrf,
+                'type' => 'reset',
+                'reset' => ['remove_ai_usage' => 'true'],
+            ]),
+            'application/x-www-form-urlencoded',
+        );
+        self::assertSame(200, $resetEmpty['status']);
+        self::assertSame(0, $usageStore->readUsage()['dayCount']);
+        self::assertSame(0, $usageStore->readUsage()['eventCount']);
         self::assertSame([], $usageStore->readThemeUsage());
         self::assertFileDoesNotExist($this->root . '/var/ai-jobs/usage.json');
     }

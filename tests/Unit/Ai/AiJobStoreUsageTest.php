@@ -198,5 +198,60 @@ final class AiJobStoreUsageTest extends TestCase
         ], JSON_THROW_ON_ERROR));
         $this->store->resetThemeUsage();
         self::assertFileDoesNotExist($this->dir . '/usage.json');
+
+        file_put_contents($this->dir . '/usage.json', '{broken');
+        $this->store->resetThemeUsage();
+        self::assertFileDoesNotExist($this->dir . '/usage.json');
+    }
+
+    public function testResetUsageAndThemeUsageDoNotDeleteFileWhenWriteFails(): void
+    {
+        $this->store->reserveUsage(0);
+        $this->store->recordThemeUsage('western', 1700000000);
+        $file = $this->dir . '/usage.json';
+        $original = file_get_contents($file);
+
+        $handle = null;
+        if (PHP_OS_FAMILY === 'Windows') {
+            // Holding an open handle on Windows blocks rename() onto usage.json.
+            $handle = fopen($file, 'rb');
+            self::assertIsResource($handle);
+        } else {
+            if (!@chmod($this->dir, 0o555)) {
+                self::markTestSkipped('Could not make directory read-only.');
+            }
+            $probe = @fopen($this->dir . '/.write_probe', 'wb');
+            if (is_resource($probe)) {
+                fclose($probe);
+                @unlink($this->dir . '/.write_probe');
+                @chmod($this->dir, 0o775);
+                self::markTestSkipped('Filesystem ignores read-only directory mode (e.g. running as root).');
+            }
+        }
+
+        try {
+            try {
+                $this->store->resetUsageCounters();
+                self::fail('Expected RuntimeException when resetUsageCounters write fails.');
+            } catch (RuntimeException) {
+                self::assertFileExists($file);
+                self::assertSame($original, file_get_contents($file));
+            }
+
+            try {
+                $this->store->resetThemeUsage();
+                self::fail('Expected RuntimeException when resetThemeUsage write fails.');
+            } catch (RuntimeException) {
+                self::assertFileExists($file);
+                self::assertSame($original, file_get_contents($file));
+            }
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+            if (PHP_OS_FAMILY !== 'Windows') {
+                @chmod($this->dir, 0o775);
+            }
+        }
     }
 }
