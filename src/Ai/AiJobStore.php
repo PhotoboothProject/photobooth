@@ -6,6 +6,7 @@ namespace Photobooth\Ai;
 
 use JsonException;
 use RuntimeException;
+use UnexpectedValueException;
 
 /**
  * File based job state. Writes are atomic (temp file plus rename).
@@ -260,6 +261,77 @@ final class AiJobStore
         }
     }
 
+    public function resetUsageCounters(): void
+    {
+        if (!is_dir($this->dir)) {
+            return;
+        }
+        $lock = $this->lock('usage');
+        try {
+            $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
+            if (!is_file($file)) {
+                return;
+            }
+            try {
+                $usage = $this->readUsageDocument();
+            } catch (JsonException | UnexpectedValueException) {
+                $this->unlinkUsageFile($file, 'Unable to reset AI usage counters.');
+
+                return;
+            }
+            if ($usage['themes'] === []) {
+                $this->unlinkUsageFile($file, 'Unable to reset AI usage counters.');
+
+                return;
+            }
+            $usage['day'] = date('Y-m-d');
+            $usage['dayCount'] = 0;
+            $usage['eventCount'] = 0;
+            $this->writeUsageDocument($usage, 'Unable to reset AI usage counters.');
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    public function resetThemeUsage(): void
+    {
+        if (!is_dir($this->dir)) {
+            return;
+        }
+        $lock = $this->lock('usage');
+        try {
+            $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
+            if (!is_file($file)) {
+                return;
+            }
+            try {
+                $usage = $this->readUsageDocument();
+            } catch (JsonException | UnexpectedValueException) {
+                $this->unlinkUsageFile($file, 'Unable to reset AI theme usage.');
+
+                return;
+            }
+            if ($usage['dayCount'] === 0 && $usage['eventCount'] === 0) {
+                $this->unlinkUsageFile($file, 'Unable to reset AI theme usage.');
+
+                return;
+            }
+            $usage['themes'] = [];
+            $this->writeUsageDocument($usage, 'Unable to reset AI theme usage.');
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    private function unlinkUsageFile(string $file, string $errorMessage): void
+    {
+        if (is_file($file) && !unlink($file)) {
+            throw new RuntimeException($errorMessage);
+        }
+    }
+
     /**
      * @return array{day: string, dayCount: int, eventCount: int, themes: array<string, array{count: int, lastUsed: int}>}
      */
@@ -268,13 +340,16 @@ final class AiJobStore
         $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
         $today = date('Y-m-d');
         $raw = @file_get_contents($file);
-        if ($raw === false && !is_file($file)) {
-            return ['day' => $today, 'dayCount' => 0, 'eventCount' => 0, 'themes' => []];
+        if ($raw === false) {
+            if (!is_file($file)) {
+                return ['day' => $today, 'dayCount' => 0, 'eventCount' => 0, 'themes' => []];
+            }
+            throw new RuntimeException('Unable to read AI usage counters.');
         }
-        $data = $raw === false ? null : json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($data) || !is_string($data['day'] ?? null) || !is_int($data['dayCount'] ?? null)
             || !is_int($data['eventCount'] ?? null) || $data['dayCount'] < 0 || $data['eventCount'] < 0) {
-            throw new RuntimeException('Invalid AI usage counters.');
+            throw new UnexpectedValueException('Invalid AI usage counters.');
         }
 
         return [

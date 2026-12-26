@@ -299,6 +299,7 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 <ul>
 <li>Add AI theme support, with optional source image uploads for style previews.</li>
 <li>Add selectable AI style sort order (<code>manual</code>, <code>name</code>, <code>most_used</code>, <code>last_used</code>, <code>random</code>, <code>enabled_first</code>) with style pinning, persistent usage tracking in <code>var/ai-jobs/usage.json</code>, and automatic switch to <code>manual</code> on drag or arrow reordering.</li>
+<li>Keep per-theme AI sort statistics when running 'Reset AI usage counters', and add 'Reset AI style statistics' to clear them separately.</li>
 <li>Virtual keyboard for email (layouts/colors, toggle), multi-recipient email, and configurable email fields.</li>
 <li>Uploadable/optional private keying backgrounds; configurable rotation ranges; CollageLayoutEnum; adjustable collage video previews; collage color presets; auto-enable background/frame and preview toggles; placeholder limits.</li>
 <li>Startpage text positioning with centered, left, and right placements across top, middle, and bottom, including centered-logo fallback handling.</li>
@@ -315,6 +316,7 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 <li>Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.</li>
 <li>Added a font configuration section for UI texts so fonts/colors can be set centrally ( fixes #986 )</li>
 <li>Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times</li>
+<li>Optional gallery auto-close timeout (<code>gallery.auto_close_time</code>) to automatically close the gallery overlay after inactivity (<code>0</code> = disabled).</li>
 <li>Screensaver images and videos can be uploaded to <code>private/screensavers</code> through the admin upload page (@reloxx13).</li>
 <li>Added edge and alignment guides to the photo and collage test pages (@reloxx13).</li>
 <li>Edit photo and collage captions in the test pages with a live preview, drag controls, sliders, and centering presets. The photo test also lets you preview and adjust frame extension, and saved captions keep their placement when image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use its caption settings (@reloxx13).</li>
@@ -322,6 +324,7 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 </ul>
 <p><strong>Bug fixes</strong></p>
 <ul>
+<li>Windows: normalize path separators and use case-insensitive root matching in <code>PathUtility</code>, and resolve symlinked <code>private/collage/layouts</code> directories with <code>realpath()</code> (@reloxx13).</li>
 <li>Validate each file separately when an admin upload batch contains duplicate filenames.</li>
 <li>Collage shot previews now follow the live preview rotation.</li>
 <li>Show an error if the result image fails to load after processing a photo or collage.</li>
