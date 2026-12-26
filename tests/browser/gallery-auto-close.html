@@ -77,22 +77,47 @@
         const csrf = { key: 'csrf', token: 'fixture' };
         let modalCloseCalls = 0;
         let pswpCloseCalls = 0;
+        let slideshowRunning = false;
         const globalGalleryHandle = {
             pswp: {
                 close() {
                     pswpCloseCalls++;
                 }
+            },
+            isSlideshowRunning() {
+                return slideshowRunning;
             }
         };
         const photoboothTools = {
             isPrinting: false,
             overlay: { element: null, close() {} },
             modal: {
+                element: null,
+                open() {
+                    const modal = document.createElement('div');
+                    modal.className = 'modal';
+                    const body = document.createElement('div');
+                    body.className = 'modal-body';
+                    const buttonbar = document.createElement('div');
+                    buttonbar.className = 'modal-buttonbar';
+                    modal.append(body, buttonbar);
+                    document.body.appendChild(modal);
+                    this.element = modal;
+                },
                 close() {
                     modalCloseCalls++;
+                    if (this.element) {
+                        this.element.remove();
+                        this.element = null;
+                    }
                 }
             },
             console: { log() {}, logDev() {} },
+            button: {
+                create() {
+                    return document.createElement('button');
+                }
+            },
             getTranslation: (k) => k,
             refreshGalleryPrintCount() {},
             refreshGalleryAiCount() {}
@@ -113,9 +138,10 @@
             }
         }
 
-        function runTests() {
+        async function runTests() {
             const result = document.getElementById('result');
             const galleryEl = document.getElementById('gallery');
+            const origFetch = window.fetch;
             try {
                 // Case 1: Opening gallery closes after inactivity and calls pswp.close().
                 timers.clear();
@@ -193,14 +219,62 @@
                 window.onStandaloneGalleryView = true;
                 photoBooth.openGallery();
                 assert(findTimersByMs(10000).length === 0, 'Standalone gallery must not schedule auto-close');
+                photoBooth.resetGalleryCloseTimeout();
+                assert(findTimersByMs(10000).length === 0, 'Standalone gallery reset hook must not schedule auto-close');
                 delete window.onStandaloneGalleryView;
                 photoBooth.closeGallery();
 
-                result.textContent = 'PASS: all 5 gallery auto-close checks passed';
+                // Case 6: Exposed resetGalleryCloseTimeout resets timer when open and no-ops when closed.
+                timers.clear();
+                photoBooth.resetGalleryCloseTimeout();
+                assert(findTimersByMs(10000).length === 0, 'Reset hook must no-op when gallery is closed');
+                photoBooth.openGallery();
+                const beforeResetId = findTimersByMs(10000)[0][0];
+                photoBooth.resetGalleryCloseTimeout();
+                const afterResetId = findTimersByMs(10000)[0][0];
+                assert(afterResetId !== beforeResetId, 'Exposed resetGalleryCloseTimeout must reset timer');
+                photoBooth.closeGallery();
+
+                // Case 7: Defer close while PhotoSwipe slideshow is running; close once stopped.
+                timers.clear();
+                slideshowRunning = true;
+                photoBooth.openGallery();
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(galleryEl.classList.contains('gallery--open'), 'Must stay open while slideshow is running');
+                assert(findTimersByMs(10000).length === 1, 'Must reschedule auto-close while slideshow is running');
+                slideshowRunning = false;
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(!galleryEl.classList.contains('gallery--open'), 'Must close once slideshow stops');
+
+                // Case 8: Defer close while sendPic.php fetch is in flight and guard removed modal DOM.
+                timers.clear();
+                let resolveFetch;
+                window.fetch = () =>
+                    new Promise((resolve) => {
+                        resolveFetch = resolve;
+                    });
+                photoBooth.openGallery();
+                photoBooth.showMailForm('test.jpg');
+                const recipient = document.querySelector('#send-mail-recipient');
+                recipient.value = 'test@example.com';
+                const form = document.querySelector('#send-mail-form');
+                form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(galleryEl.classList.contains('gallery--open'), 'Must stay open while mail send is in flight');
+                assert(findTimersByMs(10000).length === 1, 'Must reschedule auto-close while mail send is in flight');
+                // Simulate modal removal before fetch resolves (must not throw).
+                photoboothTools.modal.close();
+                resolveFetch({ json: async () => ({ success: true, saved: false }) });
+                await new Promise((r) => origSetTimeout(r, 0));
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(!galleryEl.classList.contains('gallery--open'), 'Must close after mail send finishes');
+
+                result.textContent = 'PASS: all 8 gallery auto-close checks passed';
             } catch (error) {
                 result.textContent = 'FAIL: ' + error.message;
                 throw error;
             } finally {
+                window.fetch = origFetch;
                 window.setTimeout = origSetTimeout;
                 window.clearTimeout = origClearTimeout;
             }
