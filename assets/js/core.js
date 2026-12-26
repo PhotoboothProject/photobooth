@@ -119,6 +119,60 @@ const photoBooth = (function () {
         }
     };
 
+    let galleryCloseTimeout;
+    let pendingMailRequests = 0;
+    const galleryAutoCloseEvents = ['click', 'touchstart', 'pointerdown', 'keydown', 'input', 'wheel', 'scroll'];
+    const maxGalleryAutoCloseSeconds = 2147483;
+
+    const getGalleryAutoCloseMs = function () {
+        const seconds = parseInt(config.gallery?.auto_close_time, 10) || 0;
+        return seconds > 0 ? Math.min(seconds, maxGalleryAutoCloseSeconds) * 1000 : 0;
+    };
+
+    const isGalleryBusy = function () {
+        return (
+            Boolean(photoboothTools.isPrinting) ||
+            pendingMailRequests > 0 ||
+            Boolean(typeof globalGalleryHandle !== 'undefined' && globalGalleryHandle?.isSlideshowRunning?.()) ||
+            photoboothTools.overlay?.element?.dataset?.type === 'progress'
+        );
+    };
+
+    const resetGalleryCloseTimeout = function () {
+        clearTimeout(galleryCloseTimeout);
+        const autoCloseMs = getGalleryAutoCloseMs();
+        if (typeof onStandaloneGalleryView !== 'undefined' || autoCloseMs <= 0 || !gallery.hasClass('gallery--open')) {
+            return;
+        }
+        galleryCloseTimeout = setTimeout(() => {
+            if (isGalleryBusy()) {
+                resetGalleryCloseTimeout();
+                return;
+            }
+            api.closeGallery();
+        }, autoCloseMs);
+    };
+
+    api.resetGalleryCloseTimeout = resetGalleryCloseTimeout;
+
+    const stopGalleryAutoClose = function () {
+        clearTimeout(galleryCloseTimeout);
+        galleryAutoCloseEvents.forEach((eventName) => {
+            document.removeEventListener(eventName, resetGalleryCloseTimeout, { capture: true });
+        });
+    };
+
+    const startGalleryAutoClose = function () {
+        stopGalleryAutoClose();
+        if (typeof onStandaloneGalleryView !== 'undefined' || getGalleryAutoCloseMs() <= 0) {
+            return;
+        }
+        galleryAutoCloseEvents.forEach((eventName) => {
+            document.addEventListener(eventName, resetGalleryCloseTimeout, { capture: true, passive: true });
+        });
+        resetGalleryCloseTimeout();
+    };
+
     api.reset = function () {
         loader.css('--stage-background', 'var(--background-countdown-color)');
         loader.removeClass('stage--active');
@@ -127,6 +181,7 @@ const photoBooth = (function () {
         loaderMessage.removeClass('stage-message--error');
         resultPage.removeAttr('style data-img data-style');
         resultPage.removeClass('stage--active');
+        stopGalleryAutoClose();
         gallery.removeClass('gallery--open');
         gallery.find('.gallery__inner').hide();
         previewVideo.hide();
@@ -1179,19 +1234,22 @@ const photoBooth = (function () {
         form.classList.add('form');
         form.addEventListener('submit', (event) => {
             event.preventDefault();
-            if (document.querySelector('#send-mail-message')) {
-                document.querySelector('#send-mail-message').remove();
+            const existingMessage = form.querySelector('#send-mail-message');
+            if (existingMessage) {
+                existingMessage.remove();
             }
             const message = document.createElement('div');
             message.id = 'send-mail-message';
             message.classList.add('form-message');
             form.appendChild(message);
-            const submitButton = document.querySelector('#send-mail-submit');
-            submitButton.disabled = true;
+            if (submitButton && submitButton.isConnected) {
+                submitButton.disabled = true;
+            }
             const fd = new FormData(form);
             if (typeof csrf !== 'undefined') {
                 fd.append(csrf.key, csrf.token);
             }
+            pendingMailRequests++;
             fetch(environment.publicFolders.api + '/sendPic.php', {
                 method: 'post',
                 body: fd
@@ -1199,23 +1257,33 @@ const photoBooth = (function () {
                 .then((response) => response.json())
                 .then((data) => {
                     if (data.success) {
-                        document.querySelector('#send-mail-recipient').value = '';
-                        message.classList.add('text-success');
-                        if (data.saved) {
-                            message.textContent = photoboothTools.getTranslation('mailSaved');
-                        } else {
-                            message.textContent = photoboothTools.getTranslation('mailSent');
+                        if (recipientInput && recipientInput.isConnected) {
+                            recipientInput.value = '';
                         }
-                    } else {
+                        if (message && message.isConnected) {
+                            message.classList.add('text-success');
+                            if (data.saved) {
+                                message.textContent = photoboothTools.getTranslation('mailSaved');
+                            } else {
+                                message.textContent = photoboothTools.getTranslation('mailSent');
+                            }
+                        }
+                    } else if (message && message.isConnected) {
                         message.classList.add('text-danger');
                         message.textContent = data.error;
                     }
-                    submitButton.disabled = false;
                 })
                 .catch(() => {
-                    message.classList.add('text-danger');
-                    message.textContent = photoboothTools.getTranslation('mailError');
-                    submitButton.disabled = false;
+                    if (message && message.isConnected) {
+                        message.classList.add('text-danger');
+                        message.textContent = photoboothTools.getTranslation('mailError');
+                    }
+                })
+                .finally(() => {
+                    pendingMailRequests = Math.max(0, pendingMailRequests - 1);
+                    if (submitButton && submitButton.isConnected) {
+                        submitButton.disabled = false;
+                    }
                 });
         });
         body.appendChild(form);
@@ -1583,6 +1651,8 @@ const photoBooth = (function () {
         photoboothTools.refreshGalleryPrintCount();
         photoboothTools.refreshGalleryAiCount();
 
+        startGalleryAutoClose();
+
         setTimeout(() => {
             gallery.find('.gallery__inner').show();
             rotaryController.focusSet(gallery);
@@ -1590,6 +1660,16 @@ const photoBooth = (function () {
     };
 
     api.closeGallery = function () {
+        const wasOpen = gallery.hasClass('gallery--open');
+        stopGalleryAutoClose();
+
+        if (wasOpen) {
+            photoboothTools.modal.close();
+            document.querySelectorAll('dialog.dialog[open]:not(.print-pin-dialog)').forEach((dialog) => {
+                dialog.dispatchEvent(new Event('cancel'));
+            });
+        }
+
         if (typeof globalGalleryHandle !== 'undefined') {
             if (globalGalleryHandle.pswp) {
                 globalGalleryHandle.pswp.close();
