@@ -313,7 +313,7 @@ class PrintManagerService
             return [$configured];
         }
 
-        return array_values($disabledPrinters);
+        return $disabledPrinters;
     }
 
     /**
