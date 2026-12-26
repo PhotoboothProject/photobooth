@@ -1521,6 +1521,13 @@ return [
             'data-theme-field' => 'true',
             'value' => $config['ai']['enable_collage'] ?? false,
         ],
+        'ai_gallery_button' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'ai[gallery_button]',
+            'data-theme-field' => 'true',
+            'value' => $config['ai']['gallery_button'] ?? false,
+        ],
         'ai_apply_frame_to_result' => [
             'view' => 'basic',
             'type' => 'checkbox',

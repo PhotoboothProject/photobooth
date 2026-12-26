@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>Gallery AI button regression check</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../../node_modules/photoswipe/dist/photoswipe.css" />
+    <style>
+        .is-hidden {
+            display: none !important;
+        }
+        .modal {
+            position: fixed;
+            inset: 0;
+            z-index: 16777372;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.7);
+        }
+        .modal-inner {
+            background: #fff;
+            padding: 1rem;
+        }
+        .overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 16777373;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.6);
+            color: #fff;
+            pointer-events: none;
+        }
+        .overlay--interactive {
+            flex-direction: column;
+            gap: 1rem;
+            pointer-events: auto;
+        }
+        .pswp__button--ai.is-hidden {
+            display: none !important;
+        }
+    </style>
+
+    <div class="stage" data-stage="start"></div>
+    <div class="stage" data-stage="loader">
+        <div class="stage-message"></div>
+        <div class="buttonbar"></div>
+    </div>
+    <section class="stage stage--result" data-stage="result"></section>
+
+    <div id="gallery">
+        <div class="gallery__inner">
+            <div id="gallery-ai-count"><span class="gallery-ai-count-value">0</span></div>
+            <div id="galimages">
+                <a
+                    href="../../resources/img/demo/seal-station-norddeich-01.jpg"
+                    data-pswp-width="1200"
+                    data-pswp-height="800"
+                >
+                    <img src="../../resources/img/demo/seal-station-norddeich-01.jpg" alt="Non-AI with tmp" />
+                </a>
+                <a
+                    href="../../resources/img/demo/seal-station-norddeich-02_ai_western.jpg"
+                    data-pswp-width="1200"
+                    data-pswp-height="800"
+                >
+                    <img src="../../resources/img/demo/seal-station-norddeich-02.jpg" alt="AI with tmp" />
+                </a>
+                <a
+                    href="../../resources/img/demo/seal-station-norddeich-03.jpg"
+                    data-pswp-width="1200"
+                    data-pswp-height="800"
+                >
+                    <img src="../../resources/img/demo/seal-station-norddeich-03.jpg" alt="Missing tmp" />
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div
+        id="aiThemeModal"
+        class="modal ai-theme-modal is-hidden rotarygroup"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="aiThemeModalTitle"
+        data-previews-url="../../resources/img/demo"
+        data-timeout-seconds="40"
+        data-label-loading="Loading"
+        data-label-queued="Queued"
+        data-label-running="Running"
+        data-label-fallback="Fallback"
+        data-label-canceled="Canceled"
+        data-label-error="AI failed"
+        data-label-limit="Limit reached"
+        data-label-timeout="Timeout"
+        data-label-empty="No themes"
+        data-label-original="Keep original"
+        data-label-cancel="Cancel"
+        data-ai-theme-picker
+    >
+        <div class="modal-inner ai-theme-modal__inner">
+            <div class="modal-body ai-theme-modal__body">
+                <h3 id="aiThemeModalTitle">Choose AI style</h3>
+                <div class="ai-theme-grid" data-ai-sidenav-list></div>
+                <p class="ai-theme-notice">Photos are sent to an external AI service.</p>
+            </div>
+            <div class="modal-buttonbar">
+                <button type="button" class="modal-button rotaryfocus" data-ai-nav-close>Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="filternav" class="sidenav"></div>
+    <video id="preview--video"></video>
+    <video id="preview--ipcam"></video>
+    <canvas id="video--sensor"></canvas>
+    <div id="previewframe--picture"></div>
+    <div id="previewframe--collage"></div>
+    <div id="video-background"></div>
+    <div id="videoAnimation"></div>
+    <video id="resultVideo"></video>
+    <div id="resultVideoQR"></div>
+    <pre id="result">Running…</pre>
+
+    <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
+    <script src="../../node_modules/photoswipe/dist/umd/photoswipe.umd.min.js"></script>
+    <script src="../../node_modules/photoswipe/dist/umd/photoswipe-lightbox.umd.min.js"></script>
+    <script>
+        const disabledOnly = new URLSearchParams(location.search).get('disabled') === '1';
+        const config = {
+            ai: {
+                enabled: true,
+                gallery_button: false
+            },
+            preview: { asBackground: false, mode: 'none', bsm: false, camTakesPic: false },
+            commands: {},
+            picture: { time_to_live: 0, retry_timeout: 0, max_multi: 1 },
+            collage: { continuous_time: 0, layout: '2+2-2', limit: 4, enabled: false, allow_selection: false },
+            custom: {},
+            video: {},
+            ui: { notification_timeout: 0 },
+            reload: { key: '' },
+            screensaver: { enabled: false, mode: 'gallery', timeout_minutes: 0, switch_seconds: 60 },
+            filters: { defaults: 'plain', enabled: false },
+            get_request: {},
+            icons: {
+                spinner: 'fa fa-spinner fa-spin',
+                delete: 'fa fa-trash',
+                close: 'fa fa-close',
+                zoom: 'fa fa-search',
+                ai: 'fa fa-wand-magic-sparkles',
+                filter: 'fa fa-magic'
+            },
+            print: { from_gallery: false, auto: false, auto_delay: 0, max_multi: 1 },
+            qr: { enabled: false, result: 'hidden' },
+            ftp: { enabled: false, url: '' },
+            gallery: {
+                enabled: true,
+                use_thumb: true,
+                newest_first: true,
+                picture_width: 800,
+                picture_height: 600,
+                pictureTime: 0,
+                allow_delete: true,
+                use_slideshow: false,
+                scrollbar: false,
+                db_check_time: 60
+            },
+            pswp: {
+                imageClickAction: 'close',
+                bgClickAction: 'close',
+                tapAction: 'toggleControls',
+                doubleTapAction: 'zoom',
+                bgOpacity: 0.9,
+                loop: false,
+                pinchToClose: true,
+                closeOnVerticalDrag: true,
+                clickToCloseNonZoomable: true,
+                counterEl: true,
+                zoomEl: true,
+                caption: false
+            },
+            delete: { no_request: true },
+            dev: { loglevel: 0, reload_on_error: false },
+            mail: { enabled: false },
+            keying: { enabled: false },
+            download: { enabled: false },
+            selfie_mode: false,
+            no_request: false,
+            sound: { enabled: false, countdown_enabled: false }
+        };
+        const environment = {
+            publicFolders: {
+                api: '../../api',
+                images: '../../resources/img/demo',
+                thumbs: '../../resources/img/demo/thumbnails'
+            }
+        };
+        const csrf = { key: 'csrf', token: 'fixture' };
+        const rotaryController = { focusSet() {} };
+        const remoteBuzzerClient = { inProgress() {} };
+        function initRemoteBuzzerFromDOM() {}
+        function createScreensaver() {
+            return { resetTimer() {}, hide() {}, show() {} };
+        }
+
+        // Map synthetic AI and thumbnail URLs to real demo JPEGs while preserving href/data-pswp-src.
+        const nativeImageSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+        Object.defineProperty(HTMLImageElement.prototype, 'src', {
+            configurable: true,
+            get() {
+                return nativeImageSrc.get.call(this);
+            },
+            set(value) {
+                let src = String(value);
+                if (src.includes('/resources/img/demo/thumbnails/')) {
+                    src = src.replace('/thumbnails/', '/');
+                }
+                if (src.includes('seal-station-norddeich-02_ai_')) {
+                    src = src.replace(/seal-station-norddeich-02_ai_[^.?#]+\.jpg/, 'seal-station-norddeich-04.jpg');
+                }
+                nativeImageSrc.set.call(this, src);
+            }
+        });
+
+        window.galleryAiRequests = [];
+        window.transformRequests = [];
+        window.cancelRequests = [];
+        window.deleteRequests = [];
+        window.statusRequests = [];
+        window.nextTransformPlan = null;
+
+        $.getJSON = (request) => {
+            const deferred = $.Deferred();
+            const entry = { request, deferred };
+            window.statusRequests.push(entry);
+            deferred.done((data) => request.success?.(data));
+            return deferred.promise();
+        };
+
+        const themesPayload = () => ({
+            ok: true,
+            themes: [
+                { id: 'western', name: 'Western' },
+                { id: 'comic', name: 'Comic' }
+            ],
+            usage: {
+                eventCount: window.transformRequests.length,
+                maxJobsPerEvent: 10,
+                limitReached: false
+            }
+        });
+
+        $.ajax = (request) => {
+            if (request.url && request.url.endsWith('/ai/themes.php')) {
+                request.success?.(themesPayload());
+                return;
+            }
+            if (request.url && request.url.endsWith('/deletePhoto.php')) {
+                const file = request.data.file;
+                window.deleteRequests.push(file);
+                request.success?.({
+                    success: true,
+                    file,
+                    deletedImages: [file],
+                    files: { [file]: { success: true } }
+                });
+                return;
+            }
+            throw new Error('Unexpected jQuery Ajax request: ' + request.url);
+        };
+
+        window.fetch = async (url, options = {}) => {
+            const target = String(url);
+            if (target.includes('/translations.php')) {
+                return Response.json({
+                    cancel: 'Cancel',
+                    close: 'Close',
+                    deleted_successfully: 'deleted',
+                    error: 'Error',
+                    gallery_no_image: 'No images',
+                    really_delete_image: 'Delete?'
+                });
+            }
+            if (target.includes('/sounds.php')) {
+                return Response.json({});
+            }
+            if (target.includes('/csrf.php')) {
+                return Response.json({ key: 'csrf', token: 'fixture' });
+            }
+            if (target.includes('/ai/themes.php')) {
+                return Response.json(themesPayload());
+            }
+            if (target.includes('/galleryAi.php')) {
+                const file = new URL(target, document.baseURI).searchParams.get('file') || '';
+                window.galleryAiRequests.push(file);
+                if (file === 'seal-station-norddeich-01.jpg') {
+                    return Response.json({
+                        ok: true,
+                        enabled: true,
+                        available: true,
+                        originalFile: 'seal-station-norddeich-01.jpg',
+                        sourceStyle: 'photo'
+                    });
+                }
+                if (file.startsWith('seal-station-norddeich-02_ai_')) {
+                    return Response.json({
+                        ok: true,
+                        enabled: true,
+                        available: true,
+                        originalFile: 'seal-station-norddeich-02.jpg',
+                        sourceStyle: 'photo'
+                    });
+                }
+                return Response.json({
+                    ok: true,
+                    enabled: true,
+                    available: false,
+                    originalFile: null,
+                    sourceStyle: 'photo'
+                });
+            }
+            if (target.includes('/ai/transform.php')) {
+                const body = JSON.parse(options.body || '{}');
+                window.transformRequests.push(body);
+                const plan = window.nextTransformPlan;
+                if (!plan) {
+                    throw new Error('No transform plan configured');
+                }
+                return Response.json({ ok: true, job: plan });
+            }
+            if (target.includes('/ai/status.php')) {
+                const jobId = new URL(target, document.baseURI).searchParams.get('jobId') || '';
+                return Response.json({
+                    ok: true,
+                    job: { jobId, status: 'running' }
+                });
+            }
+            if (target.includes('/ai/cancel.php')) {
+                const body = JSON.parse(options.body || '{}');
+                window.cancelRequests.push(body.jobId);
+                return Response.json({ ok: true });
+            }
+            throw new Error('Unexpected fetch: ' + target);
+        };
+    </script>
+    <script src="../../assets/js/tools.js"></script>
+    <script src="../../assets/js/photoswipe.js"></script>
+    <script src="../../assets/js/core.js"></script>
+    <script src="../../assets/js/ai-themes.js"></script>
+    <script src="../../assets/js/gallery-updatecheck.js"></script>
+    <script>
+        $(async function () {
+            const result = document.getElementById('result');
+            const gallery = document.getElementById('galimages');
+            const modal = document.getElementById('aiThemeModal');
+            const filename = (src) => new URL(src, document.baseURI).pathname.split('/').pop();
+            const currentFilename = (viewer) => filename(viewer.currSlide.data.src);
+            const waitFor = async (condition, reason) => {
+                const deadline = performance.now() + 5000;
+                while (!condition()) {
+                    if (performance.now() > deadline) {
+                        throw new Error(reason);
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 25));
+                }
+            };
+            const settle = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
+
+            try {
+                await waitFor(
+                    () =>
+                        typeof photoBooth !== 'undefined' &&
+                        typeof window.photoboothAi === 'object' &&
+                        photoboothTools.translations !== null,
+                    'Scripts failed to initialize'
+                );
+
+                // 1. Disabled admin setting (config.ai.gallery_button = false)
+                gallery.children[0].click();
+                await waitFor(
+                    () =>
+                        globalGalleryHandle &&
+                        globalGalleryHandle.pswp &&
+                        globalGalleryHandle.pswp.currSlide &&
+                        globalGalleryHandle.pswp.opener &&
+                        globalGalleryHandle.pswp.opener.isOpen,
+                    'PhotoSwipe did not open with gallery_button=false'
+                );
+                await settle();
+                if (document.querySelector('.pswp__button--ai') !== null) {
+                    throw new Error('.pswp__button--ai must not be registered when gallery_button is false');
+                }
+                if (window.galleryAiRequests.length !== 0) {
+                    throw new Error('galleryAi.php should not be called when gallery_button is false');
+                }
+                globalGalleryHandle.pswp.close();
+                await waitFor(() => !document.querySelector('.pswp'), 'PhotoSwipe did not close after disabled check');
+
+                if (disabledOnly) {
+                    result.textContent = 'PASS: gallery AI button inactive when disabled';
+                    return;
+                }
+
+                // 2. Enable gallery_button and open non-AI image with tmp original
+                config.ai.gallery_button = true;
+                gallery.children[0].click();
+                await waitFor(
+                    () =>
+                        globalGalleryHandle &&
+                        globalGalleryHandle.pswp &&
+                        globalGalleryHandle.pswp.currSlide &&
+                        globalGalleryHandle.pswp.opener &&
+                        globalGalleryHandle.pswp.opener.isOpen,
+                    'PhotoSwipe did not open with gallery_button=true'
+                );
+                const viewer = globalGalleryHandle.pswp;
+                await waitFor(
+                    () => {
+                        const btn = document.querySelector('.pswp__button--ai');
+                        return (
+                            btn &&
+                            !btn.hidden &&
+                            !btn.disabled &&
+                            !btn.classList.contains('is-hidden') &&
+                            btn.classList.contains('rotaryfocus')
+                        );
+                    },
+                    'AI button did not become visible/enabled with rotaryfocus for non-AI image with tmp original'
+                );
+
+                // Verify toolbar placement: directly after preloader and before zoom/delete
+                const topBarChildren = Array.from(document.querySelectorAll('.pswp__top-bar > *'));
+                const preloaderIdx = topBarChildren.findIndex((el) => el.classList.contains('pswp__preloader'));
+                const aiIdx = topBarChildren.findIndex((el) => el.classList.contains('pswp__button--ai'));
+                const zoomIdx = topBarChildren.findIndex((el) => el.classList.contains('pswp__button--zoom'));
+                const deleteIdx = topBarChildren.findIndex((el) => el.classList.contains('pswp__button--delete'));
+                if (preloaderIdx === -1 || aiIdx !== preloaderIdx + 1 || (zoomIdx !== -1 && aiIdx > zoomIdx) || (deleteIdx !== -1 && aiIdx > deleteIdx)) {
+                    throw new Error(
+                        'AI button must sit directly after preloader and before zoom/delete, got order: ' +
+                            topBarChildren.map((el) => el.className).join(' | ')
+                    );
+                }
+
+                // Verify opening modal with time_to_live > 0 and no pending timeout does NOT arm reload timer
+                config.picture.time_to_live = 5;
+                document.querySelector('.pswp__button--ai').click();
+                await waitFor(
+                    () => !modal.classList.contains('is-hidden') && document.querySelector('[data-theme-id="western"]'),
+                    'AI modal did not open with theme cards'
+                );
+                if (photoBooth.isTimeOutPending()) {
+                    throw new Error('Opening gallery AI modal must not arm a reload timeout when none is pending');
+                }
+                config.picture.time_to_live = 0;
+
+                // Verify PhotoSwipe navigation/zoom keys are blocked while gallerySession is active
+                const initialFilename = currentFilename(viewer);
+                const initialZoom = viewer.currSlide.currZoomLevel;
+                for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'z']) {
+                    const keyEv = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+                    document.dispatchEvent(keyEv);
+                    if (!keyEv.defaultPrevented) {
+                        throw new Error('Key ' + key + ' was not prevented while gallery AI session is active');
+                    }
+                }
+                if (currentFilename(viewer) !== initialFilename || viewer.currSlide.currZoomLevel !== initialZoom) {
+                    throw new Error('Blocked navigation/zoom keys mutated PhotoSwipe slide or zoom');
+                }
+
+                // Verify focusin inside #aiThemeModal does not bubble to document focus trap
+                let modalFocusBubbled = false;
+                const onModalFocusBubble = () => {
+                    modalFocusBubbled = true;
+                };
+                document.addEventListener('focusin', onModalFocusBubble);
+                document.querySelector('[data-theme-id="western"]').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+                document.removeEventListener('focusin', onModalFocusBubble);
+                if (modalFocusBubbled) {
+                    throw new Error('focusin inside #aiThemeModal must stop propagation while gallerySession is active');
+                }
+
+                // Verify gallery-updatecheck is suppressed during active gallerySession
+                let reloadCount = 0;
+                const origReloadPage = photoboothTools.reloadPage;
+                photoboothTools.reloadPage = () => {
+                    reloadCount += 1;
+                };
+                const statusBefore = window.statusRequests.length;
+                checkForUpdates();
+                if (window.statusRequests.length !== statusBefore) {
+                    throw new Error('checkForUpdates must not request status while gallerySession is active');
+                }
+
+                document.dispatchEvent(
+                    new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })
+                );
+                await waitFor(() => modal.classList.contains('is-hidden'), 'Escape did not close #aiThemeModal');
+                await settle();
+                if (!document.querySelector('.pswp') || globalGalleryHandle.pswp !== viewer || viewer.isDestroying) {
+                    throw new Error('Escape on #aiThemeModal must not close PhotoSwipe underneath');
+                }
+
+                // Verify gallery-updatecheck counter handles overlapping galleryImageAdded and re-checks inside success callback
+                checkForUpdates();
+                const baselineReq = window.statusRequests.at(-1);
+                baselineReq.deferred.resolve({ dbsize: 1 });
+                document.dispatchEvent(new CustomEvent('photobooth.galleryImageAdded'));
+                const addReq1 = window.statusRequests.at(-1);
+                document.dispatchEvent(new CustomEvent('photobooth.galleryImageAdded'));
+                const addReq2 = window.statusRequests.at(-1);
+                addReq1.deferred.resolve({ dbsize: 2 });
+                const whileSecondSyncing = window.statusRequests.length;
+                checkForUpdates();
+                if (window.statusRequests.length !== whileSecondSyncing) {
+                    throw new Error('checkForUpdates must remain suppressed while an overlapping galleryImageAdded sync is active');
+                }
+                addReq2.deferred.resolve({ dbsize: 3 });
+
+                // Re-open modal, start job, verify sourceFile and interactive overlay Cancel
+                document.querySelector('.pswp__button--ai').click();
+                await waitFor(() => !modal.classList.contains('is-hidden'), 'AI modal did not reopen');
+                window.nextTransformPlan = { jobId: 'job-cancel-1', status: 'queued' };
+                document.querySelector('[data-theme-id="western"]').click();
+                await waitFor(() => window.transformRequests.length === 1, 'Transform request not sent for non-AI image');
+                if (
+                    window.transformRequests[0].sourceFile !== 'seal-station-norddeich-01.jpg' ||
+                    window.transformRequests[0].sourceStyle !== 'photo'
+                ) {
+                    throw new Error('Non-AI slide submitted wrong transform payload: ' + JSON.stringify(window.transformRequests[0]));
+                }
+                await waitFor(
+                    () => document.querySelector('.overlay.overlay--interactive [data-overlay-cancel]'),
+                    'Interactive progress overlay with Cancel button did not appear'
+                );
+                let overlayFocusBubbled = false;
+                const onOverlayFocusBubble = () => {
+                    overlayFocusBubbled = true;
+                };
+                document.addEventListener('focusin', onOverlayFocusBubble);
+                document
+                    .querySelector('.overlay.overlay--interactive [data-overlay-cancel]')
+                    .dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+                document.removeEventListener('focusin', onOverlayFocusBubble);
+                if (overlayFocusBubbled) {
+                    throw new Error('focusin inside .overlay--interactive must stop propagation while gallerySession is active');
+                }
+                // In-flight update check that started before AI session must be suppressed on resolution
+                document.querySelector('.overlay.overlay--interactive [data-overlay-cancel]').click();
+                await waitFor(
+                    () => window.cancelRequests.includes('job-cancel-1') && !document.querySelector('.overlay'),
+                    'Cancel button did not cancel job and close overlay'
+                );
+                checkForUpdates();
+                const inFlightReq = window.statusRequests.at(-1);
+                document.querySelector('.pswp__button--ai').click();
+                await waitFor(() => !modal.classList.contains('is-hidden'), 'AI modal did not reopen for in-flight update check');
+                inFlightReq.deferred.resolve({ dbsize: 99 });
+                if (reloadCount !== 0) {
+                    throw new Error('In-flight checkForUpdates must not reload when gallerySession became active before success');
+                }
+                document.dispatchEvent(
+                    new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })
+                );
+                await waitFor(() => modal.classList.contains('is-hidden'), 'Escape did not close #aiThemeModal after in-flight check');
+                photoboothTools.reloadPage = origReloadPage;
+                if (!document.querySelector('.pswp') || currentFilename(viewer) !== 'seal-station-norddeich-01.jpg') {
+                    throw new Error('Canceling AI job must keep PhotoSwipe open on current slide');
+                }
+
+                // 3. Missing tmp original hides/disables button and ignores clicks
+                viewer.goTo(2);
+                await waitFor(
+                    () =>
+                        currentFilename(viewer) === 'seal-station-norddeich-03.jpg' &&
+                        window.galleryAiRequests.includes('seal-station-norddeich-03.jpg'),
+                    'Did not navigate to missing-tmp slide'
+                );
+                await settle();
+                const disabledBtn = document.querySelector('.pswp__button--ai');
+                if (
+                    !disabledBtn ||
+                    !disabledBtn.hidden ||
+                    !disabledBtn.disabled ||
+                    !disabledBtn.classList.contains('is-hidden') ||
+                    disabledBtn.classList.contains('rotaryfocus')
+                ) {
+                    throw new Error('AI button must be hidden, disabled, and without rotaryfocus when tmp original is missing');
+                }
+                disabledBtn.click();
+                await settle();
+                if (!modal.classList.contains('is-hidden') || window.transformRequests.length !== 1) {
+                    throw new Error('Disabled AI button must ignore clicks');
+                }
+
+                // 4. AI-generated image with tmp original uses pre-processed original & updates open slide
+                viewer.goTo(1);
+                await waitFor(
+                    () => {
+                        const btn = document.querySelector('.pswp__button--ai');
+                        return (
+                            currentFilename(viewer) === 'seal-station-norddeich-02_ai_western.jpg' &&
+                            btn &&
+                            !btn.hidden &&
+                            !btn.disabled &&
+                            !btn.classList.contains('is-hidden')
+                        );
+                    },
+                    'AI button did not become enabled on AI-generated slide with tmp original'
+                );
+                document.querySelector('.pswp__button--ai').click();
+                await waitFor(() => !modal.classList.contains('is-hidden'), 'AI modal did not open for AI slide');
+                window.nextTransformPlan = {
+                    jobId: 'job-ai-2',
+                    status: 'completed',
+                    outputFile: 'seal-station-norddeich-02_ai_comic.jpg'
+                };
+                document.querySelector('[data-theme-id="comic"]').click();
+                await waitFor(() => window.transformRequests.length === 2, 'Second transform request was not sent');
+                if (window.transformRequests[1].sourceFile !== 'seal-station-norddeich-02.jpg') {
+                    throw new Error(
+                        'AI slide must pass pre-processed original (not _ai_<slug>), got: ' +
+                            window.transformRequests[1].sourceFile
+                    );
+                }
+                await waitFor(
+                    () =>
+                        gallery.children.length === 4 &&
+                        currentFilename(viewer) === 'seal-station-norddeich-02_ai_comic.jpg',
+                    'Open PhotoSwipe slide did not update to new AI result'
+                );
+                if (globalGalleryHandle.pswp !== viewer || viewer.isDestroying) {
+                    throw new Error('PhotoSwipe viewer must remain open when inserting new AI result');
+                }
+                if (document.querySelector('#gallery-ai-count .gallery-ai-count-value').textContent !== '2') {
+                    throw new Error('Gallery AI count did not refresh after completion');
+                }
+
+                // 5. Regenerating the same theme updates the existing tile & open slide in place
+                await waitFor(
+                    () => {
+                        const btn = document.querySelector('.pswp__button--ai');
+                        return btn && !btn.hidden && !btn.disabled;
+                    },
+                    'AI button did not stay enabled on newly added AI slide'
+                );
+                document.querySelector('.pswp__button--ai').click();
+                await waitFor(() => !modal.classList.contains('is-hidden'), 'AI modal did not open for replacement test');
+                window.nextTransformPlan = {
+                    jobId: 'job-ai-3',
+                    status: 'completed',
+                    outputFile: 'seal-station-norddeich-02_ai_comic.jpg'
+                };
+                document.querySelector('[data-theme-id="comic"]').click();
+                await waitFor(
+                    () =>
+                        window.transformRequests.length === 3 &&
+                        String(viewer.currSlide.data.src).includes('v=job-ai-3'),
+                    'In-place AI regeneration did not refresh the open PhotoSwipe slide cache key'
+                );
+                if (gallery.children.length !== 4) {
+                    throw new Error('In-place AI regeneration duplicated a gallery tile');
+                }
+
+                // 6. Escape during active interactive overlay must cancel the job without closing PhotoSwipe underneath
+                document.querySelector('.pswp__button--ai').click();
+                await waitFor(() => !modal.classList.contains('is-hidden'), 'AI modal did not reopen for Escape-overlay check');
+                window.nextTransformPlan = { jobId: 'job-esc-overlay', status: 'queued' };
+                document.querySelector('[data-theme-id="western"]').click();
+                await waitFor(
+                    () => document.querySelector('.overlay.overlay--interactive [data-overlay-cancel]'),
+                    'Interactive progress overlay did not appear for Escape-overlay check'
+                );
+                document.dispatchEvent(
+                    new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })
+                );
+                await waitFor(
+                    () => window.cancelRequests.includes('job-esc-overlay') && !document.querySelector('.overlay'),
+                    'Escape on active interactive overlay did not cancel job and close overlay'
+                );
+                await settle();
+                if (!document.querySelector('.pswp') || globalGalleryHandle.pswp !== viewer || viewer.isDestroying) {
+                    throw new Error('Escape on active interactive overlay must not close PhotoSwipe underneath');
+                }
+
+                // 7. Deleting slides after syncOpenGalleryWithTile must remove from open viewer, advance, and close on last
+                document.querySelector('.pswp__button--delete').click();
+                await waitFor(
+                    () =>
+                        window.deleteRequests.includes('seal-station-norddeich-02_ai_comic.jpg') &&
+                        gallery.children.length === 3 &&
+                        currentFilename(viewer) === 'seal-station-norddeich-01.jpg',
+                    'Deleting generated AI slide after syncOpenGalleryWithTile did not remove it and advance to next slide'
+                );
+                if (globalGalleryHandle.pswp !== viewer || viewer.isDestroying) {
+                    throw new Error('PhotoSwipe must remain open when deleting a non-final slide after AI generation');
+                }
+
+                for (const expectedRemaining of [2, 1]) {
+                    document.querySelector('.pswp__button--delete').click();
+                    await waitFor(
+                        () => gallery.children.length === expectedRemaining,
+                        'Subsequent post-AI delete did not remove slide (expected ' + expectedRemaining + ')'
+                    );
+                }
+                document.querySelector('.pswp__button--delete').click();
+                await waitFor(
+                    () => !document.querySelector('.pswp') && !gallery.querySelector('a') && gallery.querySelector('h1'),
+                    'Deleting the final slide after syncOpenGalleryWithTile did not close PhotoSwipe'
+                );
+
+                // 8. Closing PhotoSwipe during an active waiting overlay cancels the job and clears overlay
+                const imgLink = document.createElement('a');
+                imgLink.href = '../../resources/img/demo/seal-station-norddeich-01.jpg';
+                imgLink.setAttribute('data-pswp-width', '1200');
+                imgLink.setAttribute('data-pswp-height', '800');
+                const imgThumb = document.createElement('img');
+                imgThumb.src = '../../resources/img/demo/seal-station-norddeich-01.jpg';
+                imgThumb.alt = 'Close cancel check';
+                imgLink.appendChild(imgThumb);
+                gallery.innerHTML = '';
+                gallery.appendChild(imgLink);
+                imgLink.click();
+                await waitFor(
+                    () => {
+                        const btn = document.querySelector('.pswp__button--ai');
+                        return (
+                            globalGalleryHandle &&
+                            globalGalleryHandle.pswp &&
+                            globalGalleryHandle.pswp.opener &&
+                            globalGalleryHandle.pswp.opener.isOpen &&
+                            btn &&
+                            !btn.hidden &&
+                            !btn.disabled
+                        );
+                    },
+                    'PhotoSwipe did not reopen for close-while-waiting check'
+                );
+                document.querySelector('.pswp__button--ai').click();
+                await waitFor(() => !modal.classList.contains('is-hidden'), 'AI modal did not open for close-while-waiting check');
+                window.nextTransformPlan = { jobId: 'job-close-cancel', status: 'queued' };
+                document.querySelector('[data-theme-id="western"]').click();
+                await waitFor(
+                    () =>
+                        document.querySelector('.overlay.overlay--interactive [data-overlay-cancel]') &&
+                        window.photoboothAi.isGalleryActive(),
+                    'Interactive overlay or active session did not start for close-while-waiting check'
+                );
+                globalGalleryHandle.pswp.close();
+                await waitFor(
+                    () =>
+                        !document.querySelector('.pswp') &&
+                        !document.querySelector('.overlay') &&
+                        window.cancelRequests.includes('job-close-cancel') &&
+                        !window.photoboothAi.isGalleryActive(),
+                    'Closing PhotoSwipe during active AI job did not cancel job and clear overlay'
+                );
+
+                result.textContent = 'PASS: gallery AI button placement, no-jump, rotaryfocus, timeout, Escape, Cancel, close cleanup, live PhotoSwipe update, and post-AI delete';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            }
+        });
+    </script>
+</html>

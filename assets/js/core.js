@@ -1474,14 +1474,16 @@ const photoBooth = (function () {
         api.screensaver.resetTimer();
     };
 
-    api.addImage = function (imageName, loadedImage, cacheKey) {
+    api.addImage = function (imageName, loadedImage, cacheKey, onComplete) {
         if (!config.gallery.enabled) {
+            onComplete?.(null);
             return;
         }
         const imageUrl = environment.publicFolders.images + '/' + imageName;
         const useThumb = config.gallery.use_thumb;
         const version = cacheKey ? '?v=' + encodeURIComponent(cacheKey) : '';
-        const thumbUrl = useThumb ? environment.publicFolders.thumbs + '/' + imageName + version : imageUrl;
+        const imageLoadUrl = imageUrl + version;
+        const thumbUrl = useThumb ? environment.publicFolders.thumbs + '/' + imageName + version : imageLoadUrl;
         const load = Symbol();
         pendingGalleryImages.set(imageName, load);
 
@@ -1490,8 +1492,8 @@ const photoBooth = (function () {
         } else {
             const image = new Image();
             image.addEventListener('load', () => loadThumbnail(image), { once: true });
-            image.addEventListener('error', finishLoad, { once: true });
-            image.src = imageUrl;
+            image.addEventListener('error', handleLoadError, { once: true });
+            image.src = imageLoadUrl;
         }
 
         function finishLoad() {
@@ -1502,6 +1504,11 @@ const photoBooth = (function () {
             return true;
         }
 
+        function handleLoadError() {
+            finishLoad();
+            onComplete?.(null);
+        }
+
         function loadThumbnail(image) {
             if (!useThumb) {
                 appendGalleryImage(image, image);
@@ -1510,12 +1517,13 @@ const photoBooth = (function () {
 
             const thumbnail = new Image();
             thumbnail.addEventListener('load', () => appendGalleryImage(image, thumbnail), { once: true });
-            thumbnail.addEventListener('error', finishLoad, { once: true });
+            thumbnail.addEventListener('error', handleLoadError, { once: true });
             thumbnail.src = thumbUrl;
         }
 
         function appendGalleryImage(image, thumbnail) {
             if (!finishLoad()) {
+                onComplete?.(null);
                 return;
             }
             let bigSizeW = image.width;
@@ -1571,6 +1579,7 @@ const photoBooth = (function () {
             }
 
             galimages.children().not('a').remove();
+            onComplete?.(linkElement[0]);
         }
     };
 

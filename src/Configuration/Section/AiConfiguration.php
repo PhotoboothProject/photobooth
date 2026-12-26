@@ -18,6 +18,7 @@ final class AiConfiguration
                 ->booleanNode('enabled')->defaultValue(false)->end()
                 ->booleanNode('enable_picture')->defaultValue(true)->end()
                 ->booleanNode('enable_collage')->defaultValue(false)->end()
+                ->booleanNode('gallery_button')->defaultValue(false)->end()
                 ->booleanNode('apply_frame_to_result')->defaultValue(false)->end()
                 ->booleanNode('auto_apply')->defaultValue(false)->end()
                 ->scalarNode('auto_apply_notice')->defaultValue('')->end()

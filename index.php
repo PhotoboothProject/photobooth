@@ -91,28 +91,14 @@ if ($config['filters']['enabled'] && !$config['ui']['selfie_mode']) {
     include PathUtility::getAbsolutePath('template/components/filter.php');
 }
 
-if (
-    !empty($config['ai']['enabled'])
-    && !$config['ui']['selfie_mode']
-    && ((!array_key_exists('enable_picture', $config['ai']) || !empty($config['ai']['enable_picture'])) || !empty($config['ai']['enable_collage']))
-) {
-    $aiEsc = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $aiLang = \Photobooth\Service\LanguageService::getInstance();
-    echo '<div id="aiThemeModal" class="modal ai-theme-modal is-hidden rotarygroup" data-ai-theme-picker role="dialog" aria-modal="true" aria-labelledby="aiThemeModalTitle">';
-    echo '<div class="modal-inner ai-theme-modal__inner">';
-    echo '<div class="modal-body ai-theme-modal__body">';
-    echo '<h3 id="aiThemeModalTitle">' . $aiEsc($aiLang->translate('ai:modal_title')) . '</h3>';
-    echo '<div class="ai-theme-grid" data-ai-sidenav-list></div>';
-    echo '<p class="ai-theme-notice">' . $aiEsc($aiLang->translate('ai:privacy_notice')) . '</p>';
-    echo '</div>';
-    echo '<div class="modal-buttonbar">';
-    echo '<button type="button" class="modal-button rotaryfocus" data-ai-nav-close>';
-    echo '<span class="modal-button--icon"><i class="' . $aiEsc($config['icons']['close']) . '"></i></span>';
-    echo '<span class="modal-button--label">' . $aiEsc($aiLang->translate('close')) . '</span>';
-    echo '</button>';
-    echo '</div>';
-    echo '</div>';
-    echo '</div>';
+$aiEnablePicture = !array_key_exists('enable_picture', $config['ai'] ?? []) || !empty($config['ai']['enable_picture']);
+$aiEnableCollage = !empty($config['ai']['enable_collage']);
+$aiGalleryButton = !empty($config['ai']['gallery_button']) && !empty($config['gallery']['enabled']);
+$aiModalEnabled = !empty($config['ai']['enabled'])
+    && ($aiGalleryButton || (empty($config['ui']['selfie_mode']) && ($aiEnablePicture || $aiEnableCollage)));
+
+if ($aiModalEnabled) {
+    include PathUtility::getAbsolutePath('template/components/ai.modal.php');
 }
 
 include PathUtility::getAbsolutePath('template/components/main.footer.php');
@@ -126,7 +112,7 @@ if ($config['ui']['selfie_mode']) {
 <script src="<?=$assetService->getUrl('resources/js/virtualKeyboard.js')?>"></script>
     <script src="<?=$assetService->getUrl('resources/js/screensaver.js')?>"></script>
     <script src="<?=$assetService->getUrl('resources/js/core.js')?>"></script>
-<?php if (!empty($config['ai']['enabled'])): ?>
+<?php if ($aiModalEnabled): ?>
     <script src="<?=$assetService->getUrl('resources/js/ai-themes.js')?>"></script>
 <?php endif; ?>
 
