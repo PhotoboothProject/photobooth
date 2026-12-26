@@ -143,4 +143,115 @@ final class AiJobStoreUsageTest extends TestCase
         self::assertSame(0, $this->store->readUsage()['eventCount']);
         self::assertSame([], $this->store->readThemeUsage());
     }
+
+    public function testResetUsageCountersPreservesThemeStatsAndUnlinksWhenEmpty(): void
+    {
+        $this->store->resetUsageCounters();
+        self::assertDirectoryDoesNotExist($this->dir);
+
+        $this->store->reserveUsage(0);
+        $this->store->recordThemeUsage('western', 1700000000);
+        $this->store->resetUsageCounters();
+
+        self::assertSame(
+            ['day' => date('Y-m-d'), 'dayCount' => 0, 'eventCount' => 0],
+            $this->store->readUsage(),
+        );
+        self::assertSame(
+            ['western' => ['count' => 1, 'lastUsed' => 1700000000]],
+            $this->store->readThemeUsage(),
+        );
+
+        file_put_contents($this->dir . '/usage.json', json_encode([
+            'day' => date('Y-m-d'),
+            'dayCount' => 3,
+            'eventCount' => 5,
+        ], JSON_THROW_ON_ERROR));
+        $this->store->resetUsageCounters();
+        self::assertFileDoesNotExist($this->dir . '/usage.json');
+
+        file_put_contents($this->dir . '/usage.json', '{broken');
+        $this->store->resetUsageCounters();
+        self::assertFileDoesNotExist($this->dir . '/usage.json');
+    }
+
+    public function testResetThemeUsagePreservesBudgetCountersAndUnlinksWhenZero(): void
+    {
+        $this->store->resetThemeUsage();
+        self::assertDirectoryDoesNotExist($this->dir);
+
+        $this->store->reserveUsage(0);
+        $this->store->recordThemeUsage('western', 1700000000);
+        $this->store->resetThemeUsage();
+
+        self::assertSame(
+            ['day' => date('Y-m-d'), 'dayCount' => 1, 'eventCount' => 1],
+            $this->store->readUsage(),
+        );
+        self::assertSame([], $this->store->readThemeUsage());
+
+        file_put_contents($this->dir . '/usage.json', json_encode([
+            'day' => date('Y-m-d'),
+            'dayCount' => 0,
+            'eventCount' => 0,
+            'themes' => ['western' => ['count' => 2, 'lastUsed' => 1700000000]],
+        ], JSON_THROW_ON_ERROR));
+        $this->store->resetThemeUsage();
+        self::assertFileDoesNotExist($this->dir . '/usage.json');
+
+        file_put_contents($this->dir . '/usage.json', '{broken');
+        $this->store->resetThemeUsage();
+        self::assertFileDoesNotExist($this->dir . '/usage.json');
+    }
+
+    public function testResetUsageAndThemeUsageDoNotDeleteFileWhenWriteFails(): void
+    {
+        $this->store->reserveUsage(0);
+        $this->store->recordThemeUsage('western', 1700000000);
+        $file = $this->dir . '/usage.json';
+        $original = file_get_contents($file);
+
+        $handle = null;
+        if (PHP_OS_FAMILY === 'Windows') {
+            // Holding an open handle on Windows blocks rename() onto usage.json.
+            $handle = fopen($file, 'rb');
+            self::assertIsResource($handle);
+        } else {
+            if (!@chmod($this->dir, 0o555)) {
+                self::markTestSkipped('Could not make directory read-only.');
+            }
+            $probe = @fopen($this->dir . '/.write_probe', 'wb');
+            if (is_resource($probe)) {
+                fclose($probe);
+                @unlink($this->dir . '/.write_probe');
+                @chmod($this->dir, 0o775);
+                self::markTestSkipped('Filesystem ignores read-only directory mode (e.g. running as root).');
+            }
+        }
+
+        try {
+            try {
+                $this->store->resetUsageCounters();
+                self::fail('Expected RuntimeException when resetUsageCounters write fails.');
+            } catch (RuntimeException) {
+                self::assertFileExists($file);
+                self::assertSame($original, file_get_contents($file));
+            }
+
+            try {
+                $this->store->resetThemeUsage();
+                self::fail('Expected RuntimeException when resetThemeUsage write fails.');
+            } catch (RuntimeException) {
+                self::assertFileExists($file);
+                self::assertSame($original, file_get_contents($file));
+            }
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+            if (PHP_OS_FAMILY !== 'Windows') {
+                @chmod($this->dir, 0o775);
+            }
+        }
+    }
 }

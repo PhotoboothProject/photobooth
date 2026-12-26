@@ -19,6 +19,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 
 - Add AI theme support, with optional source image uploads for style previews.
 - Add selectable AI style sort order (`manual`, `name`, `most_used`, `last_used`, `random`, `enabled_first`) with style pinning, persistent usage tracking in `var/ai-jobs/usage.json`, and automatic switch to `manual` on drag or arrow reordering.
+- Keep per-theme AI sort statistics when running 'Reset AI usage counters', and add 'Reset AI style statistics' to clear them separately.
 - Virtual keyboard for email (layouts/colors, toggle), multi-recipient email, and configurable email fields.
 - Uploadable/optional private keying backgrounds; configurable rotation ranges; CollageLayoutEnum; adjustable collage video previews; collage color presets; auto-enable background/frame and preview toggles; placeholder limits.
 - Startpage text positioning with centered, left, and right placements across top, middle, and bottom, including centered-logo fallback handling.
