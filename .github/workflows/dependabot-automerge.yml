@@ -31,21 +31,43 @@ jobs:
         if: >-
           github.actor == 'dependabot[bot]' &&
           steps.metadata.outputs.update-type == 'version-update:semver-patch' &&
-          steps.metadata.outputs.package-ecosystem != 'github-actions'
+          contains(fromJSON('["npm_and_yarn", "composer"]'), steps.metadata.outputs.package-ecosystem)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NODE_ID: ${{ github.event.pull_request.node_id }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          gh pr merge --auto --squash --match-head-commit "$PR_HEAD" "$PR_URL"
+          MERGE_STATE="$(gh api graphql \
+            -f query='query($prId: ID!) { node(id: $prId) { ... on PullRequest { mergeStateStatus } } }' \
+            -f prId="$PR_NODE_ID" \
+            --jq '.data.node.mergeStateStatus')"
+          if [[ "$MERGE_STATE" != "BLOCKED" && "$MERGE_STATE" != "BEHIND" ]]; then
+            echo "::warning::Skipping auto-merge: PR mergeStateStatus is '${MERGE_STATE:-unknown}' (expected BLOCKED or BEHIND). Ensure branch protection is enabled on dev so auto-merge cannot merge immediately."
+            exit 0
+          fi
+
+          if ! output="$(gh api graphql \
+            -f query='mutation($prId: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $prId, mergeMethod: SQUASH, expectedHeadOid: $oid }) { pullRequest { number autoMergeRequest { enabledAt mergeMethod } } } }' \
+            -f prId="$PR_NODE_ID" \
+            -f oid="$PR_HEAD" 2>&1)"; then
+            if grep -qiE "clean status|auto merge is not allowed|auto-merge is not allowed" <<< "$output"; then
+              echo "::warning::Skipping auto-merge: $output"
+              exit 0
+            fi
+            echo "$output" >&2
+            exit 1
+          fi
+          echo "$output"
 
       - name: Disable auto-merge when PR no longer qualifies
         if: >-
+          !cancelled() &&
           contains(fromJSON('["synchronize", "reopened", "ready_for_review"]'), github.event.action) &&
           (
             github.actor != 'dependabot[bot]' ||
+            steps.metadata.outcome != 'success' ||
             steps.metadata.outputs.update-type != 'version-update:semver-patch' ||
-            steps.metadata.outputs.package-ecosystem == 'github-actions'
+            !contains(fromJSON('["npm_and_yarn", "composer"]'), steps.metadata.outputs.package-ecosystem)
           )
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
