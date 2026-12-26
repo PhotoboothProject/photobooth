@@ -369,6 +369,9 @@ function initRemoteBuzzerFromDOM() {
             if (!this.enabled()) {
                 return;
             }
+            if (typeof photoBooth !== 'undefined' && $('#gallery').hasClass('gallery--open')) {
+                photoBooth.resetGalleryCloseTimeout?.();
+            }
             const dialog = $('dialog[open]').last();
             if (dialog.length) {
                 moveDialogFocus(dialog, 1);
@@ -422,6 +425,9 @@ function initRemoteBuzzerFromDOM() {
             if (!this.enabled()) {
                 return;
             }
+            if (typeof photoBooth !== 'undefined' && $('#gallery').hasClass('gallery--open')) {
+                photoBooth.resetGalleryCloseTimeout?.();
+            }
             const dialog = $('dialog[open]').last();
             if (dialog.length) {
                 moveDialogFocus(dialog, -1);
@@ -472,6 +478,9 @@ function initRemoteBuzzerFromDOM() {
 
         api.click = function () {
             if (this.enabled()) {
+                if (typeof photoBooth !== 'undefined' && $('#gallery').hasClass('gallery--open')) {
+                    photoBooth.resetGalleryCloseTimeout?.();
+                }
                 const dialog = $('dialog[open]').last();
                 if (dialog.length) {
                     const active = document.activeElement;
