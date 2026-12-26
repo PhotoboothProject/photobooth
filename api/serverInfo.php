@@ -28,9 +28,13 @@ function handleDebugPanel(string $content, array $config): string|false
         case 'nav-serverprocesses':
             return getServerProcessesHtml();
         case 'nav-cupslog':
-            if (!Environment::isLinux() || !function_exists('exec')) {
+            if (!Environment::isLinux()) {
                 http_response_code(400);
                 return json_encode(['error' => 'CUPS status is only available on Linux']);
+            }
+            if (!function_exists('exec')) {
+                http_response_code(400);
+                return json_encode(['error' => 'CUPS status requires PHP exec() to be enabled']);
             }
             return getCupsStatusHtml();
         case 'nav-bootconfig':
@@ -301,38 +305,6 @@ function maskedConfig(array $config): array
     return $maskRecursive($config);
 }
 
-function tailFileLines(string $filePath, int $maxLines = 50, int $maxBytes = 65536): string
-{
-    $handle = @fopen($filePath, 'rb');
-    if ($handle === false) {
-        return '';
-    }
-    try {
-        fseek($handle, 0, SEEK_END);
-        $size = ftell($handle);
-        if ($size === false || $size <= 0) {
-            return '';
-        }
-        $offset = max(0, $size - $maxBytes);
-        $length = $size - $offset;
-        if ($length <= 0) {
-            return '';
-        }
-        fseek($handle, $offset, SEEK_SET);
-        $data = fread($handle, $length);
-        if ($data === false || $data === '') {
-            return '';
-        }
-        $lines = preg_split('/\r?\n/', rtrim($data, "\r\n")) ?: [];
-        if ($offset > 0 && count($lines) > 1) {
-            array_shift($lines);
-        }
-        return implode("\n", array_slice($lines, -$maxLines));
-    } finally {
-        fclose($handle);
-    }
-}
-
 function getCupsStatusHtml(): string
 {
     $output = [];
@@ -347,24 +319,27 @@ function getCupsStatusHtml(): string
     if (!empty($disabled)) {
         $html .= '<div class="cups-actions" style="margin: 0.5rem 0;">';
         foreach ($disabled as $printer) {
-            $safe = htmlspecialchars($printer, ENT_QUOTES);
+            $safe = htmlspecialchars($printer, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $html .= '<button type="button" class="cups-enable-btn" data-printer="' . $safe . '" style="margin-right: 0.5rem; padding: 0.35rem 0.75rem; background: #2563eb; color: #fff; border-radius: 0.375rem; cursor: pointer;">Reset / Enable ' . $safe . '</button>';
         }
         $html .= '</div>' . "\r\n";
     }
     $html .= '<div class="cups-feedback" style="color: #dc2626; margin: 0.25rem 0;"></div>' . "\r\n";
     $html .= '<h3>Status (lpstat -p -d)</h3>' . "\r\n";
-    $html .= htmlspecialchars($rawStatus !== '' ? $rawStatus : 'No output from lpstat.', ENT_QUOTES) . "\r\n\r\n";
+    $html .= htmlspecialchars($rawStatus !== '' ? $rawStatus : 'No output from lpstat.', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\r\n\r\n";
 
     $logFile = '/var/log/cups/error_log';
-    $html .= '<h3>Error Log (' . htmlspecialchars($logFile, ENT_QUOTES) . ')</h3>' . "\r\n";
+    $html .= '<h3>Error Log (' . htmlspecialchars($logFile, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ')</h3>' . "\r\n";
     if (!file_exists($logFile)) {
         $html .= 'Log file does not exist.';
-    } elseif (!is_readable($logFile)) {
-        $html .= 'Not readable by web server user (add www-data to group adm).';
     } else {
-        $tail = tailFileLines($logFile, 50, 65536);
-        $html .= htmlspecialchars($tail !== '' ? $tail : 'Log is empty.', ENT_QUOTES);
+        $logResult = PrintManagerService::readCupsErrorLog($logFile, 50, 65536);
+        if (!$logResult['readable']) {
+            $html .= 'Not readable by web server user (install /usr/local/sbin/photobooth-cups-log via install-photobooth.sh).';
+        } else {
+            $tail = $logResult['content'];
+            $html .= htmlspecialchars($tail !== '' ? $tail : 'Log is empty.', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
     }
 
     return $html;

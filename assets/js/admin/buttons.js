@@ -879,17 +879,15 @@ $(function () {
         const $loader = $('.pageLoader');
         $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('busy'));
 
-        const payload = { mode: 'cupsenable' };
-        if (typeof csrf !== 'undefined') {
-            payload[csrf.key] = csrf.token;
-        }
+        const url = environment.publicFolders.api + '/shellCommand.php';
 
-        $.ajax({
-            method: 'POST',
-            url: environment.publicFolders.api + '/shellCommand.php',
-            dataType: 'json',
-            data: payload
-        })
+        photoboothTools
+            .ajaxWithCsrf({
+                method: 'POST',
+                url,
+                dataType: 'json',
+                data: { mode: 'cupsenable' }
+            })
             .done((data) => {
                 if (data && data.success === true) {
                     if (Array.isArray(data.printers) && data.printers.length > 0) {
@@ -906,6 +904,10 @@ $(function () {
                 }
             })
             .fail((jqXHR) => {
+                if (photoboothTools.isCsrfErrorResponse(jqXHR)) {
+                    photoboothTools.handleCsrfMismatch(url);
+                    return;
+                }
                 const msg =
                     (jqXHR.responseJSON && jqXHR.responseJSON.error) ||
                     photoboothTools.getTranslation('cups_reset_error');

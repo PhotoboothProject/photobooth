@@ -19,6 +19,7 @@
 
         let currentHtml = cupsDisabledHtml;
         let getCount = 0;
+        let getHandler = async () => new Response(currentHtml);
         let postCalls = [];
         let postHandler = async () => new Response(cupsEnabledHtml);
 
@@ -28,7 +29,7 @@
                 return postHandler(url, options);
             }
             getCount++;
-            return new Response(currentHtml);
+            return getHandler(url, options);
         };
     </script>
     <script src="../../assets/js/debugpanel.js"></script>
@@ -132,7 +133,30 @@
                     'Stale POST response must not overwrite another tab'
                 );
 
-                result.textContent = 'PASS: all 4 CUPS debug panel checks passed';
+                // Case 5: Stale in-flight GET started before cupsenable POST must not overwrite post-enable HTML.
+                document.getElementById('nav-cupslog').click();
+                await flush();
+                btn = document.querySelector('.cups-enable-btn');
+                assert(btn, 'CUPS enable button should be rendered for Case 5');
+                let resolveStaleGet;
+                getHandler = () =>
+                    new Promise((resolve) => {
+                        resolveStaleGet = resolve;
+                    });
+                postHandler = async () => new Response(cupsEnabledHtml);
+                const staleGetPromise = debugPanel.fetchContent(true);
+                btn.click();
+                await flush();
+                assert(!document.querySelector('.cups-enable-btn'), 'POST completion should show enabled view');
+                resolveStaleGet(new Response(cupsDisabledHtml));
+                await staleGetPromise;
+                await flush();
+                assert(
+                    !document.querySelector('.cups-enable-btn'),
+                    'Stale in-flight GET must not overwrite post-enable HTML'
+                );
+
+                result.textContent = 'PASS: all 5 CUPS debug panel checks passed';
             } catch (error) {
                 result.textContent = 'FAIL: ' + error.message;
                 throw error;

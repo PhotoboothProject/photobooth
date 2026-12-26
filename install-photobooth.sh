@@ -1224,18 +1224,55 @@ function setup_printer_groups() {
         return 2
     fi
 
-    # Add www-data to adm group for reading /var/log/cups/error_log
-    if gpasswd -a www-data adm >/dev/null 2>&1; then
-        info "Printer Group Setup" "Added www-data to adm group (CUPS log access)."
-    else
-        warn "Failed to add www-data to adm group."
+    # Install root-owned wrappers for CUPS queue enable and read-only error log access
+    local cups_enable_wrapper="/usr/local/sbin/photobooth-cupsenable"
+    local cups_enable_tmp
+    cups_enable_tmp="$(mktemp)"
+    cat >"$cups_enable_tmp" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+if [[ $# -ne 1 ]] || [[ ! "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
+    echo "Invalid printer name" >&2
+    exit 2
+fi
+exec /usr/sbin/cupsenable "$1"
+EOF
+    chown root:root "$cups_enable_tmp"
+    chmod 0755 "$cups_enable_tmp"
+    if ! mv "$cups_enable_tmp" "$cups_enable_wrapper"; then
+        rm -f "$cups_enable_tmp"
+        warn "Failed to install CUPS enable wrapper."
+        return 3
     fi
 
-    # Allow www-data to re-enable paused CUPS queues via sudo without password
-    local cups_sudoers_file="/etc/sudoers.d/022_www-data-cups"
+    local cups_log_wrapper="/usr/local/sbin/photobooth-cups-log"
+    local cups_log_tmp
+    cups_log_tmp="$(mktemp)"
+    cat >"$cups_log_tmp" <<'EOF'
+#!/bin/sh
+set -eu
+log_file="/var/log/cups/error_log"
+if [ ! -f "$log_file" ]; then
+    exit 0
+fi
+exec tail -c 65536 "$log_file"
+EOF
+    chown root:root "$cups_log_tmp"
+    chmod 0755 "$cups_log_tmp"
+    if ! mv "$cups_log_tmp" "$cups_log_wrapper"; then
+        rm -f "$cups_log_tmp"
+        warn "Failed to install CUPS log wrapper."
+        return 3
+    fi
+
+    # Allow www-data to invoke both fixed wrapper paths via sudo without password
+    local cups_sudoers_file="/etc/sudoers.d/photobooth-cups"
     local cups_sudoers_tmp
     cups_sudoers_tmp="$(mktemp)"
-    echo 'www-data ALL=(root) NOPASSWD: /usr/sbin/cupsenable ^[A-Za-z0-9_][A-Za-z0-9_.-]*$' >"$cups_sudoers_tmp"
+    cat >"$cups_sudoers_tmp" <<'EOF'
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-cupsenable
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-cups-log ""
+EOF
     chmod 0440 "$cups_sudoers_tmp"
     if command -v visudo >/dev/null 2>&1 && ! visudo -cf "$cups_sudoers_tmp" >/dev/null 2>&1; then
         rm -f "$cups_sudoers_tmp"
@@ -1276,20 +1313,8 @@ function remove_printer_groups() {
         info "www-data is not a member of lpadmin group. No action needed."
     fi
 
-    # Remove www-data from adm group
-    if groups www-data | grep -q "\badm\b"; then
-        if gpasswd -d www-data adm >/dev/null 2>&1; then
-            info "Printer Group Removal" "Removed www-data from adm group."
-        else
-            warn "Failed to remove www-data from adm group."
-        fi
-    else
-        info "Printer Group Removal" "www-data is not a member of adm group. No action needed."
-    fi
-
-    if [ -f /etc/sudoers.d/022_www-data-cups ]; then
-        rm -f /etc/sudoers.d/022_www-data-cups >/dev/null 2>&1 || warn "Failed to remove CUPS sudoers rule."
-    fi
+    rm -f /etc/sudoers.d/photobooth-cups /etc/sudoers.d/022_www-data-cups >/dev/null 2>&1 || warn "Failed to remove CUPS sudoers rule."
+    rm -f /usr/local/sbin/photobooth-cupsenable /usr/local/sbin/photobooth-cups-log >/dev/null 2>&1 || warn "Failed to remove CUPS wrappers."
 
     return 0
 }

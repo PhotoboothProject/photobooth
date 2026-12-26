@@ -165,6 +165,18 @@ final class PrintManagerServiceTest extends TestCase
         self::assertSame(['Canon_CP1500'], $parsed['disabled']);
     }
 
+    public function testParseCupsPrintersPreservesTrailingDotAndHyphen(): void
+    {
+        $lines = [
+            'printer label-1. is idle.  enabled since Mon Jan 01 10:00:00 2026',
+            'printer thermal-2- disabled since Mon Jan 01 10:05:00 2026',
+        ];
+
+        $parsed = PrintManagerService::parseCupsPrinters($lines);
+        self::assertSame(['label-1.', 'thermal-2-'], $parsed['all']);
+        self::assertSame(['thermal-2-'], $parsed['disabled']);
+    }
+
     public function testSelectCupsPrintersToEnableFollowsOptionA(): void
     {
         $all = ['DNP_DS620', 'Canon_CP1500', 'PDF'];

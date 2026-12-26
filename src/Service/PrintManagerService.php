@@ -284,10 +284,10 @@ class PrintManagerService
         $all = [];
         $disabled = [];
         foreach ($lines as $line) {
-            if (preg_match('/^printer\s+([A-Za-z0-9_][A-Za-z0-9_.-]*)\b/', $line, $m)) {
+            if (preg_match('/^printer\s+([A-Za-z0-9_][A-Za-z0-9_.-]*)(?=\s|$)/', $line, $m)) {
                 $name = $m[1];
                 $all[] = $name;
-                if (preg_match('/^printer\s+[A-Za-z0-9_][A-Za-z0-9_.-]*\s+disabled\b/', $line)) {
+                if (preg_match('/^printer\s+[A-Za-z0-9_][A-Za-z0-9_.-]*\s+disabled(?=\s|$)/', $line)) {
                     $disabled[] = $name;
                 }
             }
@@ -420,18 +420,77 @@ class PrintManagerService
     }
 
     /**
+     * @return array{readable: bool, content: string}
+     */
+    public static function readCupsErrorLog(string $logFile = '/var/log/cups/error_log', int $maxLines = 50, int $maxBytes = 65536): array
+    {
+        if (is_readable($logFile)) {
+            $handle = @fopen($logFile, 'rb');
+            if ($handle === false) {
+                return ['readable' => false, 'content' => ''];
+            }
+            try {
+                fseek($handle, 0, SEEK_END);
+                $size = ftell($handle);
+                if ($size === false || $size <= 0) {
+                    return ['readable' => true, 'content' => ''];
+                }
+                $offset = max(0, $size - $maxBytes);
+                $length = $size - $offset;
+                if ($length <= 0) {
+                    return ['readable' => true, 'content' => ''];
+                }
+                fseek($handle, $offset, SEEK_SET);
+                $data = fread($handle, $length);
+                if ($data === false || $data === '') {
+                    return ['readable' => true, 'content' => ''];
+                }
+                $lines = preg_split('/\r?\n/', rtrim($data, "\r\n")) ?: [];
+                if ($offset > 0 && count($lines) > 1) {
+                    array_shift($lines);
+                }
+                return ['readable' => true, 'content' => implode("\n", array_slice($lines, -$maxLines))];
+            } finally {
+                fclose($handle);
+            }
+        }
+
+        $wrapper = '/usr/local/sbin/photobooth-cups-log';
+        if (Environment::isLinux() && function_exists('exec') && is_executable($wrapper)) {
+            $output = [];
+            $code = 0;
+            exec('sudo -n ' . $wrapper . ' 2>/dev/null', $output, $code);
+            if ($code === 0) {
+                $data = implode("\n", $output);
+                if ($data === '') {
+                    return ['readable' => true, 'content' => ''];
+                }
+                $lines = preg_split('/\r?\n/', rtrim($data, "\r\n")) ?: [];
+                if (strlen($data) >= $maxBytes && count($lines) > 1) {
+                    array_shift($lines);
+                }
+                return ['readable' => true, 'content' => implode("\n", array_slice($lines, -$maxLines))];
+            }
+        }
+
+        return ['readable' => false, 'content' => ''];
+    }
+
+    /**
      * @return array{success: bool, error: string}
      */
     private static function runCupsEnable(string $printer): array
     {
         // OpenPrinting cupsenable rejects "--"; CUPS_PRINTER_PATTERN + escapeshellarg prevents option injection.
         $arg = escapeshellarg($printer);
+        $wrapper = '/usr/local/sbin/photobooth-cupsenable';
+        $bin = is_executable($wrapper) ? $wrapper : '/usr/sbin/cupsenable';
         $directOut = [];
         $code = 0;
-        exec('/usr/sbin/cupsenable ' . $arg . ' 2>&1', $directOut, $code);
+        exec($bin . ' ' . $arg . ' 2>&1', $directOut, $code);
         $sudoOut = [];
         if ($code !== 0) {
-            exec('sudo -n /usr/sbin/cupsenable ' . $arg . ' 2>&1', $sudoOut, $code);
+            exec('sudo -n ' . $bin . ' ' . $arg . ' 2>&1', $sudoOut, $code);
         }
 
         if ($code !== 0) {
