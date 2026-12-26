@@ -9,6 +9,7 @@ use Photobooth\Factory\CollageConfigFactory;
 use Photobooth\Utility\PathUtility;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Processor;
+use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class CollageTest extends TestCase
@@ -144,7 +145,39 @@ final class CollageTest extends TestCase
         } finally {
             Collage::reset();
             PathUtility::$rootPathCache = $previousRoot;
-            (new Filesystem())->remove($root);
+            $filesystem = new Filesystem();
+            $fontPath = $root . '/private/fonts/GreatVibes-Regular.ttf';
+            $normalizedFontPath = PathUtility::fixFilePath($fontPath);
+            $lockedAncestors = array_map(
+                static fn (string $path): string => PathUtility::fixFilePath($path),
+                [dirname($fontPath), dirname($fontPath, 2), $root]
+            );
+            if (is_dir($root)) {
+                $iterator = new \RecursiveIteratorIterator(
+                    new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+                    \RecursiveIteratorIterator::CHILD_FIRST
+                );
+                foreach ($iterator as $item) {
+                    $itemPath = $item->getPathname();
+                    $normalizedItemPath = PathUtility::fixFilePath($itemPath);
+                    try {
+                        $filesystem->remove($itemPath);
+                    } catch (IOException $exception) {
+                        $isLockedFont = $normalizedItemPath === $normalizedFontPath;
+                        $isLockedAncestor = in_array($normalizedItemPath, $lockedAncestors, true) && is_file($fontPath);
+                        if (PHP_OS_FAMILY !== 'Windows' || (!$isLockedFont && !$isLockedAncestor)) {
+                            throw $exception;
+                        }
+                    }
+                }
+                try {
+                    $filesystem->remove($root);
+                } catch (IOException $exception) {
+                    if (PHP_OS_FAMILY !== 'Windows' || !is_file($fontPath)) {
+                        throw $exception;
+                    }
+                }
+            }
         }
     }
 }

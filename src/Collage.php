@@ -42,7 +42,10 @@ class Collage
 
     private static function isLayoutsPath(string $path): bool
     {
-        $layoutsDir = PathUtility::getAbsolutePath('private/collage/layouts');
+        $layoutsDir = realpath(PathUtility::getAbsolutePath('private/collage/layouts'));
+        if ($layoutsDir === false) {
+            return false;
+        }
         $layoutsRoot = rtrim($layoutsDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
 
         return str_starts_with($path, $layoutsRoot);
