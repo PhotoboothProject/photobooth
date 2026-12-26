@@ -143,4 +143,60 @@ final class AiJobStoreUsageTest extends TestCase
         self::assertSame(0, $this->store->readUsage()['eventCount']);
         self::assertSame([], $this->store->readThemeUsage());
     }
+
+    public function testResetUsageCountersPreservesThemeStatsAndUnlinksWhenEmpty(): void
+    {
+        $this->store->resetUsageCounters();
+        self::assertDirectoryDoesNotExist($this->dir);
+
+        $this->store->reserveUsage(0);
+        $this->store->recordThemeUsage('western', 1700000000);
+        $this->store->resetUsageCounters();
+
+        self::assertSame(
+            ['day' => date('Y-m-d'), 'dayCount' => 0, 'eventCount' => 0],
+            $this->store->readUsage(),
+        );
+        self::assertSame(
+            ['western' => ['count' => 1, 'lastUsed' => 1700000000]],
+            $this->store->readThemeUsage(),
+        );
+
+        file_put_contents($this->dir . '/usage.json', json_encode([
+            'day' => date('Y-m-d'),
+            'dayCount' => 3,
+            'eventCount' => 5,
+        ], JSON_THROW_ON_ERROR));
+        $this->store->resetUsageCounters();
+        self::assertFileDoesNotExist($this->dir . '/usage.json');
+
+        file_put_contents($this->dir . '/usage.json', '{broken');
+        $this->store->resetUsageCounters();
+        self::assertFileDoesNotExist($this->dir . '/usage.json');
+    }
+
+    public function testResetThemeUsagePreservesBudgetCountersAndUnlinksWhenZero(): void
+    {
+        $this->store->resetThemeUsage();
+        self::assertDirectoryDoesNotExist($this->dir);
+
+        $this->store->reserveUsage(0);
+        $this->store->recordThemeUsage('western', 1700000000);
+        $this->store->resetThemeUsage();
+
+        self::assertSame(
+            ['day' => date('Y-m-d'), 'dayCount' => 1, 'eventCount' => 1],
+            $this->store->readUsage(),
+        );
+        self::assertSame([], $this->store->readThemeUsage());
+
+        file_put_contents($this->dir . '/usage.json', json_encode([
+            'day' => date('Y-m-d'),
+            'dayCount' => 0,
+            'eventCount' => 0,
+            'themes' => ['western' => ['count' => 2, 'lastUsed' => 1700000000]],
+        ], JSON_THROW_ON_ERROR));
+        $this->store->resetThemeUsage();
+        self::assertFileDoesNotExist($this->dir . '/usage.json');
+    }
 }

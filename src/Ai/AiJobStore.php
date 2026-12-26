@@ -260,6 +260,66 @@ final class AiJobStore
         }
     }
 
+    public function resetUsageCounters(): void
+    {
+        if (!is_dir($this->dir)) {
+            return;
+        }
+        $lock = $this->lock('usage');
+        try {
+            $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
+            if (!is_file($file)) {
+                return;
+            }
+            try {
+                $usage = $this->readUsageDocument();
+                if ($usage['themes'] === []) {
+                    @unlink($file);
+
+                    return;
+                }
+                $usage['day'] = date('Y-m-d');
+                $usage['dayCount'] = 0;
+                $usage['eventCount'] = 0;
+                $this->writeUsageDocument($usage, 'Unable to reset AI usage counters.');
+            } catch (JsonException | RuntimeException) {
+                @unlink($file);
+            }
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    public function resetThemeUsage(): void
+    {
+        if (!is_dir($this->dir)) {
+            return;
+        }
+        $lock = $this->lock('usage');
+        try {
+            $file = $this->dir . DIRECTORY_SEPARATOR . 'usage.json';
+            if (!is_file($file)) {
+                return;
+            }
+            try {
+                $usage = $this->readUsageDocument();
+                if ($usage['dayCount'] === 0 && $usage['eventCount'] === 0) {
+                    @unlink($file);
+
+                    return;
+                }
+                $usage['themes'] = [];
+                $this->writeUsageDocument($usage, 'Unable to reset AI theme usage.');
+            } catch (JsonException | RuntimeException) {
+                @unlink($file);
+            }
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
     /**
      * @return array{day: string, dayCount: int, eventCount: int, themes: array<string, array{count: int, lastUsed: int}>}
      */

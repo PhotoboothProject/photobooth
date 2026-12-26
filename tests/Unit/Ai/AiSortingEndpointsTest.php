@@ -276,7 +276,9 @@ final class AiSortingEndpointsTest extends TestCase
         self::assertSame(['event-auto', 'alpha', 'beta', 'hidden'], $setEnabledFirst['json']['orderedIds']);
         self::assertSame(['event-auto', 'alpha', 'beta'], array_column($this->httpRequest('GET', '/api/ai/themes.php')['json']['themes'], 'id'));
 
-        // api/admin.php reset[remove_ai_usage] clears usage.json and themeUsage
+        // api/admin.php reset[remove_ai_usage] resets day/event counters while preserving themeUsage
+        $usageStore = new AiJobStore($this->root . '/var/ai-jobs');
+        $usageStore->reserveUsage(0);
         $reset = $this->httpRequest(
             'POST',
             '/api/admin.php',
@@ -288,8 +290,24 @@ final class AiSortingEndpointsTest extends TestCase
             'application/x-www-form-urlencoded',
         );
         self::assertSame(200, $reset['status']);
+        self::assertSame(0, $usageStore->readUsage()['dayCount']);
+        self::assertSame(0, $usageStore->readUsage()['eventCount']);
+        self::assertNotSame([], $usageStore->readThemeUsage());
+
+        // api/admin.php reset[remove_ai_theme_usage] clears themeUsage and removes usage.json when counters are 0
+        $resetThemes = $this->httpRequest(
+            'POST',
+            '/api/admin.php',
+            http_build_query([
+                'csrf' => $this->csrf,
+                'type' => 'reset',
+                'reset' => ['remove_ai_theme_usage' => 'true'],
+            ]),
+            'application/x-www-form-urlencoded',
+        );
+        self::assertSame(200, $resetThemes['status']);
+        self::assertSame([], $usageStore->readThemeUsage());
         self::assertFileDoesNotExist($this->root . '/var/ai-jobs/usage.json');
-        self::assertSame([], (new AiJobStore($this->root . '/var/ai-jobs'))->readThemeUsage());
     }
 
     private function currentConfigRevision(): string
