@@ -25,6 +25,13 @@ include PathUtility::getAbsolutePath('template/components/main.head.php');
         standaloneReturnUrl = <?= json_encode($standaloneReturnUrl) ?>;
     </script>
 
+<?php
+$aiGalleryModalEnabled = !empty($config['gallery']['enabled']) && !empty($config['ai']['enabled']) && !empty($config['ai']['gallery_button']);
+if ($aiGalleryModalEnabled) {
+    include PathUtility::getAbsolutePath('template/components/ai.modal.php');
+}
+?>
+
     <?php include PathUtility::getAbsolutePath('template/components/main.footer.php'); ?>
 
     <script src="<?=$assetService->getUrl('resources/js/preview.js')?>"></script>
@@ -32,6 +39,9 @@ include PathUtility::getAbsolutePath('template/components/main.head.php');
     <script src="<?=$assetService->getUrl('resources/js/screensaver.js')?>"></script>
     <script src="<?=$assetService->getUrl('resources/js/core.js')?>"></script>
     <script src="<?=$assetService->getUrl('resources/js/gallery.js')?>"></script>
+<?php if ($aiGalleryModalEnabled): ?>
+    <script src="<?=$assetService->getUrl('resources/js/ai-themes.js')?>"></script>
+<?php endif; ?>
     <?php if ($config['gallery']['db_check_enabled']): ?>
     <script src="<?=$assetService->getUrl('resources/js/gallery-updatecheck.js')?>"></script>
     <?php endif; ?>

@@ -53,5 +53,6 @@ resources/revisions.json
 
 # Local agent and browser files
 /AGENTS.local.md
+/.agents/plans/
 /goals/
 /.playwright-mcp

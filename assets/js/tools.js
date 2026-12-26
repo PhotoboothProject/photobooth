@@ -315,6 +315,7 @@ const photoboothTools = (function () {
                 document.body.append(element);
                 api.overlay.element = element;
             }
+            api.overlay.element.classList.remove('overlay--interactive');
             api.overlay.element.innerHTML = message;
             api.overlay.element.dataset.type = type;
         },
@@ -323,6 +324,47 @@ const photoboothTools = (function () {
                 '<div><i class="' + config.icons.spinner + '"></i></div><div>' + message + '</div>',
                 'progress'
             );
+        },
+        showInteractiveWaiting: (message, cancelLabel, onCancel) => {
+            if (api.overlay.element === null) {
+                const element = document.createElement('div');
+                element.classList.add('overlay');
+                document.body.append(element);
+                api.overlay.element = element;
+            }
+            const el = api.overlay.element;
+            el.dataset.type = 'progress';
+            el.classList.add('overlay--interactive');
+
+            let messageEl = el.querySelector('[data-overlay-message]');
+            let cancelBtn = el.querySelector('[data-overlay-cancel]');
+            if (!messageEl || !cancelBtn) {
+                el.textContent = '';
+
+                const iconWrap = document.createElement('div');
+                const icon = document.createElement('i');
+                icon.className = config.icons?.spinner || 'fa fa-spinner fa-spin';
+                iconWrap.appendChild(icon);
+
+                messageEl = document.createElement('div');
+                messageEl.setAttribute('data-overlay-message', '');
+
+                cancelBtn = document.createElement('button');
+                cancelBtn.type = 'button';
+                cancelBtn.className = 'button rotaryfocus';
+                cancelBtn.setAttribute('data-overlay-cancel', '');
+                cancelBtn.addEventListener('click', () => {
+                    if (typeof el._onCancel === 'function') {
+                        el._onCancel();
+                    }
+                });
+
+                el.append(iconWrap, messageEl, cancelBtn);
+            }
+
+            messageEl.textContent = message;
+            cancelBtn.textContent = cancelLabel || api.getTranslation('cancel');
+            el._onCancel = onCancel;
         },
         showSuccess: (message) => {
             api.overlay.show(message, 'success');
