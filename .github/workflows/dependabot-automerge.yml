@@ -22,35 +22,33 @@ jobs:
     steps:
       - name: Read Dependabot metadata
         id: metadata
-        uses: dependabot/fetch-metadata@d7267f607e9d3fb96fc2fbe83e0af444713e90b7
+        if: github.actor == 'dependabot[bot]'
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Enable auto-merge for patch updates
-        if: steps.metadata.outputs.update-type == 'version-update:semver-patch'
+        if: >-
+          github.actor == 'dependabot[bot]' &&
+          steps.metadata.outputs.update-type == 'version-update:semver-patch' &&
+          steps.metadata.outputs.package-ecosystem != 'github-actions'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          ready=$(gh api graphql -f query='
-            query {
-              repository(owner: "PhotoboothProject", name: "photobooth") {
-                autoMergeAllowed
-                ref(qualifiedName: "refs/heads/dev") {
-                  branchProtectionRule {
-                    requiresStatusChecks
-                    requiresStrictStatusChecks
-                    requiredStatusCheckContexts
-                  }
-                }
-              }
-            }' --jq '.data.repository |
-              .autoMergeAllowed and (.ref.branchProtectionRule |
-                .requiresStatusChecks and .requiresStrictStatusChecks and
-                (.requiredStatusCheckContexts | length > 0))')
-          if [ "$ready" != true ]; then
-            echo '::notice::Auto-merge needs repository auto-merge and strict required CI checks on dev.'
-            exit 0
-          fi
-          gh pr merge --auto --merge --match-head-commit "$PR_HEAD" "$PR_URL"
+          gh pr merge --auto --squash --match-head-commit "$PR_HEAD" "$PR_URL"
+
+      - name: Disable auto-merge when PR no longer qualifies
+        if: >-
+          contains(fromJSON('["synchronize", "reopened", "ready_for_review"]'), github.event.action) &&
+          (
+            github.actor != 'dependabot[bot]' ||
+            steps.metadata.outputs.update-type != 'version-update:semver-patch' ||
+            steps.metadata.outputs.package-ecosystem == 'github-actions'
+          )
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          gh pr merge --disable-auto "$PR_URL" || true
