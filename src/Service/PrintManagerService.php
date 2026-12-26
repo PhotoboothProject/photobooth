@@ -9,6 +9,8 @@ use Photobooth\Utility\PathUtility;
 
 class PrintManagerService
 {
+    public const CUPS_PRINTER_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/';
+
     /**
      * Path to the print database file.
      */
@@ -266,6 +268,184 @@ class PrintManagerService
 
         // sprintf still processes the filename and copy placeholders afterwards.
         return str_replace('{printer}', str_replace('%', '%%', escapeshellarg($printer)), $command);
+    }
+
+    public static function isValidCupsPrinterName(string $printer): bool
+    {
+        return preg_match(self::CUPS_PRINTER_PATTERN, $printer) === 1;
+    }
+
+    /**
+     * @param array<int, string> $lines
+     * @return array{all: list<string>, disabled: list<string>}
+     */
+    public static function parseCupsPrinters(array $lines): array
+    {
+        $all = [];
+        $disabled = [];
+        foreach ($lines as $line) {
+            if (preg_match('/^printer\s+([A-Za-z0-9_][A-Za-z0-9_.-]*)\b/', $line, $m)) {
+                $name = $m[1];
+                $all[] = $name;
+                if (preg_match('/^printer\s+[A-Za-z0-9_][A-Za-z0-9_.-]*\s+disabled\b/', $line)) {
+                    $disabled[] = $name;
+                }
+            }
+        }
+
+        return [
+            'all' => array_values(array_unique($all)),
+            'disabled' => array_values(array_unique($disabled)),
+        ];
+    }
+
+    /**
+     * Option A: target the configured printer if valid and known, otherwise all disabled queues.
+     *
+     * @param list<string> $allPrinters
+     * @param list<string> $disabledPrinters
+     * @return list<string>
+     */
+    public static function selectCupsPrintersToEnable(array $allPrinters, array $disabledPrinters, string $configuredPrinter = ''): array
+    {
+        $configured = trim($configuredPrinter);
+        if ($configured !== '' && self::isValidCupsPrinterName($configured) && in_array($configured, $allPrinters, true)) {
+            return [$configured];
+        }
+
+        return array_values($disabledPrinters);
+    }
+
+    /**
+     * @return array{success: bool, status: int, error: string}
+     */
+    public static function enableCupsPrinter(string $printer): array
+    {
+        if (!Environment::isLinux() || !function_exists('exec')) {
+            return ['success' => false, 'status' => 400, 'error' => 'CUPS control is only available on Linux'];
+        }
+
+        if (!self::isValidCupsPrinterName($printer)) {
+            return ['success' => false, 'status' => 400, 'error' => 'Invalid printer name'];
+        }
+
+        $output = [];
+        $listCode = 0;
+        exec('LC_ALL=C /usr/bin/lpstat -p 2>/dev/null', $output, $listCode);
+        $allowed = $listCode === 0 ? self::parseCupsPrinters($output)['all'] : [];
+        if (!in_array($printer, $allowed, true)) {
+            return ['success' => false, 'status' => 400, 'error' => 'Unknown printer'];
+        }
+
+        $run = self::runCupsEnable($printer);
+        if (!$run['success']) {
+            return ['success' => false, 'status' => 500, 'error' => $run['error']];
+        }
+
+        return ['success' => true, 'status' => 200, 'error' => ''];
+    }
+
+    /**
+     * @return array{success: bool, status: int, printers: list<string>, failed: array<string, string>, error: string}
+     */
+    public static function enableCupsQueues(string $configuredPrinter = ''): array
+    {
+        if (!Environment::isLinux() || !function_exists('exec')) {
+            return [
+                'success' => false,
+                'status' => 400,
+                'printers' => [],
+                'failed' => [],
+                'error' => 'CUPS control is only available on Linux',
+            ];
+        }
+
+        $output = [];
+        $listCode = 0;
+        exec('LC_ALL=C /usr/bin/lpstat -p 2>/dev/null', $output, $listCode);
+        if ($listCode !== 0) {
+            return [
+                'success' => false,
+                'status' => 500,
+                'printers' => [],
+                'failed' => [],
+                'error' => 'Failed to query CUPS printers',
+            ];
+        }
+
+        $parsed = self::parseCupsPrinters($output);
+        $targets = self::selectCupsPrintersToEnable($parsed['all'], $parsed['disabled'], $configuredPrinter);
+        if ($targets === []) {
+            return [
+                'success' => true,
+                'status' => 200,
+                'printers' => [],
+                'failed' => [],
+                'error' => '',
+            ];
+        }
+
+        $enabled = [];
+        $failed = [];
+        foreach ($targets as $printer) {
+            $run = self::runCupsEnable($printer);
+            if ($run['success']) {
+                $enabled[] = $printer;
+            } else {
+                $failed[$printer] = $run['error'];
+            }
+        }
+
+        if ($failed !== []) {
+            $messages = [];
+            foreach ($failed as $printer => $error) {
+                $messages[] = $printer . ': ' . $error;
+            }
+            return [
+                'success' => false,
+                'status' => 500,
+                'printers' => $enabled,
+                'failed' => $failed,
+                'error' => implode(' | ', $messages),
+            ];
+        }
+
+        return [
+            'success' => true,
+            'status' => 200,
+            'printers' => $enabled,
+            'failed' => [],
+            'error' => '',
+        ];
+    }
+
+    /**
+     * @return array{success: bool, error: string}
+     */
+    private static function runCupsEnable(string $printer): array
+    {
+        // OpenPrinting cupsenable rejects "--"; CUPS_PRINTER_PATTERN + escapeshellarg prevents option injection.
+        $arg = escapeshellarg($printer);
+        $directOut = [];
+        $code = 0;
+        exec('/usr/sbin/cupsenable ' . $arg . ' 2>&1', $directOut, $code);
+        $sudoOut = [];
+        if ($code !== 0) {
+            exec('sudo -n /usr/sbin/cupsenable ' . $arg . ' 2>&1', $sudoOut, $code);
+        }
+
+        if ($code !== 0) {
+            $errors = array_filter([
+                implode("\n", $directOut),
+                implode("\n", $sudoOut),
+            ]);
+            return [
+                'success' => false,
+                'error' => $errors !== [] ? implode(' | ', $errors) : 'cupsenable failed',
+            ];
+        }
+
+        return ['success' => true, 'error' => ''];
     }
 
     public static function getInstance(): self

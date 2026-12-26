@@ -341,14 +341,7 @@ function getCupsStatusHtml(): string
         exec('LC_ALL=C /usr/bin/lpstat -p -d 2>&1', $output, $code);
     }
     $rawStatus = implode("\n", $output);
-    $disabled = [];
-    if ($code === 0) {
-        foreach ($output as $line) {
-            if (preg_match('/^printer\s+([A-Za-z0-9_][A-Za-z0-9_.-]*)\s+disabled\b/', $line, $m)) {
-                $disabled[] = $m[1];
-            }
-        }
-    }
+    $disabled = $code === 0 ? PrintManagerService::parseCupsPrinters($output)['disabled'] : [];
 
     $html = '<h2 class="center">CUPS</h2>' . "\r\n";
     if (!empty($disabled)) {
@@ -379,48 +372,10 @@ function getCupsStatusHtml(): string
 
 function enableCupsPrinter(string $printer): string|false
 {
-    if (!Environment::isLinux() || !function_exists('exec')) {
-        http_response_code(400);
-        return json_encode(['error' => 'CUPS control is only available on Linux']);
-    }
-
-    if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/', $printer)) {
-        http_response_code(400);
-        return json_encode(['error' => 'Invalid printer name']);
-    }
-
-    $output = [];
-    $listCode = 0;
-    exec('LC_ALL=C /usr/bin/lpstat -p 2>/dev/null', $output, $listCode);
-    $allowed = [];
-    if ($listCode === 0) {
-        foreach ($output as $line) {
-            if (preg_match('/^printer\s+([A-Za-z0-9_][A-Za-z0-9_.-]*)\b/', $line, $m)) {
-                $allowed[] = $m[1];
-            }
-        }
-    }
-    if (!in_array($printer, $allowed, true)) {
-        http_response_code(400);
-        return json_encode(['error' => 'Unknown printer']);
-    }
-
-    $arg = escapeshellarg($printer);
-    $directOut = [];
-    $code = 0;
-    exec('/usr/sbin/cupsenable ' . $arg . ' 2>&1', $directOut, $code);
-    $sudoOut = [];
-    if ($code !== 0) {
-        exec('sudo -n /usr/sbin/cupsenable ' . $arg . ' 2>&1', $sudoOut, $code);
-    }
-
-    if ($code !== 0) {
-        $errors = array_filter([
-            implode("\n", $directOut),
-            implode("\n", $sudoOut),
-        ]);
-        http_response_code(500);
-        return json_encode(['error' => !empty($errors) ? implode(' | ', $errors) : 'cupsenable failed']);
+    $result = PrintManagerService::enableCupsPrinter($printer);
+    if (!$result['success']) {
+        http_response_code($result['status']);
+        return json_encode(['error' => $result['error']]);
     }
 
     return getCupsStatusHtml();

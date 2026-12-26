@@ -1,5 +1,6 @@
 <?php
 
+use Photobooth\Environment;
 use Photobooth\Service\LanguageService;
 use Photobooth\Utility\LoginMenuUtility;
 use Photobooth\Utility\PathUtility;
@@ -47,6 +48,11 @@ if (!$config['protect']['manual'] || (!$config['protect']['localhost_manual'] &&
     echo getMenuBtn(PathUtility::getPublicPath('faq'), 'show_faq', $config['icons']['faq']);
     echo getMenuBtn(PathUtility::getPublicPath('manual'), 'show_manual', $config['icons']['manual']);
     echo getMenuBtn('https://t.me/PhotoboothGroup', 'telegram', $config['icons']['telegram']);
+}
+
+// cups reset
+if ($menuSessionActive && Environment::isLinux() && function_exists('exec')) {
+    echo getMenuBtn('cups-reset-btn', 'cups_reset_button');
 }
 
 // reboot

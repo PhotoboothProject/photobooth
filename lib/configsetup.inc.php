@@ -5,6 +5,7 @@ use Photobooth\Enum\ImageFilterEnum;
 use Photobooth\Enum\MailSecurityTypeEnum;
 use Photobooth\Enum\RemoteStorageTypeEnum;
 use Photobooth\Enum\TimezoneEnum;
+use Photobooth\Environment;
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\LanguageService;
@@ -2144,6 +2145,15 @@ return [
             'value' => $config['print']['printer'],
             'options' => ['' => $languageService->translate('print_printer_custom')] + $printers,
         ],
+        ...(Environment::isLinux() && function_exists('exec') ? [
+            'cups_reset' => [
+                'view' => 'basic',
+                'type' => 'button',
+                'placeholder' => 'cups_reset_button',
+                'name' => 'CUPSRESET',
+                'value' => 'cups-reset-btn',
+            ],
+        ] : []),
         'button_show_cups' => [
             'view' => 'advanced',
             'type' => 'checkbox',
