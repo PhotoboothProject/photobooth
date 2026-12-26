@@ -322,6 +322,7 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 </ul>
 <p><strong>Bug fixes</strong></p>
 <ul>
+<li>Windows: normalize path separators and use case-insensitive root matching in <code>PathUtility</code>, and resolve symlinked <code>private/collage/layouts</code> directories with <code>realpath()</code> (@reloxx13).</li>
 <li>Validate each file separately when an admin upload batch contains duplicate filenames.</li>
 <li>Collage shot previews now follow the live preview rotation.</li>
 <li>Show an error if the result image fails to load after processing a photo or collage.</li>
