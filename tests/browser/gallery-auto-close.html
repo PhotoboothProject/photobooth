@@ -269,7 +269,63 @@
                 fireTimer(findTimersByMs(10000)[0][0]);
                 assert(!galleryEl.classList.contains('gallery--open'), 'Must close after mail send finishes');
 
-                result.textContent = 'PASS: all 8 gallery auto-close checks passed';
+                // Case 9: Overlapping mail requests keep busy guard active and isolate modal B DOM.
+                timers.clear();
+                const resolvers = [];
+                window.fetch = () =>
+                    new Promise((resolve) => {
+                        resolvers.push(resolve);
+                    });
+                photoBooth.openGallery();
+
+                photoBooth.showMailForm('a.jpg');
+                const recipientA = document.querySelector('#send-mail-recipient');
+                recipientA.value = 'a@example.com';
+                document
+                    .querySelector('#send-mail-form')
+                    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                photoboothTools.modal.close();
+
+                photoBooth.showMailForm('b.jpg');
+                const recipientB = document.querySelector('#send-mail-recipient');
+                const submitB = document.querySelector('#send-mail-submit');
+                recipientB.value = 'b@example.com';
+                document
+                    .querySelector('#send-mail-form')
+                    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                const messageB = document.querySelector('#send-mail-message');
+
+                assert(resolvers.length === 2, 'Expected two overlapping mail fetch calls');
+                assert(submitB.disabled === true, 'Modal B submit button must be disabled while B is in flight');
+
+                // Resolve request A before B finishes.
+                resolvers[0]({ json: async () => ({ success: true, saved: false }) });
+                await new Promise((r) => origSetTimeout(r, 0));
+
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(
+                    galleryEl.classList.contains('gallery--open'),
+                    'Must stay open while request B is still in flight after A resolves'
+                );
+                assert(
+                    recipientB.value === 'b@example.com',
+                    'Request A response must not clear modal B recipient input'
+                );
+                assert(messageB.textContent === '', 'Request A response must not overwrite modal B message');
+                assert(submitB.disabled === true, 'Request A response must not re-enable modal B submit button');
+
+                // Now resolve request B.
+                resolvers[1]({ json: async () => ({ success: true, saved: true }) });
+                await new Promise((r) => origSetTimeout(r, 0));
+
+                assert(recipientB.value === '', 'Request B response must clear modal B recipient input');
+                assert(messageB.classList.contains('text-success'), 'Request B response must update modal B message');
+                assert(submitB.disabled === false, 'Request B response must re-enable modal B submit button');
+
+                fireTimer(findTimersByMs(10000)[0][0]);
+                assert(!galleryEl.classList.contains('gallery--open'), 'Must close after request B finishes');
+
+                result.textContent = 'PASS: all 9 gallery auto-close checks passed';
             } catch (error) {
                 result.textContent = 'FAIL: ' + error.message;
                 throw error;

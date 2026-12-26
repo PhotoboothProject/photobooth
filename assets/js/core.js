@@ -120,7 +120,7 @@ const photoBooth = (function () {
     };
 
     let galleryCloseTimeout;
-    let mailSending = false;
+    let pendingMailRequests = 0;
     const galleryAutoCloseEvents = ['click', 'touchstart', 'pointerdown', 'keydown', 'input', 'wheel', 'scroll'];
     const maxGalleryAutoCloseSeconds = 2147483;
 
@@ -132,7 +132,7 @@ const photoBooth = (function () {
     const isGalleryBusy = function () {
         return (
             Boolean(photoboothTools.isPrinting) ||
-            mailSending ||
+            pendingMailRequests > 0 ||
             Boolean(typeof globalGalleryHandle !== 'undefined' && globalGalleryHandle?.isSlideshowRunning?.()) ||
             photoboothTools.overlay?.element?.dataset?.type === 'progress'
         );
@@ -1234,7 +1234,7 @@ const photoBooth = (function () {
         form.classList.add('form');
         form.addEventListener('submit', (event) => {
             event.preventDefault();
-            const existingMessage = document.querySelector('#send-mail-message');
+            const existingMessage = form.querySelector('#send-mail-message');
             if (existingMessage) {
                 existingMessage.remove();
             }
@@ -1242,52 +1242,47 @@ const photoBooth = (function () {
             message.id = 'send-mail-message';
             message.classList.add('form-message');
             form.appendChild(message);
-            const submitButton = document.querySelector('#send-mail-submit');
-            if (submitButton) {
+            if (submitButton && submitButton.isConnected) {
                 submitButton.disabled = true;
             }
             const fd = new FormData(form);
             if (typeof csrf !== 'undefined') {
                 fd.append(csrf.key, csrf.token);
             }
-            mailSending = true;
+            pendingMailRequests++;
             fetch(environment.publicFolders.api + '/sendPic.php', {
                 method: 'post',
                 body: fd
             })
                 .then((response) => response.json())
                 .then((data) => {
-                    const currentRecipient = document.querySelector('#send-mail-recipient');
-                    const currentMessage = document.querySelector('#send-mail-message');
                     if (data.success) {
-                        if (currentRecipient) {
-                            currentRecipient.value = '';
+                        if (recipientInput && recipientInput.isConnected) {
+                            recipientInput.value = '';
                         }
-                        if (currentMessage) {
-                            currentMessage.classList.add('text-success');
+                        if (message && message.isConnected) {
+                            message.classList.add('text-success');
                             if (data.saved) {
-                                currentMessage.textContent = photoboothTools.getTranslation('mailSaved');
+                                message.textContent = photoboothTools.getTranslation('mailSaved');
                             } else {
-                                currentMessage.textContent = photoboothTools.getTranslation('mailSent');
+                                message.textContent = photoboothTools.getTranslation('mailSent');
                             }
                         }
-                    } else if (currentMessage) {
-                        currentMessage.classList.add('text-danger');
-                        currentMessage.textContent = data.error;
+                    } else if (message && message.isConnected) {
+                        message.classList.add('text-danger');
+                        message.textContent = data.error;
                     }
                 })
                 .catch(() => {
-                    const currentMessage = document.querySelector('#send-mail-message');
-                    if (currentMessage) {
-                        currentMessage.classList.add('text-danger');
-                        currentMessage.textContent = photoboothTools.getTranslation('mailError');
+                    if (message && message.isConnected) {
+                        message.classList.add('text-danger');
+                        message.textContent = photoboothTools.getTranslation('mailError');
                     }
                 })
                 .finally(() => {
-                    mailSending = false;
-                    const currentSubmitButton = document.querySelector('#send-mail-submit');
-                    if (currentSubmitButton) {
-                        currentSubmitButton.disabled = false;
+                    pendingMailRequests = Math.max(0, pendingMailRequests - 1);
+                    if (submitButton && submitButton.isConnected) {
+                        submitButton.disabled = false;
                     }
                 });
         });
