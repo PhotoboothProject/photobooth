@@ -127,9 +127,13 @@ class PathUtility
         }
 
         if (self::isAbsolutePath($path)) {
-            $rootPath = self::getRootPath();
-            if (str_starts_with($path, $rootPath)) {
-                $path = str_replace($rootPath, '', $path);
+            $normalizedPath = self::fixFilePath($path);
+            $normalizedRoot = self::fixFilePath(self::getRootPath());
+            $matchesRoot = Environment::isWindows()
+                ? strncasecmp($normalizedPath, $normalizedRoot, strlen($normalizedRoot)) === 0
+                : str_starts_with($normalizedPath, $normalizedRoot);
+            if ($matchesRoot) {
+                $path = substr($normalizedPath, strlen($normalizedRoot));
             }
         }
 
@@ -187,9 +191,12 @@ class PathUtility
         }
 
         $normalized = self::fixFilePath($path);
-        $root = self::getRootPath();
+        $root = self::fixFilePath(self::getRootPath());
+        $matchesRoot = Environment::isWindows()
+            ? strncasecmp($normalized, $root, strlen($root)) === 0
+            : str_starts_with($normalized, $root);
 
-        if (self::isAbsolutePath($normalized) && str_starts_with($normalized, $root)) {
+        if (self::isAbsolutePath($normalized) && $matchesRoot) {
             return self::fixFilePath(substr($normalized, strlen($root)));
         }
 

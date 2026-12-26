@@ -59,6 +59,7 @@ if ($action === 'reset') {
         'remove_media' => (bool) ($data['reset']['remove_media'] ?? false),
         'remove_print_db' => (bool) ($data['reset']['remove_print_db'] ?? false),
         'remove_ai_usage' => (bool) ($data['reset']['remove_ai_usage'] ?? false),
+        'remove_ai_theme_usage' => (bool) ($data['reset']['remove_ai_theme_usage'] ?? false),
         'remove_mail_db' => (bool) ($data['reset']['remove_mail_db'] ?? false),
         'remove_config' => (bool) ($data['reset']['remove_config'] ?? false),
     ];
@@ -142,26 +143,16 @@ if ($action === 'reset') {
         }
     }
 
-    // Reset AI usage counters
+    // Reset AI usage counters (preserves per-theme sort statistics)
     if ($resetOptions['remove_ai_usage']) {
         $logger->info('Reset AI usage counters.');
-        $aiJobsDir = FolderEnum::VAR->absolute() . DIRECTORY_SEPARATOR . 'ai-jobs';
-        $aiLockFile = $aiJobsDir . DIRECTORY_SEPARATOR . 'usage.lock';
-        $aiUsageFile = $aiJobsDir . DIRECTORY_SEPARATOR . 'usage.json';
-        if (is_dir($aiJobsDir)) {
-            $lock = fopen($aiLockFile, 'c+');
-            if ($lock !== false) {
-                try {
-                    if (flock($lock, LOCK_EX) && is_file($aiUsageFile)) {
-                        unlink($aiUsageFile);
-                        $logger->debug($aiUsageFile . ' deleted.');
-                    }
-                } finally {
-                    flock($lock, LOCK_UN);
-                    fclose($lock);
-                }
-            }
-        }
+        \Photobooth\Ai\AiRuntime::store()->resetUsageCounters();
+    }
+
+    // Reset AI theme usage statistics
+    if ($resetOptions['remove_ai_theme_usage']) {
+        $logger->info('Reset AI theme usage statistics.');
+        \Photobooth\Ai\AiRuntime::store()->resetThemeUsage();
     }
 
     // Remove mail database

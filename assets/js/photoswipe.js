@@ -125,7 +125,9 @@ function initPhotoSwipeFromDOM(gallerySelector) {
             }
             if (typeof rotaryController !== 'undefined') {
                 setTimeout(() => {
-                    rotaryController.focusSet('#gallery');
+                    if ($('#gallery').hasClass('gallery--open')) {
+                        rotaryController.focusSet('#gallery');
+                    }
                 }, 300);
             }
         });
@@ -385,6 +387,8 @@ function initPhotoSwipeFromDOM(gallerySelector) {
             ssRunning = running;
             gotoNextSlide();
         }
+
+        gallery.isSlideshowRunning = () => ssRunning;
 
         return gallery;
     };
