@@ -988,7 +988,7 @@
   "remotestoragequeue:gallery_disabled": "La configurazione della galleria remota è disabilitata",
   "remotestoragequeue:paused": "Lo storage remoto è in pausa. Gli elementi rimanenti sono ancora in coda.",
   "remotestoragequeue:restart_failed": "Impossibile riavviare lo storage remoto.",
-  "remotestoragequeue:retry": "Riprova lo storage remoto",
+  "remotestoragequeue:retry": "Riprova tutto",
   "remotestoragequeue:retry_manual_wait": "Connessione non riuscita. L'FTP resta attivo e le operazioni in coda attendono un tentativo manuale.",
   "remotestoragequeue:retry_ready": "Lo storage remoto è pronto per un nuovo tentativo.",
   "remotestoragequeue:retry_scheduled": "Prossimo tentativo automatico dalle %time% (ora del server).",

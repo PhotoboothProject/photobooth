@@ -87,13 +87,17 @@ class RemoteStorageService
         // (e.g. for a custom template set via template_location): the file
         // must return an array which is merged over the defaults above.
         $overrideLocation = PathUtility::getAbsolutePath((string) $this->config['template_config_location']);
-        if (is_file($overrideLocation)) {
-            $overrides = include $overrideLocation;
+        $realRoot = realpath(PathUtility::getRootPath());
+        $realOverride = realpath($overrideLocation);
+        if ($realRoot !== false && $realOverride !== false && str_starts_with($realOverride, rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) && is_file($realOverride)) {
+            $overrides = include $realOverride;
             if (is_array($overrides)) {
                 $parameters = array_replace_recursive($parameters, $overrides);
             } else {
-                $this->logger->warning('Template config override did not return an array, ignoring.', [$overrideLocation]);
+                $this->logger->warning('Template config override did not return an array, ignoring.', [$realOverride]);
             }
+        } elseif ($overrideLocation !== '' && is_file($overrideLocation)) {
+            $this->logger->warning('Template config override is outside the Photobooth root directory, ignoring.', [$overrideLocation]);
         }
 
         $this->write($this->getStorageFolder() . '/config.inc.php', "<?php\n\nreturn " . ArrayUtility::export($parameters) . ";\n");
@@ -210,9 +214,7 @@ class RemoteStorageService
     public function delete(string $location): void
     {
         $this->logger->debug('Deleting...', [$location]);
-        if ($this->fileExists($location)) {
-            $this->filesystem->delete($location);
-        }
+        $this->filesystem->delete($location);
     }
 
     public function testConnection(): bool

@@ -42,8 +42,10 @@ $templateConfig = [
 
 // apply the same developer overrides used by RemoteStorageService::createWebpage()
 $templateConfigOverride = PathUtility::getAbsolutePath($config['ftp']['template_config_location']);
-if (is_file($templateConfigOverride)) {
-    $overrides = include $templateConfigOverride;
+$realRoot = realpath(PathUtility::getRootPath());
+$realOverride = realpath($templateConfigOverride);
+if ($realRoot !== false && $realOverride !== false && str_starts_with($realOverride, rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) && is_file($realOverride)) {
+    $overrides = include $realOverride;
     if (is_array($overrides)) {
         $templateConfig = array_replace_recursive($templateConfig, $overrides);
     }
