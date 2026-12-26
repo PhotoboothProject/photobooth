@@ -847,6 +847,80 @@ $(function () {
         return false;
     });
 
+    let cupsToastTimer = null;
+    function showCupsToast(message, isError = false) {
+        const $toast = $('.adminToast');
+        if ($toast.length === 0) {
+            return;
+        }
+        $toast.removeClass('isSuccess isError isWarning').addClass('isActive ' + (isError ? 'isError' : 'isSuccess'));
+        $toast
+            .find('.adminToast-icon')
+            .removeClass('fa-check fa-times fa-triangle-exclamation')
+            .addClass(isError ? 'fa-times' : 'fa-check');
+        $toast.find('.headline').text(message);
+        if (cupsToastTimer) {
+            window.clearTimeout(cupsToastTimer);
+        }
+        cupsToastTimer = window.setTimeout(function () {
+            $toast.removeClass('isActive');
+            cupsToastTimer = null;
+        }, 3000);
+    }
+
+    $('#cups-reset-btn').on('click', function (ev) {
+        ev.preventDefault();
+        const elem = $(this);
+        if (elem.data('busy')) {
+            return false;
+        }
+        elem.data('busy', true).attr('aria-disabled', 'true');
+
+        const $loader = $('.pageLoader');
+        $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('busy'));
+
+        const url = environment.publicFolders.api + '/shellCommand.php';
+
+        photoboothTools
+            .ajaxWithCsrf({
+                method: 'POST',
+                url,
+                dataType: 'json',
+                data: { mode: 'cupsenable' }
+            })
+            .done((data) => {
+                if (data && data.success === true) {
+                    if (Array.isArray(data.printers) && data.printers.length > 0) {
+                        showCupsToast(
+                            photoboothTools.getTranslation('cups_reset_success') + ': ' + data.printers.join(', '),
+                            false
+                        );
+                    } else {
+                        showCupsToast(photoboothTools.getTranslation('cups_reset_none_disabled'), false);
+                    }
+                } else {
+                    const msg = (data && data.error) || photoboothTools.getTranslation('cups_reset_error');
+                    showCupsToast(msg, true);
+                }
+            })
+            .fail((jqXHR) => {
+                if (photoboothTools.isCsrfErrorResponse(jqXHR)) {
+                    photoboothTools.handleCsrfMismatch(url);
+                    return;
+                }
+                const msg =
+                    (jqXHR.responseJSON && jqXHR.responseJSON.error) ||
+                    photoboothTools.getTranslation('cups_reset_error');
+                showCupsToast(msg, true);
+            })
+            .always(() => {
+                $loader.removeClass('isActive');
+                elem.data('busy', false).removeAttr('aria-disabled');
+            });
+
+        return false;
+    });
+
     $('#reboot-btn').on('click', function (ev) {
         ev.preventDefault();
         shellCommand('reboot');

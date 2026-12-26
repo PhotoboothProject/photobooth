@@ -39,6 +39,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Added edge and alignment guides to the photo and collage test pages (@reloxx13).
 - Edit photo and collage captions in the test pages with a live preview, drag controls, sliders, and centering presets. The photo test also lets you preview and adjust frame extension, and saved captions keep their placement when image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use its caption settings (@reloxx13).
 - Discard unsaved changes in the admin configuration and the photo and collage tests. A loading indicator is shown when opening the admin configuration, importing or loading a theme, and reloading saved settings in the photo and collage tests.
+- Debug panel: add a Linux-only CUPS log tab showing printer queue status, recent error log lines, and a button to re-enable paused queues. Also add a Linux-only 1-click printer queue reset button in **Admin → Print** and the admin menu (`login/menu.php`) that re-enables the configured printer or falls back to all paused queues (@reloxx13).
 
 **Bug fixes**
 

@@ -5,6 +5,7 @@
 require_once __DIR__ . '/../admin/admin_boot.php';
 
 use Photobooth\Service\PrintManagerService;
+use Photobooth\Environment;
 use Photobooth\Utility\PathUtility;
 
 header('Content-Type: application/json');
@@ -26,6 +27,16 @@ function handleDebugPanel(string $content, array $config): string|false
             return json_encode(maskedConfig($config), JSON_PRETTY_PRINT);
         case 'nav-serverprocesses':
             return getServerProcessesHtml();
+        case 'nav-cupslog':
+            if (!Environment::isLinux()) {
+                http_response_code(400);
+                return json_encode(['error' => 'CUPS status is only available on Linux']);
+            }
+            if (!function_exists('exec')) {
+                http_response_code(400);
+                return json_encode(['error' => 'CUPS status requires PHP exec() to be enabled']);
+            }
+            return getCupsStatusHtml();
         case 'nav-bootconfig':
             return readFileContents('/boot/config.txt');
         case 'nav-installlog':
@@ -294,6 +305,60 @@ function maskedConfig(array $config): array
     return $maskRecursive($config);
 }
 
-if (!empty($_GET['content'])) {
+function getCupsStatusHtml(): string
+{
+    $output = [];
+    $code = 0;
+    if (function_exists('exec')) {
+        exec('LC_ALL=C /usr/bin/lpstat -p -d 2>&1', $output, $code);
+    }
+    $rawStatus = implode("\n", $output);
+    $disabled = $code === 0 ? PrintManagerService::parseCupsPrinters($output)['disabled'] : [];
+
+    $html = '<h2 class="center">CUPS</h2>' . "\r\n";
+    if (!empty($disabled)) {
+        $html .= '<div class="cups-actions" style="margin: 0.5rem 0;">';
+        foreach ($disabled as $printer) {
+            $safe = htmlspecialchars($printer, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $html .= '<button type="button" class="cups-enable-btn" data-printer="' . $safe . '" style="margin-right: 0.5rem; padding: 0.35rem 0.75rem; background: #2563eb; color: #fff; border-radius: 0.375rem; cursor: pointer;">Reset / Enable ' . $safe . '</button>';
+        }
+        $html .= '</div>' . "\r\n";
+    }
+    $html .= '<div class="cups-feedback" style="color: #dc2626; margin: 0.25rem 0;"></div>' . "\r\n";
+    $html .= '<h3>Status (lpstat -p -d)</h3>' . "\r\n";
+    $html .= htmlspecialchars($rawStatus !== '' ? $rawStatus : 'No output from lpstat.', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\r\n\r\n";
+
+    $logFile = '/var/log/cups/error_log';
+    $html .= '<h3>Error Log (' . htmlspecialchars($logFile, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ')</h3>' . "\r\n";
+    if (!file_exists($logFile)) {
+        $html .= 'Log file does not exist.';
+    } else {
+        $logResult = PrintManagerService::readCupsErrorLog($logFile, 50, 65536);
+        if (!$logResult['readable']) {
+            $html .= 'Not readable by web server user (install /usr/local/sbin/photobooth-cups-log via install-photobooth.sh).';
+        } else {
+            $tail = $logResult['content'];
+            $html .= htmlspecialchars($tail !== '' ? $tail : 'Log is empty.', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+    }
+
+    return $html;
+}
+
+function enableCupsPrinter(string $printer): string|false
+{
+    $result = PrintManagerService::enableCupsPrinter($printer);
+    if (!$result['success']) {
+        http_response_code($result['status']);
+        return json_encode(['error' => $result['error']]);
+    }
+
+    return getCupsStatusHtml();
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'cupsenable') {
+    checkCsrfOrFail($_POST);
+    echo enableCupsPrinter((string) ($_POST['printer'] ?? ''));
+} elseif (!empty($_GET['content'])) {
     echo handleDebugPanel($_GET['content'], $config);
 }

@@ -6,11 +6,14 @@ class DebugPanel {
         this.autorefresh = false;
         this.autorefreshIntervalId = null;
         this.currentNavigationId = null;
+        this.requestSeq = 0;
 
         this.buttons = document.querySelectorAll('.debugNavItem');
         this.buttons.forEach((button) => {
             button.addEventListener('click', async (event) => {
                 this.currentNavigationId = event.currentTarget.id;
+                this.requestSeq++;
+                this.cupsFeedback = '';
                 this.updateMenu();
                 await this.fetchContent();
             });
@@ -36,6 +39,65 @@ class DebugPanel {
 
         this.adminContent = document.querySelector('.adminContent');
         this.debugContent = document.querySelector('.debugcontent');
+        this.cupsEnabling = false;
+        this.cupsFeedback = '';
+        this.debugContent.addEventListener('click', async (event) => {
+            const btn = event.target.closest('.cups-enable-btn');
+            if (!btn || this.cupsEnabling) {
+                return;
+            }
+            const navigationId = this.currentNavigationId;
+            const requestSeq = ++this.requestSeq;
+            this.cupsEnabling = true;
+            this.cupsFeedback = '';
+            btn.disabled = true;
+            const body = new URLSearchParams();
+            body.set('action', 'cupsenable');
+            body.set('printer', btn.dataset.printer || '');
+            body.set(csrf.key, csrf.token);
+            try {
+                const response = await fetch(environment.publicFolders.api + '/serverInfo.php', {
+                    method: 'POST',
+                    body
+                });
+                const html = await response.text();
+                if (navigationId !== this.currentNavigationId || requestSeq !== this.requestSeq) {
+                    return;
+                }
+                if (!response.ok) {
+                    let message = html || 'cupsenable failed';
+                    try {
+                        const parsed = JSON.parse(html);
+                        if (parsed && typeof parsed.error === 'string' && parsed.error !== '') {
+                            message = parsed.error;
+                        }
+                    } catch {
+                        // Use raw response text when not JSON.
+                    }
+                    throw new Error(message);
+                }
+                const { scrollLeft, scrollTop } = this.adminContent;
+                this.debugContent.innerHTML = '<pre class="break-all whitespace-pre-wrap">' + html + '</pre>';
+                this.adminContent.scrollTo(scrollLeft, scrollTop);
+            } catch (error) {
+                if (navigationId !== this.currentNavigationId || requestSeq !== this.requestSeq) {
+                    return;
+                }
+                if (btn.isConnected) {
+                    btn.disabled = false;
+                }
+                const message = error instanceof Error ? error.message : String(error);
+                this.cupsFeedback = 'Failed: ' + message;
+                const feedback = this.debugContent.querySelector('.cups-feedback');
+                if (feedback) {
+                    feedback.textContent = this.cupsFeedback;
+                } else {
+                    this.debugContent.textContent = this.cupsFeedback;
+                }
+            } finally {
+                this.cupsEnabling = false;
+            }
+        });
 
         if (this.buttons.length) {
             this.buttons[0].click();
@@ -53,13 +115,14 @@ class DebugPanel {
     }
 
     async refreshContent() {
-        if (this.autorefresh) {
+        if (this.autorefresh && !(this.cupsEnabling && this.currentNavigationId === 'nav-cupslog')) {
             await this.fetchContent(true);
         }
     }
 
     async fetchContent(refreshing = false) {
         const navigationId = this.currentNavigationId;
+        const requestSeq = ++this.requestSeq;
         return fetch(
             environment.publicFolders.api +
                 '/serverInfo.php?content=' +
@@ -76,7 +139,7 @@ class DebugPanel {
                 return response.text();
             })
             .then((html) => {
-                if (navigationId !== this.currentNavigationId) {
+                if (navigationId !== this.currentNavigationId || requestSeq !== this.requestSeq) {
                     return;
                 }
                 const keepOpenProcesses = refreshing && navigationId === 'nav-serverprocesses';
@@ -88,6 +151,12 @@ class DebugPanel {
                 }
                 const { scrollLeft, scrollTop } = this.adminContent;
                 this.debugContent.innerHTML = '<pre class="break-all whitespace-pre-wrap">' + html + '</pre>';
+                if (navigationId === 'nav-cupslog' && this.cupsFeedback) {
+                    const feedback = this.debugContent.querySelector('.cups-feedback');
+                    if (feedback) {
+                        feedback.textContent = this.cupsFeedback;
+                    }
+                }
                 if (keepOpenProcesses) {
                     for (const details of this.debugContent.querySelectorAll('details[data-process-id]')) {
                         details.open = openProcesses.has(details.dataset.processId);
@@ -95,14 +164,14 @@ class DebugPanel {
                 }
                 if (['nav-devlog', 'nav-remotebuzzerlog', 'nav-synctodrivelog'].includes(navigationId)) {
                     this.adminContent.scrollTo(0, this.adminContent.scrollHeight);
-                } else if (refreshing && ['nav-serverprocesses', 'nav-printdb'].includes(navigationId)) {
+                } else if (refreshing && ['nav-serverprocesses', 'nav-printdb', 'nav-cupslog'].includes(navigationId)) {
                     this.adminContent.scrollTo(scrollLeft, scrollTop);
                 } else {
                     this.adminContent.scrollTo(0, 0);
                 }
             })
             .catch((error) => {
-                if (navigationId === this.currentNavigationId) {
+                if (navigationId === this.currentNavigationId && requestSeq === this.requestSeq) {
                     this.debugContent.innerHTML = error;
                 }
             });
