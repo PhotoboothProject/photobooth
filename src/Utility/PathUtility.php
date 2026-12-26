@@ -127,9 +127,10 @@ class PathUtility
         }
 
         if (self::isAbsolutePath($path)) {
-            $rootPath = self::getRootPath();
-            if (str_starts_with($path, $rootPath)) {
-                $path = str_replace($rootPath, '', $path);
+            $normalizedPath = self::fixFilePath($path);
+            $normalizedRoot = self::fixFilePath(self::getRootPath());
+            if (str_starts_with($normalizedPath, $normalizedRoot)) {
+                $path = substr($normalizedPath, strlen($normalizedRoot));
             }
         }
 

@@ -9,6 +9,7 @@ use Photobooth\Factory\CollageConfigFactory;
 use Photobooth\Utility\PathUtility;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Processor;
+use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class CollageTest extends TestCase
@@ -144,7 +145,13 @@ final class CollageTest extends TestCase
         } finally {
             Collage::reset();
             PathUtility::$rootPathCache = $previousRoot;
-            (new Filesystem())->remove($root);
+            try {
+                (new Filesystem())->remove($root);
+            } catch (IOException $exception) {
+                if (PHP_OS_FAMILY !== 'Windows') {
+                    throw $exception;
+                }
+            }
         }
     }
 }
