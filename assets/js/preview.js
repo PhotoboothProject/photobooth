@@ -46,7 +46,92 @@ const photoboothPreview = (function () {
         url,
         pictureFrame,
         collageFrame,
+        urlPreviewTimeout = null,
+        urlProbeController = null,
+        urlPreviewToken = 0,
         retryGetMedia = 3;
+
+    function clearPendingUrlPreview() {
+        urlPreviewToken += 1;
+        if (urlPreviewTimeout !== null) {
+            clearTimeout(urlPreviewTimeout);
+            urlPreviewTimeout = null;
+        }
+        if (urlProbeController !== null) {
+            urlProbeController.abort();
+            urlProbeController = null;
+        }
+    }
+
+    function showUrlStream(streamUrl) {
+        url.css('background-image', 'url("' + streamUrl + '")');
+        url.show();
+        url.addClass('streaming');
+    }
+
+    function getGo2rtcProbeUrl(streamUrl) {
+        try {
+            const parsed = new URL(streamUrl, window.location.href);
+            if (parsed.pathname.includes('/api/stream.') || parsed.pathname.includes('/api/frame.')) {
+                return parsed.origin + '/api';
+            }
+        } catch {
+            return null;
+        }
+        return null;
+    }
+
+    function startUrlPreview(maxRetry = 3, retry = 0, token = null) {
+        if (token === null) {
+            clearPendingUrlPreview();
+            token = urlPreviewToken;
+        }
+        const delay = retry === 0 ? config.preview.url_delay : 500;
+        const streamUrl = getPreviewUrlWithCacheBusting();
+        const probeUrl = getGo2rtcProbeUrl(streamUrl);
+
+        urlPreviewTimeout = setTimeout(function () {
+            urlPreviewTimeout = null;
+            if (token !== urlPreviewToken) {
+                return;
+            }
+            if (!probeUrl || typeof fetch !== 'function' || typeof AbortController !== 'function') {
+                showUrlStream(streamUrl);
+                return;
+            }
+
+            const controller = new AbortController();
+            urlProbeController = controller;
+            fetch(probeUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: controller.signal })
+                .then(function () {
+                    controller.abort();
+                    if (urlProbeController === controller) {
+                        urlProbeController = null;
+                    }
+                    if (token !== urlPreviewToken) {
+                        return;
+                    }
+                    showUrlStream(streamUrl);
+                })
+                .catch(function (error) {
+                    if (urlProbeController === controller) {
+                        urlProbeController = null;
+                    }
+                    if (token !== urlPreviewToken || (error && error.name === 'AbortError')) {
+                        return;
+                    }
+                    if (retry < maxRetry) {
+                        photoboothTools.console.logDev(
+                            'Preview: go2rtc API not ready yet, retrying (' + (retry + 1) + ' / ' + maxRetry + ').'
+                        );
+                        startUrlPreview(maxRetry, retry + 1, token);
+                    } else {
+                        photoboothTools.console.log('ERROR: Preview: go2rtc API unavailable after retries: ', error);
+                        showUrlStream(streamUrl);
+                    }
+                });
+        }, delay);
+    }
 
     api.changeVideoMode = function (mode) {
         photoboothTools.console.logDev('Preview: Changing video mode: ' + mode);
@@ -211,11 +296,7 @@ const photoboothPreview = (function () {
                     api.getAndDisplayMedia(CameraDisplayMode.COUNTDOWN);
                 } else if (config.preview.mode === PreviewMode.URL.valueOf()) {
                     photoboothTools.console.logDev('Preview: Preview at countdown from URL.');
-                    setTimeout(function () {
-                        url.css('background-image', 'url("' + getPreviewUrlWithCacheBusting() + '")');
-                        url.show();
-                        url.addClass('streaming');
-                    }, config.preview.url_delay);
+                    startUrlPreview(Math.max(maxGetMediaRetry, 3));
                 }
                 break;
             case CameraDisplayMode.TEST:
@@ -224,11 +305,7 @@ const photoboothPreview = (function () {
                     api.getAndDisplayMedia(CameraDisplayMode.TEST);
                 } else if (config.preview.mode === PreviewMode.URL.valueOf()) {
                     photoboothTools.console.logDev('Preview: Preview from URL.');
-                    setTimeout(function () {
-                        url.css('background-image', 'url("' + getPreviewUrlWithCacheBusting() + '")');
-                        url.show();
-                        url.addClass('streaming');
-                    }, config.preview.url_delay);
+                    startUrlPreview(3);
                 }
                 break;
             default:
@@ -247,6 +324,7 @@ const photoboothPreview = (function () {
     };
 
     api.stopVideo = function () {
+        clearPendingUrlPreview();
         loader.css('--stage-background', 'var(--background-countdown-color)');
         if (api.stream) {
             const tracks = api.stream.getTracks();

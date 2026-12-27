@@ -15,11 +15,13 @@ function getMenuBtn(string $target, string $label, string $icon = '', bool $newT
         'danger' => ADMIN_DANGER_BUTTON_CLASSES,
         default => ADMIN_BUTTON_CLASSES,
     };
-    $btnClass = $baseClass . ' w-full relative px-4 !justify-start text-left leading-tight';
+    $isActionBtn = in_array($target, ['shutdown-btn', 'reboot-btn', 'cups-reset-btn', 'menu-unlock-print-btn', 'menu-reset-ai-btn'], true);
+    $alignClass = ($isActionBtn || !empty($icon)) ? ' !justify-start text-left' : ' text-center';
+    $btnClass = $baseClass . ' w-full relative px-4 leading-tight' . $alignClass;
     $iconElement = empty($icon) ? '' : '<i class="w-5 shrink-0 text-center mr-3 ' . $icon . '"></i>';
     $labelHtml = '<span class="min-w-0">' . $languageService->translate($label) . '</span>';
 
-    if ($target == 'shutdown-btn' || $target == 'reboot-btn' || $target == 'cups-reset-btn' || $target == 'menu-unlock-print-btn' || $target == 'menu-reset-ai-btn') {
+    if ($isActionBtn) {
         $iconClass = match ($target) {
             'reboot-btn' => 'fa fa-rotate-right',
             'cups-reset-btn' => 'fa fa-print',

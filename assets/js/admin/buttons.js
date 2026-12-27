@@ -771,15 +771,19 @@ $(function () {
             success: (data) => {
                 $('#checkVersion').empty();
                 photoboothTools.console.log('data', data);
+                const versionPattern = /^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)[.-]?\d*)?$/iu;
+                const devCommitPattern = /^[0-9a-f]{7,40}-dev(?:\s+\d{4}-\d{2}-\d{2})?$/iu;
                 if (!data.updateAvailable) {
                     $('#current_version_text').text(photoboothTools.getTranslation('using_latest_version'));
-                } else if (/^\d+\.\d+\.\d+$/u.test(data.availableVersion)) {
+                    $('#current_version, #available_version_text, #available_version').empty();
+                } else if (versionPattern.test(data.availableVersion) || devCommitPattern.test(data.availableVersion)) {
                     $('#current_version_text').text(photoboothTools.getTranslation('current_version'));
                     $('#current_version').text(data.currentVersion);
                     $('#available_version_text').text(photoboothTools.getTranslation('available_version'));
                     $('#available_version').text(data.availableVersion);
                 } else {
                     $('#current_version_text').text(photoboothTools.getTranslation('test_update_available'));
+                    $('#current_version, #available_version_text, #available_version').empty();
                 }
 
                 $('.pageLoader').removeClass('isActive');
