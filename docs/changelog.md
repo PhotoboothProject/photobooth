@@ -4,45 +4,66 @@
 
 The Linux Setup Wizard installs `dev` by default. To try a published beta, choose **Select Release / Tag** or pass `--tag=<tag>`. [Setup Wizard](install/setup_wizard.md) · [Development history](https://github.com/PhotoboothProject/photobooth/commits/dev) · [License notice](https://github.com/PhotoboothProject/photobooth/blob/dev/LICENSE_NOTICE)
 
-**Requirements**
+### Requirements and compatibility
 
-- Photobooth 5 requires PHP 8.4.1 or newer and Node.js 24 or newer. The legacy `stable4` branch still uses Node.js 20 for its GPIO dependencies (@dependabot, @reloxx13).
+- Photobooth 5 requires PHP 8.4.1 or newer. The health check verifies the PHP version and required extensions, including `curl` and `fileinfo` (@dependabot, @reloxx13).
+- The minimum versions are Node.js 24 LTS and npm 9.6.5. The installer accepts newer Node.js versions, while legacy `stable4` still uses Node.js 20 for its GPIO dependencies (`onoff` and `epoll`) (@reloxx13).
+- On Windows, custom collage layouts work through symlinked folders. Path handling accounts for Windows separators and case-insensitive project paths (@reloxx13).
 
-**Photos and sharing**
+### Capture, previews, and collages
 
-- Share photos, collages, and AI results over FTP or SFTP. Uploads and remote deletions run in the background, with automatic retries, manual controls in the debug panel, and upload status next to the photo’s QR code. SFTP supports SSH key authentication, and existing remote storage settings migrate automatically (@fmiccolis). [Remote storage guide](faq/remote-storage.md)
-- Guests can open individual photos through the public QR viewer or scan a configurable QR code on the start screen. The admin panel can preview the viewer with the saved settings (@gambijul, @reloxx13).
-- Set the gallery’s image size and inactivity timeout, or enable thumbnails for quicker browsing. Deleting a photo opens the next one in the viewer (@reloxx13).
-- Send photos to multiple email recipients using configurable message fields and an on-screen keyboard.
+- Adjust preview rotation and the size of collage video previews. Collage shot previews now follow the live preview rotation.
+- The URL preview waits for go2rtc to respond and cancels pending start timers when the preview stops. The health check warns about the camera lock bug in upstream go2rtc 1.9.9 and newer, and the Setup Wizard can switch to a fixed build (@reloxx13). [go2rtc troubleshooting](faq/go2rtc-troubleshooting.md)
+- Chroma capture accepts uploaded private backgrounds. Preview handling now keeps overlays and video backgrounds in sync with capture, and selfie capture handles file renames more reliably.
+- Customize collage slots, placeholder limits, and colors. Collage layouts can control when to enable their backgrounds, frames, and previews. The layout configuration now uses `CollageLayoutEnum` (@reloxx13). [Custom collage guide](faq/custom-collage.md)
+- Use the photo and collage test pages to position captions with a live preview, alignment guides, drag controls, sliders, and centering presets. Photo tests also preview frame extension and keep captions positioned when the image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use their own caption settings (@reloxx13).
+- The built-in Rembg service removes backgrounds and exposes model, alpha-matting, and compositing options. Its installer, logging, and failure handling have been improved, and lossless source images need less preparation (@fmiccolis, @reloxx13).
 
-**Capture and design**
+### Gallery and sharing
 
-- Configure optional AI styles for photos and collages. Preview styles with your own images, pin or sort them, and let guests apply them from the gallery (@reloxx13). [AI styles guide](faq/ai-themes.md)
-- Build custom collage layouts with adjustable slots and placeholders. Position photo and collage captions in a live preview and save collage captions per layout and orientation (@reloxx13). [Custom collage guide](faq/custom-collage.md)
-- Export and share themes with custom layouts, private assets, and CSS. Applying a theme restores its layout and captions as well as its start-screen QR code and screensaver settings (@reloxx13). [Theme guide](customizing/themes.md)
-- Choose the position, fonts, and colors of start-screen text. Use an image, video, media folder, or your gallery as a screensaver (@alifakbxr, @reloxx13). [Screensaver guide](faq/screensaver.md)
-- Remove photo backgrounds with the built-in Rembg service or upload a custom background for chroma capture (@fmiccolis, @reloxx13).
+- Set the gallery’s image size, enable thumbnails, or close the gallery overlay after inactivity. The gallery reuses the loaded result photo, updates its entry when a filter changes, and opens the next photo when you delete one. The result screen shows an error if the processed image cannot load (@reloxx13).
+- Guests can open individual photos through the public QR viewer. The viewer serves previews through the download endpoint, and the admin panel can preview the saved QR settings with a demo photo. The start-screen subtitle can serve as a fallback when event text is unavailable (@reloxx13).
+- Add a short caption to QR codes on the result screen and in the gallery. The start screen can also show its own QR code with a configurable link, corner, and caption (@gambijul, @reloxx13).
+- Send photos to multiple email recipients. Configure the message fields and choose the on-screen keyboard layout and appearance.
+- Set a remote folder, public URL, and per-photo QR link for FTP or SFTP storage. SFTP can authenticate with an SSH private key and passphrase. Existing remote storage settings migrate automatically (@fmiccolis). [Remote storage guide](faq/remote-storage.md)
+- Queue FTP/SFTP uploads and remote deletions in the background. The queue covers photos, collages, AI results, and retained originals. Failed connections use exponential backoff with a configurable maximum delay. The debug panel can retry one entry or the whole queue, the photo’s QR code shows upload status, and a media reset clears queued entries (@fmiccolis).
 
-**Printing and controls**
+### AI styles
 
-- Select a printer on Linux or Windows, offer guests a choice of print copies, and display the print count in the gallery. Operators can unlock printing from the start page with a rental PIN when configured (@reloxx13).
-- On Linux, inspect the CUPS queue and recent errors in the debug panel, or re-enable a paused printer from the admin menu or print settings (@reloxx13). [Printer troubleshooting](faq/printer-troubleshooting.md)
-- Trigger photos with a hardware button and use the Remote Buzzer during chroma capture. The Remote Buzzer reconnects automatically if the server goes away (@reloxx13). [Remote button guide](faq/remote-button.md)
+- Set up optional AI styles for photos and collages and upload sample images to preview them. Enable a button in the gallery so guests can apply a style to a photo that Photobooth retained for processing (@reloxx13). [AI styles guide](faq/ai-themes.md)
+- Pin styles or choose a manual, alphabetical, usage-based, random, or enabled-first order. Dragging or moving a style with the arrow buttons switches to manual order. Reset AI usage counters and style statistics separately (@reloxx13).
 
-**Important fixes**
+### Themes and admin interface
 
-- The Linux Setup Wizard and the health check flag affected upstream go2rtc versions that can leave the camera locked after a preview. The wizard can switch to a fixed build (@reloxx13). [go2rtc troubleshooting](faq/go2rtc-troubleshooting.md)
-- Windows installations can resolve custom collage layouts through symlinked folders. Loading older themes preserves existing caption settings (@reloxx13).
-- Printing resumes after an operator unlocks a reached print limit. The next lock still applies at the configured boundary (@reloxx13).
-- Linux setup installs the PHP cURL extension on fresh systems and handles USB sync through a restricted mount helper (@reloxx13). [USB sync guide](faq/usb-sync.md)
+- Save themes by category and share them as ZIP files with their custom collage layouts and assets. Applying a theme restores the layout, photo and collage captions, screensaver text position, and start-screen QR settings. Loading an older theme preserves existing captions, a failed layout lookup no longer leaves the form waiting indefinitely, and saving a renamed theme keeps the selection in sync (@reloxx13). [Theme guide](customizing/themes.md)
+- Add custom CSS in **Admin → User Interface** and include it in saved and exported themes. Custom CSS can target the `event-` ID derived from the event or start-screen text. A custom `stage.start.php` is also supported (@reloxx13).
+- Set the position of start-screen text in a grid and configure UI fonts and colors centrally. A centered logo keeps the text at the bottom center. The interface also supports optional result blur and Turkish (#986, @reloxx13).
+- Use an image, video, media folder, or the gallery as a screensaver, with a configurable idle time and slide interval. Upload media from the admin panel or point the screensaver at another folder. Folder names can contain spaces, parentheses, or apostrophes (@alifakbxr, @reloxx13). [Screensaver guide](faq/screensaver.md)
+- Discard unsaved changes in the admin configuration and in the photo and collage tests. Loading indicators now cover configuration reloads and theme imports. Admin actions give consistent feedback, including saves, resets, connection tests, and printer actions (@reloxx13).
+- A cache-clear button and Git version indicator are available in the admin interface. Batch uploads validate each file independently, including when filenames repeat.
 
-**Setup and releases**
+### Printing and booth controls
 
-- The Linux Setup Wizard can install a specific release tag in a separate subfolder. Update checks follow the installed channel, whether stable, prerelease, or development (@reloxx13).
-- The debug panel lists local network interfaces and shows a QR code for each Photobooth address (@fmiccolis).
+- Select a printer on Linux or Windows and use `{printer}` in the print command. Guests can choose a copy count, and the gallery shows the print count when a limit is set. Longer print timeouts and clearer queue feedback improve larger print jobs (@reloxx13).
+- Unlock printing from the start page, with a configurable notice and rental PIN if enabled. Printing resumes after the unlock, and the next limit applies at the configured boundary (@reloxx13).
+- On Linux, the debug panel shows CUPS queue status and recent errors. Re-enable a paused printer from the debug panel, print settings, or admin menu (@reloxx13). [Printer troubleshooting](faq/printer-troubleshooting.md)
+- Trigger photos with a hardware button, enter the admin PIN with a physical keyboard, or use the Remote Buzzer during chroma capture. The Remote Buzzer reconnects when its server comes back and reports when nobody is connected to handle a capture or print request (@reloxx13). [Remote button guide](faq/remote-button.md)
+- Reboot and shutdown work on booths with login disabled. If login is enabled, the existing admin or rental authorization applies (@nbosb).
+
+### Setup, diagnostics, and release packaging
+
+- The terminal Setup Wizard can install a branch or a specific release tag into its own subfolder. It can update itself before installation, and the PHP upload-limit option now shows the 64 MB limit it applies (@andi34, @reloxx13).
+- Linux setup validates PHP and NodeSource repositories before changing packages and restores the previous NodeSource configuration if setup fails. It checks that PHP CLI and Apache are ready, includes the PHP cURL extension on fresh Debian and Raspberry Pi OS installations, and stops a silent installation if the Git checkout fails. Webcam setup for GPhoto2 installs `ffmpeg` (@reloxx13).
+- USB sync uses a restricted mount helper. Installer automation checks its permissions and verifies Photobooth’s welcome, start, and admin pages on Ubuntu and Debian Trixie (@reloxx13). [USB sync guide](faq/usb-sync.md)
+- Update checks follow the installed channel. Stable builds check stable releases, beta builds can see newer prereleases, and `5.0.0-dev` builds check the `dev` branch (@reloxx13).
+- The debug panel lists local network interfaces and generates a QR code for each Photobooth address. Linux IP detection handles multiple addresses, and printer diagnostics show wider tables and readable logs (@fmiccolis, @reloxx13).
 - ZIP and TAR.GZ downloads include the public QR viewer and the remote buzzer’s runtime dependencies. Beta archives retain the full version, and GitHub lists beta releases as prereleases (@reloxx13).
-- Turkish is available as an interface language. German translations are complete, and other languages have updated upload messages and print instructions (@reloxx13).
-- The release upgrades to Symfony Config 8.1 and Tailwind CSS 4 and updates the development tools (@dependabot, @reloxx13).
+
+### Other improvements and maintenance
+
+- The minimum JPEG quality setting is higher. Gallery dimensions and preview data are cached, and iPad Safari keeps keyboard focus highlighting without leaving touch buttons in a hover state.
+- German translations are complete. Other languages have updated upload messages and print instructions (@reloxx13).
+- Frontend and PHP dependencies were updated, including Tailwind CSS 4, PostCSS, Symfony Config 8.1, and phpseclib 3.0.60. The phpseclib update fixes a PHP 8.6 deprecation. DDEV uses Node.js 24 for frontend builds. GitHub Actions and the installation and customization guides were also updated (@dependabot, @reloxx13).
 
 <hr>
 
