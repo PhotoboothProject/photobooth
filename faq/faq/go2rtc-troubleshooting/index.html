@@ -249,7 +249,7 @@
 <p>The preview is created using gphoto2 and streamed by go2rtc. In some rare cases, the preview may not be fully stopped when the capture is triggered. Usually, it's just milliseconds that cause problems. Continue reading on <a href="#delay-capture">Delay capture</a> to know how to fix possible timing issues.</p>
 <h3 id="error-device-is-busy">Error: Device is busy</h3>
 <p>If the preview is running, the camera may be busy when trying to capture an image. This can lead to errors like "Device is busy" or "Could not claim the USB device". There is a bug in upstream go2rtc starting with version 1.9.9 (<a href="https://github.com/AlexxIT/go2rtc/issues/2910">AlexxIT/go2rtc#2910</a>) where active <code>exec:</code> streams are not gracefully stopped with <code>#killsignal</code> on shutdown, which can keep the camera locked.</p>
-<p>Check your installed go2rtc version first:</p>
+<p>The health check on Photobooth’s welcome page shows the installed go2rtc version when it can read it. You can also check it from the terminal:</p>
 <pre><code class="language-bash">go2rtc -version
 </code></pre>
 <p>(Alternatively open <a href="http://localhost:1984/api">http://localhost:1984/api</a> and check the <code>version</code> field.)</p>
