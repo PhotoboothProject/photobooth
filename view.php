@@ -13,12 +13,13 @@ $isPreview = $image === '' && (($_GET['preview'] ?? '') === '1');
 
 if ($isPreview) {
     $isVideo = false;
+    $hexColorPattern = '/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/';
     $previewPrimary = (string) ($config['colors']['primary'] ?? '#222222');
-    if (!preg_match('/^#[0-9a-fA-F]{3,8}$/', $previewPrimary)) {
+    if (!preg_match($hexColorPattern, $previewPrimary)) {
         $previewPrimary = '#222222';
     }
     $previewBg = (string) ($config['colors']['primary_light'] ?? '#f4f4f4');
-    if (!preg_match('/^#[0-9a-fA-F]{3,8}$/', $previewBg)) {
+    if (!preg_match($hexColorPattern, $previewBg)) {
         $previewBg = '#f4f4f4';
     }
     $demoSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">'
@@ -30,10 +31,10 @@ if ($isPreview) {
         . '<circle cx="880" cy="240" r="85" fill="' . $previewPrimary . '" fill-opacity="0.22"/>'
         . '<path d="M0 610 L320 350 L570 540 L820 310 L1200 620 L1200 800 L0 800 Z" fill="' . $previewPrimary . '" fill-opacity="0.25"/>'
         . '<path d="M0 680 L260 470 L520 650 L900 410 L1200 660 L1200 800 L0 800 Z" fill="' . $previewPrimary . '" fill-opacity="0.45"/>'
-        . '<text x="600" y="720" text-anchor="middle" font-family="sans-serif" font-size="42" font-weight="600" fill="#ffffff" fill-opacity="0.92">Demo Preview</text>'
+        . '<rect x="415" y="672" width="370" height="72" rx="36" fill="#1f1f1f" fill-opacity="0.62"/>'
+        . '<text x="600" y="722" text-anchor="middle" font-family="sans-serif" font-size="40" font-weight="600" fill="#ffffff">Demo Preview</text>'
         . '</svg>';
     $imageUrl = 'data:image/svg+xml;charset=UTF-8,' . rawurlencode($demoSvg);
-    $downloadUrl = '#';
 } else {
     if ($image === '') {
         http_response_code(400);
@@ -193,12 +194,20 @@ if ($eventTitleLines === []) {
             justify-content: center;
             min-height: 52px;
             padding: 0 22px;
+            border: 0;
             border-radius: 999px;
+            font: inherit;
             text-decoration: none;
             font-weight: 700;
             color: var(--viewer-button-text);
             background: var(--viewer-button);
             box-shadow: 0 10px 24px color-mix(in srgb, var(--viewer-primary), transparent 82%);
+        }
+
+        .viewer__download:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+            box-shadow: none;
         }
 
         @media (max-width: 540px) {
@@ -229,15 +238,15 @@ if ($eventTitleLines === []) {
                         <?= htmlspecialchars($languageService->translate('viewer_video_fallback')) ?>
                     </video>
                 <?php else: ?>
-                    <img id="viewer-image" src="<?= htmlspecialchars($imageUrl) ?>" alt="Captured photo">
+                    <img id="viewer-image" src="<?= htmlspecialchars($imageUrl) ?>" alt="<?= $isPreview ? 'Demo preview' : 'Captured photo' ?>">
                 <?php endif; ?>
             </div>
 
             <div class="viewer__actions">
                 <?php if ($isPreview): ?>
-                    <a class="viewer__download" href="#" aria-disabled="true" onclick="return false;">
+                    <button type="button" class="viewer__download" disabled>
                         <?= htmlspecialchars($downloadLabel) ?>
-                    </a>
+                    </button>
                 <?php else: ?>
                     <a class="viewer__download" href="<?= htmlspecialchars($downloadUrl) ?>" download="download">
                         <?= htmlspecialchars($downloadLabel) ?>
