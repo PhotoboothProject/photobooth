@@ -650,7 +650,11 @@ $(function () {
                 const isSuccess = resp.response === 'success';
                 const translated = resp.message ? photoboothTools.getTranslation(resp.message) : '';
                 openToast(
-                    translated || elem.find(isSuccess ? '.success' : '.error').text().trim(),
+                    translated ||
+                        elem
+                            .find(isSuccess ? '.success' : '.error')
+                            .text()
+                            .trim(),
                     isSuccess ? 'isSuccess' : 'isError',
                     isSuccess ? 2000 : 5000
                 );
