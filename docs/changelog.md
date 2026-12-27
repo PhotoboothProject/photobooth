@@ -14,6 +14,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 **Requirements**
 
 - Minimum PHP version is now 8.4.1 (@dependabot, @reloxx13).
+- Minimum Node.js version is now 24.0.0 LTS (replacing EOL Node.js 20); newer Node.js versions are accepted without downgrade, while legacy `stable4` installs keep Node.js 20.x for `onoff`/`epoll` compatibility (@reloxx13).
 
 **Features**
 
@@ -73,6 +74,8 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Installer: include `php-curl` in `PHP_PACKAGES` so `composer install` succeeds on fresh systems (e.g. Debian / Raspberry Pi OS Trixie) without rembg; replace `whiptail --infobox` with plain `/dev/tty` output to avoid alternate-screen flashing; detect fallback PHP versions after package install and fail on PHP CLI/Apache setup errors; skip `gvfs-gphoto2-volume-monitor` adjustment when absent; replace wildcard USB sync sudoers entries with the hardened root-owned `/usr/local/sbin/photobooth-usb-mount` wrapper (USB-only device check, `nosuid,nodev`) for `sudo-rs` compatibility and update both `sync-to-drive.js` and `remotebuzzer-server.js` (Move2USB) (@reloxx13).
 - HealthCheck: require PHP `8.4.1`, `curl`, and `fileinfo` to match `composer.json` (@reloxx13).
 - Installer: validate and install `020_www-data-shutdown` and `020_www-data-systemctl` sudoers files via temp files with `0440` permissions (and repair permissions on existing `020_www-data-systemctl`), download and validate the Sury PHP GPG key and NodeSource GPG key (`--batch --yes`) via temp files with `0644` permissions before moving into place, reference `NODEJS_MAJOR` in the NodeSource URL, install `python3-setuptools` directly on Python 3.12+, remove obsolete `apt-transport-https` and Debian-Trixie-missing `software-properties-common` from `EXTRA_PACKAGES`, and report the actual `start_git_install` exit code instead of an undefined `$RESULT` (@reloxx13).
+- Installer: add `--subfolder=<name>` flag to install or update Photobooth under `/var/www/html/<name>` without touching existing `/var/www/html` or `/var/www/html/photobooth` installations (@reloxx13).
+- Installer: validate NodeSource GPG key and `apt-get update` before purging existing `nodejs`/`npm` packages, restore previous NodeSource config on failure, check `nodesource.list`/`apt-get update` exit codes, accept newer Node.js versions without downgrade, and validate `npm` versions against `package.json` (`>=9.6.5`) (@reloxx13).
 - CI: validate installer logs, sudoers files, `ext-curl`, and core endpoints (`/`, `/welcome/`, `/admin/`), and add a `debian:trixie` installer test job (@reloxx13).
 - Printing: copy casting and deprecations, rotate error surfacing, stop-second timing, iOS preview fixes, admin tooltip/label fixes, default path corrections.
 - Debug panel: fix PHP 8.4 CSV warnings in the print database, make tables scrollable on narrow screens, and show full Linux command lines that stay expanded during auto-refresh (@fmiccolis, @reloxx13).

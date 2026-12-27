@@ -19,13 +19,13 @@ sudo apt dist-upgrade
 
 Photobooth requires:
 
-- **Node.js ≥ 20.15.0**
-- **npm ≥ 10.7.0**
+- **Node.js ≥ 24.0.0**
+- **npm ≥ 9.6.5**
 
 Install Node.js and npm from the official NodeSource repository:
 
 ```
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs
 ```
 Verify
@@ -91,7 +91,7 @@ npm run build
 exit
 ```
 
-**Please note:** depending on your hardware `npm install` and `npm run build` takes up to 15min! Node.js is needed in v20 or later!
+**Please note:** depending on your hardware `npm install` and `npm run build` takes up to 15min! Node.js is needed in v24 or later!
 
 Next we have to give our webserver user access to the USB device:
 

@@ -15,6 +15,7 @@ SKIP_PYTHON=false
 PHOTOBOOTH_FOUND=false
 INSTALLFOLDERPATH=""
 PHOTOBOOTH_SUBFOLDER=""
+CUSTOM_SUBFOLDER=""
 
 # Webbrowser
 WEBBROWSER="unknown"
@@ -41,8 +42,8 @@ DEBIAN=(
 )
 
 # Node.js
-NODEJS_MAJOR="20"
-NODEJS_MINOR="15"
+NODEJS_MAJOR="24"
+NODEJS_MINOR="0"
 
 # Packages
 COMMON_PACKAGES=(
@@ -208,6 +209,7 @@ function show_help() {
     echo "                              for automated installation or updates."
     echo "  --username=\"<username>\"     Required if --silent is used."
     echo "                              Provide a username for installation or updates."
+    echo "  --subfolder=<name>          Install or update in /var/www/html/<name> instead of the default path."
     echo "  --raspberry                 Skip automatic Raspberry Pi detection and enable Raspberry Pi specific configuration."
     echo "  --wayland                   Skip automatic Wayland detection and enable Wayland configuration."
     echo "  --update                    Requires --silent to update Photobooth if installed already."
@@ -232,6 +234,13 @@ function show_help() {
 
 function photobooth_installed() {
     local search_paths=("/var/www/html/photobooth" "/var/www/html")
+    if [[ -n "$CUSTOM_SUBFOLDER" ]]; then
+        if [[ -L "/var/www/html/${CUSTOM_SUBFOLDER}" ]]; then
+            error "Target subfolder '/var/www/html/${CUSTOM_SUBFOLDER}' is a symlink; refusing to modify it."
+            return 1
+        fi
+        search_paths=("/var/www/html/${CUSTOM_SUBFOLDER}")
+    fi
 
     for full_path in "${search_paths[@]}"; do
         if [[ -d "$full_path" && -f "$full_path/lib/configsetup.inc.php" ]]; then
@@ -1307,15 +1316,31 @@ EOF
     # Allow www-data to invoke both fixed wrapper paths via sudo without password
     local cups_sudoers_file="/etc/sudoers.d/photobooth-cups"
     local cups_sudoers_tmp
-    cups_sudoers_tmp="$(mktemp)"
-    cat >"$cups_sudoers_tmp" <<'EOF'
+    local visudo_output
+    if ! command -v visudo >/dev/null 2>&1; then
+        warn "visudo not found; skipping CUPS sudoers rule."
+        return 3
+    fi
+    if ! cups_sudoers_tmp="$(mktemp)"; then
+        warn "Failed to create temporary CUPS sudoers file."
+        return 3
+    fi
+    if ! cat >"$cups_sudoers_tmp" <<'EOF' || [[ ! -s "$cups_sudoers_tmp" ]]; then
 www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-cupsenable
 www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-cups-log ""
 EOF
-    chmod 0440 "$cups_sudoers_tmp"
-    if command -v visudo >/dev/null 2>&1 && ! visudo -cf "$cups_sudoers_tmp" >/dev/null 2>&1; then
         rm -f "$cups_sudoers_tmp"
-        warn "Invalid CUPS sudoers rule; skipping."
+        warn "Failed to write temporary CUPS sudoers file."
+        return 3
+    fi
+    if ! chown root:root "$cups_sudoers_tmp" || ! chmod 0440 "$cups_sudoers_tmp"; then
+        rm -f "$cups_sudoers_tmp"
+        warn "Failed to set permissions on temporary CUPS sudoers file."
+        return 3
+    fi
+    if ! visudo_output="$(visudo -cf "$cups_sudoers_tmp" 2>&1)"; then
+        rm -f "$cups_sudoers_tmp"
+        warn "Invalid CUPS sudoers rule ($visudo_output); skipping."
         return 3
     fi
     if ! mv "$cups_sudoers_tmp" "$cups_sudoers_file"; then
@@ -1808,104 +1833,263 @@ function apache_webserver() {
     return 0
 }
 
+function configure_nodejs_version() {
+    if [[ "$BRANCH" == "stable4" ]]; then
+        NODEJS_MAJOR="20"
+        NODEJS_MINOR="15"
+    else
+        NODEJS_MAJOR="24"
+        NODEJS_MINOR="0"
+    fi
+}
+
 function check_nodejs() {
-    NODE_VERSION=$(node -v 2>/dev/null || echo "0")
-    IFS=. read -r -a VER <<<"${NODE_VERSION##*v}"
-    major=${VER[0]}
-    minor=${VER[1]}
+    local node_version major minor
+    local -a ver
+    configure_nodejs_version
+    node_version=$(node -v 2>/dev/null || echo "0")
+    IFS=. read -r -a ver <<<"${node_version#v}"
+    major=${ver[0]:-}
+    minor=${ver[1]:-0}
 
-    info "Node.js" "Node.js on Photobooth is only supported on v$NODEJS_MAJOR.$NODEJS_MINOR!"
-    info "Node.js" "Found Node.js $NODE_VERSION."
+    if [[ "$BRANCH" == "stable4" ]]; then
+        info "Node.js" "Legacy branch 'stable4' requires Node.js v$NODEJS_MAJOR.x (>= v$NODEJS_MAJOR.$NODEJS_MINOR)."
+    else
+        info "Node.js" "Node.js on Photobooth requires v$NODEJS_MAJOR.$NODEJS_MINOR or newer."
+    fi
+    info "Node.js" "Found Node.js $node_version."
 
-    if [[ -z "$NODE_VERSION" || "$NODE_VERSION" == "0" ]]; then
+    if [[ -z "$node_version" || "$node_version" == "0" ]]; then
         info "Node.js" "Node.js is not installed."
         return 2
     fi
 
-    # Check major and minor version compatibility
-    if [[ -n "$major" ]] && [[ "$major" -ge "$NODEJS_MAJOR" ]]; then
-        if [[ "$major" -ge "21" ]]; then
-            warn "Node.js downgrade suggested."
-            return 3
-        elif [[ "$major" -eq "$NODEJS_MAJOR" && "$minor" -lt "$NODEJS_MINOR" ]]; then
-            warn "Node.js update required."
-            return 1
-        else
-            info "Node.js" "Node.js $NODE_VERSION matches our requirements."
-            return 0
-        fi
+    minor="${minor%%[-+]*}"
+    if [[ ! "$major" =~ ^[0-9]+$ || ! "$minor" =~ ^[0-9]+$ ]]; then
+        warn "Could not parse Node.js version '$node_version'."
+        return 1
+    fi
+
+    # Legacy stable4 (4.5.1) depends on native onoff/epoll@4.0.2 and requires Node.js 20.x.
+    if [[ "$BRANCH" == "stable4" ]] && (( 10#$major > 10#$NODEJS_MAJOR )); then
+        warn "Legacy branch 'stable4' requires Node.js v$NODEJS_MAJOR.x; switching from $node_version."
+        return 3
+    fi
+
+    # Accept the target LTS release and newer major versions without downgrading
+    if (( 10#$major > 10#$NODEJS_MAJOR )) || (( 10#$major == 10#$NODEJS_MAJOR && 10#$minor >= 10#$NODEJS_MINOR )); then
+        info "Node.js" "Node.js $node_version matches our requirements."
+        return 0
     else
-        warn "Node.js version too low."
+        warn "Node.js version too low. Update required."
         return 1
     fi
 }
 
 function update_nodejs() {
-    info "Node.js update" "Removing old Node.js packages if installed."
-    apt-get -qq purge -y nodejs nodejs-doc libnode72 npm >/dev/null 2>&1
-    apt-get -qq autoremove --purge -y >/dev/null 2>&1
-    rm -f /usr/bin/node /usr/local/bin/node
+    local nodesource_gpg="/etc/apt/keyrings/nodesource.gpg"
+    local nodesource_list="/etc/apt/sources.list.d/nodesource.list"
+    local nodesource_pin="/etc/apt/preferences.d/nodesource"
+    local nodesource_key_tmp=""
+    local nodesource_gpg_tmp=""
+    local nodesource_list_tmp=""
+    local nodesource_pin_tmp=""
+    local nodesource_gpg_bak=""
+    local nodesource_list_bak=""
+    local nodesource_pin_bak=""
+    local pkg=""
+    local bin=""
+    local installed_node_ver=""
+    local installed_major=""
+    local installed_minor=""
+    local -a installed_ver_parts=()
+    local -a pkgs_to_purge=()
 
-    info "Node.js" "Installing Node.js v$NODEJS_MAJOR.$NODEJS_MINOR."
-    apt-get -qq install -y ca-certificates curl gnupg >/dev/null 2>&1
-    mkdir -p /etc/apt/keyrings
-    local nodesource_key_tmp
-    local nodesource_gpg_tmp
-    if ! nodesource_key_tmp="$(mktemp)" || ! nodesource_gpg_tmp="$(mktemp)"; then
-        rm -f "${nodesource_key_tmp:-}" "${nodesource_gpg_tmp:-}"
-        error "Failed to create temporary files for NodeSource GPG key."
+    info "Node.js" "Configuring NodeSource repository for Node.js ${NODEJS_MAJOR}.x."
+    if ! apt-get -qq install -y ca-certificates curl gnupg >/dev/null 2>&1; then
+        error "Failed to install prerequisites for NodeSource repository."
+        return 1
+    fi
+    if ! install -d -m 0755 /etc/apt/keyrings /etc/apt/preferences.d; then
+        error "Failed to create APT keyring/preferences directories."
+        return 1
+    fi
+    if ! nodesource_key_tmp="$(mktemp)" \
+        || ! nodesource_gpg_tmp="$(mktemp)" \
+        || ! nodesource_list_tmp="$(mktemp)" \
+        || ! nodesource_pin_tmp="$(mktemp)"; then
+        rm -f "${nodesource_key_tmp:-}" "${nodesource_gpg_tmp:-}" "${nodesource_list_tmp:-}" "${nodesource_pin_tmp:-}"
+        error "Failed to create temporary files for NodeSource repository setup."
         return 1
     fi
     if ! curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$nodesource_key_tmp" >/dev/null 2>&1 \
+        || [[ ! -s "$nodesource_key_tmp" ]] \
         || ! gpg --batch --yes --dearmor -o "$nodesource_gpg_tmp" "$nodesource_key_tmp" >/dev/null 2>&1 \
+        || ! gpg --batch --show-keys "$nodesource_gpg_tmp" >/dev/null 2>&1 \
         || ! chown root:root "$nodesource_gpg_tmp" \
-        || ! chmod 0644 "$nodesource_gpg_tmp" \
-        || ! mv "$nodesource_gpg_tmp" /etc/apt/keyrings/nodesource.gpg; then
-        rm -f "$nodesource_key_tmp" "$nodesource_gpg_tmp"
-        error "Failed to install NodeSource GPG key."
+        || ! chmod 0644 "$nodesource_gpg_tmp"; then
+        rm -f "$nodesource_key_tmp" "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
+        error "Failed to download or verify NodeSource GPG key."
         return 1
     fi
     rm -f "$nodesource_key_tmp"
-    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODEJS_MAJOR}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
-    apt-get -qq update >/dev/null 2>&1
+
+    if ! printf 'deb [signed-by=%s] https://deb.nodesource.com/node_%s.x nodistro main\n' "$nodesource_gpg" "$NODEJS_MAJOR" > "$nodesource_list_tmp" \
+        || ! chown root:root "$nodesource_list_tmp" \
+        || ! chmod 0644 "$nodesource_list_tmp"; then
+        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
+        error "Failed to prepare NodeSource repository list."
+        return 1
+    fi
+
+    # Pin NodeSource nodejs above distro packages (e.g. Ubuntu 26.04 ships 22.x while stable4 needs 20.x).
+    if ! printf 'Package: nodejs\nPin: origin deb.nodesource.com\nPin-Priority: 1001\n' > "$nodesource_pin_tmp" \
+        || ! chown root:root "$nodesource_pin_tmp" \
+        || ! chmod 0644 "$nodesource_pin_tmp"; then
+        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
+        error "Failed to prepare NodeSource APT pin file."
+        return 1
+    fi
+
+    if [[ -f "$nodesource_gpg" ]]; then
+        if ! nodesource_gpg_bak="$(mktemp)" || ! cp -p "$nodesource_gpg" "$nodesource_gpg_bak"; then
+            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp" "${nodesource_gpg_bak:-}"
+            error "Failed to back up existing NodeSource GPG key."
+            return 1
+        fi
+    fi
+    if [[ -f "$nodesource_list" ]]; then
+        if ! nodesource_list_bak="$(mktemp)" || ! cp -p "$nodesource_list" "$nodesource_list_bak"; then
+            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp" "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}"
+            error "Failed to back up existing NodeSource repository list."
+            return 1
+        fi
+    fi
+    if [[ -f "$nodesource_pin" ]]; then
+        if ! nodesource_pin_bak="$(mktemp)" || ! cp -p "$nodesource_pin" "$nodesource_pin_bak"; then
+            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp" "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}" "${nodesource_pin_bak:-}"
+            error "Failed to back up existing NodeSource APT pin file."
+            return 1
+        fi
+    fi
+
+    if ! mv "$nodesource_gpg_tmp" "$nodesource_gpg" \
+        || ! mv "$nodesource_list_tmp" "$nodesource_list" \
+        || ! mv "$nodesource_pin_tmp" "$nodesource_pin" \
+        || ! apt-get -qq update >/dev/null 2>&1; then
+        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
+        if [[ -n "$nodesource_gpg_bak" && -f "$nodesource_gpg_bak" ]]; then
+            mv "$nodesource_gpg_bak" "$nodesource_gpg" || rm -f "$nodesource_gpg_bak"
+        else
+            rm -f "$nodesource_gpg"
+        fi
+        if [[ -n "$nodesource_list_bak" && -f "$nodesource_list_bak" ]]; then
+            mv "$nodesource_list_bak" "$nodesource_list" || rm -f "$nodesource_list_bak"
+        else
+            rm -f "$nodesource_list"
+        fi
+        if [[ -n "$nodesource_pin_bak" && -f "$nodesource_pin_bak" ]]; then
+            mv "$nodesource_pin_bak" "$nodesource_pin" || rm -f "$nodesource_pin_bak"
+        else
+            rm -f "$nodesource_pin"
+        fi
+        error "Failed to configure NodeSource repository or run apt-get update."
+        return 1
+    fi
+    rm -f "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}" "${nodesource_pin_bak:-}"
+
+    info "Node.js update" "Removing old Node.js packages if installed."
+    while IFS= read -r pkg; do
+        [[ -n "$pkg" ]] && pkgs_to_purge+=("$pkg")
+    done < <(dpkg-query -W -f='${Status} ${Package}\n' nodejs nodejs-doc npm 'libnode[0-9]*' libnode-dev 2>/dev/null | awk '$1 != "hold" && $3 != "not-installed" {print $4}' | sort -u)
+    if [[ "${#pkgs_to_purge[@]}" -gt 0 ]]; then
+        if ! apt-get -qq purge -y "${pkgs_to_purge[@]}" >/dev/null 2>&1; then
+            error "Failed to purge old Node.js packages: ${pkgs_to_purge[*]}."
+            return 1
+        fi
+        apt-get -qq autoremove --purge -y >/dev/null 2>&1 || warn "apt-get autoremove reported an error after purging old Node.js packages."
+    fi
+    for bin in node npm npx; do
+        if [[ -e "/usr/local/bin/$bin" || -L "/usr/local/bin/$bin" ]] && ! dpkg -S "/usr/local/bin/$bin" >/dev/null 2>&1; then
+            rm -f "/usr/local/bin/$bin"
+        fi
+    done
+
+    info "Node.js" "Installing Node.js v${NODEJS_MAJOR}.x."
     if ! apt-get -qq install -y nodejs >/dev/null 2>&1; then
         error "Failed to install Node.js."
         return 1
     fi
 
-    info "Node.js" "Node.js updated successfully."
+    hash -r
+    installed_node_ver="$(/usr/bin/node -v 2>/dev/null || node -v 2>/dev/null || echo "")"
+    IFS=. read -r -a installed_ver_parts <<<"${installed_node_ver#v}"
+    installed_major="${installed_ver_parts[0]:-}"
+    installed_minor="${installed_ver_parts[1]:-0}"
+    installed_minor="${installed_minor%%[-+]*}"
+    if [[ ! "$installed_major" =~ ^[0-9]+$ || ! "$installed_minor" =~ ^[0-9]+$ ]] \
+        || { [[ "$BRANCH" == "stable4" ]] && (( 10#$installed_major != 10#$NODEJS_MAJOR || 10#$installed_minor < 10#$NODEJS_MINOR )); } \
+        || { [[ "$BRANCH" != "stable4" ]] && (( 10#$installed_major < 10#$NODEJS_MAJOR || (10#$installed_major == 10#$NODEJS_MAJOR && 10#$installed_minor < 10#$NODEJS_MINOR) )); }; then
+        error "Installed Node.js version '${installed_node_ver:-unknown}' does not match required v${NODEJS_MAJOR}.${NODEJS_MINOR}."
+        return 1
+    fi
+
+    info "Node.js" "Node.js updated successfully to $installed_node_ver."
     return 0
 }
 
 function proof_npm() {
-    npm_version=$(npm -v 2>/dev/null)
-    npm_major=$(echo "$npm_version" | cut -d. -f1)
-    npm_minor=$(echo "$npm_version" | cut -d. -f2)
+    local min_major=9
+    local min_minor=6
+    local min_patch=5
+    local attempt npm_version npm_core npm_major npm_minor npm_patch is_prerelease
 
-    info "npm" "Found npm version: $npm_version"
-
-    if [[ "$npm_major" -gt 10 ]] || [[ "$npm_major" -eq 10 && "$npm_minor" -ge 6 ]]; then
-        info "npm" "npm version matches our requirements."
-    else
-        warn "npm version $npm_version does not meet the requirements. Attempting to update..."
-        apt-get -qq --only-upgrade install npm >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm with apt-get."
-        npm install npm@10.7.0 -g >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm globally using npm."
-
-        hash -r
-        npm_version_updated=$(npm -v 2>/dev/null)
-        npm_major_updated=$(echo "$npm_version_updated" | cut -d. -f1)
-        npm_minor_updated=$(echo "$npm_version_updated" | cut -d. -f2)
-
-        if [[ "$npm_major_updated" -gt 10 ]] || [[ "$npm_major_updated" -eq 10 && "$npm_minor_updated" -ge 6 ]]; then
-            info "npm" "npm version updated successfully to $npm_version_updated."
-        else
-            warn "Failed to meet npm version requirements even after attempting updates."
-            confirm "npm Update Error" "npm version requirements were not met. Installation may fail."
-            return 1
+    for attempt in 1 2; do
+        npm_version=$(npm -v 2>/dev/null)
+        npm_core="${npm_version%%+*}"
+        is_prerelease=false
+        if [[ "$npm_core" == *-* ]]; then
+            is_prerelease=true
+            npm_core="${npm_core%%-*}"
         fi
-    fi
+        IFS=. read -r npm_major npm_minor npm_patch _ <<<"$npm_core"
+        npm_patch="${npm_patch:-0}"
 
-    return 0
+        if [[ "$attempt" -eq 1 ]]; then
+            info "npm" "Found npm version: ${npm_version:-not found}"
+        fi
+
+        if [[ "$npm_major" =~ ^[0-9]+$ && "$npm_minor" =~ ^[0-9]+$ && "$npm_patch" =~ ^[0-9]+$ ]] \
+            && { (( 10#$npm_major > min_major )) \
+                || (( 10#$npm_major == min_major && 10#$npm_minor > min_minor )) \
+                || (( 10#$npm_major == min_major && 10#$npm_minor == min_minor && 10#$npm_patch > min_patch )) \
+                || { (( 10#$npm_major == min_major && 10#$npm_minor == min_minor && 10#$npm_patch == min_patch )) && [[ "$is_prerelease" == false ]]; }; }; then
+            if [[ "$attempt" -eq 1 ]]; then
+                info "npm" "npm version matches our requirements."
+            else
+                info "npm" "npm version updated successfully to $npm_version."
+            fi
+            return 0
+        fi
+
+        if [[ "$attempt" -eq 1 ]]; then
+            local fallback_npm_spec="npm@11"
+            if [[ "$BRANCH" == "stable4" ]]; then
+                fallback_npm_spec="npm@10"
+            fi
+            warn "npm version '${npm_version:-unknown}' does not meet the requirements (>= ${min_major}.${min_minor}.${min_patch}). Attempting to update..."
+            # NodeSource nodejs bundles npm; upgrading the distro npm package would conflict with it.
+            if ! dpkg-query -W -f='${Version}\n' nodejs 2>/dev/null | grep -q 'nodesource'; then
+                apt-get -qq --only-upgrade install npm >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm with apt-get."
+            fi
+            npm install "${fallback_npm_spec}" -g >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm globally to ${fallback_npm_spec}."
+            hash -r
+        fi
+    done
+
+    warn "Failed to meet npm version requirements even after attempting updates."
+    confirm "npm Update Error" "npm version requirements were not met. Installation may fail."
+    return 1
 }
 
 function check_npm() {
@@ -1926,7 +2110,7 @@ function check_npm() {
     fi
 
     if ! proof_npm; then
-        confirm "npm Update Error" "npm version requirements were not met. Installation may fail."
+        return 1
     fi
 
     return 0
@@ -3220,6 +3404,11 @@ function install_or_update_photobooth() {
     if [ "$update" = true ]; then
         check_photobooth_version
         info "Photobooth installation" "Trying to update your Photobooth.\nUpdating requirements first if needed..."
+    elif [[ -n "$CUSTOM_SUBFOLDER" ]]; then
+        INSTALLFOLDER="$CUSTOM_SUBFOLDER"
+        INSTALLFOLDERPATH="/var/www/html/$INSTALLFOLDER"
+        PHOTOBOOTH_SUBFOLDER="/$INSTALLFOLDER"
+        info "Photobooth Installation" "Installing in custom subfolder $INSTALLFOLDERPATH."
     else
         if [ "$SILENT" = false ]; then
             if whiptail --title "Photobooth Installation" \
@@ -3369,9 +3558,8 @@ function install_or_update_photobooth() {
                 info "Photobooth installation" "Node.js is ready for use."
                 ;;
             1|3)
-                # For both update or downgrade required cases, update Node.js
                 if ! update_nodejs; then
-                    confirm "Node.js" "Failed to update/downgrade Node.js. Further actions are halted."
+                    confirm "Node.js" "Failed to install required Node.js v${NODEJS_MAJOR}.x. Further actions are halted."
                     exit_code=1
                 fi
                 ;;
@@ -4421,6 +4609,26 @@ for arg in "$@"; do
             ;;
         --username=*)
             USERNAME="${arg#*=}"
+            ;;
+        --subfolder)
+            error "Option --subfolder requires '=' syntax: --subfolder=<name>."
+            exit 1
+            ;;
+        --subfolder=*)
+            CUSTOM_SUBFOLDER="${arg#*=}"
+            if [[ ! "$CUSTOM_SUBFOLDER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+                error "Invalid --subfolder value '$CUSTOM_SUBFOLDER'. Use a single folder name with letters, digits, '.', '_' or '-'."
+                exit 1
+            fi
+            if [[ "$CUSTOM_SUBFOLDER" == "html" ]]; then
+                error "Invalid --subfolder value 'html'. Omit --subfolder to install directly in /var/www/html."
+                exit 1
+            fi
+            if [[ -L "/var/www/html/${CUSTOM_SUBFOLDER}" ]]; then
+                error "Target subfolder '/var/www/html/${CUSTOM_SUBFOLDER}' is a symlink; refusing to continue."
+                exit 1
+            fi
+            info "Setup" "Target subfolder set to /var/www/html/$CUSTOM_SUBFOLDER"
             ;;
         --update)
             UPDATE=true

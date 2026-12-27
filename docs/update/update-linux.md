@@ -1,6 +1,6 @@
 # Updating Photobooth on Linux
 
-Node.js **must** be installed in v20. Our installer will check your Node.js version and suggest an update/downgrade if needed.
+Node.js **must** be installed in v24 or newer. Our installer will check your Node.js version and update it if needed.
 Update will fail if Node.js is installed in a version below!
 
 

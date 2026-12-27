@@ -1,6 +1,5 @@
 /* exported initPhotoSwipeFromDOM */
 /* globals photoBooth photoboothTools rotaryController remoteBuzzerClient */
-/* eslint-disable n/no-unsupported-features/node-builtins -- Browser-only script using standard Fetch API. */
 
 let globalGalleryHandle;
 
