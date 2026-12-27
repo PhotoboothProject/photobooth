@@ -6,27 +6,43 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 
 **Requirements**
 
-- Photobooth 5 requires PHP 8.4.1 and Node.js 24 or newer. The legacy `stable4` branch still uses Node.js 20 for its GPIO dependencies (@dependabot, @reloxx13).
+- Photobooth 5 requires PHP 8.4.1 or newer and Node.js 24 or newer. The legacy `stable4` branch still uses Node.js 20 for its GPIO dependencies (@dependabot, @reloxx13).
 
 **Photos and sharing**
 
-- Configure FTP or SFTP to share photos online. Uploads and remote deletions run in the background, with automatic retries, manual controls in the debug panel, and upload status next to each photo’s QR code (@fmiccolis). [Remote storage guide](faq/remote-storage.md)
-- Guests can open photos through the public QR viewer or scan a configurable QR code on the start screen. The admin panel can preview the photo viewer (@gambijul, @reloxx13).
-- Set the gallery’s image size and inactivity timeout, or enable thumbnails for quicker browsing. Email sharing supports multiple recipients and a configurable on-screen keyboard (@reloxx13).
+- Share photos, collages, and AI results over FTP or SFTP. Uploads and remote deletions run in the background, with automatic retries, manual controls in the debug panel, and upload status next to the photo’s QR code. SFTP supports SSH key authentication, and existing remote storage settings migrate automatically (@fmiccolis). [Remote storage guide](faq/remote-storage.md)
+- Guests can open individual photos through the public QR viewer or scan a configurable QR code on the start screen. The admin panel can preview the viewer with the saved settings (@gambijul, @reloxx13).
+- Set the gallery’s image size and inactivity timeout, or enable thumbnails for quicker browsing. Deleting a photo opens the next one in the viewer (@reloxx13).
+- Send photos to multiple email recipients using configurable message fields and an on-screen keyboard.
 
-**Camera, design, and printing**
+**Capture and design**
 
-- Configure optional AI styles for photos and collages. Preview, pin, and sort styles in the admin panel, then let guests apply them from the gallery (@reloxx13). [AI styles guide](faq/ai-themes.md)
-- Build custom collage layouts and position photo and collage captions in a live preview. Themes carry custom layouts, assets, and CSS when you export them (@reloxx13). [Custom collage guide](faq/custom-collage.md)
-- Choose the position and fonts for start screen text. Set up a screensaver using an image, video, media folder, or your gallery (@alifakbxr, @reloxx13). [Screensaver guide](faq/screensaver.md)
-- Remove photo backgrounds with the built-in Rembg service (@fmiccolis, @reloxx13).
-- Select a printer on Linux or Windows, offer guests a choice of print copies, and set print limits. On Linux, inspect CUPS queue status and re-enable paused printers from the admin panel (@reloxx13). [Printer troubleshooting](faq/printer-troubleshooting.md)
+- Configure optional AI styles for photos and collages. Preview styles with your own images, pin or sort them, and let guests apply them from the gallery (@reloxx13). [AI styles guide](faq/ai-themes.md)
+- Build custom collage layouts with adjustable slots and placeholders. Position photo and collage captions in a live preview and save collage captions per layout and orientation (@reloxx13). [Custom collage guide](faq/custom-collage.md)
+- Export and share themes with custom layouts, private assets, and CSS. Applying a theme restores its layout and captions as well as its start-screen QR code and screensaver settings (@reloxx13). [Theme guide](customizing/themes.md)
+- Choose the position, fonts, and colors of start-screen text. Use an image, video, media folder, or your gallery as a screensaver (@alifakbxr, @reloxx13). [Screensaver guide](faq/screensaver.md)
+- Remove photo backgrounds with the built-in Rembg service or upload a custom background for chroma capture (@fmiccolis, @reloxx13).
+
+**Printing and controls**
+
+- Select a printer on Linux or Windows, offer guests a choice of print copies, and display the print count in the gallery. Operators can unlock printing from the start page with a rental PIN when configured (@reloxx13).
+- On Linux, inspect the CUPS queue and recent errors in the debug panel, or re-enable a paused printer from the admin menu or print settings (@reloxx13). [Printer troubleshooting](faq/printer-troubleshooting.md)
+- Trigger photos with a hardware button and use the Remote Buzzer during chroma capture. The Remote Buzzer reconnects automatically if the server goes away (@reloxx13). [Remote button guide](faq/remote-button.md)
+
+**Important fixes**
+
+- The Linux Setup Wizard and the health check flag affected upstream go2rtc versions that can leave the camera locked after a preview. The wizard can switch to a fixed build (@reloxx13). [go2rtc troubleshooting](faq/go2rtc-troubleshooting.md)
+- Windows installations can resolve custom collage layouts through symlinked folders. Loading older themes preserves existing caption settings (@reloxx13).
+- Printing resumes after an operator unlocks a reached print limit. The next lock still applies at the configured boundary (@reloxx13).
+- Linux setup installs the PHP cURL extension on fresh systems and handles USB sync through a restricted mount helper (@reloxx13). [USB sync guide](faq/usb-sync.md)
 
 **Setup and releases**
 
 - The Linux Setup Wizard can install a specific release tag in a separate subfolder. Update checks follow the installed channel, whether stable, prerelease, or development (@reloxx13).
+- The debug panel lists local network interfaces and shows a QR code for each Photobooth address (@fmiccolis).
 - ZIP and TAR.GZ downloads include the public QR viewer and the remote buzzer’s runtime dependencies. Beta archives retain the full version, and GitHub lists beta releases as prereleases (@reloxx13).
 - Turkish is available as an interface language. German translations are complete, and other languages have updated upload messages and print instructions (@reloxx13).
+- The release upgrades to Symfony Config 8.1 and Tailwind CSS 4 and updates the development tools (@dependabot, @reloxx13).
 
 <hr>
 
