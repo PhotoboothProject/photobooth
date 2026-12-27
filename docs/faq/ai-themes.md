@@ -2,14 +2,14 @@
 
 Last updated: December 2026.
 
-AI Themes lets guests apply a style to a photo or collage from the result screen.
+AI Themes lets guests apply a style to a photo or collage from the result screen and, optionally, from the gallery viewer.
 
 ## Quick setup
 
 1. Open **Admin Panel -> AI** and choose a provider from the comparison below.
 2. Changing providers clears the model fields, API key, and base URL in the form. Enter the new provider's **API key** and **Base URL** if required, then click **Save**.
 3. Click **Load models**, search by name or ID, and choose an **Image model**. The list uses provider display names when available. Set a **Text model** to generate theme prompts if your provider supports it. For **Dry Run**, skip this step.
-4. Enable AI for **Photos**, **Collages**, or both. Choose the **Active themes** guests can use, then save.
+4. Enable AI for **Photos**, **Collages**, or both, and optionally enable **Show AI button in gallery**. Choose the **Active themes** guests can use, then save.
 5. Open **Admin -> AI -> Theme Prompt Manager** and preview a theme before the event.
 
 ## Provider comparison
@@ -41,6 +41,7 @@ In the ComfyUI API workflow, put `{{IMAGE}}` in the `LoadImage` input that reads
 - Collages process each photo separately. Preview generations also use the provider and count toward event usage.
 - In the style editor, select an optional **Preview source image** before generating a preview. Choose a JPG, PNG, or WebP file up to 4 MB and 24 megapixels. Photobooth sends a resized copy to the configured provider and saves only the generated preview. Leave the field empty to use a demo image.
 - Hosted providers receive the photos they process. ComfyUI runs on your own server. While AI Themes are enabled, Photobooth retains unframed originals so guests can retry or apply another theme.
+- When **Show AI button in gallery** is enabled, guests can apply styles in both the overlay gallery and the standalone gallery (`/gallery/`). The button appears on original photos and AI results whenever the pre-processed non-AI original exists in `data/tmp/`, and always transforms that original (it is hidden when no `data/tmp/` original is available). Enable **Keep original images in tmp folder** (`picture.keep_original`) so pre-processed originals remain available for gallery styling. For gallery collages, **Enable AI styles for collages** must be enabled and the raw single frames must match the active collage layout.
 - Deleting an AI result on the result screen brings back the original. Guests can then generate a fresh version with the same theme or delete the original separately.
 - Set **Max jobs per event** in **Admin -> AI** to limit usage. `0` means unlimited.
 - If model loading shows no options, save the provider and its key/Base URL first, then click **Load models** again. Check the provider, model ID, and billing or account limits if a preview fails.

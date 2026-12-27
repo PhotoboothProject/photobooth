@@ -174,13 +174,13 @@
               
                 <h1 id="ai-themes">AI Themes</h1>
 <p>Last updated: December 2026.</p>
-<p>AI Themes lets guests apply a style to a photo or collage from the result screen.</p>
+<p>AI Themes lets guests apply a style to a photo or collage from the result screen and, optionally, from the gallery viewer.</p>
 <h2 id="quick-setup">Quick setup</h2>
 <ol>
 <li>Open <strong>Admin Panel -&gt; AI</strong> and choose a provider from the comparison below.</li>
 <li>Changing providers clears the model fields, API key, and base URL in the form. Enter the new provider's <strong>API key</strong> and <strong>Base URL</strong> if required, then click <strong>Save</strong>.</li>
 <li>Click <strong>Load models</strong>, search by name or ID, and choose an <strong>Image model</strong>. The list uses provider display names when available. Set a <strong>Text model</strong> to generate theme prompts if your provider supports it. For <strong>Dry Run</strong>, skip this step.</li>
-<li>Enable AI for <strong>Photos</strong>, <strong>Collages</strong>, or both. Choose the <strong>Active themes</strong> guests can use, then save.</li>
+<li>Enable AI for <strong>Photos</strong>, <strong>Collages</strong>, or both, and optionally enable <strong>Show AI button in gallery</strong>. Choose the <strong>Active themes</strong> guests can use, then save.</li>
 <li>Open <strong>Admin -&gt; AI -&gt; Theme Prompt Manager</strong> and preview a theme before the event.</li>
 </ol>
 <h2 id="provider-comparison">Provider comparison</h2>
@@ -252,6 +252,7 @@
 <li>Collages process each photo separately. Preview generations also use the provider and count toward event usage.</li>
 <li>In the style editor, select an optional <strong>Preview source image</strong> before generating a preview. Choose a JPG, PNG, or WebP file up to 4 MB and 24 megapixels. Photobooth sends a resized copy to the configured provider and saves only the generated preview. Leave the field empty to use a demo image.</li>
 <li>Hosted providers receive the photos they process. ComfyUI runs on your own server. While AI Themes are enabled, Photobooth retains unframed originals so guests can retry or apply another theme.</li>
+<li>When <strong>Show AI button in gallery</strong> is enabled, guests can apply styles in both the overlay gallery and the standalone gallery (<code>/gallery/</code>). The button appears on original photos and AI results whenever the pre-processed non-AI original exists in <code>data/tmp/</code>, and always transforms that original (it is hidden when no <code>data/tmp/</code> original is available). Enable <strong>Keep original images in tmp folder</strong> (<code>picture.keep_original</code>) so pre-processed originals remain available for gallery styling. For gallery collages, <strong>Enable AI styles for collages</strong> must be enabled and the raw single frames must match the active collage layout.</li>
 <li>Deleting an AI result on the result screen brings back the original. Guests can then generate a fresh version with the same theme or delete the original separately.</li>
 <li>Set <strong>Max jobs per event</strong> in <strong>Admin -&gt; AI</strong> to limit usage. <code>0</code> means unlimited.</li>
 <li>If model loading shows no options, save the provider and its key/Base URL first, then click <strong>Load models</strong> again. Check the provider, model ID, and billing or account limits if a preview fails.</li>

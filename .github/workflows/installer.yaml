@@ -32,5 +32,82 @@ jobs:
       - name: Install
         run: ${{ matrix.checks }}
 
-      - name: Check welcome page
-        run: curl --fail-with-body http://localhost/welcome/
+      - name: Verify install log has no errors
+        run: |
+          if grep -E " - Error:" /var/log/photobooth_install.log; then
+            echo "Installer logged errors (see lines above)."
+            exit 1
+          fi
+
+      - name: Verify sudoers files
+        run: |
+          sudo bash -c '
+            set -euo pipefail
+            for file in /etc/sudoers.d/02*; do
+              [ -e "$file" ] || continue
+              visudo -cf "$file"
+            done
+            test -f /etc/sudoers.d/021_www-data-usb-sync
+            test -x /usr/local/sbin/photobooth-usb-mount
+          '
+          sudo -u www-data sudo -n -l /usr/local/sbin/photobooth-usb-mount mount /dev/null test
+
+      - name: Check PHP curl extension and endpoints
+        run: |
+          php -r 'exit(extension_loaded("curl") ? 0 : 1);'
+          welcome_html="$(curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/welcome/)"
+          if [ -f /var/www/html/src/HealthCheck.php ]; then
+            echo "$welcome_html" | grep -q "bg-green-500"
+          fi
+          curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/
+          curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/admin/
+
+  debian-trixie:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install bootstrap dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends sudo wget curl procps ca-certificates
+          useradd -m -s /bin/bash photobooth
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install
+        run: ./install-photobooth.sh --username="photobooth" --silent
+
+      - name: Start Apache
+        run: service apache2 start
+
+      - name: Verify install log has no errors
+        run: |
+          if grep -E " - Error:" /var/log/photobooth_install.log; then
+            echo "Installer logged errors (see lines above)."
+            exit 1
+          fi
+
+      - name: Verify sudoers files
+        run: |
+          set -euo pipefail
+          for file in /etc/sudoers.d/02*; do
+            [ -e "$file" ] || continue
+            visudo -cf "$file"
+          done
+          test -f /etc/sudoers.d/021_www-data-usb-sync
+          test -x /usr/local/sbin/photobooth-usb-mount
+          su -s /bin/sh www-data -c 'sudo -n -l /usr/local/sbin/photobooth-usb-mount mount /dev/null test'
+
+      - name: Check PHP curl extension and endpoints
+        run: |
+          php -r 'exit(extension_loaded("curl") ? 0 : 1);'
+          welcome_html="$(curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/welcome/)"
+          if [ -f /var/www/html/src/HealthCheck.php ]; then
+            echo "$welcome_html" | grep -q "bg-green-500"
+          fi
+          curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/
+          curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/admin/

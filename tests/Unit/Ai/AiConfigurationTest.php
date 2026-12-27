@@ -121,4 +121,53 @@ final class AiConfigurationTest extends TestCase
             rmdir($root);
         }
     }
+
+    public function testGalleryButtonDefaultsToFalseAndPersistsWhenEnabled(): void
+    {
+        $processor = new Processor();
+        $configuration = new PhotoboothConfiguration();
+
+        $empty = $processor->processConfiguration($configuration, []);
+        self::assertFalse($empty['ai']['gallery_button']);
+
+        $legacy = $processor->processConfiguration($configuration, [['ai' => ['enabled' => true]]]);
+        self::assertFalse($legacy['ai']['gallery_button']);
+
+        $enabled = $processor->processConfiguration($configuration, [['ai' => ['enabled' => true, 'gallery_button' => true]]]);
+        self::assertTrue($enabled['ai']['gallery_button']);
+
+        $oldRoot = PathUtility::$rootPathCache;
+        $oldConfig = $GLOBALS[ConfigurationService::class] ?? null;
+        $root = sys_get_temp_dir() . '/photobooth-gallery-ai-' . bin2hex(random_bytes(6));
+        mkdir($root . '/config', 0700, true);
+        PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
+        unset($GLOBALS[ConfigurationService::class]);
+        $file = $root . '/config/my.config.inc.php';
+
+        try {
+            $service = new ConfigurationService();
+            $config = $service->getProcessedConfiguration();
+            self::assertFalse($config['ai']['gallery_button']);
+
+            $config['ai']['enabled'] = true;
+            $config['ai']['gallery_button'] = true;
+            self::assertTrue($service->update($config, $service->getConfigurationRevision()));
+
+            $stored = (new ConfigurationService())->getProcessedConfiguration()['ai'];
+            self::assertTrue($stored['enabled']);
+            self::assertTrue($stored['gallery_button']);
+        } finally {
+            PathUtility::$rootPathCache = $oldRoot;
+            if ($oldConfig === null) {
+                unset($GLOBALS[ConfigurationService::class]);
+            } else {
+                $GLOBALS[ConfigurationService::class] = $oldConfig;
+            }
+            if (is_file($file)) {
+                unlink($file);
+            }
+            rmdir($root . '/config');
+            rmdir($root);
+        }
+    }
 }

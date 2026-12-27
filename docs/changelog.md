@@ -25,6 +25,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - The debug panel lists local network interfaces and generates QR codes for their Photobooth addresses.
 - Add AI theme support, with optional source image uploads for style previews.
 - Add selectable AI style sort order (`manual`, `name`, `most_used`, `last_used`, `random`, `enabled_first`) with style pinning, persistent usage tracking in `var/ai-jobs/usage.json`, and automatic switch to `manual` on drag or arrow reordering.
+- Add an optional AI button in the gallery viewer to apply styles using pre-processed originals from `tmp`.
 - Keep per-theme AI sort statistics when running 'Reset AI usage counters', and add 'Reset AI style statistics' to clear them separately.
 - Virtual keyboard for email (layouts/colors, toggle), multi-recipient email, and configurable email fields.
 - Uploadable/optional private keying backgrounds; configurable rotation ranges; CollageLayoutEnum; adjustable collage video previews; collage color presets; auto-enable background/frame and preview toggles; placeholder limits.
@@ -39,6 +40,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.
 - QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.
 - Show an optional QR code on the start screen with a configurable link, corner, and caption under **Admin → Frontpage** (@gambijul).
+- Add a **QR view preview** button under **Admin → QR Code** that opens `view.php?preview=1` in a new tab with the saved settings and a self-contained demo image (@reloxx13).
 - Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.
 - Added a font configuration section for UI texts so fonts/colors can be set centrally ( fixes #986 )
 - Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times
@@ -47,9 +49,12 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Added edge and alignment guides to the photo and collage test pages (@reloxx13).
 - Edit photo and collage captions in the test pages with a live preview, drag controls, sliders, and centering presets. The photo test also lets you preview and adjust frame extension, and saved captions keep their placement when image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use its caption settings (@reloxx13).
 - Discard unsaved changes in the admin configuration and the photo and collage tests. A loading indicator is shown when opening the admin configuration, importing or loading a theme, and reloading saved settings in the photo and collage tests.
+- Debug panel: add a Linux-only CUPS log tab showing printer queue status, recent error log lines, and a button to re-enable paused queues. Also add a Linux-only 1-click printer queue reset button in **Admin → Print** and the admin menu (`login/menu.php`) that re-enables the configured printer or falls back to all paused queues (@reloxx13).
+- Admin notifications: harden `openToast()` (text escaping, class/timer reset) and use consistent toast feedback for CUPS queue reset, reboot, shutdown, save, reset, database rebuild, FTP test, version check, print lock unlock, and sound test actions (@reloxx13).
 
 **Bug fixes**
 
+- Show `start_screen.subtitle` as a second fallback line in `view.php` when `event.enabled` is disabled or both event texts are empty (@reloxx13).
 - Windows: normalize path separators and use case-insensitive root matching in `PathUtility`, and resolve symlinked `private/collage/layouts` directories with `realpath()` (@reloxx13).
 - Validate each file separately when an admin upload batch contains duplicate filenames.
 - Collage shot previews now follow the live preview rotation.
@@ -68,6 +73,9 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Screensaver folder mode: add a configurable folder path in the admin panel, default to `private/screensavers`, preserve already-prefixed private paths and avoid double URL encoding so custom folders, including names with spaces, load correctly (@alifakbxr, @reloxx13).
 - Selfie rename robustness; chroma preview visibility; loader clearing; hide video background during capture.
 - Installer fixes: PHP PPA validation, permissions/source lists/Wayland flag, unavailable PPA removal, software-properties-common fallback.
+- Installer: include `php-curl` in `PHP_PACKAGES` so `composer install` succeeds on fresh systems (e.g. Debian / Raspberry Pi OS Trixie) without rembg; replace `whiptail --infobox` with plain `/dev/tty` output to avoid alternate-screen flashing; detect fallback PHP versions after package install and fail on PHP CLI/Apache setup errors; skip `gvfs-gphoto2-volume-monitor` adjustment when absent; replace wildcard USB sync sudoers entries with the hardened root-owned `/usr/local/sbin/photobooth-usb-mount` wrapper (USB-only device check, `nosuid,nodev`) for `sudo-rs` compatibility and update both `sync-to-drive.js` and `remotebuzzer-server.js` (Move2USB) (@reloxx13).
+- HealthCheck: require PHP `8.4.1`, `curl`, and `fileinfo` to match `composer.json` (@reloxx13).
+- CI: validate installer logs, sudoers files, `ext-curl`, and core endpoints (`/`, `/welcome/`, `/admin/`), and add a `debian:trixie` installer test job (@reloxx13).
 - Printing: copy casting and deprecations, rotate error surfacing, stop-second timing, iOS preview fixes, admin tooltip/label fixes, default path corrections.
 - Debug panel: fix PHP 8.4 CSV warnings in the print database, make tables scrollable on narrow screens, and show full Linux command lines that stay expanded during auto-refresh (@fmiccolis, @reloxx13).
 - Rembg typing/logging/error handling; collage/theme path fixes; preview caching; safer uploads/video background handling; collage defaults tightening.

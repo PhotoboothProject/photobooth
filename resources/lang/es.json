@@ -582,6 +582,7 @@
   "no_printing": "El tipo de archivo no se puede imprimir.",
   "path": "Ruta:",
   "percent": "%",
+  "php-extension-disabled": "Extensión PHP: %s debe estar habilitada!",
   "php-extension-enabled": "Extensión PHP: %s habilitado!",
   "phpinfo": "PHP Info",
   "phpUpdateRequired": "Por favor, actualice su versión de PHP.",

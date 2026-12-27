@@ -5,6 +5,7 @@
 require_once '../lib/boot.php';
 
 use Photobooth\Service\PrintManagerService;
+use Photobooth\Utility\LoginMenuUtility;
 
 header('Content-Type: application/json');
 
@@ -30,11 +31,20 @@ if ($action === 'unlockPrint') {
     checkCsrfOrFail($_POST);
     $userPin = $_POST['pin'] ?? '';
     try {
-        $success = PrintManagerService::getInstance()->unlockPrintWithPin(
-            is_string($userPin) ? $userPin : '',
-            $config['login']['rental_pin'],
-            $config['login']['pin']
-        );
+        if (LoginMenuUtility::isMenuSessionActive($_SESSION)) {
+            $printManager = PrintManagerService::getInstance();
+            if (!$printManager->isPrintLocked()) {
+                echo json_encode(['success' => true, 'alreadyUnlocked' => true, 'action' => $action]);
+                exit();
+            }
+            $success = $printManager->unlockPrint();
+        } else {
+            $success = PrintManagerService::getInstance()->unlockPrintWithPin(
+                is_string($userPin) ? $userPin : '',
+                $config['login']['rental_pin'],
+                $config['login']['pin']
+            );
+        }
         echo json_encode(['success' => $success, 'action' => $action]);
     } catch (\DomainException $e) {
         http_response_code($e->getCode());

@@ -5,6 +5,7 @@ use Photobooth\Enum\ImageFilterEnum;
 use Photobooth\Enum\MailSecurityTypeEnum;
 use Photobooth\Enum\RemoteStorageTypeEnum;
 use Photobooth\Enum\TimezoneEnum;
+use Photobooth\Environment;
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\LanguageService;
@@ -120,7 +121,7 @@ foreach (\Photobooth\Ai\AiRuntime::configStore()->themes() as $aiTheme) {
     }
 }
 $languageService = LanguageService::getInstance();
-$printers = PrintManagerService::getPrinters();
+$printers = PrintManagerService::getPrinters(true);
 if ($config['print']['printer'] !== '') {
     $printers[$config['print']['printer']] = $config['print']['printer'];
 }
@@ -1526,6 +1527,13 @@ return [
             'data-theme-field' => 'true',
             'value' => $config['ai']['enable_collage'] ?? false,
         ],
+        'ai_gallery_button' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'ai[gallery_button]',
+            'data-theme-field' => 'true',
+            'value' => $config['ai']['gallery_button'] ?? false,
+        ],
         'ai_apply_frame_to_result' => [
             'view' => 'basic',
             'type' => 'checkbox',
@@ -2159,6 +2167,15 @@ return [
             'value' => $config['print']['printer'],
             'options' => ['' => $languageService->translate('print_printer_custom')] + $printers,
         ],
+        ...(Environment::isLinux() && function_exists('exec') ? [
+            'cups_reset' => [
+                'view' => 'basic',
+                'type' => 'button',
+                'placeholder' => 'cups_reset_button',
+                'name' => 'CUPSRESET',
+                'value' => 'cups-reset-btn',
+            ],
+        ] : []),
         'button_show_cups' => [
             'view' => 'advanced',
             'type' => 'checkbox',
@@ -2530,6 +2547,13 @@ return [
             'name' => 'qr[enabled]',
             'data-theme-field' => 'true',
             'value' => $config['qr']['enabled'],
+        ],
+        'qr_preview' => [
+            'view' => 'basic',
+            'type' => 'button',
+            'name' => 'qr[preview]',
+            'placeholder' => 'qr_preview',
+            'value' => 'qr-preview-btn',
         ],
         'qr_url' => [
             'view' => 'expert',

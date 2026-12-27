@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals photoboothTools shellCommand csrf */
+/* globals photoboothTools shellCommand csrf openToast */
 $(function () {
     // Highlight save button on form changes
     const $saveButton = $('#save-admin-btn');
@@ -36,7 +36,7 @@ $(function () {
             elem.addClass('saving');
             // show loader
             $('.pageLoader').addClass('isActive');
-            $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
+            $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
 
             const data = new FormData(document.querySelector('form'));
             data.append('type', 'reset');
@@ -48,21 +48,22 @@ $(function () {
                 method: 'POST',
                 body: data
             })
-                .then((response) => response.json())
-                .then((data) => {
-                    if (data.status === 'success') {
+                .then((response) => response.json().then((body) => ({ ok: response.ok, body })))
+                .then(({ ok, body }) => {
+                    if (ok && body.status === 'success') {
                         window.location.reload();
                     } else {
-                        alert(data.message || photoboothTools.getTranslation('reset:failed'));
+                        photoboothTools.console.logDev(body.message);
+                        $('.pageLoader').removeClass('isActive');
+                        elem.removeClass('saving');
+                        openToast(body.message || elem.find('.error').text().trim(), 'isError', 5000);
                     }
                 })
                 .catch((error) => {
                     photoboothTools.console.logDev('Error:', error);
-                    alert(photoboothTools.getTranslation('reset:failed'));
-                })
-                .finally(() => {
                     $('.pageLoader').removeClass('isActive');
                     elem.removeClass('saving');
+                    openToast(elem.find('.error').text().trim(), 'isError', 5000);
                 });
         }
     });
@@ -106,12 +107,18 @@ $(function () {
 
         $pageLoader.removeClass('isActive');
         this.disabled = false;
-        alert(result?.message || form.dataset.saveError);
+        openToast(result?.message || form.dataset.saveError, 'isError', 5000);
     });
 
     $('#screensaver-preview-btn').on('click', function (e) {
         e.preventDefault();
         window.open('../?screensaverPreview=1', '_blank');
+        return false;
+    });
+
+    $('#qr-preview-btn').on('click', function (e) {
+        e.preventDefault();
+        window.open('../view.php?preview=1', '_blank', 'noopener');
         return false;
     });
 
@@ -651,6 +658,7 @@ $(function () {
 
     $('#test-connection').on('click', function (e) {
         e.preventDefault();
+        const elem = $(this);
 
         // show loader
         $('.pageLoader').addClass('isActive');
@@ -674,38 +682,41 @@ $(function () {
                     photoboothTools.console.log(el);
                     $('#ftp\\:' + el).addClass('required');
                 });
-                let message = photoboothTools.getTranslation(resp.message);
-                if (resp.detail) {
-                    message += '\n\n' + resp.detail;
+                const isSuccess = resp.response === 'success';
+                const translated = resp.message ? photoboothTools.getTranslation(resp.message) : '';
+                const toastMessage =
+                    translated ||
+                    elem
+                        .find(isSuccess ? '.success' : '.error')
+                        .text()
+                        .trim();
+                openToast(toastMessage, isSuccess ? 'isSuccess' : 'isError', isSuccess ? 2000 : 5000);
+                if (resp.detail || resp.path || resp.link) {
+                    let message = toastMessage;
+                    if (resp.detail) {
+                        message += '\n\n' + resp.detail;
+                    }
+                    if (resp.path) {
+                        message += '\n\n' + photoboothTools.getTranslation('ftp:test_path') + '\n' + resp.path;
+                    }
+                    if (resp.link) {
+                        message += '\n\n' + photoboothTools.getTranslation('ftp:test_link') + '\n' + resp.link;
+                    }
+                    alert(message);
                 }
-                if (resp.path) {
-                    message += '\n\n' + photoboothTools.getTranslation('ftp:test_path') + '\n' + resp.path;
-                }
-                if (resp.link) {
-                    message += '\n\n' + photoboothTools.getTranslation('ftp:test_link') + '\n' + resp.link;
-                }
-                alert(message);
             },
 
             error: (jqXHR) => {
                 photoboothTools.console.log('Error checking FTP connection: ', jqXHR.responseText);
+                const msg =
+                    (jqXHR.responseJSON && jqXHR.responseJSON.message
+                        ? photoboothTools.getTranslation(jqXHR.responseJSON.message)
+                        : '') || elem.find('.error').text().trim();
+                openToast(msg, 'isError', 5000);
             },
 
-            complete: (jqXHR, textStatus) => {
-                const response = jqXHR.responseJSON || {};
-                const failed = jqXHR.status != 200 || response.response != 'success' || textStatus != 'success';
-                // show the actual outcome: the toast headline defaults to "success"
-                const message = response.message || (failed ? 'ftp:no_connection' : 'ftp:connected');
-
+            complete: () => {
                 $('.pageLoader').removeClass('isActive');
-                $('.adminToast')
-                    .removeClass('isSuccess isError')
-                    .addClass(failed ? 'isActive isError' : 'isActive isSuccess');
-                $('.adminToast').find('.headline').text(photoboothTools.getTranslation(message));
-
-                setTimeout(function () {
-                    $('.adminToast').removeClass('isActive');
-                }, 2000);
             }
         });
     });
@@ -723,7 +734,7 @@ $(function () {
 
         // show loader
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').html(photoboothTools.getTranslation('busy'));
+        $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
 
         $.ajax({
             url: '../api/rebuildImageDB.php',
@@ -731,13 +742,12 @@ $(function () {
             // eslint-disable-next-line no-unused-vars
             success: function (resp) {
                 $('.pageLoader').removeClass('isActive');
-                $('.adminToast').addClass('isActive isSuccess');
-                const msg = elem.find('.success span').html();
-                $('.adminToast').find('.headline').html(msg);
-
-                setTimeout(function () {
-                    $('.adminToast').removeClass('isActive');
-                }, 3000);
+                openToast(elem.find('.success').text().trim(), 'isSuccess', 3000);
+            },
+            error: function (jqXHR) {
+                photoboothTools.console.log('Error rebuilding image DB: ', jqXHR.responseText);
+                $('.pageLoader').removeClass('isActive');
+                openToast(elem.find('.error').text().trim(), 'isError', 5000);
             }
         });
     });
@@ -769,26 +779,14 @@ $(function () {
                 }
 
                 $('.pageLoader').removeClass('isActive');
-                $('.adminToast').addClass('isActive isSuccess');
-                const msg = elem.find('.success span').html();
-                $('.adminToast').find('.headline').html(msg);
-
-                setTimeout(function () {
-                    $('.adminToast').removeClass('isActive');
-                }, 2000);
+                openToast(elem.find('.success').text().trim(), 'isSuccess', 2000);
             },
 
             error: (jqXHR) => {
                 photoboothTools.console.log('Error checking Version: ', jqXHR.responseText);
 
                 $('.pageLoader').removeClass('isActive');
-                $('.adminToast').addClass('isActive isError');
-                const msg = elem.find('.error span').html();
-                $('.adminToast').find('.headline').html(msg);
-
-                setTimeout(function () {
-                    $('.adminToast').removeClass('isActive');
-                }, 2000);
+                openToast(elem.find('.error').text().trim(), 'isError', 5000);
             }
         });
     });
@@ -799,7 +797,7 @@ $(function () {
 
         // show loader
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').html(photoboothTools.getTranslation('busy'));
+        $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
 
         $.ajax({
             method: 'POST',
@@ -811,28 +809,21 @@ $(function () {
             success: (data) => {
                 $('.pageLoader').removeClass('isActive');
                 if (data.success) {
-                    $('.adminToast').addClass('isActive isSuccess');
-                    const msg = elem.find('.success span').html();
-                    $('.adminToast').find('.headline').html(msg);
+                    openToast(elem.find('.success').text().trim(), 'isSuccess', 2000);
                 } else {
-                    $('.adminToast').addClass('isActive isError');
-                    const msg = elem.find('.error span').html();
-                    $('.adminToast').find('.headline').html(msg);
+                    openToast(elem.find('.error').text().trim(), 'isError', 5000);
                 }
-                setTimeout(function () {
-                    $('.adminToast').removeClass('isActive');
-                }, 2000);
             },
             error: () => {
                 $('.pageLoader').removeClass('isActive');
-                $('.adminToast').addClass('isActive isError').find('.headline').html(elem.find('.error span').html());
-                setTimeout(() => $('.adminToast').removeClass('isActive'), 2000);
+                openToast(elem.find('.error').text().trim(), 'isError', 5000);
             }
         });
     });
 
     $('#soundtest-btn').on('click', function (ev) {
         ev.preventDefault();
+        const elem = $(this);
 
         let audioElement = document.getElementById('testaudio');
         if (audioElement === null) {
@@ -862,6 +853,7 @@ $(function () {
         audioElement.src = soundfile;
         audioElement.play().catch((error) => {
             photoboothTools.console.log('Error with audio.play: ' + error);
+            openToast(elem.find('.error').text().trim() || String(error), 'isError', 5000);
         });
         return false;
     });
@@ -887,8 +879,111 @@ $(function () {
         return false;
     });
 
+    $('#cups-reset-btn').on('click', function (ev) {
+        ev.preventDefault();
+        const elem = $(this);
+        if (elem.data('busy')) {
+            return false;
+        }
+        elem.data('busy', true).attr('aria-disabled', 'true');
+
+        const $loader = $('.pageLoader');
+        $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('loading'));
+
+        const url = environment.publicFolders.api + '/shellCommand.php';
+
+        photoboothTools
+            .ajaxWithCsrf({
+                method: 'POST',
+                url,
+                dataType: 'json',
+                data: { mode: 'cupsenable' }
+            })
+            .done((data) => {
+                if (data && data.success === true) {
+                    if (Array.isArray(data.printers) && data.printers.length > 0) {
+                        const template = photoboothTools.getTranslation('cups_reset_success');
+                        const printerList = data.printers.join(', ');
+                        const message = template.includes('%s')
+                            ? template.replace('%s', printerList)
+                            : template + ': ' + printerList;
+                        openToast(message, 'isSuccess', 3000);
+                    } else {
+                        openToast(photoboothTools.getTranslation('cups_reset_none_disabled'), 'isWarning', 3000);
+                    }
+                } else {
+                    const msg = (data && data.error) || photoboothTools.getTranslation('cups_reset_error');
+                    openToast(msg, 'isError', 5000);
+                }
+            })
+            .fail((jqXHR) => {
+                if (photoboothTools.isCsrfErrorResponse(jqXHR)) {
+                    photoboothTools.handleCsrfMismatch(url);
+                    return;
+                }
+                const msg =
+                    (jqXHR.responseJSON && jqXHR.responseJSON.error) ||
+                    photoboothTools.getTranslation('cups_reset_error');
+                openToast(msg, 'isError', 5000);
+            })
+            .always(() => {
+                $loader.removeClass('isActive');
+                elem.data('busy', false).removeAttr('aria-disabled');
+            });
+
+        return false;
+    });
+
+    const bindMenuAction = (selector, apiPath, payload) => {
+        $(selector).on('click', function (ev) {
+            ev.preventDefault();
+            const $btn = $(this);
+            const url = environment.publicFolders.api + apiPath;
+            $('.pageLoader').addClass('isActive').find('label').text(photoboothTools.getTranslation('loading'));
+            photoboothTools
+                .ajaxWithCsrf({
+                    method: 'POST',
+                    url,
+                    dataType: 'json',
+                    data: payload
+                })
+                .done((data) => {
+                    if (data && data.success) {
+                        if (data.alreadyUnlocked) {
+                            openToast(photoboothTools.getTranslation('print_not_locked'), 'isWarning', 3000);
+                        } else {
+                            openToast(photoboothTools.getTranslation('success'), 'isSuccess', 2000);
+                        }
+                        $btn.hide();
+                    } else {
+                        openToast((data && data.error) || photoboothTools.getTranslation('error'), 'isError', 5000);
+                    }
+                })
+                .fail((jqXHR) => {
+                    if (photoboothTools.isCsrfErrorResponse(jqXHR)) {
+                        photoboothTools.handleCsrfMismatch(url);
+                        return;
+                    }
+                    const msg =
+                        (jqXHR.responseJSON && jqXHR.responseJSON.error) || photoboothTools.getTranslation('error');
+                    openToast(msg, 'isError', 5000);
+                })
+                .always(() => {
+                    $('.pageLoader').removeClass('isActive');
+                });
+
+            return false;
+        });
+    };
+
+    bindMenuAction('#menu-unlock-print-btn', '/printDB.php', { action: 'unlockPrint' });
+    bindMenuAction('#menu-reset-ai-btn', '/ai/resetUsage.php', {});
+
     $('#reboot-btn').on('click', function (ev) {
         ev.preventDefault();
+        if (!window.confirm(photoboothTools.getTranslation('reboot_confirm'))) {
+            return false;
+        }
         shellCommand('reboot');
 
         return false;
@@ -896,6 +991,9 @@ $(function () {
 
     $('#shutdown-btn').on('click', function (ev) {
         ev.preventDefault();
+        if (!window.confirm(photoboothTools.getTranslation('shutdown_confirm'))) {
+            return false;
+        }
         shellCommand('shutdown');
 
         return false;

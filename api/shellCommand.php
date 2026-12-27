@@ -5,6 +5,7 @@
 require_once '../lib/boot.php';
 
 use Photobooth\Service\LoggerService;
+use Photobooth\Service\PrintManagerService;
 
 header('Content-Type: application/json');
 checkCsrfOrFail($_POST);
@@ -31,7 +32,7 @@ if (empty($mode)) {
 if (
     ($config['login']['enabled'] ?? false)
     && !$isAdmin
-    && !($isRental && in_array($mode, ['reboot', 'shutdown'], true))
+    && !($isRental && in_array($mode, ['reboot', 'shutdown', 'cupsenable'], true))
     && !in_array($mode, ['pre-command', 'post-command'], true)
 ) {
     $data = [
@@ -62,6 +63,15 @@ switch ($mode) {
         }
         $cmd = sprintf($config['commands']['post_photo'], escapeshellarg($filename));
         break;
+    case 'cupsenable':
+        $configuredPrinter = trim((string) ($config['print']['printer'] ?? ''));
+        $result = PrintManagerService::enableCupsQueues($configuredPrinter);
+        if (!$result['success']) {
+            http_response_code($result['status']);
+        }
+        $logger->debug('cupsenable', $result);
+        echo json_encode($result);
+        exit();
     case 'reboot':
     case 'shutdown':
         if (!$isAdmin && !$isRental) {
