@@ -36,6 +36,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Enter custom CSS in **Admin → User Interface** and include it in saved and exported themes.
 - The main Photobooth page exposes an `event-` ID for custom CSS, derived from the active theme name or the start screen title and subtitle (@reloxx13).
 - Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.
+- Setup Wizard: allow selecting a GitHub release or pre-release tag interactively (`Select Release / Tag`) or via `--tag=<tag>` (overrides `--branch`).
 - QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.
 - Show an optional QR code on the start screen with a configurable link, corner, and caption under **Admin → Frontpage** (@gambijul).
 - Add a **QR view preview** button under **Admin → QR Code** that opens `view.php?preview=1` in a new tab with the saved settings and a self-contained demo image (@reloxx13).

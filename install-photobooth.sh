@@ -23,7 +23,9 @@ WEBBROWSER="unknown"
 # GitHub
 GIT_INSTALLED=false
 BRANCH="dev"
-REMOTE_BRANCH_API="https://api.github.com/repos/PhotoboothProject/photobooth/branches/${BRANCH}"
+RELEASE_TAG=""
+REMOTE_BRANCH_API="https://api.github.com/repos/PhotoboothProject/photobooth/branches"
+REMOTE_RELEASES_API="https://api.github.com/repos/PhotoboothProject/photobooth/releases?per_page=20"
 REMOTE_BRANCH_SHA=""
 
 # OS environment
@@ -204,6 +206,7 @@ function show_help() {
     echo "Adjust your setup for Photobooth. Available options:"
     echo ""
     echo "  --branch=<branch>           Specify the Git branch to use for installation or updates."
+    echo "  --tag=<tag>                 Specify a Git release/tag to install or update to (overrides --branch)."
     echo "  --php=<version>             Set the PHP version for the setup (e.g., --php=8.3)."
     echo "  --silent                    Run the Photobooth Setup Wizard in silent mode"
     echo "                              for automated installation or updates."
@@ -226,6 +229,7 @@ function show_help() {
     echo "Examples:"
     echo "  $0 --silent --branch=dev --php=8.3 --username=\"photobooth\" --update"
     echo "  $0 --branch=stable4 --skip-webserver"
+    echo "  $0 --tag=v5.0.0-beta1 --skip-webserver"
     echo ""
     echo "For more information, refer to the documentation at"
     echo "https://photoboothproject.github.io"
@@ -853,14 +857,111 @@ function set_php_version_apache() {
 # Change defaults for install / update
 # ==================================================
 
+function is_valid_release_tag() {
+    local tag="$1"
+    [[ -n "$tag" && "$tag" =~ ^[A-Za-z0-9._-]+$ && "$tag" != -* && "$tag" != *..* ]]
+}
+
+function uses_legacy_node() {
+    if [[ -n "$RELEASE_TAG" ]]; then
+        [[ "$RELEASE_TAG" == v4.* || "$RELEASE_TAG" == 4.* ]]
+    else
+        [[ "$BRANCH" == "stable4" ]]
+    fi
+}
+
 function set_branch() {
     local new_branch
     if new_branch=$(whiptail --title "Set Git Branch" \
         --inputbox "Enter the branch you want to use (e.g., dev):" 10 50 "$BRANCH" 3>&1 1>&2 2>&3); then
         BRANCH="$new_branch"
-        info "Git Branch" "Branch set to $BRANCH"
+        RELEASE_TAG=""
+        info "Git Branch" "Branch set to $BRANCH (release/tag cleared)"
     else
         info "Git Branch" "No changes made to branch."
+    fi
+}
+
+function prompt_custom_release_tag() {
+    local new_tag
+    if new_tag=$(whiptail --title "Set Release / Tag" \
+        --inputbox "Enter the release tag you want to use (e.g., v5.0.0-beta1):" 10 60 "$RELEASE_TAG" 3>&1 1>&2 2>&3); then
+        if [[ -z "$new_tag" ]]; then
+            RELEASE_TAG=""
+            info "Release / Tag" "Release/tag cleared. Using branch $BRANCH."
+        elif is_valid_release_tag "$new_tag"; then
+            RELEASE_TAG="$new_tag"
+            info "Release / Tag" "Release tag set to $RELEASE_TAG"
+        else
+            confirm "Invalid Tag" "Invalid release tag '$new_tag'. Use letters, digits, '.', '_' or '-'."
+        fi
+    else
+        info "Release / Tag" "No changes made to release/tag."
+    fi
+}
+
+function fetch_github_releases() {
+    local json_data
+    if ! json_data=$(curl -fsSL "$REMOTE_RELEASES_API" 2>/dev/null) || [[ -z "$json_data" ]]; then
+        return 1
+    fi
+
+    if command -v jq >/dev/null 2>&1; then
+        printf '%s' "$json_data" | jq -r '.[] | select(.draft | not) | select(.tag_name != null and .tag_name != "") | "\(.tag_name)\t\(.prerelease)"' 2>/dev/null
+        return $?
+    fi
+
+    if command -v python3 >/dev/null 2>&1; then
+        printf '%s' "$json_data" | python3 -c 'import json, sys
+for r in json.load(sys.stdin):
+    if not r.get("draft") and r.get("tag_name"):
+        print(r["tag_name"] + "\t" + str(bool(r.get("prerelease", False))).lower())' 2>/dev/null
+        return $?
+    fi
+
+    return 2
+}
+
+function set_release_tag() {
+    local releases_raw tag prerelease desc choice
+    local menu_options=("None" "Use branch ($BRANCH)")
+
+    if releases_raw=$(fetch_github_releases) && [[ -n "$releases_raw" ]]; then
+        while IFS=$'\t' read -r tag prerelease; do
+            [[ -z "$tag" ]] && continue
+            is_valid_release_tag "$tag" || continue
+            desc="$tag"
+            if [[ "$prerelease" == "true" ]]; then
+                desc="$tag (pre-release)"
+            fi
+            menu_options+=("$tag" "$desc")
+        done <<< "$releases_raw"
+    else
+        info "Release / Tag" "Could not load GitHub releases automatically; falling back to manual input."
+        prompt_custom_release_tag
+        return 0
+    fi
+
+    menu_options+=("Custom" "Enter a release tag manually")
+
+    if choice=$(whiptail --title "Select Release / Tag" \
+        --menu "Choose a release (pre-releases included) or keep using a branch:" 20 70 10 \
+        "${menu_options[@]}" 3>&1 1>&2 2>&3); then
+        case "$choice" in
+            None)
+                RELEASE_TAG=""
+                info "Release / Tag" "Release/tag cleared. Using branch $BRANCH."
+                ;;
+            Custom)
+                prompt_custom_release_tag
+                ;;
+            *)
+                RELEASE_TAG="$choice"
+                info "Release / Tag" "Release tag set to $RELEASE_TAG"
+                ;;
+        esac
+    else
+        info "Release / Tag" "No changes made to release/tag."
     fi
 }
 
@@ -1834,7 +1935,7 @@ function apache_webserver() {
 }
 
 function configure_nodejs_version() {
-    if [[ "$BRANCH" == "stable4" ]]; then
+    if uses_legacy_node; then
         NODEJS_MAJOR="20"
         NODEJS_MINOR="15"
     else
@@ -1844,16 +1945,17 @@ function configure_nodejs_version() {
 }
 
 function check_nodejs() {
-    local node_version major minor
+    local node_version major minor target_label
     local -a ver
     configure_nodejs_version
+    target_label="${RELEASE_TAG:-$BRANCH}"
     node_version=$(node -v 2>/dev/null || echo "0")
     IFS=. read -r -a ver <<<"${node_version#v}"
     major=${ver[0]:-}
     minor=${ver[1]:-0}
 
-    if [[ "$BRANCH" == "stable4" ]]; then
-        info "Node.js" "Legacy branch 'stable4' requires Node.js v$NODEJS_MAJOR.x (>= v$NODEJS_MAJOR.$NODEJS_MINOR)."
+    if uses_legacy_node; then
+        info "Node.js" "Legacy target '${target_label}' requires Node.js v$NODEJS_MAJOR.x (>= v$NODEJS_MAJOR.$NODEJS_MINOR)."
     else
         info "Node.js" "Node.js on Photobooth requires v$NODEJS_MAJOR.$NODEJS_MINOR or newer."
     fi
@@ -1870,9 +1972,9 @@ function check_nodejs() {
         return 1
     fi
 
-    # Legacy stable4 (4.5.1) depends on native onoff/epoll@4.0.2 and requires Node.js 20.x.
-    if [[ "$BRANCH" == "stable4" ]] && (( 10#$major > 10#$NODEJS_MAJOR )); then
-        warn "Legacy branch 'stable4' requires Node.js v$NODEJS_MAJOR.x; switching from $node_version."
+    # Legacy 4.x targets (stable4 / v4.*) depend on native onoff/epoll@4.0.2 and require Node.js 20.x.
+    if uses_legacy_node && (( 10#$major > 10#$NODEJS_MAJOR )); then
+        warn "Legacy target '${target_label}' requires Node.js v$NODEJS_MAJOR.x; switching from $node_version."
         return 3
     fi
 
@@ -2028,8 +2130,8 @@ function update_nodejs() {
     installed_minor="${installed_ver_parts[1]:-0}"
     installed_minor="${installed_minor%%[-+]*}"
     if [[ ! "$installed_major" =~ ^[0-9]+$ || ! "$installed_minor" =~ ^[0-9]+$ ]] \
-        || { [[ "$BRANCH" == "stable4" ]] && (( 10#$installed_major != 10#$NODEJS_MAJOR || 10#$installed_minor < 10#$NODEJS_MINOR )); } \
-        || { [[ "$BRANCH" != "stable4" ]] && (( 10#$installed_major < 10#$NODEJS_MAJOR || (10#$installed_major == 10#$NODEJS_MAJOR && 10#$installed_minor < 10#$NODEJS_MINOR) )); }; then
+        || { uses_legacy_node && (( 10#$installed_major != 10#$NODEJS_MAJOR || 10#$installed_minor < 10#$NODEJS_MINOR )); } \
+        || { ! uses_legacy_node && (( 10#$installed_major < 10#$NODEJS_MAJOR || (10#$installed_major == 10#$NODEJS_MAJOR && 10#$installed_minor < 10#$NODEJS_MINOR) )); }; then
         error "Installed Node.js version '${installed_node_ver:-unknown}' does not match required v${NODEJS_MAJOR}.${NODEJS_MINOR}."
         return 1
     fi
@@ -2074,7 +2176,7 @@ function proof_npm() {
 
         if [[ "$attempt" -eq 1 ]]; then
             local fallback_npm_spec="npm@11"
-            if [[ "$BRANCH" == "stable4" ]]; then
+            if uses_legacy_node; then
                 fallback_npm_spec="npm@10"
             fi
             warn "npm version '${npm_version:-unknown}' does not meet the requirements (>= ${min_major}.${min_minor}.${min_patch}). Attempting to update..."
@@ -3069,9 +3171,23 @@ function check_git_install() {
 
 function check_remote_sha() {
     local json_data
-    local commit_sha
+    local commit_sha=""
 
-    json_data=$(curl -s "$REMOTE_BRANCH_API")
+    if [[ -n "$RELEASE_TAG" ]]; then
+        local ls_output peeled_sha direct_sha
+        ls_output=$(git ls-remote --tags https://github.com/PhotoboothProject/photobooth.git "refs/tags/${RELEASE_TAG}" "refs/tags/${RELEASE_TAG}^{}" 2>/dev/null)
+        peeled_sha=$(printf '%s\n' "$ls_output" | awk -v ref="refs/tags/${RELEASE_TAG}^{}" '$2 == ref { print $1; exit }')
+        direct_sha=$(printf '%s\n' "$ls_output" | awk -v ref="refs/tags/${RELEASE_TAG}" '$2 == ref { print $1; exit }')
+        commit_sha="${peeled_sha:-$direct_sha}"
+        if [[ -z "$commit_sha" ]]; then
+            info "Error" "Failed to retrieve remote tag data for ${RELEASE_TAG}."
+            return 1
+        fi
+        REMOTE_BRANCH_SHA="$commit_sha"
+        return 0
+    fi
+
+    json_data=$(curl -fsSL "${REMOTE_BRANCH_API}/${BRANCH}" 2>/dev/null)
     if [[ -z "$json_data" ]]; then
         info "Error" "Failed to retrieve remote branch data."
         return 1
@@ -3110,14 +3226,18 @@ function check_photobooth_version() {
                     version="$version (Git: $git_hash)"
 
                     # Check for remote updates
+                    local target_label="branch ${BRANCH}"
+                    if [[ -n "$RELEASE_TAG" ]]; then
+                        target_label="release tag ${RELEASE_TAG}"
+                    fi
                     if check_remote_sha; then
                         if [[ "$REMOTE_BRANCH_SHA" == "$git_hash"* ]]; then
-                            update_available="No updates available compared with the selected branch ${BRANCH}."
+                            update_available="No updates available compared with the selected ${target_label}."
                         else
-                            update_available="Update available on the selected branch ${BRANCH}."
+                            update_available="Update available on the selected ${target_label}."
                         fi
                     else
-                        update_available="Unable to fetch latest changes for the selected branch ${BRANCH}."
+                        update_available="Unable to fetch latest changes for the selected ${target_label}."
                     fi
                 fi
             fi
@@ -3183,13 +3303,29 @@ function start_git_install() {
     # Add Git remote (if applicable)
     add_git_remote >/dev/null 2>&1
 
-    # Configure Git settings and fetch the specified branch
+    # Configure Git settings and fetch the specified branch or release tag
     info "GitHub installation" "Installing/Updating Photobooth via git."
     sudo -u www-data git config core.fileMode false >/dev/null 2>&1
-    sudo -u www-data git fetch photoboothproject "$BRANCH" >/dev/null 2>&1
-    if ! sudo -u www-data git checkout photoboothproject/"$BRANCH" >/dev/null 2>&1; then
-        error "Failed to fetch or checkout the branch: $BRANCH."
-        return 2
+    if [[ -n "$RELEASE_TAG" ]]; then
+        if ! is_valid_release_tag "$RELEASE_TAG"; then
+            error "Invalid release tag: $RELEASE_TAG."
+            return 2
+        fi
+        info "GitHub installation" "Checking out release tag: $RELEASE_TAG"
+        if ! sudo -u www-data git fetch photoboothproject --force "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+            error "Failed to fetch the release tag: $RELEASE_TAG."
+            return 2
+        fi
+        if ! sudo -u www-data git checkout --detach "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+            error "Failed to checkout the release tag: $RELEASE_TAG."
+            return 2
+        fi
+    else
+        sudo -u www-data git fetch photoboothproject "$BRANCH" >/dev/null 2>&1
+        if ! sudo -u www-data git checkout photoboothproject/"$BRANCH" >/dev/null 2>&1; then
+            error "Failed to fetch or checkout the branch: $BRANCH."
+            return 2
+        fi
     fi
 
     # Update Git submodules
@@ -3668,7 +3804,7 @@ function install_or_update_photobooth() {
             return 1
             ;;
         2)
-            confirm "Git Error" "Git operations failed. Verify repository access and branch details."
+            confirm "Git Error" "Git operations failed. Verify repository access and branch or tag details."
             return 1
             ;;
         3)
@@ -4377,15 +4513,16 @@ function show_install_configuration() {
     while true; do
         MENU_OPTIONS=(
             "1" "Set Git Branch (current: $BRANCH)" \
-            "2" "Set PHP Version (current: $PHP_VERSION)" \
-            "3" "Skip Webserver setup (current: $SKIP_WEBSERVER)" \
-            "4" "Skip PHP setup (current: $SKIP_PHP)" \
-            "5" "Skip Node.js and npm setup (current: $SKIP_NODE)" \
-            "6" "Skip Python3 setup (current: $SKIP_PYTHON)" \
+            "2" "Select Release / Tag (current: ${RELEASE_TAG:-none})" \
+            "3" "Set PHP Version (current: $PHP_VERSION)" \
+            "4" "Skip Webserver setup (current: $SKIP_WEBSERVER)" \
+            "5" "Skip PHP setup (current: $SKIP_PHP)" \
+            "6" "Skip Node.js and npm setup (current: $SKIP_NODE)" \
+            "7" "Skip Python3 setup (current: $SKIP_PYTHON)" \
         )
 
         if ! CHOICE=$(whiptail --title "Installation configuration" \
-            --menu "Choose an option to configure:" 20 60 10 \
+            --menu "Choose an option to configure:" 20 70 10 \
             --ok-button Select --cancel-button Back \
             "${MENU_OPTIONS[@]}" 3>&1 1>&2 2>&3); then
             break
@@ -4396,18 +4533,21 @@ function show_install_configuration() {
                 set_branch
                 ;;
             2)
-                set_php_version
+                set_release_tag
                 ;;
             3)
-                toggle_skip_webserver
+                set_php_version
                 ;;
             4)
-                toggle_skip_php
+                toggle_skip_webserver
                 ;;
             5)
-                toggle_skip_node
+                toggle_skip_php
                 ;;
             6)
+                toggle_skip_node
+                ;;
+            7)
                 toggle_skip_python
                 ;;
             *)
@@ -4597,6 +4737,19 @@ for arg in "$@"; do
             ;;
         --branch=*)
             BRANCH="${arg#*=}"
+            RELEASE_TAG=""
+            ;;
+        --tag)
+            error "Option --tag requires '=' syntax: --tag=<tag>."
+            exit 1
+            ;;
+        --tag=*)
+            RELEASE_TAG="${arg#*=}"
+            if ! is_valid_release_tag "$RELEASE_TAG"; then
+                error "Invalid --tag value '$RELEASE_TAG'. Use letters, digits, '.', '_' or '-'."
+                exit 1
+            fi
+            info "Setup" "Release tag set to $RELEASE_TAG"
             ;;
         --php=*)
             PHP_VERSION="${arg#*=}"
