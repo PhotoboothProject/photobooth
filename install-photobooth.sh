@@ -2048,9 +2048,16 @@ function proof_npm() {
         fi
 
         if [[ "$attempt" -eq 1 ]]; then
+            local fallback_npm_spec="npm@11"
+            if [[ "$BRANCH" == "stable4" ]]; then
+                fallback_npm_spec="npm@10"
+            fi
             warn "npm version '${npm_version:-unknown}' does not meet the requirements (>= ${min_major}.${min_minor}.${min_patch}). Attempting to update..."
-            apt-get -qq --only-upgrade install npm >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm with apt-get."
-            npm install npm@10.7.0 -g >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm globally using npm."
+            # NodeSource nodejs bundles npm; upgrading the distro npm package would conflict with it.
+            if ! dpkg-query -W -f='${Version}\n' nodejs 2>/dev/null | grep -q 'nodesource'; then
+                apt-get -qq --only-upgrade install npm >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm with apt-get."
+            fi
+            npm install "${fallback_npm_spec}" -g >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm globally to ${fallback_npm_spec}."
             hash -r
         fi
     done
