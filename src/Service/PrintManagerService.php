@@ -230,7 +230,7 @@ class PrintManagerService
         }
     }
 
-    public static function getPrinters(): array
+    public static function getPrinters(bool $useCache = false): array
     {
         if (!function_exists('exec')) {
             return [];
@@ -238,7 +238,7 @@ class PrintManagerService
 
         $cacheDir = PathUtility::getAbsolutePath('var/cache');
         $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . 'printers.json';
-        if (is_readable($cacheFile) && (time() - (int) @filemtime($cacheFile)) < 60) {
+        if ($useCache && is_readable($cacheFile) && (time() - (int) @filemtime($cacheFile)) < 60) {
             $cached = json_decode((string) @file_get_contents($cacheFile), true);
             if (is_array($cached)) {
                 return array_filter($cached, 'is_string');
@@ -260,7 +260,7 @@ class PrintManagerService
             $printers = array_combine($matches[1], $matches[1]);
         }
 
-        if (is_dir($cacheDir) || @mkdir($cacheDir, 0775, true)) {
+        if ($useCache && (is_dir($cacheDir) || @mkdir($cacheDir, 0775, true))) {
             @file_put_contents($cacheFile, json_encode($printers), LOCK_EX);
         }
 

@@ -120,7 +120,7 @@ foreach (\Photobooth\Ai\AiRuntime::configStore()->themes() as $aiTheme) {
     }
 }
 $languageService = LanguageService::getInstance();
-$printers = PrintManagerService::getPrinters();
+$printers = PrintManagerService::getPrinters(true);
 if ($config['print']['printer'] !== '') {
     $printers[$config['print']['printer']] = $config['print']['printer'];
 }

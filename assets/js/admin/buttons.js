@@ -901,6 +901,9 @@ $(function () {
 
     $('#reboot-btn').on('click', function (ev) {
         ev.preventDefault();
+        if (!window.confirm(photoboothTools.getTranslation('reboot_confirm'))) {
+            return false;
+        }
         shellCommand('reboot');
 
         return false;
@@ -908,6 +911,9 @@ $(function () {
 
     $('#shutdown-btn').on('click', function (ev) {
         ev.preventDefault();
+        if (!window.confirm(photoboothTools.getTranslation('shutdown_confirm'))) {
+            return false;
+        }
         shellCommand('shutdown');
 
         return false;
