@@ -1808,15 +1808,30 @@ function apache_webserver() {
     return 0
 }
 
+function configure_nodejs_version() {
+    if [[ "$BRANCH" == "stable4" ]]; then
+        NODEJS_MAJOR="20"
+        NODEJS_MINOR="15"
+    else
+        NODEJS_MAJOR="24"
+        NODEJS_MINOR="0"
+    fi
+}
+
 function check_nodejs() {
     local node_version major minor
     local -a ver
+    configure_nodejs_version
     node_version=$(node -v 2>/dev/null || echo "0")
     IFS=. read -r -a ver <<<"${node_version#v}"
     major=${ver[0]:-}
     minor=${ver[1]:-0}
 
-    info "Node.js" "Node.js on Photobooth requires v$NODEJS_MAJOR.$NODEJS_MINOR or newer."
+    if [[ "$BRANCH" == "stable4" ]]; then
+        info "Node.js" "Legacy branch 'stable4' requires Node.js v$NODEJS_MAJOR.x (>= v$NODEJS_MAJOR.$NODEJS_MINOR)."
+    else
+        info "Node.js" "Node.js on Photobooth requires v$NODEJS_MAJOR.$NODEJS_MINOR or newer."
+    fi
     info "Node.js" "Found Node.js $node_version."
 
     if [[ -z "$node_version" || "$node_version" == "0" ]]; then
@@ -1828,6 +1843,12 @@ function check_nodejs() {
     if [[ ! "$major" =~ ^[0-9]+$ || ! "$minor" =~ ^[0-9]+$ ]]; then
         warn "Could not parse Node.js version '$node_version'."
         return 1
+    fi
+
+    # Legacy stable4 (4.5.1) depends on native onoff/epoll@4.0.2 and requires Node.js 20.x.
+    if [[ "$BRANCH" == "stable4" ]] && (( 10#$major > 10#$NODEJS_MAJOR )); then
+        warn "Legacy branch 'stable4' requires Node.js v$NODEJS_MAJOR.x; switching from $node_version."
+        return 3
     fi
 
     # Accept the target LTS release and newer major versions without downgrading
@@ -1932,7 +1953,7 @@ function update_nodejs() {
     fi
     rm -f /usr/local/bin/node
 
-    info "Node.js" "Installing Node.js v$NODEJS_MAJOR.$NODEJS_MINOR or newer."
+    info "Node.js" "Installing Node.js v${NODEJS_MAJOR}.x."
     if ! apt-get -qq install -y nodejs >/dev/null 2>&1; then
         error "Failed to install Node.js."
         return 1
@@ -3449,9 +3470,9 @@ function install_or_update_photobooth() {
             0)
                 info "Photobooth installation" "Node.js is ready for use."
                 ;;
-            1)
+            1|3)
                 if ! update_nodejs; then
-                    confirm "Node.js" "Failed to update Node.js. Further actions are halted."
+                    confirm "Node.js" "Failed to install required Node.js v${NODEJS_MAJOR}.x. Further actions are halted."
                     exit_code=1
                 fi
                 ;;

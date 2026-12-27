@@ -14,7 +14,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 **Requirements**
 
 - Minimum PHP version is now 8.4.1 (@dependabot, @reloxx13).
-- Minimum Node.js version is now 24.0.0 LTS (replacing EOL Node.js 20); newer Node.js versions are accepted without downgrade (@reloxx13).
+- Minimum Node.js version is now 24.0.0 LTS (replacing EOL Node.js 20); newer Node.js versions are accepted without downgrade, while legacy `stable4` installs keep Node.js 20.x for `onoff`/`epoll` compatibility (@reloxx13).
 
 **Features**
 
