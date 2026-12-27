@@ -38,6 +38,9 @@ if ($canAdmin) {
     echo '<div class="' . $gridClass . '">';
     echo getMenuBtn(PathUtility::getPublicPath('admin'), 'admin_panel', $config['icons']['admin']);
     echo getMenuBtn(PathUtility::getPublicPath('test'), 'testMenu', 'fa fa-flask');
+    echo '<div class="md:col-span-2">';
+    echo getMenuBtn(PathUtility::getPublicPath('admin/debug'), 'debugpanel', 'fa fa-bug', false, 'secondary');
+    echo '</div>';
     echo '</div>';
 }
 
