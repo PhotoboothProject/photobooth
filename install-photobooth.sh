@@ -235,6 +235,10 @@ function show_help() {
 function photobooth_installed() {
     local search_paths=("/var/www/html/photobooth" "/var/www/html")
     if [[ -n "$CUSTOM_SUBFOLDER" ]]; then
+        if [[ -L "/var/www/html/${CUSTOM_SUBFOLDER}" ]]; then
+            error "Target subfolder '/var/www/html/${CUSTOM_SUBFOLDER}' is a symlink; refusing to modify it."
+            return 1
+        fi
         search_paths=("/var/www/html/${CUSTOM_SUBFOLDER}")
     fi
 
@@ -4606,6 +4610,10 @@ for arg in "$@"; do
         --username=*)
             USERNAME="${arg#*=}"
             ;;
+        --subfolder)
+            error "Option --subfolder requires '=' syntax: --subfolder=<name>."
+            exit 1
+            ;;
         --subfolder=*)
             CUSTOM_SUBFOLDER="${arg#*=}"
             if [[ ! "$CUSTOM_SUBFOLDER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
@@ -4614,6 +4622,10 @@ for arg in "$@"; do
             fi
             if [[ "$CUSTOM_SUBFOLDER" == "html" ]]; then
                 error "Invalid --subfolder value 'html'. Omit --subfolder to install directly in /var/www/html."
+                exit 1
+            fi
+            if [[ -L "/var/www/html/${CUSTOM_SUBFOLDER}" ]]; then
+                error "Target subfolder '/var/www/html/${CUSTOM_SUBFOLDER}' is a symlink; refusing to continue."
                 exit 1
             fi
             info "Setup" "Target subfolder set to /var/www/html/$CUSTOM_SUBFOLDER"
