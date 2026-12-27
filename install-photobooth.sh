@@ -132,6 +132,17 @@ function log() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $*" >>"$LOGFILE"
 }
 
+function log_command_output() {
+    local label="$1"
+    local output="$2"
+    local line=""
+    [[ -n "$output" ]] || return 0
+    log "${label}:"
+    while IFS= read -r line; do
+        log "  $line"
+    done <<<"$output"
+}
+
 function confirm() {
     local title=$1
     local message=$2
@@ -346,6 +357,7 @@ function install_system_icon() {
 
 function install_package() {
     local package=$1
+    local cmd_output=""
 
     if dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "ok installed"; then
         info "Package installation" "${package} is already installed."
@@ -358,25 +370,28 @@ function install_package() {
             local pkg_generic
             pkg_generic=$(echo "$package" | sed -E "s/[0-9]+\.[0-9]+-/-/; s/[0-9]+\.[0-9]+$//")
 
-            if apt-get -qq install -y "$package" >/dev/null 2>&1; then
+            if cmd_output=$(apt-get -qq install -y "$package" 2>&1); then
                 info "Package installation" "Successfully installed ${package}."
                 return 0
             else
+                log_command_output "apt-get install ${package} output" "$cmd_output"
                 warn "Package ${package} not available, falling back to ${pkg_generic}..."
-                if apt-get -qq install -y "$pkg_generic" >/dev/null 2>&1; then
+                if cmd_output=$(apt-get -qq install -y "$pkg_generic" 2>&1); then
                     info "Package installation" "Successfully installed ${pkg_generic}."
                     return 0
                 else
+                    log_command_output "apt-get install ${pkg_generic} output" "$cmd_output"
                     error "Failed to install ${package} and fallback ${pkg_generic}."
                     return 1
                 fi
             fi
         else
             # Regular package install
-            if apt-get -qq install -y "$package" >/dev/null 2>&1; then
+            if cmd_output=$(apt-get -qq install -y "$package" 2>&1); then
                 info "Package installation" "Successfully installed ${package}."
                 return 0
             else
+                log_command_output "apt-get install ${package} output" "$cmd_output"
                 warn "Failed to install ${package}."
                 return 1
             fi
@@ -448,13 +463,16 @@ function add_source_list() {
 }
 
 function ensure_add_apt_repository() {
+    local cmd_output=""
     if ! command -v add-apt-repository >/dev/null 2>&1; then
         info "Setup" "add-apt-repository not found. Installing software-properties-common..."
-        if ! apt-get update -y >/dev/null 2>&1; then
+        if ! cmd_output=$(apt-get update -y 2>&1); then
+            log_command_output "apt-get update output" "$cmd_output"
             error "Failed to update package lists (needed for software-properties-common)."
             return 1
         fi
-        if ! apt-get install -y --no-install-recommends software-properties-common >/dev/null 2>&1; then
+        if ! cmd_output=$(apt-get install -y --no-install-recommends software-properties-common 2>&1); then
+            log_command_output "apt-get install software-properties-common output" "$cmd_output"
             error "Failed to install software-properties-common."
             return 1
         fi
@@ -465,7 +483,9 @@ function ensure_add_apt_repository() {
 
 function add_apt_repository_once() {
     local repo="$1"
+    local allow_failure="${2:-false}"
     local clean_repo="${repo#ppa:}"
+    local cmd_output=""
 
     # Sanity check
     if [[ -z "$repo" ]]; then
@@ -473,8 +493,8 @@ function add_apt_repository_once() {
         return 1
     fi
 
-    # Check if repository already exists
-    if grep -q "$clean_repo" /etc/apt/sources.list /etc/apt/sources.list.d/*.list 2>/dev/null; then
+    # Check if repository already exists (classic .list and deb822 .sources)
+    if grep -q "$clean_repo" /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null; then
         info "Add apt repository" "Repository '$repo' is already added."
         return 0
     fi
@@ -490,11 +510,16 @@ function add_apt_repository_once() {
 
     # Add repository
     info "Add apt repository" "Adding repository: $repo"
-    if add-apt-repository -y "$repo" >/dev/null 2>&1; then
+    if cmd_output=$(add-apt-repository -y "$repo" 2>&1); then
         info "Add apt repository" "Successfully added repository: $repo"
         return 0
     else
-        error "Failed to add repository: $repo"
+        log_command_output "add-apt-repository ${repo} output" "$cmd_output"
+        if [[ "$allow_failure" == true ]]; then
+            warn "Failed to add repository: $repo"
+        else
+            error "Failed to add repository: $repo"
+        fi
         return 1
     fi
 }
@@ -710,6 +735,7 @@ function check_webserver() {
 }
 
 function prepare_php_environment() {
+    local ppa_failed=false
     if detected_os=$(detect_os_codename) && [[ $detected_os ]]; then
         OS_CODENAME="$detected_os"
         info "OS Detection" "Detected distribution codename: $OS_CODENAME"
@@ -764,20 +790,44 @@ function prepare_php_environment() {
         fi
 
         info "PHP preparation" "Adding Ondrej PHP PPA."
-        if ! add_apt_repository_once "ppa:ondrej/php"; then
-            error "Failed to add Ondrej PHP PPA."
-            return 1
+        if ! add_apt_repository_once "ppa:ondrej/php" true; then
+            warn "Could not add Ondrej PHP PPA for '$OS_CODENAME'. Checking distribution PHP packages..."
+            ppa_failed=true
         fi
     fi
 
-    if apt-get -qq update 2>&1 | grep -q "does not have a Release file"; then
-        info "PPA ondrej/php is not valid for $OS_CODENAME, removing..."
-        add-apt-repository --remove ppa:ondrej/php
-        rm -f /etc/apt/sources.list.d/ondrej-ubuntu-php*.list
+    local update_output=""
+    local update_rc=0
+    local remove_output=""
+    if update_output=$(apt-get -qq update 2>&1); then
+        update_rc=0
+    else
+        update_rc=$?
     fi
 
-    if ! apt-get -qq update >/dev/null 2>&1; then
+    if [[ "$update_output" == *"ondrej/php"* && "$update_output" == *"does not have a Release file"* ]]; then
+        info "PHP preparation" "PPA ondrej/php is not valid for $OS_CODENAME, removing..."
+        if ! remove_output=$(add-apt-repository -y --remove ppa:ondrej/php 2>&1); then
+            log_command_output "add-apt-repository --remove ppa:ondrej/php output" "$remove_output"
+        fi
+        rm -f /etc/apt/sources.list.d/ondrej-ubuntu-php*.list /etc/apt/sources.list.d/ondrej-ubuntu-php*.sources
+        if update_output=$(apt-get -qq update 2>&1); then
+            update_rc=0
+        else
+            update_rc=$?
+        fi
+    fi
+
+    if (( update_rc != 0 )); then
+        log_command_output "apt-get update output" "$update_output"
         error "Update after adding repositories failed."
+        return 1
+    fi
+
+    if [[ "${ppa_failed:-false}" == true ]] \
+        && ! apt-cache show "php${PHP_VERSION}" >/dev/null 2>&1 \
+        && ! apt-cache show php >/dev/null 2>&1; then
+        error "Failed to add Ondrej PHP PPA and no distribution PHP package is available."
         return 1
     fi
 
@@ -2013,11 +2063,14 @@ function update_nodejs() {
     local installed_node_ver=""
     local installed_major=""
     local installed_minor=""
+    local cmd_output=""
+    local nodesource_update_failed=false
     local -a installed_ver_parts=()
     local -a pkgs_to_purge=()
 
     info "Node.js" "Configuring NodeSource repository for Node.js ${NODEJS_MAJOR}.x."
-    if ! apt-get -qq install -y ca-certificates curl gnupg >/dev/null 2>&1; then
+    if ! cmd_output=$(apt-get -qq install -y ca-certificates curl gnupg 2>&1); then
+        log_command_output "apt-get install NodeSource prerequisites output" "$cmd_output"
         error "Failed to install prerequisites for NodeSource repository."
         return 1
     fi
@@ -2084,10 +2137,18 @@ function update_nodejs() {
         fi
     fi
 
-    if ! mv "$nodesource_gpg_tmp" "$nodesource_gpg" \
-        || ! mv "$nodesource_list_tmp" "$nodesource_list" \
-        || ! mv "$nodesource_pin_tmp" "$nodesource_pin" \
-        || ! apt-get -qq update >/dev/null 2>&1; then
+    if mv "$nodesource_gpg_tmp" "$nodesource_gpg" \
+        && mv "$nodesource_list_tmp" "$nodesource_list" \
+        && mv "$nodesource_pin_tmp" "$nodesource_pin"; then
+        if ! cmd_output=$(apt-get -qq update 2>&1); then
+            log_command_output "apt-get update (NodeSource) output" "$cmd_output"
+            nodesource_update_failed=true
+        fi
+    else
+        nodesource_update_failed=true
+    fi
+
+    if [[ "$nodesource_update_failed" == true ]]; then
         rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
         if [[ -n "$nodesource_gpg_bak" && -f "$nodesource_gpg_bak" ]]; then
             mv "$nodesource_gpg_bak" "$nodesource_gpg" || rm -f "$nodesource_gpg_bak"
@@ -2114,11 +2175,15 @@ function update_nodejs() {
         [[ -n "$pkg" ]] && pkgs_to_purge+=("$pkg")
     done < <(dpkg-query -W -f='${Status} ${Package}\n' nodejs nodejs-doc npm 'libnode[0-9]*' libnode-dev 2>/dev/null | awk '$1 != "hold" && $3 != "not-installed" {print $4}' | sort -u)
     if [[ "${#pkgs_to_purge[@]}" -gt 0 ]]; then
-        if ! apt-get -qq purge -y "${pkgs_to_purge[@]}" >/dev/null 2>&1; then
+        if ! cmd_output=$(apt-get -qq purge -y "${pkgs_to_purge[@]}" 2>&1); then
+            log_command_output "apt-get purge Node.js output" "$cmd_output"
             error "Failed to purge old Node.js packages: ${pkgs_to_purge[*]}."
             return 1
         fi
-        apt-get -qq autoremove --purge -y >/dev/null 2>&1 || warn "apt-get autoremove reported an error after purging old Node.js packages."
+        if ! cmd_output=$(apt-get -qq autoremove --purge -y 2>&1); then
+            log_command_output "apt-get autoremove Node.js output" "$cmd_output"
+            warn "apt-get autoremove reported an error after purging old Node.js packages."
+        fi
     fi
     for bin in node npm npx; do
         if [[ -e "/usr/local/bin/$bin" || -L "/usr/local/bin/$bin" ]] && ! dpkg -S "/usr/local/bin/$bin" >/dev/null 2>&1; then
@@ -2127,7 +2192,8 @@ function update_nodejs() {
     done
 
     info "Node.js" "Installing Node.js v${NODEJS_MAJOR}.x."
-    if ! apt-get -qq install -y nodejs >/dev/null 2>&1; then
+    if ! cmd_output=$(apt-get -qq install -y nodejs 2>&1); then
+        log_command_output "apt-get install nodejs output" "$cmd_output"
         error "Failed to install Node.js."
         return 1
     fi
