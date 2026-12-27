@@ -11,6 +11,7 @@ final class ApplicationServiceTest extends TestCase
 {
     public function testStableBuildUsesLatestStableReleaseOnly(): void
     {
+        $requestedUrls = new \ArrayObject();
         $service = $this->createStubService(
             version: '4.5.1',
             isDevBuild: false,
@@ -18,7 +19,8 @@ final class ApplicationServiceTest extends TestCase
                 'https://api.github.com/repos/PhotoboothProject/photobooth/releases/latest' => [
                     'tag_name' => 'v4.5.1',
                 ],
-            ]
+            ],
+            requestedUrls: $requestedUrls
         );
 
         self::assertSame('4.5.1', $service->getLatestRelease());
@@ -26,7 +28,7 @@ final class ApplicationServiceTest extends TestCase
         self::assertTrue($service->checkUpdate('5.0.0'));
         self::assertSame(
             ['https://api.github.com/repos/PhotoboothProject/photobooth/releases/latest'],
-            $service->requestedUrls
+            $requestedUrls->getArrayCopy()
         );
     }
 
@@ -98,20 +100,26 @@ final class ApplicationServiceTest extends TestCase
 
     /**
      * @param array<string, array<mixed>> $responses
+     * @param \ArrayObject<int, string>|null $requestedUrls
      */
-    private function createStubService(string $version, bool $isDevBuild, array $responses): ApplicationService
-    {
-        return new class ($version, $isDevBuild, $responses) extends ApplicationService {
-            /** @var list<string> */
-            public array $requestedUrls = [];
+    private function createStubService(
+        string $version,
+        bool $isDevBuild,
+        array $responses,
+        ?\ArrayObject $requestedUrls = null
+    ): ApplicationService {
+        $requestedUrls ??= new \ArrayObject();
 
+        return new class ($version, $isDevBuild, $responses, $requestedUrls) extends ApplicationService {
             /**
              * @param array<string, array<mixed>> $responses
+             * @param \ArrayObject<int, string> $requestedUrls
              */
             public function __construct(
                 string $version,
                 bool $isDevBuild,
-                private array $responses
+                private array $responses,
+                private \ArrayObject $requestedUrls
             ) {
                 $this->version = $version;
                 $this->isDevBuild = $isDevBuild;
@@ -122,7 +130,7 @@ final class ApplicationServiceTest extends TestCase
              */
             protected function fetchGitHubJson(string $url): array
             {
-                $this->requestedUrls[] = $url;
+                $this->requestedUrls->append($url);
                 if (!isset($this->responses[$url])) {
                     throw new \RuntimeException('Unexpected URL: ' . $url);
                 }
