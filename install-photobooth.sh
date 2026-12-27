@@ -337,7 +337,7 @@ function install_package() {
         info "[Package]" "Installing missing package: ${package}"
 
         # Handle PHP versioned packages with fallback
-        if [[ "$package" =~ ^php[0-9]+\.[0-9]+- ]] || [[ "$package" =~ ^libapache2-mod-php[0-9]+\.[0-9]+$ ]]; then
+        if [[ "$package" =~ ^php[0-9]+\.[0-9]+(-|$) ]] || [[ "$package" =~ ^libapache2-mod-php[0-9]+\.[0-9]+$ ]]; then
             local pkg_generic
             pkg_generic=$(echo "$package" | sed -E "s/[0-9]+\.[0-9]+-/-/; s/[0-9]+\.[0-9]+$//")
 
@@ -1303,6 +1303,24 @@ function install_usb_sudoers() {
     local sudoers_tmp
     local visudo_output
 
+    sudoers_tmp="$(mktemp)"
+    cat >"$sudoers_tmp" <<'EOF'
+# Photobooth USB Sync - passwordless mount/umount wrapper for www-data (sync-to-drive.js, remotebuzzer-server.js move2usb).
+# Use together with Polkit rules for udisksctl; this covers sudo fallbacks in the Node scripts.
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-usb-mount *
+EOF
+    if ! chown root:root "$sudoers_tmp" || ! chmod 0440 "$sudoers_tmp"; then
+        rm -f "$sudoers_tmp"
+        error "Failed to set permissions on temporary USB sudoers file."
+        return 1
+    fi
+
+    if ! visudo_output="$(visudo -cf "$sudoers_tmp" 2>&1)"; then
+        error "Invalid sudoers file created for $sudoers_file: $visudo_output"
+        rm -f "$sudoers_tmp"
+        return 1
+    fi
+
     wrapper_tmp="$(mktemp)"
     cat >"$wrapper_tmp" <<'EOF'
 #!/bin/bash
@@ -1313,16 +1331,24 @@ usage() {
     exit 2
 }
 
-validate_device() {
+is_usb_device() {
     local dev="$1"
-    if [[ ! "$dev" =~ ^/dev/[A-Za-z0-9._-]+$ ]]; then
-        echo "Invalid device path: $dev" >&2
+    lsblk -no SUBSYSTEMS "$dev" 2>/dev/null | grep -Eq '(^|:)usb(:|$)'
+}
+
+resolve_device() {
+    local raw_dev="$1"
+    if [[ ! "$raw_dev" =~ ^/dev/[A-Za-z0-9._-]+$ ]]; then
+        echo "Invalid device path: $raw_dev" >&2
         exit 2
     fi
-    if [[ ! -b "$dev" ]]; then
-        echo "Not a block device: $dev" >&2
+    local real_dev
+    real_dev="$(readlink -f -- "$raw_dev")"
+    if [[ ! "$real_dev" =~ ^/dev/[A-Za-z0-9._-]+$ ]]; then
+        echo "Invalid resolved device path: $real_dev" >&2
         exit 2
     fi
+    echo "$real_dev"
 }
 
 validate_label() {
@@ -1331,7 +1357,7 @@ validate_label() {
         echo "Invalid mount label: $label" >&2
         exit 2
     fi
-    if [[ ! "$label" =~ ^[A-Za-z0-9._\ -]+$ ]]; then
+    if [[ ! "$label" =~ ^[A-Za-z0-9._-]([A-Za-z0-9._\ -]*[A-Za-z0-9._-])?$ ]]; then
         echo "Invalid characters in mount label: $label" >&2
         exit 2
     fi
@@ -1342,19 +1368,30 @@ if [[ $# -lt 2 ]]; then
 fi
 
 action="$1"
-dev="$2"
-validate_device "$dev"
+dev="$(resolve_device "$2")"
 
 case "$action" in
     mount)
         if [[ $# -ne 3 ]]; then
             usage
         fi
+        if [[ ! -b "$dev" ]]; then
+            echo "Not a block device: $dev" >&2
+            exit 2
+        fi
+        if ! is_usb_device "$dev"; then
+            echo "Refusing to mount non-USB device: $dev" >&2
+            exit 2
+        fi
         label="$3"
         validate_label "$label"
         mountpoint="/media/$label"
         if [[ -L "$mountpoint" ]]; then
             echo "Mountpoint must not be a symlink: $mountpoint" >&2
+            exit 2
+        fi
+        if mountpoint -q -- "$mountpoint"; then
+            echo "Mountpoint already mounted: $mountpoint" >&2
             exit 2
         fi
         mkdir -p -- "$mountpoint"
@@ -1366,14 +1403,26 @@ case "$action" in
                 echo "Invalid uid/gid" >&2
                 exit 2
             fi
-            exec mount -o "umask=0000,uid=${uid},gid=${gid}" -- "$dev" "$mountpoint"
+            exec mount -o "nosuid,nodev,umask=0000,uid=${uid},gid=${gid}" -- "$dev" "$mountpoint"
         else
-            exec mount -- "$dev" "$mountpoint"
+            exec mount -o "nosuid,nodev" -- "$dev" "$mountpoint"
         fi
         ;;
     umount)
         if [[ $# -ne 2 ]]; then
             usage
+        fi
+        if [[ -b "$dev" ]]; then
+            if ! is_usb_device "$dev"; then
+                echo "Refusing to unmount non-USB device: $dev" >&2
+                exit 2
+            fi
+        else
+            target="$(findmnt -n -o TARGET --source "$dev" 2>/dev/null | head -n1 || true)"
+            if [[ -z "$target" || "$target" != /media/* ]]; then
+                echo "Refusing to unmount unknown or non-/media target for: $dev" >&2
+                exit 2
+            fi
         fi
         exec umount -- "$dev"
         ;;
@@ -1382,37 +1431,25 @@ case "$action" in
         ;;
 esac
 EOF
-    chown root:root "$wrapper_tmp"
-    chmod 0755 "$wrapper_tmp"
+    if ! chown root:root "$wrapper_tmp" || ! chmod 0755 "$wrapper_tmp"; then
+        rm -f "$wrapper_tmp" "$sudoers_tmp"
+        error "Failed to set permissions on USB mount wrapper."
+        return 1
+    fi
     if ! mv "$wrapper_tmp" "$wrapper_file"; then
-        rm -f "$wrapper_tmp"
+        rm -f "$wrapper_tmp" "$sudoers_tmp"
         error "Failed to install USB mount wrapper at $wrapper_file."
         return 1
     fi
-
-    sudoers_tmp="$(mktemp)"
-    cat >"$sudoers_tmp" <<'EOF'
-# Photobooth USB Sync - passwordless mount/umount wrapper for www-data (sync-to-drive.js, move2usb).
-# Use together with Polkit rules for udisksctl; this covers sudo fallbacks in the Node scripts.
-www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-usb-mount *
-EOF
-    chown root:root "$sudoers_tmp"
-    chmod 0440 "$sudoers_tmp"
-
-    if visudo_output="$(visudo -cf "$sudoers_tmp" 2>&1)"; then
-        if ! mv "$sudoers_tmp" "$sudoers_file"; then
-            rm -f "$sudoers_tmp"
-            error "Failed to move USB sudoers rule to $sudoers_file."
-            return 1
-        fi
-        info "Setup" "Installed USB sudoers rule for www-data at $sudoers_file"
-        rm -f /etc/sudoers.d/020_www-data-usb 2>/dev/null || true
-        return 0
-    else
-        error "Invalid sudoers file created for $sudoers_file: $visudo_output"
-        rm -f "$sudoers_tmp"
+    if ! mv "$sudoers_tmp" "$sudoers_file"; then
+        rm -f "$sudoers_tmp" "$wrapper_file"
+        error "Failed to move USB sudoers rule to $sudoers_file."
         return 1
     fi
+
+    info "Setup" "Installed USB sudoers rule for www-data at $sudoers_file"
+    rm -f /etc/sudoers.d/020_www-data-usb 2>/dev/null || true
+    return 0
 }
 
 function create_polkit_usb_rule() {
@@ -3082,6 +3119,10 @@ function install_or_update_photobooth() {
             info "PHP Version" "Requested PHP ${PHP_VERSION} not available; using installed PHP ${effective_php_version}."
             PHP_VERSION="$effective_php_version"
             refresh_php_packages
+            if ! install_packages "${PHP_PACKAGES[@]}"; then
+                confirm "PHP Package installation" "Installation process stopped due to an error."
+                return 1
+            fi
         fi
         if ! set_php_version_cli "$PHP_VERSION"; then
             confirm "PHP CLI" "Failed to setup PHP CLI for ${PHP_VERSION}."

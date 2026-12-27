@@ -41,19 +41,23 @@ jobs:
 
       - name: Verify sudoers files
         run: |
-          for file in /etc/sudoers.d/02*; do
-            [ -e "$file" ] || continue
-            sudo visudo -cf "$file"
-          done
-          test -f /etc/sudoers.d/021_www-data-usb-sync
-          test -x /usr/local/sbin/photobooth-usb-mount
+          sudo bash -c '
+            set -euo pipefail
+            for file in /etc/sudoers.d/02*; do
+              [ -e "$file" ] || continue
+              visudo -cf "$file"
+            done
+            test -f /etc/sudoers.d/021_www-data-usb-sync
+            test -x /usr/local/sbin/photobooth-usb-mount
+          '
 
       - name: Check PHP curl extension and endpoints
         run: |
           php -r 'exit(extension_loaded("curl") ? 0 : 1);'
-          curl --fail-with-body -L http://localhost/welcome/
-          curl --fail-with-body -L http://localhost/
-          curl --fail-with-body -L http://localhost/admin/
+          welcome_html="$(curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/welcome/)"
+          echo "$welcome_html" | grep -q "bg-green-500"
+          curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/
+          curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/admin/
 
   debian-trixie:
     runs-on: ubuntu-latest
@@ -86,6 +90,7 @@ jobs:
 
       - name: Verify sudoers files
         run: |
+          set -euo pipefail
           for file in /etc/sudoers.d/02*; do
             [ -e "$file" ] || continue
             visudo -cf "$file"
@@ -96,6 +101,7 @@ jobs:
       - name: Check PHP curl extension and endpoints
         run: |
           php -r 'exit(extension_loaded("curl") ? 0 : 1);'
-          curl --fail-with-body -L http://localhost/welcome/
-          curl --fail-with-body -L http://localhost/
-          curl --fail-with-body -L http://localhost/admin/
+          welcome_html="$(curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/welcome/)"
+          echo "$welcome_html" | grep -q "bg-green-500"
+          curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/
+          curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/admin/

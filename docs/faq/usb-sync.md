@@ -54,7 +54,7 @@ Run the same menu entry again after OS upgrades to re-apply the rules.
 
 ### Removing permissions
 
-Run **6 Permissions → 4 USB Sync policy** again and answer **No** when asked to set up the policy. The wizard removes Polkit rules, sudoers rules, and the legacy files.
+Run **6 Permissions → 4 USB Sync policy** again and answer **No** when asked to set up the policy. The wizard removes Polkit rules, `/usr/local/sbin/photobooth-usb-mount`, sudoers rules, and the legacy files.
 
 ---
 
@@ -139,7 +139,7 @@ Photobooth uses a layered approach to mount USB drives:
 
 1. **udisksctl** — preferred, works with the Polkit rule.
 2. **findmnt check** — if udisksctl output was ambiguous, verify via `findmnt`.
-3. **sudo mount wrapper** — fallback using `/usr/local/sbin/photobooth-usb-mount`; validates the block device and label, creates `/media/<label>`, and mounts there.
+3. **sudo mount wrapper** — fallback using `/usr/local/sbin/photobooth-usb-mount`; resolves and verifies the USB block device, validates the label (ASCII letters, digits, `.`, `_`, `-`, and inner spaces; no leading/trailing spaces, `/`, `.`, or `..`), rejects symlinks and already-mounted targets, creates `/media/<label>`, and mounts with `nosuid,nodev`.
 
 For **FAT32** (`vfat`) and **exFAT** volumes the wrapper automatically sets `umask=0000,uid=<uid>,gid=<gid>` (using `SUDO_UID`/`SUDO_GID`, falling back to `www-data`'s numeric uid/gid) so the web-server process can write to the stick.
 
