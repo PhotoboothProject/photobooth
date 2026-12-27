@@ -2,15 +2,15 @@
 
 Updates, announcements and release notes from the Photobooth team.
 
-## Looking ahead to 2027
+## Photobooth 5 beta 1 (2027)
 
-We're preparing `v5.0.0-beta1`, the first public beta of Photobooth 5. If you have a spare booth, we'd like to know whether your existing settings still work after an upgrade and whether your camera and printer behave as expected.
+`v5.0.0-beta1`, the first public beta of Photobooth 5, is available. If you have a spare booth, we'd like to know whether your existing settings still work after an upgrade and whether your camera and printer behave as expected. [Download Photobooth 5 beta 1](https://github.com/PhotoboothProject/photobooth/releases/tag/v5.0.0-beta1)
 
 Uploads via FTP or SFTP run in the background. You can retry failed uploads in the debug panel while guests keep taking photos. Guests can open their photos through the public QR viewer. If you enable AI styles, guests can apply the styles you choose directly in the gallery.
 
 Themes can carry custom collage layouts and their assets. You can move photo and collage captions in a live preview and use your own photos or videos as a screensaver. On Linux, the debug panel shows CUPS printer status and recent errors. You can re-enable a paused queue from there or from the print settings. [Full changelog](changelog.md)
 
-Photobooth 5 needs PHP 8.4.1 or newer and Node.js 24 or newer. Once the beta appears on GitHub, you can try it in a separate installation. In the Linux Setup Wizard, choose **Select Release / Tag** or pass `--tag=v5.0.0-beta1`. [Setup Wizard](install/setup_wizard.md) · [GitHub releases](https://github.com/PhotoboothProject/photobooth/releases)
+Photobooth 5 needs PHP 8.4.1 or newer and Node.js 24 or newer. To try the beta in a separate installation, choose **Select Release / Tag** in the Linux Setup Wizard or pass `--tag=v5.0.0-beta1`. [Setup Wizard](install/setup_wizard.md)
 
 If something breaks, send us the Photobooth version, operating system, and the steps that led to the problem. Thanks to everyone who has tried the development builds and told us what broke. [Report an issue](https://github.com/PhotoboothProject/photobooth/issues)
 
