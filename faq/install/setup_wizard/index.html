@@ -174,19 +174,26 @@
 <p>To make the installation and optional feature setup as simple as possible, we have created the "Photobooth Setup Wizard" for you. It can setup your Raspberry Pi, Computer or Laptop as a full blown Photobooth.</p>
 <p>This means:</p>
 <ul>
-<li>Photobooth and all needed packages and dependencies get installed and the automatic camera mount is disabled on installaion.</li>
+<li>Photobooth and all needed packages and dependencies get installed and the automatic camera mount is disabled on installation.</li>
 <li>Optional permissions can be set/unset</li>
 <li>Shortcuts and autostart in kiosk mode can be setup/removed</li>
 <li>...</li>
 </ul>
 <h2 id="running-the-photobooth-setup-wizard">Running the Photobooth Setup Wizard</h2>
 <p>Download latest Setup Wizard and execute it:</p>
-<pre><code>wget -O install-photobooth.sh https://raw.githubusercontent.com/PhotoboothProject/photobooth/dev/install-photobooth.sh
+<pre><code class="language-bash">wget -O install-photobooth.sh https://raw.githubusercontent.com/PhotoboothProject/photobooth/dev/install-photobooth.sh
 sudo bash install-photobooth.sh
 </code></pre>
 <p>On Photobooth installation by default Apache is used for an easy and no-hassle setup.</p>
 <ul>
-<li>Adjust your installation setup if needed: 1 Installation configuration</li>
+<li>Adjust your installation setup if needed: <code>1 Installation configuration</code></li>
+<li>To install a specific release or pre-release (e.g., <code>v5.0.0-beta1</code>), select <code>2 Select Release / Tag</code> in <code>Installation configuration</code> (choose from the latest GitHub releases or <code>Custom</code> for manual entry), or pass <code>--tag=&lt;tag&gt;</code> on the command line (overrides <code>--branch</code>).</li>
+<li>To install into a separate subfolder (e.g., <code>/var/www/html/photobooth-test</code>) without touching an existing <code>/var/www/html/photobooth</code> installation, pass <code>--subfolder=&lt;name&gt;</code>:
+  <code>bash
+  sudo bash install-photobooth.sh --subfolder=photobooth-test</code></li>
+<li>For an unattended release installation into a subfolder:
+  <code>bash
+  sudo bash install-photobooth.sh --silent --username="$USER" --tag=v5.0.0-beta1 --subfolder=photobooth-test</code></li>
 <li>To get to know all options you can simply run <code>sudo bash install-photobooth.sh --help</code>.</li>
 </ul>
               

@@ -318,6 +318,10 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 <li>Enter custom CSS in <strong>Admin → User Interface</strong> and include it in saved and exported themes.</li>
 <li>The main Photobooth page exposes an <code>event-</code> ID for custom CSS, derived from the active theme name or the start screen title and subtitle (@reloxx13).</li>
 <li>Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.</li>
+<li>Setup Wizard: allow selecting a GitHub release or pre-release tag interactively (<code>Select Release / Tag</code>) or via <code>--tag=&lt;tag&gt;</code> (overrides <code>--branch</code>), and warn about buggy upstream <code>go2rtc</code> <code>1.9.9+</code> installs with an interactive switch option.</li>
+<li>Admin update check: check newer pre-releases for pre-release builds, check <code>dev</code> branch commits for <code>-dev</code> builds (replacing placeholder version <code>4.99.0</code> with <code>5.0.0-dev</code>), keep stable installs on stable releases, and avoid duplicate GitHub API requests.</li>
+<li>HealthCheck: show a warning with FAQ link when a buggy upstream <code>go2rtc</code> <code>1.9.9+</code> binary is installed (without blocking startup).</li>
+<li>UI / Preview: center iconless menu buttons (e.g. <code>Enjoy your Photobooth</code> on <code>welcome/</code>), cancel pending <code>url_delay</code> timeouts on preview stop, and retry <code>go2rtc</code> <code>/api</code> readiness before opening URL preview streams.</li>
 <li>QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.</li>
 <li>Show an optional QR code on the start screen with a configurable link, corner, and caption under <strong>Admin → Frontpage</strong> (@gambijul).</li>
 <li>Add a <strong>QR view preview</strong> button under <strong>Admin → QR Code</strong> that opens <code>view.php?preview=1</code> in a new tab with the saved settings and a self-contained demo image (@reloxx13).</li>

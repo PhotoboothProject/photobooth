@@ -172,7 +172,7 @@
 <p>To start the installation, simply run the <a href="https://photoboothproject.github.io/install/setup_wizard">Photobooth Setup Wizard</a>.</p>
 <p>If you encounter any issues or want more freedom to configure your Pi, Computer or Laptop, we recommend you look at the detailed installation instruction below.</p>
 <h1 id="manually-install-photobooth-on-raspberry-pi-os-previously-called-raspbian-and-on-debian-debian-based-distributions">Manually install Photobooth on Raspberry Pi OS (previously called Raspbian) and on Debian / Debian based distributions:</h1>
-<p>The steps below were tested on "Raspberry Pi OS with desktop" based on Debian Buster, but should work for Debian and all Debian based distributions. Photobooth can also be used on any other PC/Laptop running a supported OS.</p>
+<p>The steps below target "Raspberry Pi OS with desktop" based on Debian Bookworm / Trixie, and work on Debian and Debian based distributions. Photobooth can also be used on any other PC/Laptop running a supported OS.</p>
 <h2 id="update-your-system">Update your system</h2>
 <pre><code>sudo apt update
 sudo apt dist-upgrade
@@ -221,11 +221,14 @@ sudo -u www-data -s
 rm -r html/*
 git clone https://github.com/PhotoboothProject/photobooth html
 cd /var/www/html
+# Optional: check out a specific release or pre-release tag (e.g. v5.0.0-beta1)
+# git fetch --tags &amp;&amp; git checkout &lt;tag&gt;
 git submodule update --init
 npm install
 npm run build
 exit
 </code></pre>
+<p>To install side-by-side in a subfolder (e.g. <code>/var/www/html/photobooth-test</code>), clone into that subfolder instead of removing <code>html/*</code>.</p>
 <p><strong>Please note:</strong> depending on your hardware <code>npm install</code> and <code>npm run build</code> takes up to 15min! Node.js is needed in v24 or later!</p>
 <p>Next we have to give our webserver user access to the USB device:</p>
 <pre><code>sudo gpasswd -a www-data plugdev
