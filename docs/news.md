@@ -6,9 +6,21 @@ Updates, announcements and release notes from the Photobooth team.
 
 The first public beta of Photobooth 5 is out. It brings the work we've been sharing through `dev` since v4.5.1 in September 2024 into a release you can install and test. [Download Photobooth 5 beta 1](https://github.com/PhotoboothProject/photobooth/releases/tag/v5.0.0-beta1)
 
-Photos now upload over FTP or SFTP while the booth keeps taking pictures. If a connection drops, you can retry uploads from the debug panel. Guests can open their photos by scanning a QR code and, if you've enabled AI styles, apply one from the gallery.
+### Capture and design
 
-You can drag captions into place in a live preview, export themes with their custom collage layouts and assets, or use your own photos and videos as a screensaver. On Linux, you can check CUPS errors and re-enable a paused printer from the booth. The health check also shows the installed go2rtc version, and the Setup Wizard warns about versions that can leave the camera locked before updating Photobooth. [Full changelog](changelog.md)
+The collage editor lets you preview a layout before choosing it. You can adjust slots and placeholders, rotate or resize the live preview, and drag photo and collage captions into place on the test pages. Use Rembg to remove backgrounds or upload your own backgrounds for chroma capture.
+
+You can save an event’s look as a theme and export it with its custom layouts, assets, and CSS. The start screen has configurable fonts, text placement, and its own QR code. When the booth is idle, it can show a screensaver using photos or videos you provide, or pictures from the gallery.
+
+### Gallery, sharing, and printing
+
+The gallery can use thumbnails and close itself after a period of inactivity. Guests can send a photo to several email addresses using the on-screen keyboard or open it by scanning the photo’s QR code. FTP and SFTP uploads run in the background while the booth keeps taking pictures. If a connection drops, you can retry uploads from the debug panel. If you enable AI styles, guests can apply the styles you’ve selected from the gallery.
+
+Choose a printer in the admin panel on Linux or Windows, let guests pick how many copies to print, and see the print count in the gallery when a print limit is set. On Linux, you can check CUPS errors and re-enable a paused printer from the booth. Hardware photo buttons are supported, and the Remote Buzzer works with chroma capture as well.
+
+### Setup and maintenance
+
+The Linux Setup Wizard handles kiosk startup and permissions, can install a specific release into its own subfolder, and warns before updating if an installed go2rtc version can leave the camera locked. The welcome page shows the detected go2rtc version. The debug panel shows local network addresses as QR codes, and Turkish is available as an interface language. [Full changelog](changelog.md)
 
 You'll need PHP 8.4.1 or newer and Node.js 24 or newer. To try the beta alongside your current installation, start the Linux Setup Wizard with `--subfolder=photobooth-test`, then choose `v5.0.0-beta1` under **Select Release / Tag**. For a scripted install, pass `--tag=v5.0.0-beta1` as well. [Setup Wizard](install/setup_wizard.md)
 
