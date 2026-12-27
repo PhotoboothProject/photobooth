@@ -50,6 +50,7 @@ jobs:
             test -f /etc/sudoers.d/021_www-data-usb-sync
             test -x /usr/local/sbin/photobooth-usb-mount
           '
+          sudo -u www-data sudo -n -l /usr/local/sbin/photobooth-usb-mount mount /dev/null test
 
       - name: Check PHP curl extension and endpoints
         run: |
@@ -97,6 +98,7 @@ jobs:
           done
           test -f /etc/sudoers.d/021_www-data-usb-sync
           test -x /usr/local/sbin/photobooth-usb-mount
+          su -s /bin/sh www-data -c 'sudo -n -l /usr/local/sbin/photobooth-usb-mount mount /dev/null test'
 
       - name: Check PHP curl extension and endpoints
         run: |
