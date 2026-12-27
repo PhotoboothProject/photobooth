@@ -9,29 +9,55 @@ require_once __DIR__ . '/lib/boot.php';
 
 $imageParam = $_GET['image'] ?? '';
 $image = basename((string) $imageParam);
+$isPreview = $image === '' && (($_GET['preview'] ?? '') === '1');
 
-if ($image === '') {
-    http_response_code(400);
-    echo 'No image specified.';
-    exit();
+if ($isPreview) {
+    $isVideo = false;
+    $previewPrimary = (string) ($config['colors']['primary'] ?? '#222222');
+    if (!preg_match('/^#[0-9a-fA-F]{3,8}$/', $previewPrimary)) {
+        $previewPrimary = '#222222';
+    }
+    $previewBg = (string) ($config['colors']['primary_light'] ?? '#f4f4f4');
+    if (!preg_match('/^#[0-9a-fA-F]{3,8}$/', $previewBg)) {
+        $previewBg = '#f4f4f4';
+    }
+    $demoSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">'
+        . '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">'
+        . '<stop offset="0%" stop-color="' . $previewBg . '"/>'
+        . '<stop offset="100%" stop-color="#ffffff"/>'
+        . '</linearGradient></defs>'
+        . '<rect width="1200" height="800" fill="url(#sky)"/>'
+        . '<circle cx="880" cy="240" r="85" fill="' . $previewPrimary . '" fill-opacity="0.22"/>'
+        . '<path d="M0 610 L320 350 L570 540 L820 310 L1200 620 L1200 800 L0 800 Z" fill="' . $previewPrimary . '" fill-opacity="0.25"/>'
+        . '<path d="M0 680 L260 470 L520 650 L900 410 L1200 660 L1200 800 L0 800 Z" fill="' . $previewPrimary . '" fill-opacity="0.45"/>'
+        . '<text x="600" y="720" text-anchor="middle" font-family="sans-serif" font-size="42" font-weight="600" fill="#ffffff" fill-opacity="0.92">Demo Preview</text>'
+        . '</svg>';
+    $imageUrl = 'data:image/svg+xml;charset=UTF-8,' . rawurlencode($demoSvg);
+    $downloadUrl = '#';
+} else {
+    if ($image === '') {
+        http_response_code(400);
+        echo 'No image specified.';
+        exit();
+    }
+
+    $imagePath = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $image;
+    if (!is_file($imagePath)) {
+        http_response_code(404);
+        echo 'Image not found.';
+        exit();
+    }
+
+    $extension = strtolower(pathinfo($imagePath, PATHINFO_EXTENSION));
+    $isVideo = in_array($extension, ['mp4', 'mov', 'webm'], true);
+    $mime = match ($extension) {
+        'png' => 'image/png',
+        'gif' => 'image/gif',
+        default => 'image/jpeg',
+    };
+    $imageUrl = PathUtility::getPublicPath('api/download.php?image=' . rawurlencode($image) . '&inline=1');
+    $downloadUrl = PathUtility::getPublicPath('api/download.php?image=' . rawurlencode($image));
 }
-
-$imagePath = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $image;
-if (!is_file($imagePath)) {
-    http_response_code(404);
-    echo 'Image not found.';
-    exit();
-}
-
-$extension = strtolower(pathinfo($imagePath, PATHINFO_EXTENSION));
-$isVideo = in_array($extension, ['mp4', 'mov', 'webm'], true);
-$mime = match ($extension) {
-    'png' => 'image/png',
-    'gif' => 'image/gif',
-    default => 'image/jpeg',
-};
-$imageUrl = PathUtility::getPublicPath('api/download.php?image=' . rawurlencode($image) . '&inline=1');
-$downloadUrl = PathUtility::getPublicPath('api/download.php?image=' . rawurlencode($image));
 $languageService = LanguageService::getInstance();
 $appTitle = ApplicationService::getInstance()->getTitle();
 $startScreenTitle = trim((string) ($config['start_screen']['title'] ?? ''));
@@ -208,9 +234,15 @@ if ($eventTitleLines === []) {
             </div>
 
             <div class="viewer__actions">
-                <a class="viewer__download" href="<?= htmlspecialchars($downloadUrl) ?>" download="download">
-                    <?= htmlspecialchars($downloadLabel) ?>
-                </a>
+                <?php if ($isPreview): ?>
+                    <a class="viewer__download" href="#" aria-disabled="true" onclick="return false;">
+                        <?= htmlspecialchars($downloadLabel) ?>
+                    </a>
+                <?php else: ?>
+                    <a class="viewer__download" href="<?= htmlspecialchars($downloadUrl) ?>" download="download">
+                        <?= htmlspecialchars($downloadLabel) ?>
+                    </a>
+                <?php endif; ?>
             </div>
         </div>
     </main>
