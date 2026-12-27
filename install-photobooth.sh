@@ -1307,15 +1307,31 @@ EOF
     # Allow www-data to invoke both fixed wrapper paths via sudo without password
     local cups_sudoers_file="/etc/sudoers.d/photobooth-cups"
     local cups_sudoers_tmp
-    cups_sudoers_tmp="$(mktemp)"
-    cat >"$cups_sudoers_tmp" <<'EOF'
+    local visudo_output
+    if ! command -v visudo >/dev/null 2>&1; then
+        warn "visudo not found; skipping CUPS sudoers rule."
+        return 3
+    fi
+    if ! cups_sudoers_tmp="$(mktemp)"; then
+        warn "Failed to create temporary CUPS sudoers file."
+        return 3
+    fi
+    if ! cat >"$cups_sudoers_tmp" <<'EOF' || [[ ! -s "$cups_sudoers_tmp" ]]; then
 www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-cupsenable
 www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-cups-log ""
 EOF
-    chmod 0440 "$cups_sudoers_tmp"
-    if command -v visudo >/dev/null 2>&1 && ! visudo -cf "$cups_sudoers_tmp" >/dev/null 2>&1; then
         rm -f "$cups_sudoers_tmp"
-        warn "Invalid CUPS sudoers rule; skipping."
+        warn "Failed to write temporary CUPS sudoers file."
+        return 3
+    fi
+    if ! chown root:root "$cups_sudoers_tmp" || ! chmod 0440 "$cups_sudoers_tmp"; then
+        rm -f "$cups_sudoers_tmp"
+        warn "Failed to set permissions on temporary CUPS sudoers file."
+        return 3
+    fi
+    if ! visudo_output="$(visudo -cf "$cups_sudoers_tmp" 2>&1)"; then
+        rm -f "$cups_sudoers_tmp"
+        warn "Invalid CUPS sudoers rule ($visudo_output); skipping."
         return 3
     fi
     if ! mv "$cups_sudoers_tmp" "$cups_sudoers_file"; then
