@@ -12,19 +12,19 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 
 ### Capture, previews, and collages
 
-- Adjust preview rotation and the size of collage video previews. Collage shot previews now follow the live preview rotation.
-- The URL preview waits for go2rtc to respond and cancels pending start timers when the preview stops. The health check warns about the camera lock bug in upstream go2rtc 1.9.9 and newer, and the Setup Wizard can switch to a fixed build (@reloxx13). [go2rtc troubleshooting](faq/go2rtc-troubleshooting.md)
-- Chroma capture accepts uploaded private backgrounds. Preview handling now keeps overlays and video backgrounds in sync with capture, and selfie capture handles file renames more reliably.
-- Customize collage slots, placeholder limits, and colors. Collage layouts can control when to enable their backgrounds, frames, and previews. The layout configuration now uses `CollageLayoutEnum` (@reloxx13). [Custom collage guide](faq/custom-collage.md)
+- Adjust rotation and the size of collage video previews. Collage shot previews now follow the live preview rotation (@andi34, @reloxx13).
+- The URL preview loads a fresh stream, waits for go2rtc to respond, and cancels pending start timers when it stops. The health check warns about the camera lock bug in upstream go2rtc 1.9.9 and newer, and the Setup Wizard can switch to a fixed build (@nbosb, @reloxx13). [go2rtc troubleshooting](faq/go2rtc-troubleshooting.md)
+- Chroma capture accepts uploaded private backgrounds. Preview handling now keeps overlays and video backgrounds in sync with capture, and selfie capture handles file renames more reliably (@andi34, @reloxx13).
+- Customize collage slots, placeholder limits, and colors. The layout picker previews custom layouts, and layouts can control when to enable backgrounds, frames, and previews. Layout settings and shot limits use `CollageLayoutEnum` (@andi34, @flacoonb, @JCTRoth, @paaaaaaul0101, @reloxx13). [Custom collage guide](faq/custom-collage.md)
 - Use the photo and collage test pages to position captions with a live preview, alignment guides, drag controls, sliders, and centering presets. Photo tests also preview frame extension and keep captions positioned when the image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use their own caption settings (@reloxx13).
-- The built-in Rembg service removes backgrounds and exposes model, alpha-matting, and compositing options. Its installer, logging, and failure handling have been improved, and lossless source images need less preparation (@fmiccolis, @reloxx13).
+- The built-in Rembg service removes backgrounds and exposes model, alpha-matting, and compositing options. Its installer, logging, and failure handling have been improved, and lossless source images need less preparation (@andi34, @flacoonb, @fmiccolis, @reloxx13).
 
 ### Gallery and sharing
 
 - Set the gallery’s image size, enable thumbnails, or close the gallery overlay after inactivity. The gallery reuses the loaded result photo, updates its entry when a filter changes, and opens the next photo when you delete one. The result screen shows an error if the processed image cannot load (@reloxx13).
 - Guests can open individual photos through the public QR viewer. The viewer serves previews through the download endpoint, and the admin panel can preview the saved QR settings with a demo photo. The start-screen subtitle can serve as a fallback when event text is unavailable (@reloxx13).
 - Add a short caption to QR codes on the result screen and in the gallery. The start screen can also show its own QR code with a configurable link, corner, and caption (@gambijul, @reloxx13).
-- Send photos to multiple email recipients. Configure the message fields and choose the on-screen keyboard layout and appearance.
+- Send photos to multiple email recipients. Configure the message fields and choose the on-screen keyboard layout and appearance (@andi34).
 - Set a remote folder, public URL, and per-photo QR link for FTP or SFTP storage. SFTP can authenticate with an SSH private key and passphrase. Existing remote storage settings migrate automatically (@fmiccolis). [Remote storage guide](faq/remote-storage.md)
 - Queue FTP/SFTP uploads and remote deletions in the background. The queue covers photos, collages, AI results, and retained originals. Failed connections use exponential backoff with a configurable maximum delay. The debug panel can retry one entry or the whole queue, the photo’s QR code shows upload status, and a media reset clears queued entries (@fmiccolis).
 
@@ -37,15 +37,15 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 
 - Save themes by category and share them as ZIP files with their custom collage layouts and assets. Applying a theme restores the layout, photo and collage captions, screensaver text position, and start-screen QR settings. Loading an older theme preserves existing captions, a failed layout lookup no longer leaves the form waiting indefinitely, and saving a renamed theme keeps the selection in sync (@reloxx13). [Theme guide](customizing/themes.md)
 - Add custom CSS in **Admin → User Interface** and include it in saved and exported themes. Custom CSS can target the `event-` ID derived from the event or start-screen text. A custom `stage.start.php` is also supported (@reloxx13).
-- Set the position of start-screen text in a grid and configure UI fonts and colors centrally. A centered logo keeps the text at the bottom center. The interface also supports optional result blur and Turkish (#986, @reloxx13).
+- Set the position of start-screen text in a grid and configure UI fonts and colors centrally. A centered logo keeps the text at the bottom center. The interface also supports optional result blur and Turkish (#986, @andi34, @reloxx13).
 - Use an image, video, media folder, or the gallery as a screensaver, with a configurable idle time and slide interval. Upload media from the admin panel or point the screensaver at another folder. Folder names can contain spaces, parentheses, or apostrophes (@alifakbxr, @reloxx13). [Screensaver guide](faq/screensaver.md)
 - Discard unsaved changes in the admin configuration and in the photo and collage tests. Loading indicators now cover configuration reloads and theme imports. Admin actions give consistent feedback, including saves, resets, connection tests, and printer actions (@reloxx13).
-- A cache-clear button and Git version indicator are available in the admin interface. Batch uploads validate each file independently, including when filenames repeat.
+- A cache-clear button and Git version indicator are available in the admin interface. Batch uploads validate each file independently, including when filenames repeat (@nbosb, @reloxx13).
 
 ### Printing and booth controls
 
-- Select a printer on Linux or Windows and use `{printer}` in the print command. Guests can choose a copy count, and the gallery shows the print count when a limit is set. Longer print timeouts and clearer queue feedback improve larger print jobs (@reloxx13).
-- Unlock printing from the start page, with a configurable notice and rental PIN if enabled. Printing resumes after the unlock, and the next limit applies at the configured boundary (@reloxx13).
+- Select a printer on Linux or Windows and use `{printer}` in the print command. Guests can choose a copy count, and the gallery shows the print count when a limit is set. Longer print timeouts and clearer queue feedback improve larger print jobs (@fmiccolis, @reloxx13).
+- Unlock printing from the start page, with a configurable notice and rental PIN if enabled. Printing resumes after the unlock, and the next limit applies at the configured boundary (@andi34, @reloxx13).
 - On Linux, the debug panel shows CUPS queue status and recent errors. Re-enable a paused printer from the debug panel, print settings, or admin menu (@reloxx13). [Printer troubleshooting](faq/printer-troubleshooting.md)
 - Trigger photos with a hardware button, enter the admin PIN with a physical keyboard, or use the Remote Buzzer during chroma capture. The Remote Buzzer reconnects when its server comes back and reports when nobody is connected to handle a capture or print request (@reloxx13). [Remote button guide](faq/remote-button.md)
 - Reboot and shutdown work on booths with login disabled. If login is enabled, the existing admin or rental authorization applies (@nbosb).
@@ -61,7 +61,7 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 
 ### Other improvements and maintenance
 
-- The minimum JPEG quality setting is higher. Gallery dimensions and preview data are cached, and iPad Safari keeps keyboard focus highlighting without leaving touch buttons in a hover state.
+- The JPEG quality slider starts at 50%. Photobooth caches gallery image dimensions, and iPad Safari keeps keyboard focus highlighting without leaving touch buttons in a hover state (@andi34, @reloxx13).
 - German translations are complete. Other languages have updated upload messages and print instructions (@reloxx13).
 - Frontend and PHP dependencies were updated, including Tailwind CSS 4, PostCSS, Symfony Config 8.1, and phpseclib 3.0.60. The phpseclib update fixes a PHP 8.6 deprecation. DDEV uses Node.js 24 for frontend builds. GitHub Actions and the installation and customization guides were also updated (@dependabot, @reloxx13).
 
