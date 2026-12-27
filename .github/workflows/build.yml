@@ -29,7 +29,7 @@ jobs:
           - '8.5'
           - '8.6'
         node:
-          - 20
+          - 24
         python:
           - 3.11
     runs-on: ubuntu-latest
@@ -101,10 +101,10 @@ jobs:
           php-version: '8.5'
           tools: composer:v2
 
-      - name: Setup node 20
+      - name: Setup node 24
         uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Setup Python 3.11

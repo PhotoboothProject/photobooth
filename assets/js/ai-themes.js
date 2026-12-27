@@ -1,5 +1,4 @@
 /* global photoBooth, rotaryController, photoboothTools */
-/* eslint-disable n/no-unsupported-features/node-builtins -- Browser-only script using standard Fetch API. */
 (function () {
     'use strict';
 

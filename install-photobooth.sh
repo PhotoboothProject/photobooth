@@ -41,8 +41,8 @@ DEBIAN=(
 )
 
 # Node.js
-NODEJS_MAJOR="20"
-NODEJS_MINOR="15"
+NODEJS_MAJOR="24"
+NODEJS_MINOR="0"
 
 # Packages
 COMMON_PACKAGES=(
@@ -1812,9 +1812,9 @@ function check_nodejs() {
     NODE_VERSION=$(node -v 2>/dev/null || echo "0")
     IFS=. read -r -a VER <<<"${NODE_VERSION##*v}"
     major=${VER[0]}
-    minor=${VER[1]}
+    minor=${VER[1]:-0}
 
-    info "Node.js" "Node.js on Photobooth is only supported on v$NODEJS_MAJOR.$NODEJS_MINOR!"
+    info "Node.js" "Node.js on Photobooth requires v$NODEJS_MAJOR.$NODEJS_MINOR or newer."
     info "Node.js" "Found Node.js $NODE_VERSION."
 
     if [[ -z "$NODE_VERSION" || "$NODE_VERSION" == "0" ]]; then
@@ -1822,52 +1822,94 @@ function check_nodejs() {
         return 2
     fi
 
-    # Check major and minor version compatibility
-    if [[ -n "$major" ]] && [[ "$major" -ge "$NODEJS_MAJOR" ]]; then
-        if [[ "$major" -ge "21" ]]; then
-            warn "Node.js downgrade suggested."
-            return 3
-        elif [[ "$major" -eq "$NODEJS_MAJOR" && "$minor" -lt "$NODEJS_MINOR" ]]; then
-            warn "Node.js update required."
-            return 1
-        else
-            info "Node.js" "Node.js $NODE_VERSION matches our requirements."
-            return 0
-        fi
+    if [[ ! "$major" =~ ^[0-9]+$ || ! "$minor" =~ ^[0-9]+$ ]]; then
+        warn "Could not parse Node.js version '$NODE_VERSION'."
+        return 1
+    fi
+
+    # Accept the target LTS release and newer major versions without downgrading
+    if [[ "$major" -gt "$NODEJS_MAJOR" ]] || [[ "$major" -eq "$NODEJS_MAJOR" && "$minor" -ge "$NODEJS_MINOR" ]]; then
+        info "Node.js" "Node.js $NODE_VERSION matches our requirements."
+        return 0
     else
-        warn "Node.js version too low."
+        warn "Node.js version too low. Update required."
         return 1
     fi
 }
 
 function update_nodejs() {
-    info "Node.js update" "Removing old Node.js packages if installed."
-    apt-get -qq purge -y nodejs nodejs-doc libnode72 npm >/dev/null 2>&1
-    apt-get -qq autoremove --purge -y >/dev/null 2>&1
-    rm -f /usr/bin/node /usr/local/bin/node
+    local nodesource_gpg="/etc/apt/keyrings/nodesource.gpg"
+    local nodesource_list="/etc/apt/sources.list.d/nodesource.list"
+    local nodesource_key_tmp=""
+    local nodesource_gpg_tmp=""
+    local nodesource_gpg_bak=""
+    local nodesource_list_bak=""
 
-    info "Node.js" "Installing Node.js v$NODEJS_MAJOR.$NODEJS_MINOR."
-    apt-get -qq install -y ca-certificates curl gnupg >/dev/null 2>&1
-    mkdir -p /etc/apt/keyrings
-    local nodesource_key_tmp
-    local nodesource_gpg_tmp
+    info "Node.js" "Configuring NodeSource repository for Node.js ${NODEJS_MAJOR}.x."
+    if ! apt-get -qq install -y ca-certificates curl gnupg >/dev/null 2>&1; then
+        error "Failed to install prerequisites for NodeSource repository."
+        return 1
+    fi
+    if ! mkdir -p /etc/apt/keyrings; then
+        error "Failed to create /etc/apt/keyrings."
+        return 1
+    fi
     if ! nodesource_key_tmp="$(mktemp)" || ! nodesource_gpg_tmp="$(mktemp)"; then
         rm -f "${nodesource_key_tmp:-}" "${nodesource_gpg_tmp:-}"
         error "Failed to create temporary files for NodeSource GPG key."
         return 1
     fi
     if ! curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$nodesource_key_tmp" >/dev/null 2>&1 \
+        || [[ ! -s "$nodesource_key_tmp" ]] \
         || ! gpg --batch --yes --dearmor -o "$nodesource_gpg_tmp" "$nodesource_key_tmp" >/dev/null 2>&1 \
         || ! chown root:root "$nodesource_gpg_tmp" \
-        || ! chmod 0644 "$nodesource_gpg_tmp" \
-        || ! mv "$nodesource_gpg_tmp" /etc/apt/keyrings/nodesource.gpg; then
+        || ! chmod 0644 "$nodesource_gpg_tmp"; then
         rm -f "$nodesource_key_tmp" "$nodesource_gpg_tmp"
-        error "Failed to install NodeSource GPG key."
+        error "Failed to download or verify NodeSource GPG key."
         return 1
     fi
     rm -f "$nodesource_key_tmp"
-    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODEJS_MAJOR}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
-    apt-get -qq update >/dev/null 2>&1
+
+    if [[ -f "$nodesource_gpg" ]]; then
+        if ! nodesource_gpg_bak="$(mktemp)" || ! cp -p "$nodesource_gpg" "$nodesource_gpg_bak"; then
+            rm -f "$nodesource_gpg_tmp" "${nodesource_gpg_bak:-}"
+            error "Failed to back up existing NodeSource GPG key."
+            return 1
+        fi
+    fi
+    if [[ -f "$nodesource_list" ]]; then
+        if ! nodesource_list_bak="$(mktemp)" || ! cp -p "$nodesource_list" "$nodesource_list_bak"; then
+            rm -f "$nodesource_gpg_tmp" "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}"
+            error "Failed to back up existing NodeSource repository list."
+            return 1
+        fi
+    fi
+
+    if ! mv "$nodesource_gpg_tmp" "$nodesource_gpg" \
+        || ! echo "deb [signed-by=${nodesource_gpg}] https://deb.nodesource.com/node_${NODEJS_MAJOR}.x nodistro main" > "$nodesource_list" \
+        || ! apt-get -qq update >/dev/null 2>&1; then
+        rm -f "$nodesource_gpg_tmp"
+        if [[ -n "$nodesource_gpg_bak" && -f "$nodesource_gpg_bak" ]]; then
+            mv "$nodesource_gpg_bak" "$nodesource_gpg"
+        else
+            rm -f "$nodesource_gpg"
+        fi
+        if [[ -n "$nodesource_list_bak" && -f "$nodesource_list_bak" ]]; then
+            mv "$nodesource_list_bak" "$nodesource_list"
+        else
+            rm -f "$nodesource_list"
+        fi
+        error "Failed to configure NodeSource repository or run apt-get update."
+        return 1
+    fi
+    rm -f "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}"
+
+    info "Node.js update" "Removing old Node.js packages if installed."
+    apt-get -qq purge -y nodejs nodejs-doc libnode72 npm >/dev/null 2>&1
+    apt-get -qq autoremove --purge -y >/dev/null 2>&1
+    rm -f /usr/bin/node /usr/local/bin/node
+
+    info "Node.js" "Installing Node.js v$NODEJS_MAJOR.$NODEJS_MINOR or newer."
     if ! apt-get -qq install -y nodejs >/dev/null 2>&1; then
         error "Failed to install Node.js."
         return 1
@@ -1878,34 +1920,44 @@ function update_nodejs() {
 }
 
 function proof_npm() {
-    npm_version=$(npm -v 2>/dev/null)
-    npm_major=$(echo "$npm_version" | cut -d. -f1)
-    npm_minor=$(echo "$npm_version" | cut -d. -f2)
+    local min_major=9
+    local min_minor=6
+    local min_patch=5
+    local attempt npm_version npm_major npm_minor npm_patch
 
-    info "npm" "Found npm version: $npm_version"
+    for attempt in 1 2; do
+        npm_version=$(npm -v 2>/dev/null)
+        IFS=. read -r npm_major npm_minor npm_patch _ <<<"$npm_version"
+        npm_patch="${npm_patch:-0}"
+        npm_patch="${npm_patch%%-*}"
 
-    if [[ "$npm_major" -gt 10 ]] || [[ "$npm_major" -eq 10 && "$npm_minor" -ge 6 ]]; then
-        info "npm" "npm version matches our requirements."
-    else
-        warn "npm version $npm_version does not meet the requirements. Attempting to update..."
-        apt-get -qq --only-upgrade install npm >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm with apt-get."
-        npm install npm@10.7.0 -g >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm globally using npm."
-
-        hash -r
-        npm_version_updated=$(npm -v 2>/dev/null)
-        npm_major_updated=$(echo "$npm_version_updated" | cut -d. -f1)
-        npm_minor_updated=$(echo "$npm_version_updated" | cut -d. -f2)
-
-        if [[ "$npm_major_updated" -gt 10 ]] || [[ "$npm_major_updated" -eq 10 && "$npm_minor_updated" -ge 6 ]]; then
-            info "npm" "npm version updated successfully to $npm_version_updated."
-        else
-            warn "Failed to meet npm version requirements even after attempting updates."
-            confirm "npm Update Error" "npm version requirements were not met. Installation may fail."
-            return 1
+        if [[ "$attempt" -eq 1 ]]; then
+            info "npm" "Found npm version: ${npm_version:-not found}"
         fi
-    fi
 
-    return 0
+        if [[ "$npm_major" =~ ^[0-9]+$ && "$npm_minor" =~ ^[0-9]+$ && "$npm_patch" =~ ^[0-9]+$ ]] \
+            && { [[ "$npm_major" -gt "$min_major" ]] \
+                || [[ "$npm_major" -eq "$min_major" && "$npm_minor" -gt "$min_minor" ]] \
+                || [[ "$npm_major" -eq "$min_major" && "$npm_minor" -eq "$min_minor" && "$npm_patch" -ge "$min_patch" ]]; }; then
+            if [[ "$attempt" -eq 1 ]]; then
+                info "npm" "npm version matches our requirements."
+            else
+                info "npm" "npm version updated successfully to $npm_version."
+            fi
+            return 0
+        fi
+
+        if [[ "$attempt" -eq 1 ]]; then
+            warn "npm version '${npm_version:-unknown}' does not meet the requirements (>= ${min_major}.${min_minor}.${min_patch}). Attempting to update..."
+            apt-get -qq --only-upgrade install npm >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm with apt-get."
+            npm install npm@10.7.0 -g >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm globally using npm."
+            hash -r
+        fi
+    done
+
+    warn "Failed to meet npm version requirements even after attempting updates."
+    confirm "npm Update Error" "npm version requirements were not met. Installation may fail."
+    return 1
 }
 
 function check_npm() {
@@ -3368,10 +3420,9 @@ function install_or_update_photobooth() {
             0)
                 info "Photobooth installation" "Node.js is ready for use."
                 ;;
-            1|3)
-                # For both update or downgrade required cases, update Node.js
+            1)
                 if ! update_nodejs; then
-                    confirm "Node.js" "Failed to update/downgrade Node.js. Further actions are halted."
+                    confirm "Node.js" "Failed to update Node.js. Further actions are halted."
                     exit_code=1
                 fi
                 ;;

@@ -20,10 +20,10 @@ webimage_build:
   dockerfile: .ddev/web-build/Dockerfile
 hooks:
   post-start:
-    - name: Ensure Node.js 20 for frontend build
+    - name: Ensure Node.js 24 for frontend build
       exec: |
-        if ! command -v node >/dev/null 2>&1 || [ "$(node -v | cut -c2- | cut -d. -f1)" -lt 20 ]; then
-          curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+        if ! command -v node >/dev/null 2>&1 || [ "$(node -v | cut -c2- | cut -d. -f1)" -lt 24 ]; then
+          curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && \
           apt-get update && apt-get install -y nodejs
         fi
     - name: Install npm deps if missing
