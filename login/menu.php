@@ -68,7 +68,11 @@ if ($menuSessionActive) {
     }
     echo getMenuBtn('reboot-btn', 'reboot_button', '', false, 'secondary');
     echo getMenuBtn('shutdown-btn', 'shutdown_button', '', false, 'danger');
-    echo getMenuBtn(PathUtility::getPublicPath('login/logout.php'), 'logout', $config['icons']['logout'], false, 'secondary');
+    echo '</div>';
+    echo '<div class="' . $gridClass . ' border-t border-solid border-gray-200 pt-4">';
+    echo '<div class="md:col-start-2">';
+    echo getMenuBtn(PathUtility::getPublicPath('login/logout.php'), 'logout', $config['icons']['logout'], false, 'primary');
+    echo '</div>';
     echo '</div>';
 }
 ?>
