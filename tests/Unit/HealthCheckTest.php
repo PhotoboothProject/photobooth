@@ -34,4 +34,31 @@ final class HealthCheckTest extends TestCase
 
         self::assertSame($composerExtensions, $healthExtensions);
     }
+
+    public function testGo2rtcVersionParsingAndBugDetection(): void
+    {
+        self::assertSame('1.9.8', HealthCheck::parseGo2rtcVersion('go2rtc version 1.9.8 linux/arm64'));
+        self::assertSame('1.11.1-photobooth', HealthCheck::parseGo2rtcVersion('go2rtc version 1.11.1-photobooth linux/arm64'));
+        self::assertSame('1.9.10', HealthCheck::parseGo2rtcVersion('version=1.9.10 revision=abc'));
+        self::assertNull(HealthCheck::parseGo2rtcVersion('unknown output'));
+
+        self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.9.8'));
+        self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.9.9'));
+        self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.10.0'));
+        self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.11.1'));
+        self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.11.1-photobooth'));
+        self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.12.0-photobooth'));
+    }
+
+    public function testRenderReportShowsWarningOnlyForBuggyGo2rtc(): void
+    {
+        $clean = (new HealthCheck('1.11.1-photobooth'))->renderReport();
+        self::assertStringNotContainsString('go2rtc-troubleshooting', $clean);
+
+        $buggyCheck = new HealthCheck('1.9.9');
+        $buggyReport = $buggyCheck->renderReport();
+        self::assertTrue($buggyCheck->healthStatus);
+        self::assertStringContainsString('1.9.9', $buggyReport);
+        self::assertStringContainsString('faq/faq/go2rtc-troubleshooting/#error-device-is-busy', $buggyReport);
+    }
 }
