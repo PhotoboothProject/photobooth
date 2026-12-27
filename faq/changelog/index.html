@@ -314,6 +314,7 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 <li>Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.</li>
 <li>QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.</li>
 <li>Show an optional QR code on the start screen with a configurable link, corner, and caption under <strong>Admin → Frontpage</strong> (@gambijul).</li>
+<li>Add a <strong>QR view preview</strong> button under <strong>Admin → QR Code</strong> that opens <code>view.php?preview=1</code> in a new tab with the saved settings and a self-contained demo image (@reloxx13).</li>
 <li>Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.</li>
 <li>Added a font configuration section for UI texts so fonts/colors can be set centrally ( fixes #986 )</li>
 <li>Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times</li>
@@ -325,6 +326,7 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 </ul>
 <p><strong>Bug fixes</strong></p>
 <ul>
+<li>Show <code>start_screen.subtitle</code> as a second fallback line in <code>view.php</code> when <code>event.enabled</code> is disabled or both event texts are empty (@reloxx13).</li>
 <li>Windows: normalize path separators and use case-insensitive root matching in <code>PathUtility</code>, and resolve symlinked <code>private/collage/layouts</code> directories with <code>realpath()</code> (@reloxx13).</li>
 <li>Validate each file separately when an admin upload batch contains duplicate filenames.</li>
 <li>Collage shot previews now follow the live preview rotation.</li>
