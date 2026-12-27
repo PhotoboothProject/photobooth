@@ -2517,7 +2517,7 @@ function check_go2rtc_buggy_version() {
         return 0
     fi
 
-    warn "go2rtc" "Detected buggy upstream go2rtc ${installed_version} (AlexxIT/go2rtc#2910). Switch to 1.11.1-photobooth or 1.9.8."
+    warn "Detected buggy upstream go2rtc ${installed_version} (AlexxIT/go2rtc#2910). Switch to 1.11.1-photobooth or 1.9.8."
 
     if [ "$SILENT" = true ]; then
         return 0
@@ -3625,6 +3625,7 @@ function install_or_update_photobooth() {
 
     if [ "$update" = true ]; then
         check_photobooth_version
+        check_go2rtc_buggy_version
         info "Photobooth installation" "Trying to update your Photobooth.\nUpdating requirements first if needed..."
     elif [[ -n "$CUSTOM_SUBFOLDER" ]]; then
         INSTALLFOLDER="$CUSTOM_SUBFOLDER"
@@ -3937,8 +3938,6 @@ function install_or_update_photobooth() {
     else
         confirm "Photobooth installation" "Installation done!"
     fi
-
-    check_go2rtc_buggy_version
 
     return 0
 }

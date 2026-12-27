@@ -30,3 +30,5 @@ On Photobooth installation by default Apache is used for an easy and no-hassle s
   sudo bash install-photobooth.sh --silent --username="$USER" --tag=v5.0.0-beta1 --subfolder=photobooth-test
   ```
 - To get to know all options you can simply run `sudo bash install-photobooth.sh --help`.
+
+Before updating Photobooth, the wizard checks the installed go2rtc version and warns if it can leave the camera locked. In interactive mode, you can switch to a fixed version before the update continues.
