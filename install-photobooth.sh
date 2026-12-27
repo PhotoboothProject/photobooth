@@ -85,10 +85,8 @@ EXTRA_PACKAGES=(
     "gcc"
     "g++"
     "make"
-    "apt-transport-https"
     "lsb-release"
     "ca-certificates"
-    "software-properties-common"
 )
 
 # go2rtc
@@ -361,12 +359,6 @@ function install_package() {
                 info "Package installation" "Successfully installed ${package}."
                 return 0
             else
-                # Special case: ignore failure on software-properties-common, unavailable on Debian Trixie
-                if [[ "$package" == "software-properties-common" ]]; then
-                    warn "Ignoring failed install of ${package}."
-                    return 0
-                fi
-
                 warn "Failed to install ${package}."
                 return 1
             fi
@@ -711,9 +703,22 @@ function prepare_php_environment() {
     # Add PHP repository based on OS
     if [[ "${DEBIAN[*]}" =~ $OS_CODENAME ]]; then
         info "PHP preparation" "Adding Sury PHP repository for Debian."
-        wget -qO /etc/apt/trusted.gpg.d/php.gpg https://packages.sury.org/php/apt.gpg >/dev/null 2>&1
-        echo "deb https://packages.sury.org/php/ $OS_CODENAME main" \
-            | tee /etc/apt/sources.list.d/php.list >/dev/null 2>&1
+        local php_gpg_tmp
+        php_gpg_tmp="$(mktemp)"
+        if ! wget -qO "$php_gpg_tmp" https://packages.sury.org/php/apt.gpg >/dev/null 2>&1 || [[ ! -s "$php_gpg_tmp" ]]; then
+            rm -f "$php_gpg_tmp"
+            error "Failed to download Sury PHP GPG key."
+            return 1
+        fi
+        if ! mv "$php_gpg_tmp" /etc/apt/trusted.gpg.d/php.gpg || ! chmod 0644 /etc/apt/trusted.gpg.d/php.gpg; then
+            rm -f "$php_gpg_tmp"
+            error "Failed to install Sury PHP GPG key."
+            return 1
+        fi
+        if ! echo "deb https://packages.sury.org/php/ $OS_CODENAME main" | tee /etc/apt/sources.list.d/php.list >/dev/null 2>&1; then
+            error "Failed to write Sury PHP repository list."
+            return 1
+        fi
     elif [[ "$OS_CODENAME" == "mantic" ]]; then
         info "PHP preparation" "No source lists available for 'mantic'."
     else
@@ -1342,23 +1347,36 @@ function remove_printer_groups() {
 
 function install_wwwdata_sudoers() {
     local sudoers_file="/etc/sudoers.d/020_www-data-shutdown"
+    local sudoers_tmp
+    local visudo_output
 
-    cat >"$sudoers_file" <<'EOF'
+    sudoers_tmp="$(mktemp)"
+    cat >"$sudoers_tmp" <<'EOF'
 # Photobooth buttons for www-data to shutdown or reboot the system
 www-data ALL=(ALL) NOPASSWD: /sbin/shutdown
 www-data ALL=(ALL) NOPASSWD: /sbin/reboot
 EOF
 
-    chmod 440 "$sudoers_file"
-
-    # Validate syntax (safe check, optional but recommended)
-    if visudo -cf "$sudoers_file" >/dev/null 2>&1; then
-        info "Setup" "Installed sudoers rule for www-data at $sudoers_file"
-        return 0
-    else
-        error "Invalid sudoers file created at $sudoers_file. Please check manually."
+    if ! chown root:root "$sudoers_tmp" || ! chmod 0440 "$sudoers_tmp"; then
+        rm -f "$sudoers_tmp"
+        error "Failed to set permissions on temporary sudoers file for $sudoers_file."
         return 1
     fi
+
+    if ! visudo_output="$(visudo -cf "$sudoers_tmp" 2>&1)"; then
+        rm -f "$sudoers_tmp"
+        error "Invalid sudoers file created for $sudoers_file: $visudo_output"
+        return 1
+    fi
+
+    if ! mv "$sudoers_tmp" "$sudoers_file"; then
+        rm -f "$sudoers_tmp"
+        error "Failed to install sudoers rule at $sudoers_file."
+        return 1
+    fi
+
+    info "Setup" "Installed sudoers rule for www-data at $sudoers_file"
+    return 0
 }
 
 function install_usb_sudoers() {
@@ -1805,8 +1823,20 @@ function update_nodejs() {
     info "Node.js" "Installing Node.js v$NODEJS_MAJOR.$NODEJS_MINOR."
     apt-get -qq install -y ca-certificates curl gnupg >/dev/null 2>&1
     mkdir -p /etc/apt/keyrings
-    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg >/dev/null 2>&1
-    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
+    local nodesource_key_tmp
+    local nodesource_gpg_tmp
+    nodesource_key_tmp="$(mktemp)"
+    nodesource_gpg_tmp="$(mktemp)"
+    if ! curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$nodesource_key_tmp" >/dev/null 2>&1 \
+        || ! gpg --batch --yes --dearmor -o "$nodesource_gpg_tmp" "$nodesource_key_tmp" >/dev/null 2>&1 \
+        || ! mv "$nodesource_gpg_tmp" /etc/apt/keyrings/nodesource.gpg \
+        || ! chmod 0644 /etc/apt/keyrings/nodesource.gpg; then
+        rm -f "$nodesource_key_tmp" "$nodesource_gpg_tmp"
+        error "Failed to install NodeSource GPG key."
+        return 1
+    fi
+    rm -f "$nodesource_key_tmp"
+    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODEJS_MAJOR}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
     apt-get -qq update >/dev/null 2>&1
     if ! apt-get -qq install -y nodejs >/dev/null 2>&1; then
         error "Failed to install Node.js."
@@ -1890,18 +1920,12 @@ function check_python() {
     fi
 
     if [ "$PYTHON_MAJOR_VERSION" -eq 3 ] && [ "$PYTHON_MINOR_VERSION" -ge 12 ]; then
-        info "Python" "Python version is 3.12 or newer. Attempting to install python3-distutils..."
+        info "Python" "Python version is 3.12 or newer. Installing python3-setuptools (python3-distutils was removed)..."
 
-        # Attempt to install python3-distutils silently
-        if apt-get -qq install python3-distutils -y >/dev/null 2>&1; then
-            info "Python" "python3-distutils installed successfully."
+        if apt-get -qq install python3-setuptools -y >/dev/null 2>&1; then
+            info "Python" "python3-setuptools installed successfully."
         else
-            warn "Failed to install python3-distutils. Attempting to install python3-setuptools..."
-            if apt-get -qq install python3-setuptools -y >/dev/null 2>&1; then
-                info "Python" "python3-setuptools installed successfully."
-            else
-                warn "Installation of python3-distutils and python3-setuptools failed. Photobooth installation might continue, but could encounter issues."
-            fi
+            warn "Installation of python3-setuptools failed. Photobooth installation might continue, but could encounter issues."
         fi
     else
         info "Python" "Python version is older than 3.12. No need to install distutils separately."
@@ -2259,12 +2283,31 @@ function install_go2rtc() {
         fi
     fi
 
-    if [[ ! -f /etc/sudoers.d/020_www-data-systemctl ]]; then
-        info "Install go2rtc" "Creating /etc/sudoers.d/020_www-data-systemctl"
-        cat >/etc/sudoers.d/020_www-data-systemctl <<EOF
+    local go2rtc_sudoers_file="/etc/sudoers.d/020_www-data-systemctl"
+    if [[ ! -f "$go2rtc_sudoers_file" ]]; then
+        info "Install go2rtc" "Creating $go2rtc_sudoers_file"
+        local go2rtc_sudoers_tmp
+        local visudo_output
+        go2rtc_sudoers_tmp="$(mktemp)"
+        cat >"$go2rtc_sudoers_tmp" <<'EOF'
 # Control streaming software
 www-data ALL=(ALL) NOPASSWD: /usr/bin/systemctl start go2rtc.service, /usr/bin/systemctl stop go2rtc.service
 EOF
+        if ! chown root:root "$go2rtc_sudoers_tmp" || ! chmod 0440 "$go2rtc_sudoers_tmp"; then
+            rm -f "$go2rtc_sudoers_tmp"
+            error "Failed to set permissions on temporary sudoers file for $go2rtc_sudoers_file."
+            return 1
+        fi
+        if ! visudo_output="$(visudo -cf "$go2rtc_sudoers_tmp" 2>&1)"; then
+            rm -f "$go2rtc_sudoers_tmp"
+            error "Invalid sudoers file created for $go2rtc_sudoers_file: $visudo_output"
+            return 1
+        fi
+        if ! mv "$go2rtc_sudoers_tmp" "$go2rtc_sudoers_file"; then
+            rm -f "$go2rtc_sudoers_tmp"
+            error "Failed to install sudoers rule at $go2rtc_sudoers_file."
+            return 1
+        fi
     fi
 
     info "Install go2rtc" "go2rtc installation complete!"
@@ -3375,8 +3418,10 @@ function install_or_update_photobooth() {
         fi
     fi
 
+    local git_install_rc=0
     start_git_install
-    case $? in
+    git_install_rc=$?
+    case $git_install_rc in
         0)
             info "Photobooth installation" "Photobooth installation completed successfully."
             ;;
@@ -3393,7 +3438,7 @@ function install_or_update_photobooth() {
             return 1
             ;;
         *)
-            confirm "Unexpected Error" "An unexpected error occurred. Exit code: $RESULT"
+            confirm "Unexpected Error" "An unexpected error occurred. Exit code: $git_install_rc"
             return 1
             ;;
     esac
