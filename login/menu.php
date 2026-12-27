@@ -1,6 +1,8 @@
 <?php
 
+use Photobooth\Ai\AiRuntime;
 use Photobooth\Service\LanguageService;
+use Photobooth\Service\PrintManagerService;
 use Photobooth\Utility\LoginMenuUtility;
 use Photobooth\Utility\PathUtility;
 
@@ -60,11 +62,15 @@ if ($canManual) {
 
 if ($menuSessionActive) {
     echo '<div class="' . $gridClass . ' border-t border-solid border-gray-200 pt-4">';
-    if (($config['print']['limit'] ?? 0) > 0) {
+    if (($config['print']['limit'] ?? 0) > 0 && PrintManagerService::getInstance()->isPrintLocked()) {
         echo getMenuBtn('menu-unlock-print-btn', 'menu_unlock_print', '', false, 'secondary');
     }
-    if (!empty($config['ai']['enabled']) && ($config['ai']['max_jobs_per_event'] ?? 0) > 0) {
-        echo getMenuBtn('menu-reset-ai-btn', 'menu_reset_ai', '', false, 'secondary');
+    $maxAiJobs = (int) ($config['ai']['max_jobs_per_event'] ?? 0);
+    if (!empty($config['ai']['enabled']) && $maxAiJobs > 0) {
+        $aiUsage = AiRuntime::usage();
+        if ($aiUsage['eventCount'] !== null && $aiUsage['eventCount'] >= $maxAiJobs) {
+            echo getMenuBtn('menu-reset-ai-btn', 'menu_reset_ai', '', false, 'secondary');
+        }
     }
     echo getMenuBtn('reboot-btn', 'reboot_button', '', false, 'secondary');
     echo getMenuBtn('shutdown-btn', 'shutdown_button', '', false, 'danger');

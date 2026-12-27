@@ -850,6 +850,7 @@ $(function () {
     const bindMenuAction = (selector, apiPath, payload) => {
         $(selector).on('click', function (ev) {
             ev.preventDefault();
+            const $btn = $(this);
             const url = environment.publicFolders.api + apiPath;
             const showToast = (msg, type) => {
                 const $toast = $('.adminToast');
@@ -860,7 +861,9 @@ $(function () {
                 $toast
                     .find('.adminToast-icon')
                     .removeClass('fa-check fa-times fa-triangle-exclamation')
-                    .addClass(type === 'isError' ? 'fa-times' : 'fa-check');
+                    .addClass(
+                        type === 'isError' ? 'fa-times' : type === 'isWarning' ? 'fa-triangle-exclamation' : 'fa-check'
+                    );
                 $toast.find('.headline').text(msg);
                 setTimeout(() => $toast.removeClass('isActive'), type === 'isError' ? 5000 : 2000);
             };
@@ -874,7 +877,12 @@ $(function () {
                 })
                 .done((data) => {
                     if (data && data.success) {
-                        showToast(photoboothTools.getTranslation('success'), 'isSuccess');
+                        if (data.alreadyUnlocked) {
+                            showToast(photoboothTools.getTranslation('print_not_locked'), 'isWarning');
+                        } else {
+                            showToast(photoboothTools.getTranslation('success'), 'isSuccess');
+                        }
+                        $btn.hide();
                     } else {
                         showToast((data && data.error) || photoboothTools.getTranslation('error'), 'isError');
                     }

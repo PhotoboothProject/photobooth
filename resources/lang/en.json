@@ -1097,6 +1097,7 @@
   "previewTest": "Live preview",
   "previous_element": "Previous",
   "print": "Print",
+  "print_not_locked": "Printing is not locked",
   "print_printer_custom": "No printer selected",
   "print_queued": "Image added to print queue.",
   "print_unlock_cost_notice": "Depending on your agreement, you may be charged extra for unlocking printing.",

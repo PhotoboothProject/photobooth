@@ -1086,6 +1086,7 @@
   "previewTest": "Live-Vorschau",
   "previous_element": "Zurück",
   "print": "Drucken",
+  "print_not_locked": "Drucken ist nicht gesperrt",
   "print_printer_custom": "Kein Drucker ausgewählt",
   "print_queued": "Bild zur Druckwarteschlange hinzugefügt.",
   "print_unlock_cost_notice": "Beim Entsperren können je nach Vereinbarung zusätzliche Kosten anfallen.",

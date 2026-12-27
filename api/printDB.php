@@ -32,7 +32,12 @@ if ($action === 'unlockPrint') {
     $userPin = $_POST['pin'] ?? '';
     try {
         if (LoginMenuUtility::isMenuSessionActive($_SESSION)) {
-            $success = PrintManagerService::getInstance()->unlockPrint();
+            $printManager = PrintManagerService::getInstance();
+            if (!$printManager->isPrintLocked()) {
+                echo json_encode(['success' => true, 'alreadyUnlocked' => true, 'action' => $action]);
+                exit();
+            }
+            $success = $printManager->unlockPrint();
         } else {
             $success = PrintManagerService::getInstance()->unlockPrintWithPin(
                 is_string($userPin) ? $userPin : '',
