@@ -34,6 +34,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.
 - QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.
 - Show an optional QR code on the start screen with a configurable link, corner, and caption under **Admin → Frontpage** (@gambijul).
+- Add a **QR view preview** button under **Admin → QR Code** that opens `view.php?preview=1` in a new tab with the saved settings and a self-contained demo image (@reloxx13).
 - Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.
 - Added a font configuration section for UI texts so fonts/colors can be set centrally ( fixes #986 )
 - Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times
@@ -42,9 +43,12 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Added edge and alignment guides to the photo and collage test pages (@reloxx13).
 - Edit photo and collage captions in the test pages with a live preview, drag controls, sliders, and centering presets. The photo test also lets you preview and adjust frame extension, and saved captions keep their placement when image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use its caption settings (@reloxx13).
 - Discard unsaved changes in the admin configuration and the photo and collage tests. A loading indicator is shown when opening the admin configuration, importing or loading a theme, and reloading saved settings in the photo and collage tests.
+- Debug panel: add a Linux-only CUPS log tab showing printer queue status, recent error log lines, and a button to re-enable paused queues. Also add a Linux-only 1-click printer queue reset button in **Admin → Print** and the admin menu (`login/menu.php`) that re-enables the configured printer or falls back to all paused queues (@reloxx13).
+- Admin notifications: harden `openToast()` (text escaping, class/timer reset) and use consistent toast feedback for CUPS queue reset, reboot, shutdown, save, reset, database rebuild, FTP test, version check, print lock unlock, and sound test actions (@reloxx13).
 
 **Bug fixes**
 
+- Show `start_screen.subtitle` as a second fallback line in `view.php` when `event.enabled` is disabled or both event texts are empty (@reloxx13).
 - Windows: normalize path separators and use case-insensitive root matching in `PathUtility`, and resolve symlinked `private/collage/layouts` directories with `realpath()` (@reloxx13).
 - Validate each file separately when an admin upload batch contains duplicate filenames.
 - Collage shot previews now follow the live preview rotation.

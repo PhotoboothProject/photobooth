@@ -314,6 +314,7 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 <li>Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.</li>
 <li>QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.</li>
 <li>Show an optional QR code on the start screen with a configurable link, corner, and caption under <strong>Admin → Frontpage</strong> (@gambijul).</li>
+<li>Add a <strong>QR view preview</strong> button under <strong>Admin → QR Code</strong> that opens <code>view.php?preview=1</code> in a new tab with the saved settings and a self-contained demo image (@reloxx13).</li>
 <li>Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.</li>
 <li>Added a font configuration section for UI texts so fonts/colors can be set centrally ( fixes #986 )</li>
 <li>Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times</li>
@@ -322,9 +323,12 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 <li>Added edge and alignment guides to the photo and collage test pages (@reloxx13).</li>
 <li>Edit photo and collage captions in the test pages with a live preview, drag controls, sliders, and centering presets. The photo test also lets you preview and adjust frame extension, and saved captions keep their placement when image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use its caption settings (@reloxx13).</li>
 <li>Discard unsaved changes in the admin configuration and the photo and collage tests. A loading indicator is shown when opening the admin configuration, importing or loading a theme, and reloading saved settings in the photo and collage tests.</li>
+<li>Debug panel: add a Linux-only CUPS log tab showing printer queue status, recent error log lines, and a button to re-enable paused queues. Also add a Linux-only 1-click printer queue reset button in <strong>Admin → Print</strong> and the admin menu (<code>login/menu.php</code>) that re-enables the configured printer or falls back to all paused queues (@reloxx13).</li>
+<li>Admin notifications: harden <code>openToast()</code> (text escaping, class/timer reset) and use consistent toast feedback for CUPS queue reset, reboot, shutdown, save, reset, database rebuild, FTP test, version check, print lock unlock, and sound test actions (@reloxx13).</li>
 </ul>
 <p><strong>Bug fixes</strong></p>
 <ul>
+<li>Show <code>start_screen.subtitle</code> as a second fallback line in <code>view.php</code> when <code>event.enabled</code> is disabled or both event texts are empty (@reloxx13).</li>
 <li>Windows: normalize path separators and use case-insensitive root matching in <code>PathUtility</code>, and resolve symlinked <code>private/collage/layouts</code> directories with <code>realpath()</code> (@reloxx13).</li>
 <li>Validate each file separately when an admin upload batch contains duplicate filenames.</li>
 <li>Collage shot previews now follow the live preview rotation.</li>

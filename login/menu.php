@@ -1,6 +1,7 @@
 <?php
 
 use Photobooth\Ai\AiRuntime;
+use Photobooth\Environment;
 use Photobooth\Service\LanguageService;
 use Photobooth\Service\PrintManagerService;
 use Photobooth\Utility\LoginMenuUtility;
@@ -40,7 +41,6 @@ if ($canAdmin) {
     echo '<div class="' . $gridClass . '">';
     echo getMenuBtn(PathUtility::getPublicPath('admin'), 'admin_panel', $config['icons']['admin']);
     echo getMenuBtn(PathUtility::getPublicPath('test'), 'testMenu', 'fa fa-flask');
-    echo getMenuBtn(PathUtility::getPublicPath('admin/debug'), 'debugpanel', 'fa fa-bug', false, 'secondary');
     echo '</div>';
 }
 
@@ -71,6 +71,12 @@ if ($menuSessionActive) {
         if ($aiUsage['eventCount'] !== null && $aiUsage['eventCount'] >= $maxAiJobs) {
             echo getMenuBtn('menu-reset-ai-btn', 'menu_reset_ai', '', false, 'secondary');
         }
+    }
+    if (Environment::isLinux() && function_exists('exec')) {
+        echo getMenuBtn('cups-reset-btn', 'cups_reset_button', '', false, 'secondary');
+    }
+    if ($canAdmin) {
+        echo getMenuBtn(PathUtility::getPublicPath('admin/debug'), 'debugpanel', 'fa fa-bug', false, 'secondary');
     }
     echo getMenuBtn('reboot-btn', 'reboot_button', '', false, 'secondary');
     echo getMenuBtn('shutdown-btn', 'shutdown_button', '', false, 'danger');
