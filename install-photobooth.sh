@@ -2458,6 +2458,79 @@ function ask_go2rtc_version() {
     done
 }
 
+function detect_go2rtc_version() {
+    local bin="" output="" ver=""
+
+    if [[ -x /usr/local/bin/go2rtc ]]; then
+        bin="/usr/local/bin/go2rtc"
+    elif [[ -x /usr/bin/go2rtc ]]; then
+        bin="/usr/bin/go2rtc"
+    elif command -v go2rtc >/dev/null 2>&1; then
+        bin="go2rtc"
+    else
+        return 1
+    fi
+
+    output=$("$bin" -version 2>&1 || true)
+    ver=$(printf '%s\n' "$output" | grep -oP '(?:version=|go2rtc version )v?\K[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9._-]+)?' | head -n 1 || true)
+    if [[ -z "$ver" ]]; then
+        return 1
+    fi
+
+    printf '%s\n' "$ver"
+    return 0
+}
+
+function is_buggy_go2rtc_version() {
+    local version="$1" core major minor patch
+
+    if [[ -z "$version" || "$version" == *-photobooth ]]; then
+        return 1
+    fi
+
+    core="${version#v}"
+    core="${core%%[-+]*}"
+    IFS=. read -r major minor patch _ <<< "$core"
+    if [[ ! "$major" =~ ^[0-9]+$ || ! "$minor" =~ ^[0-9]+$ || ! "$patch" =~ ^[0-9]+$ ]]; then
+        return 1
+    fi
+
+    (( 10#$major > 1 || (10#$major == 1 && (10#$minor > 9 || (10#$minor == 9 && 10#$patch >= 9))) ))
+}
+
+function check_go2rtc_buggy_version() {
+    local installed_version
+    if ! installed_version=$(detect_go2rtc_version); then
+        return 0
+    fi
+
+    if ! is_buggy_go2rtc_version "$installed_version"; then
+        return 0
+    fi
+
+    warn "go2rtc" "Detected buggy upstream go2rtc ${installed_version} (AlexxIT/go2rtc#2910). Switch to 1.11.1-photobooth or 1.9.8."
+
+    if [ "$SILENT" = true ]; then
+        return 0
+    fi
+
+    if whiptail --title "Buggy go2rtc version detected" \
+        --yesno "Installed go2rtc version ${installed_version} has a known camera release bug (upstream 1.9.9+, AlexxIT/go2rtc#2910).\n\nRecommended: 1.11.1-photobooth (patched fork) or 1.9.8.\n\nDo you want to switch go2rtc version now?" \
+        14 72; then
+        if ask_go2rtc_version; then
+            if install_go2rtc "$LOCAL_ARCH" "$GO2RTC_VERSION" true; then
+                confirm "go2rtc" "go2rtc switched to ${GO2RTC_VERSION}."
+            else
+                confirm "go2rtc" "Failed to switch go2rtc version. Check logs or see FAQ: go2rtc Troubleshooting."
+            fi
+        else
+            confirm "go2rtc" "No version selected. See FAQ: go2rtc Troubleshooting to switch later."
+        fi
+    else
+        confirm "go2rtc" "Keeping go2rtc ${installed_version}. You can switch later via '4 go2rtc -> 5 update or downgrade go2rtc only' (see FAQ: go2rtc Troubleshooting)."
+    fi
+}
+
 function install_go2rtc() {
     local arch="${1:-}"
     local go2rtc_version="${2:-$DEFAULT_GO2RTC_VERSION}"
@@ -2485,8 +2558,7 @@ function install_go2rtc() {
     fi
 
     # Check if go2rtc is already installed
-    if command -v go2rtc &>/dev/null; then
-        installed_version=$(go2rtc -version 2>&1 | grep -oP 'version=\K[0-9]+\.[0-9]+\.[0-9]+' || go2rtc -version 2>&1 | grep -oP 'go2rtc version \K[0-9]+\.[0-9]+\.[0-9]+')
+    if installed_version=$(detect_go2rtc_version); then
         if [[ $installed_version == "$go2rtc_version" ]]; then
             if [[ -f /etc/sudoers.d/020_www-data-systemctl ]]; then
                 chown root:root /etc/sudoers.d/020_www-data-systemctl >/dev/null 2>&1 || warn "Failed to set owner on /etc/sudoers.d/020_www-data-systemctl."
@@ -3851,6 +3923,8 @@ function install_or_update_photobooth() {
     else
         confirm "Photobooth installation" "Installation done!"
     fi
+
+    check_go2rtc_buggy_version
 
     return 0
 }
