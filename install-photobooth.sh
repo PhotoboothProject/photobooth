@@ -63,6 +63,7 @@ function refresh_php_packages() {
     PHP_PACKAGES=(
         "php${PHP_VERSION}"
         "php${PHP_VERSION}-cli"
+        "php${PHP_VERSION}-curl"
         "php${PHP_VERSION}-gd"
         "php${PHP_VERSION}-xml"
         "php${PHP_VERSION}-zip"
@@ -147,13 +148,12 @@ function confirm() {
 function info() {
     local title=$1
     local message=$2
-    local height=${3:-10}
-    local width=${4:-60}
+    local rendered_message="${message//\\n/$'\n'}"
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1: $2" >>"$LOGFILE"
     if [ "$SILENT" = true ]; then
-        echo "$title: $message"
-    else
-        whiptail --title "$title" --infobox "$message" "$height" "$width"  < /dev/tty > /dev/tty 2>&1
+        printf '%s: %s\n' "$title" "$rendered_message"
+    elif ! { printf '%s: %s\n' "$title" "$rendered_message" > /dev/tty; } 2>/dev/null; then
+        printf '%s: %s\n' "$title" "$rendered_message"
     fi
     sleep 1
 }
@@ -193,12 +193,8 @@ function print_logo() {
           @@%%%%%%%%%%%%%%%%%%%%%@
 "
 
-    if [ "$SILENT" = true ]; then
+    if [ "$SILENT" = true ] || ! { printf '%s\n' "$logo" > /dev/tty; } 2>/dev/null; then
         echo "$logo"
-    else
-        local height=22
-        local width=50
-        whiptail --title "Welcome!" --infobox "$logo" "$height" "$width"
     fi
     sleep 2
 }
@@ -342,7 +338,7 @@ function install_package() {
         info "[Package]" "Installing missing package: ${package}"
 
         # Handle PHP versioned packages with fallback
-        if [[ "$package" =~ ^php[0-9]+\.[0-9]+- ]] || [[ "$package" =~ ^libapache2-mod-php[0-9]+\.[0-9]+$ ]]; then
+        if [[ "$package" =~ ^php[0-9]+\.[0-9]+(-|$) ]] || [[ "$package" =~ ^libapache2-mod-php[0-9]+\.[0-9]+$ ]]; then
             local pkg_generic
             pkg_generic=$(echo "$package" | sed -E "s/[0-9]+\.[0-9]+-/-/; s/[0-9]+\.[0-9]+$//")
 
@@ -753,6 +749,24 @@ function prepare_php_environment() {
     return 0
 }
 
+function detect_installed_php_version() {
+    if [[ -x "/usr/bin/php${PHP_VERSION}" ]]; then
+        echo "$PHP_VERSION"
+        return 0
+    fi
+
+    if command -v php >/dev/null 2>&1; then
+        local detected_version
+        detected_version="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;' 2>/dev/null || true)"
+        if [[ -n "$detected_version" && -x "/usr/bin/php${detected_version}" ]]; then
+            echo "$detected_version"
+            return 0
+        fi
+    fi
+
+    return 1
+}
+
 function set_php_version_cli() {
     local version="$1"
 
@@ -772,7 +786,10 @@ function set_php_version_cli() {
     priority=$(echo "$version" | tr -d '.')
 
     update-alternatives --install /usr/bin/php php "$php_bin" "$priority" >/dev/null 2>&1 || warn "Failed to install PHP via update-alternatives."
-    update-alternatives --set php "$php_bin" >/dev/null 2>&1 || error "Failed to set default PHP CLI version."
+    if ! update-alternatives --set php "$php_bin" >/dev/null 2>&1; then
+        error "Failed to set default PHP CLI version."
+        return 1
+    fi
 
     info "PHP CLI" "CLI php now points to: $(php -v | head -n1)"
     return 0
@@ -1116,7 +1133,11 @@ function general_permissions() {
 
     # Disable camera automount
     info "Permissions" "Disabling camera automount."
-    chmod -x /usr/lib/gvfs/gvfs-gphoto2-volume-monitor >/dev/null 2>&1 || warn "Failed to disable camera automount"
+    if [[ -f /usr/lib/gvfs/gvfs-gphoto2-volume-monitor ]]; then
+        chmod -x /usr/lib/gvfs/gvfs-gphoto2-volume-monitor >/dev/null 2>&1 || warn "Failed to disable camera automount"
+    else
+        info "Permissions" "gvfs-gphoto2-volume-monitor not found, skipping."
+    fi
 
     # Allow www-data to mount/unmount USB drives (required for sync-to-drive and move2usb)
     info "Permissions" "Setting up USB mount permissions for www-data."
@@ -1341,26 +1362,159 @@ EOF
 }
 
 function install_usb_sudoers() {
+    local wrapper_file="/usr/local/sbin/photobooth-usb-mount"
     local sudoers_file="/etc/sudoers.d/021_www-data-usb-sync"
-    # Portable paths: some distros use /bin vs /usr/bin for mount/umount/mkdir.
-    cat >"$sudoers_file" <<'EOF'
-# Photobooth USB Sync — passwordless mount/umount/mkdir for www-data (sync-to-drive.js, move2usb).
+    local wrapper_tmp
+    local sudoers_tmp
+    local visudo_output
+
+    sudoers_tmp="$(mktemp)"
+    cat >"$sudoers_tmp" <<'EOF'
+# Photobooth USB Sync - passwordless mount/umount wrapper for www-data (sync-to-drive.js, remotebuzzer-server.js move2usb).
 # Use together with Polkit rules for udisksctl; this covers sudo fallbacks in the Node scripts.
-Cmnd_Alias PHOTOBOOTH_USB_SYNC = /bin/mount /dev/* /media/*, /usr/bin/mount /dev/* /media/*, /bin/mount -o * /dev/* /media/*, /usr/bin/mount -o * /dev/* /media/*, /bin/umount /dev/*, /usr/bin/umount /dev/*, /bin/mkdir -p /media/*, /usr/bin/mkdir -p /media/*
-www-data ALL=(root) NOPASSWD: PHOTOBOOTH_USB_SYNC
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-usb-mount *
 EOF
-
-    chmod 440 "$sudoers_file"
-
-    if visudo -cf "$sudoers_file" >/dev/null 2>&1; then
-        info "Setup" "Installed USB sudoers rule for www-data at $sudoers_file"
-        rm -f /etc/sudoers.d/020_www-data-usb 2>/dev/null || true
-        return 0
-    else
-        error "Invalid sudoers file created at $sudoers_file. Please check manually."
-        rm -f "$sudoers_file"
+    if ! chown root:root "$sudoers_tmp" || ! chmod 0440 "$sudoers_tmp"; then
+        rm -f "$sudoers_tmp"
+        error "Failed to set permissions on temporary USB sudoers file."
         return 1
     fi
+
+    if ! visudo_output="$(visudo -cf "$sudoers_tmp" 2>&1)"; then
+        error "Invalid sudoers file created for $sudoers_file: $visudo_output"
+        rm -f "$sudoers_tmp"
+        return 1
+    fi
+
+    wrapper_tmp="$(mktemp)"
+    cat >"$wrapper_tmp" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    echo "Usage: $0 {mount <dev> <label>|umount <dev>}" >&2
+    exit 2
+}
+
+is_usb_device() {
+    local dev="$1"
+    lsblk -no SUBSYSTEMS "$dev" 2>/dev/null | grep -Eq '(^|:)usb(:|$)'
+}
+
+resolve_device() {
+    local raw_dev="$1"
+    if [[ ! "$raw_dev" =~ ^/dev/[A-Za-z0-9._-]+$ ]]; then
+        echo "Invalid device path: $raw_dev" >&2
+        exit 2
+    fi
+    local real_dev
+    real_dev="$(readlink -f -- "$raw_dev")"
+    if [[ ! "$real_dev" =~ ^/dev/[A-Za-z0-9._-]+$ ]]; then
+        echo "Invalid resolved device path: $real_dev" >&2
+        exit 2
+    fi
+    echo "$real_dev"
+}
+
+validate_label() {
+    local label="$1"
+    if [[ -z "$label" ]] || [[ "$label" == "." ]] || [[ "$label" == ".." ]] || [[ "$label" == *"/"* ]]; then
+        echo "Invalid mount label: $label" >&2
+        exit 2
+    fi
+    if [[ ! "$label" =~ ^[A-Za-z0-9._-]([A-Za-z0-9._\ -]*[A-Za-z0-9._-])?$ ]]; then
+        echo "Invalid characters in mount label: $label" >&2
+        exit 2
+    fi
+}
+
+if [[ $# -lt 2 ]]; then
+    usage
+fi
+
+action="$1"
+dev="$(resolve_device "$2")"
+
+case "$action" in
+    mount)
+        if [[ $# -ne 3 ]]; then
+            usage
+        fi
+        if [[ ! -b "$dev" ]]; then
+            echo "Not a block device: $dev" >&2
+            exit 2
+        fi
+        if ! is_usb_device "$dev"; then
+            echo "Refusing to mount non-USB device: $dev" >&2
+            exit 2
+        fi
+        label="$3"
+        validate_label "$label"
+        mountpoint="/media/$label"
+        if [[ -L "$mountpoint" ]]; then
+            echo "Mountpoint must not be a symlink: $mountpoint" >&2
+            exit 2
+        fi
+        if mountpoint -q -- "$mountpoint"; then
+            echo "Mountpoint already mounted: $mountpoint" >&2
+            exit 2
+        fi
+        mkdir -p -- "$mountpoint"
+        fstype="$(lsblk -n -o FSTYPE "$dev" 2>/dev/null | head -n1 | tr -d '[:space:]' || true)"
+        if [[ "$fstype" == "vfat" || "$fstype" == "exfat" ]]; then
+            uid="${SUDO_UID:-$(id -u www-data)}"
+            gid="${SUDO_GID:-$(id -g www-data)}"
+            if [[ ! "$uid" =~ ^[0-9]+$ ]] || [[ ! "$gid" =~ ^[0-9]+$ ]]; then
+                echo "Invalid uid/gid" >&2
+                exit 2
+            fi
+            exec mount -o "nosuid,nodev,umask=0000,uid=${uid},gid=${gid}" -- "$dev" "$mountpoint"
+        else
+            exec mount -o "nosuid,nodev" -- "$dev" "$mountpoint"
+        fi
+        ;;
+    umount)
+        if [[ $# -ne 2 ]]; then
+            usage
+        fi
+        if [[ -b "$dev" ]]; then
+            if ! is_usb_device "$dev"; then
+                echo "Refusing to unmount non-USB device: $dev" >&2
+                exit 2
+            fi
+        else
+            target="$(findmnt -n -o TARGET --source "$dev" 2>/dev/null | head -n1 || true)"
+            if [[ -z "$target" || "$target" != /media/* ]]; then
+                echo "Refusing to unmount unknown or non-/media target for: $dev" >&2
+                exit 2
+            fi
+        fi
+        exec umount -- "$dev"
+        ;;
+    *)
+        usage
+        ;;
+esac
+EOF
+    if ! chown root:root "$wrapper_tmp" || ! chmod 0755 "$wrapper_tmp"; then
+        rm -f "$wrapper_tmp" "$sudoers_tmp"
+        error "Failed to set permissions on USB mount wrapper."
+        return 1
+    fi
+    if ! mv "$wrapper_tmp" "$wrapper_file"; then
+        rm -f "$wrapper_tmp" "$sudoers_tmp"
+        error "Failed to install USB mount wrapper at $wrapper_file."
+        return 1
+    fi
+    if ! mv "$sudoers_tmp" "$sudoers_file"; then
+        rm -f "$sudoers_tmp" "$wrapper_file"
+        error "Failed to move USB sudoers rule to $sudoers_file."
+        return 1
+    fi
+
+    info "Setup" "Installed USB sudoers rule for www-data at $sudoers_file"
+    rm -f /etc/sudoers.d/020_www-data-usb 2>/dev/null || true
+    return 0
 }
 
 function create_polkit_usb_rule() {
@@ -1401,6 +1555,7 @@ function remove_polkit_usb_rule() {
     local LEGACY_RULES_FILE="/etc/polkit-1/rules.d/50-photobooth-udisks.rules"
     local SUDOERS_FILE_LEGACY="/etc/sudoers.d/020_www-data-usb"
     local SUDOERS_FILE="/etc/sudoers.d/021_www-data-usb-sync"
+    local WRAPPER_FILE="/usr/local/sbin/photobooth-usb-mount"
     local REMOVED=false
 
     [[ -f "$PKLA_FILE" ]] && rm -f "$PKLA_FILE" && REMOVED=true
@@ -1408,6 +1563,7 @@ function remove_polkit_usb_rule() {
     [[ -f "$LEGACY_RULES_FILE" ]] && rm -f "$LEGACY_RULES_FILE" && REMOVED=true
     [[ -f "$SUDOERS_FILE_LEGACY" ]] && rm -f "$SUDOERS_FILE_LEGACY" && REMOVED=true
     [[ -f "$SUDOERS_FILE" ]] && rm -f "$SUDOERS_FILE" && REMOVED=true
+    [[ -f "$WRAPPER_FILE" ]] && rm -f "$WRAPPER_FILE" && REMOVED=true
 
     $REMOVED && return 0 || return 1
 }
@@ -1481,7 +1637,7 @@ function disable_automount() {
 
 function set_usb_sync() {
     if whiptail --title "USB Sync" \
-        --yesno "Setup USB Sync policy?\n\nInstalls Polkit rules for udisksctl and sudoers for mount/umount/mkdir as www-data.\nAlso tries to disable desktop auto-mount to avoid permission conflicts.\nUSB Sync is enabled in the Admin panel." \
+        --yesno "Setup USB Sync policy?\n\nInstalls Polkit rules for udisksctl and a sudoers wrapper for mount/umount as www-data.\nAlso tries to disable desktop auto-mount to avoid permission conflicts.\nUSB Sync is enabled in the Admin panel." \
         12 60; then
 
         create_polkit_usb_rule || warn "Polkit USB rule could not be created; udisksctl may still need manual policy."
@@ -3019,8 +3175,23 @@ function install_or_update_photobooth() {
             confirm "PHP Package installation" "Installation process stopped due to an error."
             return 1
         fi
+        local effective_php_version
+        if ! effective_php_version="$(detect_installed_php_version)"; then
+            confirm "PHP CLI" "Failed to detect installed PHP version."
+            return 1
+        fi
+        if [[ "$effective_php_version" != "$PHP_VERSION" ]]; then
+            info "PHP Version" "Requested PHP ${PHP_VERSION} not available; using installed PHP ${effective_php_version}."
+            PHP_VERSION="$effective_php_version"
+            refresh_php_packages
+            if ! install_packages "${PHP_PACKAGES[@]}"; then
+                confirm "PHP Package installation" "Installation process stopped due to an error."
+                return 1
+            fi
+        fi
         if ! set_php_version_cli "$PHP_VERSION"; then
-            confirm "PHP CLI" "Failed to setup PHP CLI. Ignoring..."
+            confirm "PHP CLI" "Failed to setup PHP CLI for ${PHP_VERSION}."
+            return 1
         fi
     fi
 
@@ -3082,7 +3253,8 @@ function install_or_update_photobooth() {
                     ;;
             esac
             if ! set_php_version_apache "$PHP_VERSION"; then
-                confirm "Apache Webserver" "Failed to setup PHP for $PHP_VERSION. Ignoring..."
+                confirm "Apache Webserver" "Failed to setup PHP ${PHP_VERSION} for Apache."
+                return 1
             fi
         fi
     fi
