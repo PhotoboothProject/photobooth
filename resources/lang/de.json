@@ -460,6 +460,7 @@
   "keying:keying_variant": "Keying-Algorithmus",
   "keyingerror": "Chroma-Keying nicht möglich!",
   "layout_generator": "Collage Layout-Generator öffnen",
+  "loading": "Lädt ...",
   "login_invalid": "Benutzername oder Passwort ungültig!",
   "login_password": "Passwort",
   "login_pin_request": "Bitte geben Sie Ihre PIN ein.",

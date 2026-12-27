@@ -33,7 +33,7 @@ $(function () {
         if (really) {
             // show loader
             $('.pageLoader').addClass('isActive');
-            $('.pageLoader').find('label').html(photoboothTools.getTranslation('saving'));
+            $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
 
             const data = new FormData(document.querySelector('form'));
             data.append('type', 'reset');
@@ -688,7 +688,7 @@ $(function () {
 
         // show loader
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').html(photoboothTools.getTranslation('busy'));
+        $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
 
         $.ajax({
             url: '../api/rebuildImageDB.php',
@@ -751,7 +751,7 @@ $(function () {
 
         // show loader
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').html(photoboothTools.getTranslation('busy'));
+        $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
 
         $.ajax({
             method: 'POST',
@@ -842,7 +842,7 @@ $(function () {
         elem.data('busy', true).attr('aria-disabled', 'true');
 
         const $loader = $('.pageLoader');
-        $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('busy'));
+        $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('loading'));
 
         const url = environment.publicFolders.api + '/shellCommand.php';
 

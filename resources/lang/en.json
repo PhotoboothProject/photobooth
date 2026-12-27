@@ -465,6 +465,7 @@
   "keying:keying_variant": "Keying algorithm",
   "keyingerror": "Chroma keying not possible!",
   "layout_generator": "Open layout generator",
+  "loading": "Loading ...",
   "login_invalid": "Username or password is invalid!",
   "login_password": "Password",
   "login_pin_request": "Please enter your PIN.",
