@@ -34,6 +34,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.
 - QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.
 - Show an optional QR code on the start screen with a configurable link, corner, and caption under **Admin → Frontpage** (@gambijul).
+- Add a **QR view preview** button under **Admin → QR Code** that opens `view.php?preview=1` in a new tab with the saved settings and a self-contained demo image (@reloxx13).
 - Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.
 - Added a font configuration section for UI texts so fonts/colors can be set centrally ( fixes #986 )
 - Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times
@@ -45,6 +46,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 
 **Bug fixes**
 
+- Show `start_screen.subtitle` as a second fallback line in `view.php` when `event.enabled` is disabled or both event texts are empty (@reloxx13).
 - Windows: normalize path separators and use case-insensitive root matching in `PathUtility`, and resolve symlinked `private/collage/layouts` directories with `realpath()` (@reloxx13).
 - Validate each file separately when an admin upload batch contains duplicate filenames.
 - Collage shot previews now follow the live preview rotation.

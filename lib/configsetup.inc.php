@@ -2538,6 +2538,13 @@ return [
             'data-theme-field' => 'true',
             'value' => $config['qr']['enabled'],
         ],
+        'qr_preview' => [
+            'view' => 'basic',
+            'type' => 'button',
+            'name' => 'qr[preview]',
+            'placeholder' => 'qr_preview',
+            'value' => 'qr-preview-btn',
+        ],
         'qr_url' => [
             'view' => 'expert',
             'type' => 'input',

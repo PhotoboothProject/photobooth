@@ -110,6 +110,12 @@ $(function () {
         return false;
     });
 
+    $('#qr-preview-btn').on('click', function (e) {
+        e.preventDefault();
+        window.open('../view.php?preview=1', '_blank', 'noopener');
+        return false;
+    });
+
     $('#layout-generator').on('click', function (ev) {
         ev.preventDefault();
         window.open('../admin/generator');
