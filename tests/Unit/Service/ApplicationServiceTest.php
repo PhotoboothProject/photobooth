@@ -101,7 +101,7 @@ final class ApplicationServiceTest extends TestCase
      */
     private function createStubService(string $version, bool $isDevBuild, array $responses): ApplicationService
     {
-        return new class($version, $isDevBuild, $responses) extends ApplicationService {
+        return new class ($version, $isDevBuild, $responses) extends ApplicationService {
             /** @var list<string> */
             public array $requestedUrls = [];
 
