@@ -1,15 +1,8 @@
 # Changelog
 
-## Upcoming Photobooth release
+## 5.x development
 
-To use a preview of the upcoming Version you need to install the `Install last development version` using the `install-photobooth.sh` installer (now also works on all devices running debian / a debian based OS).
-Last development version is installed by default! You can check the commit history for changes made since your installation [here](https://github.com/PhotoboothProject/photobooth/commits/dev).
-An updated FAQ can always be found at [localhost/faq](http://localhost/faq) (or [http://localhost/photobooth/faq](http://localhost/photobooth/faq)).
-
-Please read the license notice [here](https://github.com/PhotoboothProject/photobooth/blob/dev/LICENSE_NOTICE).
-<hr>
-
-## 4.x development
+The Linux Setup Wizard installs the current `dev` branch by default. To try a published beta, choose **Select Release / Tag** or pass `--tag=<tag>`. [Setup Wizard](install/setup_wizard.md) · [Development history](https://github.com/PhotoboothProject/photobooth/commits/dev) · [License notice](https://github.com/PhotoboothProject/photobooth/blob/dev/LICENSE_NOTICE)
 
 **Requirements**
 
@@ -18,9 +11,9 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 
 **Features**
 
-- Queue FTP/SFTP uploads (including retained `originals/`, AI photos, and collages) and remote deletions in the background with exponential backoff, configurable max delay, manual retry (**Retry all** and per-row retry), media-reset cleanup, and QR upload status.
-- Configure remote storage with an explicit path, public URL, photo QR link, and optional SFTP SSH private key/passphrase auth; existing settings migrate automatically. See the [FTP/SFTP guide](faq/remote-storage.md).
-- The debug panel lists local network interfaces and generates QR codes for their Photobooth addresses.
+- FTP/SFTP uploads and remote deletions run in the background. The queue covers photos, collages, AI results, and retained originals. The delay doubles after failed attempts up to a configurable maximum. Retry one entry or the whole queue in the debug panel, or check upload status next to a photo’s QR code. Media reset clears pending entries. (@fmiccolis)
+- Set the remote folder, public URL, and QR code link for each photo. SFTP supports an SSH private key and passphrase. Photobooth migrates existing settings automatically. [FTP/SFTP guide](faq/remote-storage.md) (@fmiccolis)
+- The debug panel lists local network interfaces and generates QR codes for their Photobooth addresses (@fmiccolis).
 - Add AI theme support, with optional source image uploads for style previews.
 - Add selectable AI style sort order (`manual`, `name`, `most_used`, `last_used`, `random`, `enabled_first`) with style pinning, persistent usage tracking in `var/ai-jobs/usage.json`, and automatic switch to `manual` on drag or arrow reordering.
 - Add an optional AI button in the gallery viewer to apply styles using pre-processed originals from `tmp`.
@@ -28,26 +21,24 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Virtual keyboard for email (layouts/colors, toggle), multi-recipient email, and configurable email fields.
 - Uploadable/optional private keying backgrounds; configurable rotation ranges; CollageLayoutEnum; adjustable collage video previews; collage color presets; auto-enable background/frame and preview toggles; placeholder limits.
 - Startpage text positioning with centered, left, and right placements across top, middle, and bottom, including centered-logo fallback handling.
-- Tailwind CSS v4 migration and dependency bumps; Turkish language option; JPEG quality floor raised.
+- Add Turkish language support and raise the minimum JPEG quality setting.
 - Printing: copy prompt, new print-limit endpoint, longer print timeout, multi-print fixes, queued message timing, hardware button photo support, hardware keyboard for admin PIN, Remotebuzzer on chroma capture.
 - Select a printer in the admin panel on Linux or Windows and use it in the print command with the `{printer}` placeholder (@reloxx13).
 - Rembg as built-in service with advanced options, logging, compositing fixes, and install script.
 - Theme management with categories/docs, custom CSS, git version indicator, clear-cache button, custom `stage.start.php`, optional result blur, gallery dimension caching, preview URL migration.
 - Enter custom CSS in **Admin → User Interface** and include it in saved and exported themes.
 - The main Photobooth page exposes an `event-` ID for custom CSS, derived from the active theme name or the start screen title and subtitle (@reloxx13).
-- Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.
-- Setup Wizard: allow selecting a GitHub release or pre-release tag interactively (`Select Release / Tag`) or via `--tag=<tag>` (overrides `--branch`), and warn about buggy upstream `go2rtc` `1.9.9+` installs with an interactive switch option.
-- Admin update check: check newer pre-releases for pre-release builds, check `dev` branch commits for `-dev` builds (replacing placeholder version `4.99.0` with `5.0.0-dev`), keep stable installs on stable releases, and avoid duplicate GitHub API requests.
-- HealthCheck: show a warning with FAQ link when a buggy upstream `go2rtc` `1.9.9+` binary is installed (without blocking startup).
+- The Setup Wizard adds an interactive terminal menu, release tag selection, improved self-updates, and an option to switch away from affected upstream `go2rtc` versions. Release tags override `--branch`. (@reloxx13)
+- Stable builds check for stable releases, prerelease builds can see newer prereleases, and development builds check for new `dev` commits. The development version is now `5.0.0-dev`. (@reloxx13)
+- The health check warns about the camera release bug in upstream `go2rtc` versions 1.9.9 and newer and links to the fix. Photobooth still starts. (@reloxx13)
 - UI / Preview: center iconless menu buttons (e.g. `Enjoy your Photobooth` on `welcome/`), cancel pending `url_delay` timeouts on preview stop, and retry `go2rtc` `/api` readiness before opening URL preview streams.
 - QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.
 - Show an optional QR code on the start screen with a configurable link, corner, and caption under **Admin → Frontpage** (@gambijul).
 - Add a **QR view preview** button under **Admin → QR Code** that opens `view.php?preview=1` in a new tab with the saved settings and a self-contained demo image (@reloxx13).
-- Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.
-- Added a font configuration section for UI texts so fonts/colors can be set centrally ( fixes #986 )
-- Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times
+- Add a screensaver with image, video, folder, and gallery modes, with adjustable idle and slide intervals. Upload media to `private/screensavers` through the admin upload page (@reloxx13).
+- Configure fonts and colors for UI text centrally (#986, @reloxx13).
+- Set a fixed size for gallery detail images and use thumbnails to improve gallery loading times (@reloxx13).
 - Optional gallery auto-close timeout (`gallery.auto_close_time`) to automatically close the gallery overlay after inactivity (`0` = disabled).
-- Screensaver images and videos can be uploaded to `private/screensavers` through the admin upload page (@reloxx13).
 - Added edge and alignment guides to the photo and collage test pages (@reloxx13).
 - Edit photo and collage captions in the test pages with a live preview, drag controls, sliders, and centering presets. The photo test also lets you preview and adjust frame extension, and saved captions keep their placement when image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use its caption settings (@reloxx13).
 - Discard unsaved changes in the admin configuration and the photo and collage tests. A loading indicator is shown when opening the admin configuration, importing or loading a theme, and reloading saved settings in the photo and collage tests.
@@ -78,7 +69,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Installer: include `php-curl` in `PHP_PACKAGES` so `composer install` succeeds on fresh systems (e.g. Debian / Raspberry Pi OS Trixie) without rembg; replace `whiptail --infobox` with plain `/dev/tty` output to avoid alternate-screen flashing; detect fallback PHP versions after package install and fail on PHP CLI/Apache setup errors; skip `gvfs-gphoto2-volume-monitor` adjustment when absent; replace wildcard USB sync sudoers entries with the hardened root-owned `/usr/local/sbin/photobooth-usb-mount` wrapper (USB-only device check, `nosuid,nodev`) for `sudo-rs` compatibility and update both `sync-to-drive.js` and `remotebuzzer-server.js` (Move2USB) (@reloxx13).
 - HealthCheck: require PHP `8.4.1`, `curl`, and `fileinfo` to match `composer.json` (@reloxx13).
 - Installer: validate and install `020_www-data-shutdown` and `020_www-data-systemctl` sudoers files via temp files with `0440` permissions (and repair permissions on existing `020_www-data-systemctl`), download and validate the Sury PHP GPG key and NodeSource GPG key (`--batch --yes`) via temp files with `0644` permissions before moving into place, reference `NODEJS_MAJOR` in the NodeSource URL, install `python3-setuptools` directly on Python 3.12+, remove obsolete `apt-transport-https` and Debian-Trixie-missing `software-properties-common` from `EXTRA_PACKAGES`, and report the actual `start_git_install` exit code instead of an undefined `$RESULT` (@reloxx13).
-- Installer: add `--subfolder=<name>` flag to install or update Photobooth under `/var/www/html/<name>` without touching existing `/var/www/html` or `/var/www/html/photobooth` installations (@reloxx13).
+- Use the installer’s `--subfolder=<name>` flag for separate installations and updates under `/var/www/html/<name>` (@reloxx13).
 - Installer: validate NodeSource GPG key and `apt-get update` before purging existing `nodejs`/`npm` packages, restore previous NodeSource config on failure, check `nodesource.list`/`apt-get update` exit codes, accept newer Node.js versions without downgrade, and validate `npm` versions against `package.json` (`>=9.6.5`) (@reloxx13).
 - CI: validate installer logs, sudoers files, `ext-curl`, and core endpoints (`/`, `/welcome/`, `/admin/`), and add a `debian:trixie` installer test job (@reloxx13).
 - Printing: copy casting and deprecations, rotate error surfacing, stop-second timing, iOS preview fixes, admin tooltip/label fixes, default path corrections.
@@ -91,9 +82,9 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Installer: clone from an accessible working directory when running Git as `www-data`, expose clone errors, and stop silent installation on failure (@reloxx13).
 - Remote buzzer: retry connections when the server is unavailable and update connection state after disconnecting and reconnecting (@reloxx13).
 - Public QR viewer: make the page self-contained and serve previews through the download endpoint so shared asset and image directories do not need to be publicly exposed (@reloxx13).
+- ZIP and TAR.GZ downloads include the public QR viewer and the remote buzzer’s runtime dependencies. Beta archive names include the full version, and GitHub lists the beta as a prerelease. (@reloxx13)
 - Prevent sticky button hover states on iPad Safari while preserving keyboard focus highlighting (@reloxx13).
 - Correct Linux IP detection when `hostname -I` returns multiple addresses or extra whitespace (@reloxx13).
-- DDEV: keep the npm version bundled with Node.js 20 instead of installing an incompatible latest npm release (@reloxx13).
 - Setup Wizard: correct the PHP upload-limit menu label from 20 MB to 64 MB (@andi34).
 
 **Maintenance**
