@@ -63,6 +63,7 @@ function refresh_php_packages() {
     PHP_PACKAGES=(
         "php${PHP_VERSION}"
         "php${PHP_VERSION}-cli"
+        "php${PHP_VERSION}-curl"
         "php${PHP_VERSION}-gd"
         "php${PHP_VERSION}-xml"
         "php${PHP_VERSION}-zip"
