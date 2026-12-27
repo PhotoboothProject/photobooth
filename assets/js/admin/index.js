@@ -1,4 +1,4 @@
-/* globals photoboothTools */
+/* globals photoboothTools openToast */
 $(function () {
     initDirtyTracking();
     initStartpageTextPositionConstraint();
@@ -315,6 +315,17 @@ const shellCommand = function ($mode, $filename = '') {
         })
         .done(function (result) {
             photoboothTools.console.log($mode, 'result: ', result);
+            if ($mode === 'reboot' || $mode === 'shutdown') {
+                if (result && result.success === true) {
+                    openToast(photoboothTools.getTranslation($mode + '_success'), 'isSuccess', 5000);
+                } else {
+                    const details =
+                        result && Array.isArray(result.output) && result.output.length > 0
+                            ? ': ' + result.output.join(' ')
+                            : '';
+                    openToast(photoboothTools.getTranslation($mode + '_error') + details, 'isError', 5000);
+                }
+            }
         })
         .fail(function (xhr, status, errorThrown) {
             if (photoboothTools.isCsrfErrorResponse(xhr)) {
@@ -322,6 +333,9 @@ const shellCommand = function ($mode, $filename = '') {
                 return;
             }
             photoboothTools.console.log($mode, 'result: ', errorThrown);
+            if ($mode === 'reboot' || $mode === 'shutdown') {
+                openToast(photoboothTools.getTranslation($mode + '_error'), 'isError', 5000);
+            }
         });
 };
 

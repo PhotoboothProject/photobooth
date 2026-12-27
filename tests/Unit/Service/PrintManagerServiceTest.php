@@ -138,4 +138,59 @@ final class PrintManagerServiceTest extends TestCase
             rmdir($directory);
         }
     }
+
+    public function testCupsPrinterNameValidation(): void
+    {
+        self::assertTrue(PrintManagerService::isValidCupsPrinterName('DNP_DS620'));
+        self::assertTrue(PrintManagerService::isValidCupsPrinterName('HP-LaserJet.1'));
+        self::assertFalse(PrintManagerService::isValidCupsPrinterName(''));
+        self::assertFalse(PrintManagerService::isValidCupsPrinterName('-bad'));
+        self::assertFalse(PrintManagerService::isValidCupsPrinterName('bad;rm'));
+        self::assertFalse(PrintManagerService::isValidCupsPrinterName('printer name'));
+    }
+
+    public function testParseCupsPrintersExtractsAllAndDisabledQueues(): void
+    {
+        $lines = [
+            'printer DNP_DS620 is idle.  enabled since Mon Jan 01 10:00:00 2026',
+            'printer Canon_CP1500 disabled since Mon Jan 01 10:05:00 2026 -',
+            '        Paused',
+            '',
+            'printer Canon_CP1500 disabled since Mon Jan 01 10:05:00 2026',
+            'printer -invalid disabled since today',
+        ];
+
+        $parsed = PrintManagerService::parseCupsPrinters($lines);
+        self::assertSame(['DNP_DS620', 'Canon_CP1500'], $parsed['all']);
+        self::assertSame(['Canon_CP1500'], $parsed['disabled']);
+    }
+
+    public function testParseCupsPrintersPreservesTrailingDotAndHyphen(): void
+    {
+        $lines = [
+            'printer label-1. is idle.  enabled since Mon Jan 01 10:00:00 2026',
+            'printer thermal-2- disabled since Mon Jan 01 10:05:00 2026',
+        ];
+
+        $parsed = PrintManagerService::parseCupsPrinters($lines);
+        self::assertSame(['label-1.', 'thermal-2-'], $parsed['all']);
+        self::assertSame(['thermal-2-'], $parsed['disabled']);
+    }
+
+    public function testSelectCupsPrintersToEnableFollowsOptionA(): void
+    {
+        $all = ['DNP_DS620', 'Canon_CP1500', 'PDF'];
+        $disabled = ['Canon_CP1500', 'PDF'];
+
+        // Configured printer exists -> target only it even if currently idle.
+        self::assertSame(['DNP_DS620'], PrintManagerService::selectCupsPrintersToEnable($all, $disabled, 'DNP_DS620'));
+        self::assertSame(['Canon_CP1500'], PrintManagerService::selectCupsPrintersToEnable($all, $disabled, ' Canon_CP1500 '));
+
+        // Empty or unknown configured printer -> fallback to all disabled queues.
+        self::assertSame(['Canon_CP1500', 'PDF'], PrintManagerService::selectCupsPrintersToEnable($all, $disabled, ''));
+        self::assertSame(['Canon_CP1500', 'PDF'], PrintManagerService::selectCupsPrintersToEnable($all, $disabled, 'Missing_Printer'));
+
+        // Nothing disabled and no configured printer -> empty list.
+        self::assertSame([], PrintManagerService::selectCupsPrintersToEnable($all, [], ''));
+    }
 }

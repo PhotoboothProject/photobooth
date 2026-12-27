@@ -12,8 +12,12 @@ function getMenuBtn($target, $label, $icon = '', $newTab = false)
     $btnClass = ADMIN_BUTTON_CLASSES . ' w-full relative ml-auto px-4';
     $iconElement = empty($icon) ? '' : '<i class="mr-3 ' . $icon . '"></i>';
 
-    if ($target == 'shutdown-btn' || $target == 'reboot-btn') {
-        $iconClass = $target == 'reboot-btn' ? 'fa fa-rotate-right' : 'fa fa-power-off';
+    if ($target == 'shutdown-btn' || $target == 'reboot-btn' || $target == 'cups-reset-btn') {
+        $iconClass = match ($target) {
+            'reboot-btn' => 'fa fa-rotate-right',
+            'cups-reset-btn' => 'fa fa-print',
+            default => 'fa fa-power-off',
+        };
         $iconElement = '<i class="mr-3 ' . $iconClass . '"></i>';
         return '
             <div class="' . $btnClass . '" id="' . $target . '">
