@@ -4,35 +4,39 @@ Updates, announcements and release notes from the Photobooth team.
 
 ## Photobooth 5 beta 1 (2027)
 
-`v5.0.0-beta1`, the first public beta of Photobooth 5, is available. If you have a spare booth, we'd like to know whether your existing settings still work after an upgrade and whether your camera and printer behave as expected. [Download Photobooth 5 beta 1](https://github.com/PhotoboothProject/photobooth/releases/tag/v5.0.0-beta1)
+The first public beta of Photobooth 5 is out. It brings the work we've been sharing through `dev` since v4.5.1 in September 2024 into a release you can install and test. [Download Photobooth 5 beta 1](https://github.com/PhotoboothProject/photobooth/releases/tag/v5.0.0-beta1)
 
-Uploads via FTP or SFTP run in the background. You can retry failed uploads in the debug panel while guests keep taking photos. Guests can open their photos through the public QR viewer. If you enable AI styles, guests can apply the styles you choose directly in the gallery.
+Photos now upload over FTP or SFTP while the booth keeps taking pictures. If a connection drops, you can retry uploads from the debug panel. Guests can open their photos by scanning a QR code and, if you've enabled AI styles, apply one from the gallery.
 
-Themes can carry custom collage layouts and their assets. You can move photo and collage captions in a live preview and use your own photos or videos as a screensaver. On Linux, the debug panel shows CUPS printer status and recent errors. You can re-enable a paused queue from there or from the print settings. [Full changelog](changelog.md)
+You can drag captions into place in a live preview, export themes with their custom collage layouts and assets, or use your own photos and videos as a screensaver. On Linux, you can check CUPS errors and re-enable a paused printer from the booth. The health check also shows the installed go2rtc version, and the Setup Wizard warns about versions that can leave the camera locked before updating Photobooth. [Full changelog](changelog.md)
 
-Photobooth 5 needs PHP 8.4.1 or newer and Node.js 24 or newer. To try the beta in a separate installation, choose **Select Release / Tag** in the Linux Setup Wizard or pass `--tag=v5.0.0-beta1`. [Setup Wizard](install/setup_wizard.md)
+You'll need PHP 8.4.1 or newer and Node.js 24 or newer. To try the beta alongside your current installation, start the Linux Setup Wizard with `--subfolder=photobooth-test`, then choose `v5.0.0-beta1` under **Select Release / Tag**. For a scripted install, pass `--tag=v5.0.0-beta1` as well. [Setup Wizard](install/setup_wizard.md)
 
-If something breaks, send us the Photobooth version, operating system, and the steps that led to the problem. Thanks to everyone who has tried the development builds and told us what broke. [Report an issue](https://github.com/PhotoboothProject/photobooth/issues)
+If you're upgrading a test booth, we'd like to hear whether your existing settings still work and how your camera and printer behave. If something breaks, please include your Photobooth version, operating system, and the steps to reproduce it. [Report an issue](https://github.com/PhotoboothProject/photobooth/issues)
+
+Thanks to everyone who tested the development builds and sent feedback. Happy New Year!
+
+The Photobooth team
 
 ---
 
 ## December 2025
 
-2025 was a big year—more polish, smarter tools, and plenty of community-driven wins. We folded in long-requested features, hardened the setup path, and smoothed rough edges across capture, printing, and theming so the booth feels faster and friendlier. Here’s what landed.
+2025 brought more polish, smarter tools, and plenty of community-driven wins. We folded in long-requested features, hardened the setup path, and smoothed rough edges across capture, printing, and theming so the booth feels faster and friendlier. Here’s what landed.
 
-- **Custom collage refresh** — Simplified, customizable collage flow with a new 2+1 layout, per-slot placeholders, and clearer guidance so layouts can be built without hand-editing JSON.
-- **Documentation cleanup** — Streamlined navigation, refreshed guides, and general restructuring for easier browsing and search.
-- **New Setup Wizard** — The whiptail-based wizard now logs stdout/stderr, avoids screen flashing, and guides kiosk/autostart and permission setup with saner defaults.
-- **Background magic** — Native rembg integration with advanced controls, logging, safer installation, and improved compositing.
-- **Look & feel** — Theme management (with documentation), custom CSS, collage color presets, virtual keyboard layouts and colors, Git version indicator, clearer admin hints, and uploadable keying backgrounds.
-- **Collages & media** — New layout enum, rotation range control, video preview sizing, safer placeholders, automatic background/frame toggles, preview caching, gallery dimension caching, optional result blur, iOS preview fixes, and custom `stage.start.php` support.
-- **Printing & sharing** — Copy prompts and print-limit endpoint, longer timeouts, multi-print fixes, queued message timing improvements, multi-recipient email with virtual keyboard support, higher minimum JPEG quality, configurable email fields, and Turkish language support.
-- **Hardware & inputs** — Hardware photo button support, improved USB HID hardware-button handling, hardware keyboard for admin PIN entry, remote buzzer on chroma, support for all input types, IP whitelisting, and refreshed keypad interactions.
-- **Setup & reliability** — Tailwind v4 and PHP 8.4 upgrades, more robust `install_rembg`, hardened USB sync, resettable box info, safer uploads and video backgrounds, cached IP/host resolution, tighter collage defaults, and smoother installer updates.
-- **Bug fixes** — More resilient selfie and chroma previews, loader cleanup, proper hiding of video backgrounds during capture, validated PHP PPAs/flags/permissions, fixed multi-print casting and deprecations, explicit rotate errors, stronger rembg typing/logging/error handling, corrected stop-second timing, fixed collage/theme paths and placeholder limits, iOS preview fixes, admin tooltip/label and default path corrections, and extensive documentation/link cleanups.
+- **Custom collage refresh.** Simplified, customizable collage flow with a new 2+1 layout, per-slot placeholders, and clearer guidance so layouts can be built without hand-editing JSON.
+- **Documentation cleanup.** Streamlined navigation, refreshed guides, and general restructuring for easier browsing and search.
+- **New Setup Wizard.** The whiptail-based wizard now logs stdout/stderr, avoids screen flashing, and guides kiosk/autostart and permission setup with saner defaults.
+- **Background magic.** Native rembg integration with advanced controls, logging, safer installation, and improved compositing.
+- **Look & feel.** Theme management (with documentation), custom CSS, collage color presets, virtual keyboard layouts and colors, Git version indicator, clearer admin hints, and uploadable keying backgrounds.
+- **Collages & media.** New layout enum, rotation range control, video preview sizing, safer placeholders, automatic background/frame toggles, preview caching, gallery dimension caching, optional result blur, iOS preview fixes, and custom `stage.start.php` support.
+- **Printing & sharing.** Copy prompts and print-limit endpoint, longer timeouts, multi-print fixes, queued message timing improvements, multi-recipient email with virtual keyboard support, higher minimum JPEG quality, configurable email fields, and Turkish language support.
+- **Hardware & inputs.** Hardware photo button support, improved USB HID hardware-button handling, hardware keyboard for admin PIN entry, remote buzzer on chroma, support for all input types, IP whitelisting, and refreshed keypad interactions.
+- **Setup & reliability.** Tailwind v4 and PHP 8.4 upgrades, more robust `install_rembg`, hardened USB sync, resettable box info, safer uploads and video backgrounds, cached IP/host resolution, tighter collage defaults, and smoother installer updates.
+- **Bug fixes.** More resilient selfie and chroma previews, loader cleanup, proper hiding of video backgrounds during capture, validated PHP PPAs/flags/permissions, fixed multi-print casting and deprecations, explicit rotate errors, stronger rembg typing/logging/error handling, corrected stop-second timing, fixed collage/theme paths and placeholder limits, iOS preview fixes, admin tooltip/label and default path corrections, and extensive documentation/link cleanups.
 and many doc/link cleanups.
 
-Thank you for all the contributions, testing, and thoughtful feedback that shaped these releases. Keep sharing what you build and what you need—we’ll keep pushing Photobooth forward. See you in 2026!
+Thank you for all the contributions, testing, and thoughtful feedback that shaped these releases. Keep sharing what you build and what you need. We’ll keep pushing Photobooth forward. See you in 2026!
 
 
 ---
