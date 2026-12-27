@@ -1864,12 +1864,20 @@ function check_nodejs() {
 function update_nodejs() {
     local nodesource_gpg="/etc/apt/keyrings/nodesource.gpg"
     local nodesource_list="/etc/apt/sources.list.d/nodesource.list"
+    local nodesource_pin="/etc/apt/preferences.d/nodesource"
     local nodesource_key_tmp=""
     local nodesource_gpg_tmp=""
     local nodesource_list_tmp=""
+    local nodesource_pin_tmp=""
     local nodesource_gpg_bak=""
     local nodesource_list_bak=""
+    local nodesource_pin_bak=""
     local pkg=""
+    local bin=""
+    local installed_node_ver=""
+    local installed_major=""
+    local installed_minor=""
+    local -a installed_ver_parts=()
     local -a pkgs_to_purge=()
 
     info "Node.js" "Configuring NodeSource repository for Node.js ${NODEJS_MAJOR}.x."
@@ -1877,12 +1885,15 @@ function update_nodejs() {
         error "Failed to install prerequisites for NodeSource repository."
         return 1
     fi
-    if ! install -d -m 0755 /etc/apt/keyrings; then
-        error "Failed to create /etc/apt/keyrings."
+    if ! install -d -m 0755 /etc/apt/keyrings /etc/apt/preferences.d; then
+        error "Failed to create APT keyring/preferences directories."
         return 1
     fi
-    if ! nodesource_key_tmp="$(mktemp)" || ! nodesource_gpg_tmp="$(mktemp)" || ! nodesource_list_tmp="$(mktemp)"; then
-        rm -f "${nodesource_key_tmp:-}" "${nodesource_gpg_tmp:-}" "${nodesource_list_tmp:-}"
+    if ! nodesource_key_tmp="$(mktemp)" \
+        || ! nodesource_gpg_tmp="$(mktemp)" \
+        || ! nodesource_list_tmp="$(mktemp)" \
+        || ! nodesource_pin_tmp="$(mktemp)"; then
+        rm -f "${nodesource_key_tmp:-}" "${nodesource_gpg_tmp:-}" "${nodesource_list_tmp:-}" "${nodesource_pin_tmp:-}"
         error "Failed to create temporary files for NodeSource repository setup."
         return 1
     fi
@@ -1892,7 +1903,7 @@ function update_nodejs() {
         || ! gpg --batch --show-keys "$nodesource_gpg_tmp" >/dev/null 2>&1 \
         || ! chown root:root "$nodesource_gpg_tmp" \
         || ! chmod 0644 "$nodesource_gpg_tmp"; then
-        rm -f "$nodesource_key_tmp" "$nodesource_gpg_tmp" "$nodesource_list_tmp"
+        rm -f "$nodesource_key_tmp" "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
         error "Failed to download or verify NodeSource GPG key."
         return 1
     fi
@@ -1901,49 +1912,71 @@ function update_nodejs() {
     if ! printf 'deb [signed-by=%s] https://deb.nodesource.com/node_%s.x nodistro main\n' "$nodesource_gpg" "$NODEJS_MAJOR" > "$nodesource_list_tmp" \
         || ! chown root:root "$nodesource_list_tmp" \
         || ! chmod 0644 "$nodesource_list_tmp"; then
-        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp"
+        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
         error "Failed to prepare NodeSource repository list."
+        return 1
+    fi
+
+    # Pin NodeSource nodejs above distro packages (e.g. Ubuntu 26.04 ships 22.x while stable4 needs 20.x).
+    if ! printf 'Package: nodejs\nPin: origin deb.nodesource.com\nPin-Priority: 1001\n' > "$nodesource_pin_tmp" \
+        || ! chown root:root "$nodesource_pin_tmp" \
+        || ! chmod 0644 "$nodesource_pin_tmp"; then
+        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
+        error "Failed to prepare NodeSource APT pin file."
         return 1
     fi
 
     if [[ -f "$nodesource_gpg" ]]; then
         if ! nodesource_gpg_bak="$(mktemp)" || ! cp -p "$nodesource_gpg" "$nodesource_gpg_bak"; then
-            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "${nodesource_gpg_bak:-}"
+            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp" "${nodesource_gpg_bak:-}"
             error "Failed to back up existing NodeSource GPG key."
             return 1
         fi
     fi
     if [[ -f "$nodesource_list" ]]; then
         if ! nodesource_list_bak="$(mktemp)" || ! cp -p "$nodesource_list" "$nodesource_list_bak"; then
-            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}"
+            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp" "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}"
             error "Failed to back up existing NodeSource repository list."
+            return 1
+        fi
+    fi
+    if [[ -f "$nodesource_pin" ]]; then
+        if ! nodesource_pin_bak="$(mktemp)" || ! cp -p "$nodesource_pin" "$nodesource_pin_bak"; then
+            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp" "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}" "${nodesource_pin_bak:-}"
+            error "Failed to back up existing NodeSource APT pin file."
             return 1
         fi
     fi
 
     if ! mv "$nodesource_gpg_tmp" "$nodesource_gpg" \
         || ! mv "$nodesource_list_tmp" "$nodesource_list" \
+        || ! mv "$nodesource_pin_tmp" "$nodesource_pin" \
         || ! apt-get -qq update >/dev/null 2>&1; then
-        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp"
+        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
         if [[ -n "$nodesource_gpg_bak" && -f "$nodesource_gpg_bak" ]]; then
-            mv "$nodesource_gpg_bak" "$nodesource_gpg"
+            mv "$nodesource_gpg_bak" "$nodesource_gpg" || rm -f "$nodesource_gpg_bak"
         else
             rm -f "$nodesource_gpg"
         fi
         if [[ -n "$nodesource_list_bak" && -f "$nodesource_list_bak" ]]; then
-            mv "$nodesource_list_bak" "$nodesource_list"
+            mv "$nodesource_list_bak" "$nodesource_list" || rm -f "$nodesource_list_bak"
         else
             rm -f "$nodesource_list"
+        fi
+        if [[ -n "$nodesource_pin_bak" && -f "$nodesource_pin_bak" ]]; then
+            mv "$nodesource_pin_bak" "$nodesource_pin" || rm -f "$nodesource_pin_bak"
+        else
+            rm -f "$nodesource_pin"
         fi
         error "Failed to configure NodeSource repository or run apt-get update."
         return 1
     fi
-    rm -f "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}"
+    rm -f "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}" "${nodesource_pin_bak:-}"
 
     info "Node.js update" "Removing old Node.js packages if installed."
     while IFS= read -r pkg; do
         [[ -n "$pkg" ]] && pkgs_to_purge+=("$pkg")
-    done < <(dpkg-query -W -f='${Status} ${Package}\n' nodejs nodejs-doc npm 'libnode*' 2>/dev/null | awk '$3 != "not-installed" {print $4}' | sort -u)
+    done < <(dpkg-query -W -f='${Status} ${Package}\n' nodejs nodejs-doc npm 'libnode[0-9]*' libnode-dev 2>/dev/null | awk '$1 != "hold" && $3 != "not-installed" {print $4}' | sort -u)
     if [[ "${#pkgs_to_purge[@]}" -gt 0 ]]; then
         if ! apt-get -qq purge -y "${pkgs_to_purge[@]}" >/dev/null 2>&1; then
             error "Failed to purge old Node.js packages: ${pkgs_to_purge[*]}."
@@ -1951,7 +1984,11 @@ function update_nodejs() {
         fi
         apt-get -qq autoremove --purge -y >/dev/null 2>&1 || warn "apt-get autoremove reported an error after purging old Node.js packages."
     fi
-    rm -f /usr/local/bin/node
+    for bin in node npm npx; do
+        if [[ -e "/usr/local/bin/$bin" || -L "/usr/local/bin/$bin" ]] && ! dpkg -S "/usr/local/bin/$bin" >/dev/null 2>&1; then
+            rm -f "/usr/local/bin/$bin"
+        fi
+    done
 
     info "Node.js" "Installing Node.js v${NODEJS_MAJOR}.x."
     if ! apt-get -qq install -y nodejs >/dev/null 2>&1; then
@@ -1959,7 +1996,20 @@ function update_nodejs() {
         return 1
     fi
 
-    info "Node.js" "Node.js updated successfully."
+    hash -r
+    installed_node_ver="$(/usr/bin/node -v 2>/dev/null || node -v 2>/dev/null || echo "")"
+    IFS=. read -r -a installed_ver_parts <<<"${installed_node_ver#v}"
+    installed_major="${installed_ver_parts[0]:-}"
+    installed_minor="${installed_ver_parts[1]:-0}"
+    installed_minor="${installed_minor%%[-+]*}"
+    if [[ ! "$installed_major" =~ ^[0-9]+$ || ! "$installed_minor" =~ ^[0-9]+$ ]] \
+        || { [[ "$BRANCH" == "stable4" ]] && (( 10#$installed_major != 10#$NODEJS_MAJOR || 10#$installed_minor < 10#$NODEJS_MINOR )); } \
+        || { [[ "$BRANCH" != "stable4" ]] && (( 10#$installed_major < 10#$NODEJS_MAJOR || (10#$installed_major == 10#$NODEJS_MAJOR && 10#$installed_minor < 10#$NODEJS_MINOR) )); }; then
+        error "Installed Node.js version '${installed_node_ver:-unknown}' does not match required v${NODEJS_MAJOR}.${NODEJS_MINOR}."
+        return 1
+    fi
+
+    info "Node.js" "Node.js updated successfully to $installed_node_ver."
     return 0
 }
 
@@ -2028,7 +2078,7 @@ function check_npm() {
     fi
 
     if ! proof_npm; then
-        confirm "npm Update Error" "npm version requirements were not met. Installation may fail."
+        return 1
     fi
 
     return 0
