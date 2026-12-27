@@ -35,7 +35,14 @@ $downloadUrl = PathUtility::getPublicPath('api/download.php?image=' . rawurlenco
 $languageService = LanguageService::getInstance();
 $appTitle = ApplicationService::getInstance()->getTitle();
 $startScreenTitle = trim((string) ($config['start_screen']['title'] ?? ''));
-$viewerFallbackTitle = $startScreenTitle !== '' ? $startScreenTitle : $appTitle;
+$startScreenSubtitle = trim((string) ($config['start_screen']['subtitle'] ?? ''));
+$viewerFallbackLines = array_values(array_filter(
+    [$startScreenTitle, $startScreenSubtitle],
+    static fn (string $line): bool => $line !== ''
+));
+if ($viewerFallbackLines === []) {
+    $viewerFallbackLines = [$appTitle];
+}
 $pageTitle = $appTitle . ' - ' . $languageService->translate('viewer_photo_title');
 $downloadLabel = $languageService->translate('download');
 $eventTitleLines = $config['event']['enabled']
@@ -43,10 +50,10 @@ $eventTitleLines = $config['event']['enabled']
         $config['event']['textLeft'] ?? '',
         $config['event']['textRight'] ?? '',
     ], static fn ($line) => $line !== ''))
-    : [$viewerFallbackTitle];
+    : $viewerFallbackLines;
 
 if ($eventTitleLines === []) {
-    $eventTitleLines = [$viewerFallbackTitle];
+    $eventTitleLines = $viewerFallbackLines;
 }
 
 // Public event hosts may expose this viewer and api/download.php, but still 404
