@@ -14,10 +14,6 @@ class HealthCheck
 {
     public const MINIMUM_PHP_VERSION = '8.4.1';
     public const MIN_AFFECTED_GO2RTC_VERSION = '1.9.9';
-    public const PATCHED_GO2RTC_REVISIONS = [
-        'e850b6a', // reloxx13/go2rtc v1.11.1-photobooth
-        '2c5ffa3', // reloxx13/go2rtc v1.11.0-photobooth
-    ];
     public const GO2RTC_FAQ_PATH = 'faq/faq/go2rtc-troubleshooting/#error-device-is-busy';
     public const REQUIRED_PHP_EXTENSIONS = [
         'curl',
@@ -67,11 +63,6 @@ class HealthCheck
         $normalized = strtolower(trim($version));
         if (str_contains($normalized, '-photobooth')) {
             return false;
-        }
-        foreach (self::PATCHED_GO2RTC_REVISIONS as $revision) {
-            if (preg_match('/\+dev\.' . preg_quote($revision, '/') . '(?:[a-f0-9]*)?(?:$|[^a-f0-9])/i', $normalized) === 1) {
-                return false;
-            }
         }
 
         if (preg_match('/^v?(\d+\.\d+\.\d+)/i', $normalized, $matches) !== 1) {

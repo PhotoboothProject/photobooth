@@ -49,9 +49,7 @@ final class HealthCheckTest extends TestCase
         self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.11.1'));
         self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.11.1-photobooth'));
         self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.12.0-photobooth'));
-        self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.11.0+dev.e850b6a'));
-        self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.11.0+dev.2c5ffa3'));
-        self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.11.0+dev.deadbeef'));
+        self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.11.0+dev.e850b6a'));
     }
 
     public function testRenderReportShowsWarningOnlyForBuggyGo2rtc(): void
@@ -59,8 +57,6 @@ final class HealthCheckTest extends TestCase
         $clean = (new HealthCheck('1.11.1-photobooth'))->renderReport();
         self::assertStringNotContainsString('go2rtc-troubleshooting', $clean);
         self::assertStringContainsString('No errors found.', $clean);
-        $cleanPatchedDev = (new HealthCheck('1.11.0+dev.e850b6a'))->renderReport();
-        self::assertStringNotContainsString('go2rtc-troubleshooting', $cleanPatchedDev);
 
         $buggyCheck = new HealthCheck('1.9.9');
         $buggyReport = $buggyCheck->renderReport();
