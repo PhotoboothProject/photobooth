@@ -26,7 +26,7 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 
 - The Linux Setup Wizard can install a specific release tag in a separate subfolder. Update checks follow the installed channel, whether stable, prerelease, or development (@reloxx13).
 - ZIP and TAR.GZ downloads include the public QR viewer and the remote buzzer’s runtime dependencies. Beta archives retain the full version, and GitHub lists beta releases as prereleases (@reloxx13).
-- Turkish is available as an interface language.
+- Turkish is available as an interface language. German translations are complete, and other languages have updated upload messages and print instructions (@reloxx13).
 
 <hr>
 
