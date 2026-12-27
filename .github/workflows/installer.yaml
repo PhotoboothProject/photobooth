@@ -55,7 +55,7 @@ jobs:
       - name: Check Node.js, npm, PHP curl extension and endpoints
         run: |
           node -e 'const [maj] = process.versions.node.split(".").map(Number); if (maj < 24) { console.error("Node too old:", process.versions.node); process.exit(1); }'
-          npm -v | awk -F. '{ v=$0; sub(/[-+].*/, "", $3); if ($1 > 9 || ($1 == 9 && ($2 > 6 || ($2 == 6 && $3 >= 5 && v !~ /^[0-9]+\.[0-9]+\.[0-9]+-/)))) ok=1 } END { exit ok ? 0 : 1 }'
+          npm_v="$(npm -v)" node -e 'const v = process.env.npm_v.trim(); const m = v.match(/^(\d+)\.(\d+)\.(\d+)(-[^+]+)?(\+.*)?$/); const ok = m && (+m[1] > 9 || (+m[1] === 9 && (+m[2] > 6 || (+m[2] === 6 && (+m[3] > 5 || (+m[3] === 5 && !m[4])))))); if (!ok) { console.error("npm invalid/too old:", v); process.exit(1); }'
           dpkg -s nodejs | grep -q "Status: install ok installed"
           php -r 'exit(extension_loaded("curl") ? 0 : 1);'
           welcome_html="$(curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/welcome/)"
@@ -108,7 +108,7 @@ jobs:
       - name: Check Node.js, npm, PHP curl extension and endpoints
         run: |
           node -e 'const [maj] = process.versions.node.split(".").map(Number); if (maj < 24) { console.error("Node too old:", process.versions.node); process.exit(1); }'
-          npm -v | awk -F. '{ v=$0; sub(/[-+].*/, "", $3); if ($1 > 9 || ($1 == 9 && ($2 > 6 || ($2 == 6 && $3 >= 5 && v !~ /^[0-9]+\.[0-9]+\.[0-9]+-/)))) ok=1 } END { exit ok ? 0 : 1 }'
+          npm_v="$(npm -v)" node -e 'const v = process.env.npm_v.trim(); const m = v.match(/^(\d+)\.(\d+)\.(\d+)(-[^+]+)?(\+.*)?$/); const ok = m && (+m[1] > 9 || (+m[1] === 9 && (+m[2] > 6 || (+m[2] === 6 && (+m[3] > 5 || (+m[3] === 5 && !m[4])))))); if (!ok) { console.error("npm invalid/too old:", v); process.exit(1); }'
           dpkg -s nodejs | grep -q "Status: install ok installed"
           php -r 'exit(extension_loaded("curl") ? 0 : 1);'
           welcome_html="$(curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/welcome/)"

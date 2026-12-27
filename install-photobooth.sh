@@ -1856,7 +1856,7 @@ function update_nodejs() {
         error "Failed to install prerequisites for NodeSource repository."
         return 1
     fi
-    if ! mkdir -p -m 0755 /etc/apt/keyrings; then
+    if ! install -d -m 0755 /etc/apt/keyrings; then
         error "Failed to create /etc/apt/keyrings."
         return 1
     fi
