@@ -93,9 +93,20 @@ final class ApplicationServiceTest extends TestCase
         self::assertFalse($service->checkUpdate('b1234567-dev 2026-12-28'));
     }
 
-    public function testCurrentDevVersionHasNoLeadingWhitespace(): void
+    public function testCurrentVersionMatchesBuildChannel(): void
     {
+        $packageJson = file_get_contents(dirname(__DIR__, 3) . '/package.json');
+        self::assertIsString($packageJson);
+        $packageVersion = json_decode($packageJson, true, 512, JSON_THROW_ON_ERROR)['version'];
+        self::assertIsString($packageVersion);
+
         $service = new ApplicationService();
+        if (!str_ends_with(strtolower($packageVersion), '-dev')) {
+            self::assertFalse($service->isDevBuild());
+            self::assertSame($packageVersion, $service->getVersion());
+            return;
+        }
+
         self::assertTrue($service->isDevBuild());
         self::assertSame(trim($service->getVersion()), $service->getVersion());
         self::assertMatchesRegularExpression('/^(?:[0-9a-f]{7,40}-dev(?:\s+\d{4}-\d{2}-\d{2})?|dev)$/i', $service->getVersion());
