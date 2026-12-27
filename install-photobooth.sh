@@ -2481,6 +2481,15 @@ function detect_go2rtc_version() {
         return 1
     fi
 
+    case "$go2rtc_ver" in
+        *+dev.e850b6a*)
+            go2rtc_ver="1.11.1-photobooth"
+            ;;
+        *+dev.2c5ffa3*)
+            go2rtc_ver="1.11.0-photobooth"
+            ;;
+    esac
+
     printf '%s\n' "$go2rtc_ver"
     return 0
 }
@@ -2488,7 +2497,7 @@ function detect_go2rtc_version() {
 function is_buggy_go2rtc_version() {
     local version="$1" core major minor patch
 
-    if [[ -z "$version" || "$version" == *-photobooth ]]; then
+    if [[ -z "$version" || "$version" == *-photobooth || "$version" == *+dev.e850b6a* || "$version" == *+dev.2c5ffa3* ]]; then
         return 1
     fi
 
