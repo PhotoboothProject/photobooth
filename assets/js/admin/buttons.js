@@ -26,11 +26,14 @@ $(function () {
 
     $('#reset-btn').on('click', function (e) {
         e.preventDefault();
+        const elem = $(this);
+        if (elem.hasClass('saving')) {
+            return;
+        }
         const msg = photoboothTools.getTranslation('really_delete');
         const really = confirm(msg);
-        const elem = $(this);
-        elem.addClass('saving');
         if (really) {
+            elem.addClass('saving');
             // show loader
             $('.pageLoader').addClass('isActive');
             $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
@@ -60,10 +63,12 @@ $(function () {
                     photoboothTools.console.logDev('Error:', error);
                     $('.pageLoader').removeClass('isActive');
                     elem.removeClass('saving');
-                    openToast(elem.find('.error').text().trim(), 'isError', 5000);
+                    openToast(
+                        photoboothTools.getTranslation('reset:failed') || elem.find('.error').text().trim(),
+                        'isError',
+                        5000
+                    );
                 });
-        } else {
-            elem.removeClass('saving');
         }
     });
 
@@ -128,6 +133,34 @@ $(function () {
         return false;
     });
 
+    // keep the default port in sync with the selected connection type
+    $('[name="ftp[type]"]').on('change', function () {
+        const defaultPorts = { ftp: '21', sftp: '22' };
+        const port = $('[name="ftp[port]"]');
+        const newPort = defaultPorts[$(this).val()];
+        const current = String(port.val());
+        if (newPort && (current === '' || Object.values(defaultPorts).includes(current))) {
+            port.val(newPort);
+        }
+    });
+
+    const remotePassword = $('[name="ftp[password]"]');
+    const savedRemotePassword = remotePassword.val();
+    const remotePassphrase = $('[name="ftp[passphrase]"]');
+    const savedRemotePassphrase = remotePassphrase.val();
+    $('[name="ftp[host]"], [name="ftp[username]"], [name="ftp[type]"], [name="ftp[port]"]').on('change', () => {
+        if (remotePassword.val() === savedRemotePassword) {
+            remotePassword.val('');
+        }
+        if (remotePassphrase.val() === savedRemotePassphrase) {
+            remotePassphrase.val('');
+        }
+    });
+    $('[name="ftp[private_key]"]').on('change', () => {
+        if (remotePassphrase.val() === savedRemotePassphrase) {
+            remotePassphrase.val('');
+        }
+    });
     $('#ai-manager').on('click', function (ev) {
         ev.preventDefault();
         window.open('../admin/ai/');
@@ -639,7 +672,7 @@ $(function () {
             url: '../api/testFtpConnection.php',
             dataType: 'json',
             data: (function () {
-                const formData = $('form').serializeArray();
+                const formData = $('form [name^="ftp["]').serializeArray();
                 if (typeof csrf !== 'undefined') {
                     formData.push({ name: csrf.key, value: csrf.token });
                 }
@@ -655,15 +688,26 @@ $(function () {
                 });
                 const isSuccess = resp.response === 'success';
                 const translated = resp.message ? photoboothTools.getTranslation(resp.message) : '';
-                openToast(
+                const toastMessage =
                     translated ||
-                        elem
-                            .find(isSuccess ? '.success' : '.error')
-                            .text()
-                            .trim(),
-                    isSuccess ? 'isSuccess' : 'isError',
-                    isSuccess ? 2000 : 5000
-                );
+                    elem
+                        .find(isSuccess ? '.success' : '.error')
+                        .text()
+                        .trim();
+                openToast(toastMessage, isSuccess ? 'isSuccess' : 'isError', isSuccess ? 2000 : 5000);
+                if (resp.detail || resp.path || resp.link) {
+                    let message = toastMessage;
+                    if (resp.detail) {
+                        message += '\n\n' + resp.detail;
+                    }
+                    if (resp.path) {
+                        message += '\n\n' + photoboothTools.getTranslation('ftp:test_path') + '\n' + resp.path;
+                    }
+                    if (resp.link) {
+                        message += '\n\n' + photoboothTools.getTranslation('ftp:test_link') + '\n' + resp.link;
+                    }
+                    alert(message);
+                }
             },
 
             error: (jqXHR) => {

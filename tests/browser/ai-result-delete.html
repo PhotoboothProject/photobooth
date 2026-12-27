@@ -43,6 +43,9 @@
     <script src="../../node_modules/jquery/dist/jquery.min.js"></script>
     <script>
         const autoStatus = new URLSearchParams(location.search).get('auto');
+        const remote = new URLSearchParams(location.search).has('remote');
+        const uploads = [];
+        let uploadState = 'pending';
         const prints = [];
         if (autoStatus) {
             Object.assign(document.querySelector('[data-ai-theme-bar]').dataset, {
@@ -70,7 +73,8 @@
             get_request: {},
             icons: { spinner: 'spinner', delete: 'delete', refresh: 'refresh' },
             print: { auto: Boolean(autoStatus), auto_delay: 0, max_multi: 1 },
-            qr: { enabled: false, result: 'hidden' },
+            qr: { enabled: remote, result: 'top-right' },
+            ftp: { enabled: remote, url: 'https://example.test/event' },
             gallery: { enabled: true, use_thumb: true, newest_first: true, picture_width: 800, picture_height: 600 },
             delete: { no_request: true },
             dev: { loglevel: 0, reload_on_error: false },
@@ -104,7 +108,10 @@
             reloadPage: () => reloadCount++,
             printImage: (file) => prints.push(file),
             isVideoFile: () => false,
-            ajaxWithCsrf: () => $.Deferred().resolve({}).promise()
+            ajaxWithCsrf(request) {
+                uploads.push(request.data.files);
+                return $.Deferred().resolve({}).promise();
+            }
         };
         const rotaryController = { focusSet() {} };
         const remoteBuzzerClient = { inProgress() {} };
@@ -122,6 +129,10 @@
             },
             set(value) {
                 const src = String(value);
+                if (remote && src.includes('/qrcode.php?filename=')) {
+                    nativeImageSrc.set.call(this, '../../resources/img/demo/seal-station-norddeich-01.jpg');
+                    return;
+                }
                 const thumbnails = '/resources/img/demo/thumbnails/';
                 if (src.includes(thumbnails)) {
                     if (holdNextVariantThumbnail && src.includes('seal-station-norddeich-02.jpg')) {
@@ -135,6 +146,13 @@
                 nativeImageSrc.set.call(this, value);
             }
         });
+
+        $.getJSON = (url) => {
+            const file = new URL(url, document.baseURI).searchParams.get('files');
+            return $.Deferred()
+                .resolve({ files: { [file]: { status: uploadState } } })
+                .promise();
+        };
 
         $.ajax = (request) => {
             if (!request.url.endsWith('/deletePhoto.php')) {
@@ -284,6 +302,19 @@
 
                 holdNextVariantThumbnail = true;
                 await showVariant(1);
+                if (remote) {
+                    const status = () => stage.querySelector('#qrUploadStatus')?.title;
+                    await waitFor(() => status() === 'remoteUploadPending', 'AI QR did not show pending status');
+                    if (uploads.filter((file) => file === variant).length !== 1) {
+                        throw new Error('The finished AI variant must start one prioritized upload');
+                    }
+                    uploadState = 'failed';
+                    await waitFor(() => status() === 'remoteUploadFailed', 'AI QR did not show failed status');
+                    uploadState = 'done';
+                    await waitFor(() => status() === 'remoteUploadDone', 'AI QR did not show completed status');
+                    result.textContent = 'PASS: AI upload trigger and QR status (pending, failed, done)';
+                    return;
+                }
                 await waitFor(() => delayedVariantThumbnails.length === 1, 'Variant thumbnail was not delayed');
                 if (photoBooth.filename !== variant) {
                     throw new Error('The AI variant did not become the current result');

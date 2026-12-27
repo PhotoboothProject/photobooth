@@ -366,36 +366,7 @@ and enter/adjust the @chromium-browser entries as followed (adjust the value _19
 
 ## How does the connection to the FTP server work?
 
-The connection to the FTP server needs 4 distinct properties.
-
--   `baseURL` which is the url where all requests will be made
--   `port` for ssl connection (the default value is 21)
--   `username` the username of the user authorized to interact to the FTP server
--   `password` the password of the user
-
-With these four variables you can test the connection to the FTP server to check if everything is alright.
-
-The next variables are for the place where you want the pictures to be stored:
-
--   `baseFolder` is the folder of your website (if you have multiple websites living on the server with this property you can choose on which of these the file should be stored)
--   `folder` the folder dedicated to the upload of the files
--   `title` if you are doing an event you can set the title of the event to create another folder (the system will slugify the string)
-
-In the end the processed picture, and the thumbnails, will be uploaded in the folder according to these variables.
-
-If you have a website, you can use the following variables to generate the qr codes that will point to the photos uploaded to the ftp server
-
--   `useForQr` to enable this functionality
--   `website` accessible from the internet, it will be the base of the qr code link
--   `urlTemplate` starting from the previous set of variables, you have to define the template which will be used to generate the qrcode link (each variable should be written whit '%' before e.g. %website/%folder/%date)
-
-Last but not least you can upload a php file on the `title` folder on the FTP server to create an online gallery which is updated with every new picture (and collage) taken.
-The variable to manage this feature are the following:
-
--   `create_webpage` to enable this functionality
--   `template_location` which is the location of the index.php file, which is formatted with the title of the current event and uploaded to the FTP server
-
-In the end you can enable the `delete` functionality that will delete photos (and collages) from the ftp server when they are deleted from the photobooth gallery (no admin reset)
+Open **FTP Server** in the Advanced View of the Admin Panel to connect to a server. The [FTP/SFTP guide](remote-storage.md) covers setup, remote QR links, retries, and upgrades from older settings.
 
 ---
 
@@ -445,15 +416,9 @@ Most of the time the error messages are self explained (in our case no camera wa
 
 ## How to upload pictures to a remote server after picture has been taken?
 
-### Goal:
+Use the [built-in FTP/SFTP uploader](remote-storage.md) to upload photos automatically. For a custom transfer over SSH, you can run the SCP command below as a post-photo command.
 
-After a picture is taken with the photobox upload it automatically to a remote server.
-
-### Usecase:
-
-You have a remote server (e.g. with your website on it) or another Raspberry Pi to which you’d like instantly synchronizing your taken pictures. Also you could upload the pictures to a remote server and make them available through the QR code over the internet. By this you would not require people to access a local Wifi to download the picture from your local device which is running your Photobox.
-
-### How to:
+### Set up an SCP post-photo command
 
 -   You should have a remote server with an SSH login. Know your username and password: (e.g.: `[username.strato-hosting.eu]@ssh.strato.de`)
 -   We will be using the Post-photo script / command of the Photobox which you can find in the admin panel in the section Commands.
@@ -484,13 +449,14 @@ sudo -u www-data ssh-copy-id [username@remotehost]
 sudo -u www-data scp /var/www/html/data/images/20230129_125148.jpg [username@remotehost]:/[path_to_where_you_want_to_store_the_pictures]
 ```
 
-You can now use the URL with which you can access your remote server from the internet and paste it into the QR code field in the Photobox admin panel. Now using the QR code your pictures can be downloaded from your remote server.
+To share photos copied by the SCP command, set the standard QR URL in `qr[url]` to the web address that serves them. Leave the FTP settings' `url` empty so photo QR codes use that address.
 
 ## How do I use QR codes for downloads?
 
 - Touch-friendly viewer page: `view.php?image=<filename>` shows the photo/video with a large download button.
 - Direct file download (no UI): `api/download.php?image=<filename>`.
 - Set the QR target in the admin config under `qr[url]`; a good default is `view.php?image=` so guests open the viewer after scanning.
+- When you enable FTP/SFTP and set a public `url`, photo QR codes use that address and `qr_link`. See [remote QR options](remote-storage.md#let-guests-download-their-photos) for direct downloads and gallery links.
 - Network reminder: guests must reach the URL in the QR. Either put them on the same Wi-Fi/LAN as the Photobooth (no internet needed) or point the QR to a public endpoint that serves the image.
 
 ## How to use the image randomizer

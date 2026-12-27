@@ -16,16 +16,16 @@ if ($filename) {
         echo 'Invalid filename.';
         exit();
     }
-    $url = $config['qr']['url'];
-    if ($config['ftp']['enabled'] && $config['ftp']['useForQr']) {
-        $remoteStorageService = RemoteStorageService::getInstance();
-        $url = $remoteStorageService->getWebpageUri();
+    $remoteStorageService = RemoteStorageService::getInstance();
+    // Video processing keeps videos, GIFs, collages and extracted frames local.
+    $videoOutput = preg_match('/\.(?:(?:gif|mp4|mov|webm)|mp4-(?:collage|[0-9]{2})\.jpg)$/iD', $filename) === 1;
+    if ($remoteStorageService->hasPublicUrl() && !$videoOutput) {
+        $url = $remoteStorageService->getPhotoUrl($filename);
+    } else {
+        $url = $config['qr']['url'];
         if ($config['qr']['append_filename']) {
-            $url .= '/images/';
+            $url .= $filename;
         }
-    }
-    if ($config['qr']['append_filename']) {
-        $url .= $filename;
     }
     $url = PathUtility::getPublicPath($url, true);
     try {

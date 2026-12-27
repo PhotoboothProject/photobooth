@@ -39,6 +39,7 @@ nav:
     - Security Policy: security.md
   - Troubleshooting & Tutorials:
     - FAQ: faq/index.md
+    - FTP/SFTP uploads: faq/remote-storage.md
     - Preview and live background: faq/preview.md
     - Pi Camera setup: faq/pi-camera.md
     - Custom collage design: faq/custom-collage.md

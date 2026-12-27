@@ -305,16 +305,14 @@ final class AiQueueService
         $state['profileId'] = $lastProfileId;
         $state['durationMs'] = $totalDurationMs;
 
-        return $this->finish($state, $anyFallback ? 'fallback' : 'completed', null, static function () use ($collageImage, $state, $theme, $transformedBytes): ?string {
-            $gallery = GalleryPublisher::publishGdImage($collageImage, (string) $state['sourceFile'], $theme, false, 'collage');
-            if ($gallery !== null) {
-                foreach ($transformedBytes as $frameIndex => $frameBytes) {
-                    GalleryPublisher::saveRawFrameToTmp($frameBytes, (string) $state['sourceFile'], $theme, $frameIndex);
-                }
-            }
-
-            return $gallery;
-        });
+        return $this->finish($state, $anyFallback ? 'fallback' : 'completed', null, static fn () => GalleryPublisher::publishGdImage(
+            $collageImage,
+            (string) $state['sourceFile'],
+            $theme,
+            false,
+            'collage',
+            $transformedBytes,
+        ));
     }
 
     /**
