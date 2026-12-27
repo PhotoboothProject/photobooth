@@ -28,9 +28,9 @@ The Linux Setup Wizard installs the current `dev` branch by default. To try a pu
 - Theme management with categories/docs, custom CSS, git version indicator, clear-cache button, custom `stage.start.php`, optional result blur, gallery dimension caching, preview URL migration.
 - Enter custom CSS in **Admin → User Interface** and include it in saved and exported themes.
 - The main Photobooth page exposes an `event-` ID for custom CSS, derived from the active theme name or the start screen title and subtitle (@reloxx13).
-- The Setup Wizard adds an interactive terminal menu, release tag selection, improved self-updates, and an option to switch away from affected upstream `go2rtc` versions. Release tags override `--branch`. (@reloxx13)
-- Stable builds check for stable releases, prerelease builds can see newer prereleases, and development builds check for new `dev` commits. The development version is now `5.0.0-dev`. (@reloxx13)
-- The health check warns about the camera release bug in upstream `go2rtc` versions 1.9.9 and newer and links to the fix. Photobooth still starts. (@reloxx13)
+- The Setup Wizard adds an interactive terminal menu, release tag selection, improved self-updates, and an option to switch away from affected upstream `go2rtc` versions. Release tags override `--branch` (@reloxx13).
+- Stable builds check for stable releases, prerelease builds can see newer prereleases, and development builds check for new `dev` commits. The development version is now `5.0.0-dev` (@reloxx13).
+- The health check warns about the camera release bug in upstream `go2rtc` versions 1.9.9 and newer and links to the fix. Photobooth still starts (@reloxx13).
 - UI / Preview: center iconless menu buttons (e.g. `Enjoy your Photobooth` on `welcome/`), cancel pending `url_delay` timeouts on preview stop, and retry `go2rtc` `/api` readiness before opening URL preview streams.
 - QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.
 - Show an optional QR code on the start screen with a configurable link, corner, and caption under **Admin → Frontpage** (@gambijul).
@@ -82,7 +82,7 @@ The Linux Setup Wizard installs the current `dev` branch by default. To try a pu
 - Installer: clone from an accessible working directory when running Git as `www-data`, expose clone errors, and stop silent installation on failure (@reloxx13).
 - Remote buzzer: retry connections when the server is unavailable and update connection state after disconnecting and reconnecting (@reloxx13).
 - Public QR viewer: make the page self-contained and serve previews through the download endpoint so shared asset and image directories do not need to be publicly exposed (@reloxx13).
-- ZIP and TAR.GZ downloads include the public QR viewer and the remote buzzer’s runtime dependencies. Beta archive names include the full version, and GitHub lists the beta as a prerelease. (@reloxx13)
+- ZIP and TAR.GZ downloads include the public QR viewer and the remote buzzer’s runtime dependencies. Beta archive names include the full version, and GitHub lists the beta as a prerelease (@reloxx13).
 - Prevent sticky button hover states on iPad Safari while preserving keyboard focus highlighting (@reloxx13).
 - Correct Linux IP detection when `hostname -I` returns multiple addresses or extra whitespace (@reloxx13).
 - Setup Wizard: correct the PHP upload-limit menu label from 20 MB to 64 MB (@andi34).
