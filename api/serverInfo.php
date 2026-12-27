@@ -38,7 +38,8 @@ function handleDebugPanel(string $content, array $config): string|false
             }
             return getCupsStatusHtml();
         case 'nav-bootconfig':
-            return readFileContents('/boot/config.txt');
+            $bootConfig = file_exists('/boot/firmware/config.txt') ? '/boot/firmware/config.txt' : '/boot/config.txt';
+            return readFileContents($bootConfig);
         case 'nav-installlog':
             return readFileContents('/var/log/photobooth_install.log');
         case 'nav-githead':
