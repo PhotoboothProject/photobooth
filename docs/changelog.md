@@ -13,7 +13,7 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 ### Capture, previews, and collages
 
 - Adjust rotation and the size of collage video previews. Collage shot previews now follow the live preview rotation (@andi34, @reloxx13).
-- The URL preview loads a fresh stream, waits for go2rtc to respond, and cancels pending start timers when it stops. The health check warns about the camera lock bug in upstream go2rtc 1.9.9 and newer, and the Setup Wizard can switch to a fixed build (@nbosb, @reloxx13). [go2rtc troubleshooting](faq/go2rtc-troubleshooting.md)
+- The URL preview loads a fresh stream, waits for go2rtc to respond, and cancels pending start timers when it stops. The health check shows the installed go2rtc version and warns about the camera lock bug in upstream go2rtc 1.9.9 and newer. The Setup Wizard can switch to a fixed build (@nbosb, @reloxx13). [go2rtc troubleshooting](faq/go2rtc-troubleshooting.md)
 - Chroma capture accepts uploaded private backgrounds. Preview handling now keeps overlays and video backgrounds in sync with capture, and selfie capture handles file renames more reliably (@andi34, @reloxx13).
 - Customize collage slots, placeholder limits, and colors. The layout picker previews custom layouts, and layouts can control when to enable backgrounds, frames, and previews. Layout settings and shot limits use `CollageLayoutEnum` (@andi34, @flacoonb, @JCTRoth, @paaaaaaul0101, @reloxx13). [Custom collage guide](faq/custom-collage.md)
 - Use the photo and collage test pages to position captions with a live preview, alignment guides, drag controls, sliders, and centering presets. Photo tests also preview frame extension and keep captions positioned when the image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use their own caption settings (@reloxx13).
@@ -52,7 +52,7 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 
 ### Setup, diagnostics, and release packaging
 
-- The terminal Setup Wizard can install a branch or a specific release tag into its own subfolder. It can update itself before installation, and the PHP upload-limit option now shows the 64 MB limit it applies (@andi34, @reloxx13).
+- The terminal Setup Wizard can install a branch or a specific release tag into its own subfolder. It can update itself before installation, and the PHP upload-limit option now shows the 64 MB limit it applies. The installer uses the desktop icon shipped with the selected version, including the PNG in `stable4` (@andi34, @reloxx13).
 - Linux setup validates PHP and NodeSource repositories before changing packages and restores the previous NodeSource configuration if setup fails. It checks that PHP CLI and Apache are ready, includes the PHP cURL extension on fresh Debian and Raspberry Pi OS installations, and stops a silent installation if the Git checkout fails. Webcam setup for GPhoto2 installs `ffmpeg` (@reloxx13).
 - USB sync uses a restricted mount helper. Installer automation checks its permissions and verifies Photobooth’s welcome, start, and admin pages on Ubuntu and Debian Trixie (@reloxx13). [USB sync guide](faq/usb-sync.md)
 - Update checks follow the installed channel. Stable builds check stable releases, beta builds can see newer prereleases, and `5.0.0-dev` builds check the `dev` branch (@reloxx13).
