@@ -42,6 +42,8 @@ echo getMenuBtn(PathUtility::getPublicPath('test/collage.php'), 'collageTest', '
 echo getMenuBtn(PathUtility::getPublicPath('test/text-positions.php'), 'testTextPositions', '');
 echo getMenuBtn(PathUtility::getPublicPath('test/preview.php'), 'previewTest', '');
 echo getMenuBtn(PathUtility::getPublicPath('test/chroma.php'), 'chromaPreviewTest', '');
+echo getMenuBtn(PathUtility::getPublicPath('view.php?preview=1'), 'qr:qr_preview', '', true);
+echo getMenuBtn(PathUtility::getPublicPath('?screensaverPreview=1'), 'screensaverPreviewTest', '', true);
 echo getMenuBtn(PathUtility::getPublicPath('test/trigger.php'), 'remotebuzzerGetTrigger', '');
 echo getMenuBtn(PathUtility::getPublicPath('test/remote-storage-template.php'), 'remoteStorageTemplate', '');
 
