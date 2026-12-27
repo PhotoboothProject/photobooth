@@ -376,7 +376,9 @@ class SyncToDrive {
             if (remainingMount) {
                 log('Device still mounted at ' + remainingMount + ' (automount?), forcing unmount...');
                 try {
-                    execSync('sudo umount ' + shellQuote(device.path), { timeout: 30000 });
+                    execSync('sudo /usr/local/sbin/photobooth-usb-mount umount ' + shellQuote(device.path), {
+                        timeout: 30000
+                    });
                     log('Forced unmount successful');
                 } catch (forceErr) {
                     log('Forced unmount failed: ' + forceErr.message);
@@ -392,15 +394,7 @@ class SyncToDrive {
         const fallbackMountpoint = path.join('/media', label);
 
         try {
-            if (!fs.existsSync(fallbackMountpoint)) {
-                execSync('sudo mkdir -p ' + shellQuote(fallbackMountpoint));
-            }
-
-            // Detect filesystem type to apply appropriate mount options
-            const mountOpts = this.getFATMountOptions(device.path);
-            const mountCmd = mountOpts
-                ? `sudo mount -o ${mountOpts} ${shellQuote(device.path)} ${shellQuote(fallbackMountpoint)}`
-                : `sudo mount ${shellQuote(device.path)} ${shellQuote(fallbackMountpoint)}`;
+            const mountCmd = `sudo /usr/local/sbin/photobooth-usb-mount mount ${shellQuote(device.path)} ${shellQuote(label)}`;
             log('Trying fallback: ' + mountCmd);
             execSync(mountCmd, { timeout: 30000 });
             device.mountpoint = fallbackMountpoint;
@@ -412,26 +406,6 @@ class SyncToDrive {
         }
 
         throw new Error('Unable to mount device ' + device.path);
-    }
-
-    /**
-     * Get mount options for FAT/exFAT filesystems that ensure all users can read/write.
-     * Returns null for non-FAT filesystems.
-     */
-    getFATMountOptions(devicePath) {
-        try {
-            const fstype = execSync('lsblk -n -o FSTYPE ' + devicePath + ' 2>/dev/null')
-                .toString()
-                .trim();
-            if (fstype === 'vfat' || fstype === 'exfat') {
-                return 'umask=0000,uid=' + process.getuid() + ',gid=' + process.getgid();
-            }
-            // eslint-disable-next-line no-unused-vars
-        } catch (err) {
-            // ignore
-        }
-
-        return null;
     }
 
     /**
@@ -491,10 +465,10 @@ class SyncToDrive {
             log('udisksctl unmount failed: ' + udisksErr.message);
         }
 
-        // Fallback: sudo umount (needed when device was mounted by another user)
+        // Fallback: sudo wrapper umount (needed when device was mounted by another user)
         try {
-            execSync('sudo umount ' + shellQuote(device.path), { timeout: 30000 });
-            log('Unmounted drive ' + device.path + ' via sudo umount');
+            execSync('sudo /usr/local/sbin/photobooth-usb-mount umount ' + shellQuote(device.path), { timeout: 30000 });
+            log('Unmounted drive ' + device.path + ' via sudo wrapper');
             device.mountpoint = null;
         } catch (umountErr) {
             log('sudo umount also failed: ' + umountErr.message);

@@ -11,8 +11,9 @@ use Photobooth\Service\LanguageService;
  */
 class HealthCheck
 {
-    public const MINIMUM_PHP_VERSION = '8.2.0';
+    public const MINIMUM_PHP_VERSION = '8.4.1';
     public const REQUIRED_PHP_EXTENSIONS = [
+        'curl',
         'gd',
         'mbstring',
         'xml',
