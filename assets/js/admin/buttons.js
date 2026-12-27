@@ -771,7 +771,7 @@ $(function () {
             success: (data) => {
                 $('#checkVersion').empty();
                 photoboothTools.console.log('data', data);
-                const versionPattern = /^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)[.\-]?\d*)?$/iu;
+                const versionPattern = /^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)[.-]?\d*)?$/iu;
                 const devCommitPattern = /^[0-9a-f]{7,40}-dev(?:\s+\d{4}-\d{2}-\d{2})?$/iu;
                 if (!data.updateAvailable) {
                     $('#current_version_text').text(photoboothTools.getTranslation('using_latest_version'));
