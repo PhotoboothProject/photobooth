@@ -15,6 +15,7 @@ SKIP_PYTHON=false
 PHOTOBOOTH_FOUND=false
 INSTALLFOLDERPATH=""
 PHOTOBOOTH_SUBFOLDER=""
+CUSTOM_SUBFOLDER=""
 
 # Webbrowser
 WEBBROWSER="unknown"
@@ -208,6 +209,7 @@ function show_help() {
     echo "                              for automated installation or updates."
     echo "  --username=\"<username>\"     Required if --silent is used."
     echo "                              Provide a username for installation or updates."
+    echo "  --subfolder=<name>          Install or update in /var/www/html/<name> instead of the default path."
     echo "  --raspberry                 Skip automatic Raspberry Pi detection and enable Raspberry Pi specific configuration."
     echo "  --wayland                   Skip automatic Wayland detection and enable Wayland configuration."
     echo "  --update                    Requires --silent to update Photobooth if installed already."
@@ -232,6 +234,9 @@ function show_help() {
 
 function photobooth_installed() {
     local search_paths=("/var/www/html/photobooth" "/var/www/html")
+    if [[ -n "$CUSTOM_SUBFOLDER" ]]; then
+        search_paths=("/var/www/html/${CUSTOM_SUBFOLDER}")
+    fi
 
     for full_path in "${search_paths[@]}"; do
         if [[ -d "$full_path" && -f "$full_path/lib/configsetup.inc.php" ]]; then
@@ -3395,6 +3400,11 @@ function install_or_update_photobooth() {
     if [ "$update" = true ]; then
         check_photobooth_version
         info "Photobooth installation" "Trying to update your Photobooth.\nUpdating requirements first if needed..."
+    elif [[ -n "$CUSTOM_SUBFOLDER" ]]; then
+        INSTALLFOLDER="$CUSTOM_SUBFOLDER"
+        INSTALLFOLDERPATH="/var/www/html/$INSTALLFOLDER"
+        PHOTOBOOTH_SUBFOLDER="/$INSTALLFOLDER"
+        info "Photobooth Installation" "Installing in custom subfolder $INSTALLFOLDERPATH."
     else
         if [ "$SILENT" = false ]; then
             if whiptail --title "Photobooth Installation" \
@@ -4595,6 +4605,18 @@ for arg in "$@"; do
             ;;
         --username=*)
             USERNAME="${arg#*=}"
+            ;;
+        --subfolder=*)
+            CUSTOM_SUBFOLDER="${arg#*=}"
+            if [[ ! "$CUSTOM_SUBFOLDER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+                error "Invalid --subfolder value '$CUSTOM_SUBFOLDER'. Use a single folder name with letters, digits, '.', '_' or '-'."
+                exit 1
+            fi
+            if [[ "$CUSTOM_SUBFOLDER" == "html" ]]; then
+                error "Invalid --subfolder value 'html'. Omit --subfolder to install directly in /var/www/html."
+                exit 1
+            fi
+            info "Setup" "Target subfolder set to /var/www/html/$CUSTOM_SUBFOLDER"
             ;;
         --update)
             UPDATE=true
