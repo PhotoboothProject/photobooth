@@ -15,10 +15,6 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 
 - Minimum PHP version is now 8.4.1 (@dependabot, @reloxx13).
 
-**Breaking changes**
-
-- `reboot` and `shutdown` actions now require an authenticated admin or rental session (`login.enabled = true`).
-
 **Features**
 
 - Queue FTP/SFTP uploads (including retained `originals/`, AI photos, and collages) and remote deletions in the background with exponential backoff, configurable max delay, manual retry (**Retry all** and per-row retry), media-reset cleanup, and QR upload status.
@@ -83,6 +79,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Rembg: send model, alpha-matting and post-processing options as multipart form fields so the service applies the configured settings; speed up lossless PNG preparation, clean up temporary files on success and failure, decode responses in memory and avoid decoding the background twice (@fmiccolis).
 - Docs/link cleanups and various deprecation warnings addressed.
 - Printing works again after unlocking a reached print limit; the next lock is set to the following limit boundary (@reloxx13).
+- Reboot and shutdown work when login is disabled; admin/rental authorization is still required when login is enabled (@nbosb).
 - Installer: clone from an accessible working directory when running Git as `www-data`, expose clone errors, and stop silent installation on failure (@reloxx13).
 - Remote buzzer: retry connections when the server is unavailable and update connection state after disconnecting and reconnecting (@reloxx13).
 - Public QR viewer: make the page self-contained and serve previews through the download endpoint so shared asset and image directories do not need to be publicly exposed (@reloxx13).
