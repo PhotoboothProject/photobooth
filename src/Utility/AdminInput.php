@@ -225,7 +225,7 @@ class AdminInput
     public static function renderSelect(array $setting, string $label): string
     {
         $className = $setting['type'] === 'multi-select' ? 'min-h-[30px] h-32 resize-y ' : '';
-        $className .= 'w-full h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 mt-auto';
+        $className .= 'w-full min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 mt-auto';
         $settingName = $setting['name'] . '' . ($setting['type'] === 'multi-select' ? '[]' : '');
         $options = '';
 
@@ -276,8 +276,8 @@ class AdminInput
 
                 // Heading for each path in file selector
                 $images .= '
-                <div class="col-span-3">
-                    <h2 class="font-bold">' . $relativeBase . '</h2>
+                <div class="col-span-3 min-w-0">
+                    <h2 class="font-bold break-all">' . $relativeBase . '</h2>
                 </div>
             ';
                 try {
@@ -335,18 +335,18 @@ class AdminInput
         $selectedImagePublic = $selectedImage !== '' ? PathUtility::getPublicPath($selectedImage) : '';
 
         return '
-            <div class="adminImageSelection group">
-                <div class="w-full flex items-start">
-                    <div class="w-24 flex mb-3 mr-3 shrink-0 cursor-pointer ' . $hiddenPreview . '" onclick="openAdminImageSelect(this)">
-                        <img class="adminImageSelection-preview object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '" loading="lazy">
+            <div class="adminImageSelection group min-w-0">
+                ' . self::renderHeadline($label) . '
+                <div class="w-full flex items-start gap-3 mb-3">
+                    <div class="w-24 flex shrink-0 cursor-pointer ' . $hiddenPreview . '" onclick="openAdminImageSelect(this)">
+                        <img class="adminImageSelection-preview w-full object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '" loading="lazy">
                     </div>
-                    <div class="w-full flex flex-col">
-                        ' . self::renderHeadline($label) . '
-                        <div class="adminImageSelection-text text-xs mb-3 -mt-2 break-all">
-                            ' . $setting['value'] . '
-                        </div>
-                        ' . ($images !== '' ? '<div class="w-full mb-3 h-10 bg-brand-1 text-white flex items-center justify-center rounded-full" onclick="openAdminImageSelect(this)">' . $languageService->translate('choose_image') . '</div>' : '') . '
+                    <div class="flex-1 min-w-0 flex flex-col">
+                        ' . ($images !== '' ? '<div class="w-full h-10 bg-brand-1 text-white flex items-center justify-center rounded-full px-2 text-center cursor-pointer" onclick="openAdminImageSelect(this)">' . $languageService->translate('choose_image') . '</div>' : '') . '
                     </div>
+                </div>
+                <div class="adminImageSelection-text text-xs mb-3 break-all">
+                    ' . $setting['value'] . '
                 </div>
                 <div class="hidden group-[&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center">
                     <div class="w-full h-full left-0 top-0 z-10 absolute bg-black/60 cursor-pointer" onclick="closeAdminImageSelect()"></div>
@@ -388,8 +388,8 @@ class AdminInput
                 $relativeBase = str_replace(PathUtility::getRootPath(), '', $path);
 
                 $fonts .= '
-                <div class="col-span-3">
-                    <h2 class="font-bold">' . $relativeBase . '</h2>
+                <div class="col-span-3 min-w-0">
+                    <h2 class="font-bold break-all">' . $relativeBase . '</h2>
                 </div>
             ';
                 $fontClassName = 'font-' . $pathIndex;
@@ -434,18 +434,18 @@ class AdminInput
         $selectedFont = $setting['value'];
 
         return '
-            <div class="adminFontSelection group">
-                <div class="w-full flex items-start">
-                    <div class="w-24 flex mb-3 mr-3 shrink-0 cursor-pointer border border-brand-1  hover:shadow-lg" onclick="openAdminFontSelect(this)">
-                        ' . FontUtility::getFontPreviewImage(fontPath: $selectedFont, attributes: ['class' => 'adminFontSelection-preview object-contain']) . '
+            <div class="adminFontSelection group min-w-0">
+                ' . self::renderHeadline($label) . '
+                <div class="w-full flex items-start gap-3 mb-3">
+                    <div class="w-24 flex shrink-0 cursor-pointer border border-brand-1 hover:shadow-lg" onclick="openAdminFontSelect(this)">
+                        ' . FontUtility::getFontPreviewImage(fontPath: $selectedFont, attributes: ['class' => 'adminFontSelection-preview w-full object-contain']) . '
                     </div>
-                    <div class="w-full flex flex-col">
-                        ' . self::renderHeadline($label) . '
-                        <div class="adminFontSelection-text text-xs mb-3 -mt-2 break-all">
-                            ' . $setting['value'] . '
-                        </div>
-                        ' . ($fonts !== '' ? '<div class="w-full mb-3 h-10 bg-brand-1 text-white flex items-center justify-center rounded-full" onclick="openAdminFontSelect(this)">' . $languageService->translate('choose_font') . '</div>' : '') . '
+                    <div class="flex-1 min-w-0 flex flex-col">
+                        ' . ($fonts !== '' ? '<div class="w-full h-10 bg-brand-1 text-white flex items-center justify-center rounded-full px-2 text-center cursor-pointer" onclick="openAdminFontSelect(this)">' . $languageService->translate('choose_font') . '</div>' : '') . '
                     </div>
+                </div>
+                <div class="adminFontSelection-text text-xs mb-3 break-all">
+                    ' . $setting['value'] . '
                 </div>
                 <div class="hidden group-[&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center">
                     <div class="w-full h-full left-0 top-0 z-10 absolute bg-black/60 cursor-pointer" onclick="closeAdminFontSelect()"></div>
@@ -578,8 +578,8 @@ class AdminInput
                 $relativeBase = str_replace(PathUtility::getRootPath(), '', $path);
 
                 $videos .= '
-                <div class="col-span-3">
-                    <h2 class="font-bold">' . $relativeBase . '</h2>
+                <div class="col-span-3 min-w-0">
+                    <h2 class="font-bold break-all">' . $relativeBase . '</h2>
                 </div>
             ';
                 try {
@@ -625,18 +625,18 @@ class AdminInput
         $selectedVideo = $setting['value'];
 
         return '
-            <div class="adminVideoSelection group">
-                <div class="w-full flex items-start">
-                    <div class="w-24 flex mb-3 mr-3 shrink-0 cursor-pointer border border-brand-1  hover:shadow-lg" onclick="openAdminVideoSelect(this)">
-                        ' . VideoUtility::getVideoPreview($selectedVideo, ['class' => 'adminVideoSelection-preview object-contain'], defer: true) . '
+            <div class="adminVideoSelection group min-w-0">
+                ' . self::renderHeadline($label) . '
+                <div class="w-full flex items-start gap-3 mb-3">
+                    <div class="w-24 flex shrink-0 cursor-pointer border border-brand-1 hover:shadow-lg" onclick="openAdminVideoSelect(this)">
+                        ' . VideoUtility::getVideoPreview($selectedVideo, ['class' => 'adminVideoSelection-preview w-full object-contain'], defer: true) . '
                     </div>
-                    <div class="w-full flex flex-col">
-                        ' . self::renderHeadline($label) . '
-                        <div class="adminVideoSelection-text text-xs mb-3 -mt-2 break-all">
-                            ' . $setting['value'] . '
-                        </div>
-                        ' . ($videos !== '' ? '<div class="w-full mb-3 h-10 bg-brand-1 text-white flex items-center justify-center rounded-full" onclick="openAdminVideoSelect(this)">' . $languageService->translate('choose_video') . '</div>' : '') . '
+                    <div class="flex-1 min-w-0 flex flex-col">
+                        ' . ($videos !== '' ? '<div class="w-full h-10 bg-brand-1 text-white flex items-center justify-center rounded-full px-2 text-center cursor-pointer" onclick="openAdminVideoSelect(this)">' . $languageService->translate('choose_video') . '</div>' : '') . '
                     </div>
+                </div>
+                <div class="adminVideoSelection-text text-xs mb-3 break-all">
+                    ' . $setting['value'] . '
                 </div>
                 <div class="hidden group-[&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center">
                     <div class="w-full h-full left-0 top-0 z-10 absolute bg-black/60 cursor-pointer" onclick="closeAdminVideoSelect()"></div>
@@ -679,10 +679,10 @@ class AdminInput
 
         return '
             <div class="tooltip adminSettingCard-header mb-3 relative flex items-center justify-between gap-2 pr-10 min-h-[32px]">
-                <label class="peer text-black text-md font-bold inline-flex items-center gap-2 cursor-help"' . ($inputId === '' ? '' : ' for="' . $inputId . '"') . '>
-                    <span>' . $languageService->translate($label) . '</span>
+                <label class="peer text-black text-md font-bold inline-flex items-center gap-2 cursor-help min-w-0 break-words"' . ($inputId === '' ? '' : ' for="' . $inputId . '"') . '>
+                    <span class="min-w-0 break-words">' . $languageService->translate($label) . '</span>
                 </label>
-                ' . ($isThemeField ? '<span class="text-[10px] font-semibold uppercase tracking-wide text-brand-1">Theme</span>' : '') . '
+                ' . ($isThemeField ? '<span class="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-brand-1">Theme</span>' : '') . '
                 <span class="' . $tooltipClass . '">
                     <div class="absolute left-4 -top-[10px] h-0 w-0 border-x-8 border-x-transparent border-b-[10px] border-gray-900"></div>
                     ' . $languageService->translate('manual:' . $label) . '
@@ -709,7 +709,7 @@ class AdminInput
                 <input type="text"
                        name="' . $name . '"
                        value="' . $value . '"
-                       class="w-full h-10 border-2 border-gray-300 rounded-md px-3"/>
+                       class="flex-1 min-w-0 h-10 border-2 border-gray-300 rounded-md px-3"/>
                 <button type="button"
                         class="adminList-remove bg-red-500 text-white px-3 rounded-md"
                         onclick="this.parentElement.remove()">
@@ -738,7 +738,7 @@ class AdminInput
                 <input type="text"
                        name="` + name + `"
                        value=""
-                       class="w-full h-10 border-2 border-gray-300 rounded-md px-3"/>
+                       class="flex-1 min-w-0 h-10 border-2 border-gray-300 rounded-md px-3"/>
                 <button type="button"
                         class="adminList-remove bg-red-500 text-white px-3 rounded-md"
                         onclick="this.parentElement.remove()">

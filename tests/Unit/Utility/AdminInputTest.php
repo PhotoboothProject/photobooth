@@ -86,4 +86,53 @@ final class AdminInputTest extends TestCase
             }
         }
     }
+
+    public function testSelectionWidgetsConstrainLayoutAndRenderFullWidthHeadline(): void
+    {
+        $previous = $GLOBALS[LanguageService::class] ?? null;
+        $language = $this->createStub(LanguageService::class);
+        $language->method('translate')->willReturnArgument(0);
+        $GLOBALS[LanguageService::class] = $language;
+        try {
+            AdminInput::setThemeFieldFlag(true);
+            $cases = [
+                'image' => AdminInput::renderImageSelect([
+                    'type' => 'image',
+                    'name' => 'picture[bg]',
+                    'value' => 'resources/img/background/very-long-background-filename-without-spaces.png',
+                ], 'picture:bg'),
+                'font' => AdminInput::renderFontSelect([
+                    'type' => 'font',
+                    'name' => 'textonpicture[font]',
+                    'value' => 'resources/fonts/VeryLongCustomFontFamilyName-Regular.ttf',
+                ], 'textonpicture:font'),
+                'video' => AdminInput::renderVideoSelect([
+                    'type' => 'video',
+                    'name' => 'screensaver[video]',
+                    'value' => 'private/videos/very-long-screensaver-video-filename.mp4',
+                ], 'screensaver:video'),
+            ];
+
+            foreach ($cases as $kind => $html) {
+                self::assertStringContainsString('flex-1 min-w-0 flex flex-col', $html, $kind);
+                self::assertStringNotContainsString('class="w-full flex flex-col"', $html, $kind);
+                self::assertStringContainsString('break-all', $html, $kind);
+                self::assertStringContainsString('min-w-0 break-words', $html, $kind);
+                self::assertStringContainsString('shrink-0 text-[10px]', $html, $kind);
+
+                $headlinePos = strpos($html, 'adminSettingCard-header');
+                $previewPos = strpos($html, 'w-24 flex shrink-0');
+                self::assertNotFalse($headlinePos, $kind);
+                self::assertNotFalse($previewPos, $kind);
+                self::assertLessThan($previewPos, $headlinePos, $kind);
+            }
+        } finally {
+            AdminInput::setThemeFieldFlag(false);
+            if ($previous === null) {
+                unset($GLOBALS[LanguageService::class]);
+            } else {
+                $GLOBALS[LanguageService::class] = $previous;
+            }
+        }
+    }
 }
