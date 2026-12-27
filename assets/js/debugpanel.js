@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals csrf */
+/* globals csrf openToast photoboothTools */
 
 class DebugPanel {
     constructor() {
@@ -79,6 +79,17 @@ class DebugPanel {
                 const { scrollLeft, scrollTop } = this.adminContent;
                 this.debugContent.innerHTML = '<pre class="break-all whitespace-pre-wrap">' + html + '</pre>';
                 this.adminContent.scrollTo(scrollLeft, scrollTop);
+                if (typeof openToast === 'function') {
+                    const printer = btn.dataset.printer || '';
+                    const template =
+                        typeof photoboothTools !== 'undefined' && typeof photoboothTools.getTranslation === 'function'
+                            ? photoboothTools.getTranslation('cups_reset_success')
+                            : 'Printer queue %s reset';
+                    const message = template.includes('%s')
+                        ? template.replace('%s', printer)
+                        : template + (printer ? ': ' + printer : '');
+                    openToast(message, 'isSuccess', 3000);
+                }
             } catch (error) {
                 if (navigationId !== this.currentNavigationId || requestSeq !== this.requestSeq) {
                     return;
@@ -93,6 +104,9 @@ class DebugPanel {
                     feedback.textContent = this.cupsFeedback;
                 } else {
                     this.debugContent.textContent = this.cupsFeedback;
+                }
+                if (typeof openToast === 'function') {
+                    openToast(this.cupsFeedback, 'isError', 5000);
                 }
             } finally {
                 this.cupsEnabling = false;

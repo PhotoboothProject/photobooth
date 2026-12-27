@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals photoboothTools shellCommand csrf */
+/* globals photoboothTools shellCommand csrf openToast */
 $(function () {
     // Highlight save button on form changes
     const $saveButton = $('#save-admin-btn');
@@ -847,27 +847,6 @@ $(function () {
         return false;
     });
 
-    let cupsToastTimer = null;
-    function showCupsToast(message, isError = false) {
-        const $toast = $('.adminToast');
-        if ($toast.length === 0) {
-            return;
-        }
-        $toast.removeClass('isSuccess isError isWarning').addClass('isActive ' + (isError ? 'isError' : 'isSuccess'));
-        $toast
-            .find('.adminToast-icon')
-            .removeClass('fa-check fa-times fa-triangle-exclamation')
-            .addClass(isError ? 'fa-times' : 'fa-check');
-        $toast.find('.headline').text(message);
-        if (cupsToastTimer) {
-            window.clearTimeout(cupsToastTimer);
-        }
-        cupsToastTimer = window.setTimeout(function () {
-            $toast.removeClass('isActive');
-            cupsToastTimer = null;
-        }, 3000);
-    }
-
     $('#cups-reset-btn').on('click', function (ev) {
         ev.preventDefault();
         const elem = $(this);
@@ -891,16 +870,18 @@ $(function () {
             .done((data) => {
                 if (data && data.success === true) {
                     if (Array.isArray(data.printers) && data.printers.length > 0) {
-                        showCupsToast(
-                            photoboothTools.getTranslation('cups_reset_success') + ': ' + data.printers.join(', '),
-                            false
-                        );
+                        const template = photoboothTools.getTranslation('cups_reset_success');
+                        const printerList = data.printers.join(', ');
+                        const message = template.includes('%s')
+                            ? template.replace('%s', printerList)
+                            : template + ': ' + printerList;
+                        openToast(message, 'isSuccess', 3000);
                     } else {
-                        showCupsToast(photoboothTools.getTranslation('cups_reset_none_disabled'), false);
+                        openToast(photoboothTools.getTranslation('cups_reset_none_disabled'), 'isWarning', 3000);
                     }
                 } else {
                     const msg = (data && data.error) || photoboothTools.getTranslation('cups_reset_error');
-                    showCupsToast(msg, true);
+                    openToast(msg, 'isError', 5000);
                 }
             })
             .fail((jqXHR) => {
@@ -911,7 +892,7 @@ $(function () {
                 const msg =
                     (jqXHR.responseJSON && jqXHR.responseJSON.error) ||
                     photoboothTools.getTranslation('cups_reset_error');
-                showCupsToast(msg, true);
+                openToast(msg, 'isError', 5000);
             })
             .always(() => {
                 $loader.removeClass('isActive');
