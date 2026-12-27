@@ -115,16 +115,18 @@ class HealthCheck
                 : '<i class="fa fa-times mr-2"></i> ' . sprintf($this->languageService->translate('php-extension-disabled'), $extension);
             $content[] = '</p>';
         }
-        $hasWarning = false;
-        if ($this->go2rtcVersion !== null && self::isBuggyGo2rtcVersion($this->go2rtcVersion)) {
-            $hasWarning = true;
-            $faqUrl = htmlspecialchars(PathUtility::getPublicPath(self::GO2RTC_FAQ_PATH), ENT_QUOTES, 'UTF-8');
+        $hasWarning = $this->go2rtcVersion !== null && self::isBuggyGo2rtcVersion($this->go2rtcVersion);
+        if ($this->go2rtcVersion !== null) {
             $versionText = htmlspecialchars($this->go2rtcVersion, ENT_QUOTES, 'UTF-8');
-            $content[] = '<div class="mt-3 p-3 rounded-lg bg-yellow-300 text-sm text-black">';
-            $content[] = '<i class="fa fa-triangle-exclamation mr-2"></i>';
-            $content[] = sprintf($this->languageService->translate('healthGo2rtcBuggyWarning'), $versionText) . ' ';
-            $content[] = '<a class="underline font-bold" href="' . $faqUrl . '" target="_blank" rel="noopener noreferrer">' . $this->languageService->translate('healthGo2rtcFaqLink') . '</a>';
-            $content[] = '</div>';
+            $content[] = '<p>' . $this->languageService->translate('healthGo2rtcVersion') . ' ' . $versionText . '</p>';
+            if ($hasWarning) {
+                $faqUrl = htmlspecialchars(PathUtility::getPublicPath(self::GO2RTC_FAQ_PATH), ENT_QUOTES, 'UTF-8');
+                $content[] = '<div class="mt-3 p-3 rounded-lg bg-yellow-300 text-sm text-black">';
+                $content[] = '<i class="fa fa-triangle-exclamation mr-2"></i>';
+                $content[] = sprintf($this->languageService->translate('healthGo2rtcBuggyWarning'), $versionText) . ' ';
+                $content[] = '<a class="underline font-bold" href="' . $faqUrl . '" target="_blank" rel="noopener noreferrer">' . $this->languageService->translate('healthGo2rtcFaqLink') . '</a>';
+                $content[] = '</div>';
+            }
         }
         $summaryKey = !$this->healthStatus ? 'healthError' : ($hasWarning ? 'healthWarnings' : 'healthGood');
         $content[] = '<p><b>' . $this->languageService->translate($summaryKey) . '</b></p>';

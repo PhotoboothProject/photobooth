@@ -3,6 +3,7 @@
 namespace Photobooth\Tests\Unit;
 
 use Photobooth\HealthCheck;
+use Photobooth\Service\LanguageService;
 use PHPUnit\Framework\TestCase;
 
 final class HealthCheckTest extends TestCase
@@ -52,18 +53,24 @@ final class HealthCheckTest extends TestCase
         self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.11.0+dev.e850b6a'));
     }
 
-    public function testRenderReportShowsWarningOnlyForBuggyGo2rtc(): void
+    public function testRenderReportShowsDetectedVersionAndWarnsOnlyForBuggyGo2rtc(): void
     {
+        $language = LanguageService::getInstance();
+        $versionLabel = $language->translate('healthGo2rtcVersion');
+        $healthySummary = $language->translate('healthGood');
+        self::assertStringNotContainsString($versionLabel, (new HealthCheck(null))->renderReport());
+
         $clean = (new HealthCheck('1.11.1-photobooth'))->renderReport();
+        self::assertStringContainsString($versionLabel . ' 1.11.1-photobooth', $clean);
         self::assertStringNotContainsString('go2rtc-troubleshooting', $clean);
-        self::assertStringContainsString('No errors found.', $clean);
+        self::assertStringContainsString($healthySummary, $clean);
 
         $buggyCheck = new HealthCheck('1.9.9');
         $buggyReport = $buggyCheck->renderReport();
         self::assertTrue($buggyCheck->healthStatus);
-        self::assertStringContainsString('1.9.9', $buggyReport);
+        self::assertStringContainsString($versionLabel . ' 1.9.9', $buggyReport);
         self::assertStringContainsString('faq/faq/go2rtc-troubleshooting/#error-device-is-busy', $buggyReport);
-        self::assertStringNotContainsString('No errors found.', $buggyReport);
-        self::assertStringContainsString('please review the warning above', $buggyReport);
+        self::assertStringNotContainsString($healthySummary, $buggyReport);
+        self::assertStringContainsString($language->translate('healthWarnings'), $buggyReport);
     }
 }

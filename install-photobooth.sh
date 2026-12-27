@@ -295,32 +295,37 @@ function is_wayland_env() {
 }
 
 function install_system_icon() {
-    local icon_dir="/usr/share/icons/hicolor/scalable/apps"
+    local icon_root="/usr/share/icons/hicolor"
+    local icon_dir="$icon_root/scalable/apps"
     local icon_file="$icon_dir/photobooth.svg"
     local icon_url="https://github.com/PhotoboothProject/photobooth/raw/refs/heads/dev/resources/img/favicon.svg"
     local local_file=""
 
-    # Return if icon already exists
-    if [[ -f "$icon_file" ]]; then
+    if [[ ! -s "$icon_file" ]] && check_installfolderpath; then
+        local_file="$INSTALLFOLDERPATH/resources/img/favicon.svg"
+        if [[ ! -s "$local_file" && -s "$INSTALLFOLDERPATH/resources/img/favicon-96x96.png" ]]; then
+            local_file="$INSTALLFOLDERPATH/resources/img/favicon-96x96.png"
+            icon_dir="$icon_root/96x96/apps"
+            icon_file="$icon_dir/photobooth.png"
+        fi
+    fi
+
+    if [[ -s "$icon_file" ]]; then
         info "System Icon" "Photobooth icon exists already."
         return 0
     fi
 
-    mkdir -p "$icon_dir"
-
-    # Only set local_file if INSTALLFOLDERPATH is valid
-    if check_installfolderpath; then
-        local_file="$INSTALLFOLDERPATH/resources/img/favicon.svg"
-    fi
+    mkdir -p "$icon_dir" || return 1
 
     # Prefer local file over download
-    if [[ -n "$local_file" && -f "$local_file" ]]; then
-        cp "$local_file" "$icon_file"
+    if [[ -s "$local_file" ]]; then
+        cp "$local_file" "$icon_file" || return 1
         info "System Icon" "Copied Photobooth icon."
     elif command -v wget >/dev/null 2>&1; then
-        if wget -qO "$icon_file" "$icon_url"; then
+        if wget -qO "$icon_file" "$icon_url" && [[ -s "$icon_file" ]]; then
             info "System Icon" "Downloaded Photobooth icon."
         else
+            rm -f "$icon_file"
             error "Failed to download icon!"
             return 1
         fi
@@ -2512,7 +2517,7 @@ function check_go2rtc_buggy_version() {
         return 0
     fi
 
-    warn "go2rtc" "Detected buggy upstream go2rtc ${installed_version} (AlexxIT/go2rtc#2910). Switch to 1.11.1-photobooth or 1.9.8."
+    warn "Detected buggy upstream go2rtc ${installed_version} (AlexxIT/go2rtc#2910). Switch to 1.11.1-photobooth or 1.9.8."
 
     if [ "$SILENT" = true ]; then
         return 0
@@ -3620,6 +3625,7 @@ function install_or_update_photobooth() {
 
     if [ "$update" = true ]; then
         check_photobooth_version
+        check_go2rtc_buggy_version
         info "Photobooth installation" "Trying to update your Photobooth.\nUpdating requirements first if needed..."
     elif [[ -n "$CUSTOM_SUBFOLDER" ]]; then
         INSTALLFOLDER="$CUSTOM_SUBFOLDER"
@@ -3932,8 +3938,6 @@ function install_or_update_photobooth() {
     else
         confirm "Photobooth installation" "Installation done!"
     fi
-
-    check_go2rtc_buggy_version
 
     return 0
 }

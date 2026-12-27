@@ -40,6 +40,11 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Photobooth desktop icon
+        run: |
+          test -s /usr/share/icons/hicolor/scalable/apps/photobooth.svg ||
+            test -s /usr/share/icons/hicolor/96x96/apps/photobooth.png
+
       - name: Verify sudoers files
         run: |
           sudo bash -c '

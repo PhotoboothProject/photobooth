@@ -9,12 +9,12 @@ require('colors').setTheme({
 const path = require('path');
 const fs = require('fs');
 const archiver = require('archiver');
-const gitVersion = require('git-tag-version')({
-    uniqueSnapshot: true,
-});
 const package = require('../package.json');
 const archiveDir = path.join(__dirname, '..', 'archives');
-const basename = `${package.name}-${gitVersion}`;
+const version = process.env.GITHUB_REF_TYPE === 'tag'
+    ? process.env.GITHUB_REF_NAME.replace(/^v/, '')
+    : require('git-tag-version')({ uniqueSnapshot: true });
+const basename = `${package.name}-${version}`;
 
 if (!fs.existsSync(archiveDir)) {
     fs.mkdirSync(archiveDir);
@@ -74,6 +74,7 @@ function createArchive(fileName, archive) {
     archive.file('package.json');
     archive.file('private/README.md');
     archive.file('README.md');
+    archive.file('view.php');
     archive.file('welcome/index.php');
     archive.directory('node_modules/@fortawesome/fontawesome-free/');
     archive.directory('node_modules/material-icons');
@@ -87,6 +88,7 @@ function createArchive(fileName, archive) {
     archive.file('node_modules/normalize.css/LICENSE.md');
     archive.file('node_modules/normalize.css/normalize.css');
 
+    archive.directory('node_modules/@socket.io/component-emitter');
     archive.directory('node_modules/accepts');
     archive.directory('node_modules/after');
     archive.directory('node_modules/arraybuffer.slice');
@@ -115,6 +117,7 @@ function createArchive(fileName, archive) {
     archive.directory('node_modules/isarray');
     archive.directory('node_modules/mime-db');
     archive.directory('node_modules/mime-types');
+    archive.directory('node_modules/object-assign');
     archive.directory('node_modules/ms');
     archive.directory('node_modules/nan');
     archive.directory('node_modules/negotiator');
