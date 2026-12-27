@@ -2459,7 +2459,7 @@ function ask_go2rtc_version() {
 }
 
 function detect_go2rtc_version() {
-    local bin="" output="" ver=""
+    local bin="" output="" go2rtc_ver=""
 
     if [[ -x /usr/local/bin/go2rtc ]]; then
         bin="/usr/local/bin/go2rtc"
@@ -2472,12 +2472,12 @@ function detect_go2rtc_version() {
     fi
 
     output=$("$bin" -version 2>&1 || true)
-    ver=$(printf '%s\n' "$output" | grep -oP '(?:version=|go2rtc version )v?\K[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9._-]+)?' | head -n 1 || true)
-    if [[ -z "$ver" ]]; then
+    go2rtc_ver=$(printf '%s\n' "$output" | grep -oP '(?:version=|go2rtc version )v?\K[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9._-]+)?' | head -n 1 || true)
+    if [[ -z "$go2rtc_ver" ]]; then
         return 1
     fi
 
-    printf '%s\n' "$ver"
+    printf '%s\n' "$go2rtc_ver"
     return 0
 }
 
