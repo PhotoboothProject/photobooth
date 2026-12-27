@@ -847,6 +847,58 @@ $(function () {
         return false;
     });
 
+    const bindMenuAction = (selector, apiPath, payload) => {
+        $(selector).on('click', function (ev) {
+            ev.preventDefault();
+            const url = environment.publicFolders.api + apiPath;
+            const showToast = (msg, type) => {
+                const $toast = $('.adminToast');
+                if ($toast.length === 0) {
+                    return;
+                }
+                $toast.removeClass('isSuccess isError isWarning').addClass('isActive ' + type);
+                $toast
+                    .find('.adminToast-icon')
+                    .removeClass('fa-check fa-times fa-triangle-exclamation')
+                    .addClass(type === 'isError' ? 'fa-times' : 'fa-check');
+                $toast.find('.headline').text(msg);
+                setTimeout(() => $toast.removeClass('isActive'), type === 'isError' ? 5000 : 2000);
+            };
+            $('.pageLoader').addClass('isActive');
+            photoboothTools
+                .ajaxWithCsrf({
+                    method: 'POST',
+                    url,
+                    dataType: 'json',
+                    data: payload
+                })
+                .done((data) => {
+                    if (data && data.success) {
+                        showToast(photoboothTools.getTranslation('success'), 'isSuccess');
+                    } else {
+                        showToast((data && data.error) || photoboothTools.getTranslation('error'), 'isError');
+                    }
+                })
+                .fail((jqXHR) => {
+                    if (photoboothTools.isCsrfErrorResponse(jqXHR)) {
+                        photoboothTools.handleCsrfMismatch(url);
+                        return;
+                    }
+                    const msg =
+                        (jqXHR.responseJSON && jqXHR.responseJSON.error) || photoboothTools.getTranslation('error');
+                    showToast(msg, 'isError');
+                })
+                .always(() => {
+                    $('.pageLoader').removeClass('isActive');
+                });
+
+            return false;
+        });
+    };
+
+    bindMenuAction('#menu-unlock-print-btn', '/printDB.php', { action: 'unlockPrint' });
+    bindMenuAction('#menu-reset-ai-btn', '/ai/resetUsage.php', {});
+
     $('#reboot-btn').on('click', function (ev) {
         ev.preventDefault();
         shellCommand('reboot');

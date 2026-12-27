@@ -1005,6 +1005,8 @@
   "manual:video:video_gif": "Video zu animiertem gif umwandeln. (Längere Bearbeitungszeit, größere Datei, schlechtere Qualität)",
   "manual:video:video_qr": "QR-Code für Video anzeigen.",
   "menu": "Menü",
+  "menu_reset_ai": "AI zurücksetzen",
+  "menu_unlock_print": "Drucker zurücksetzen",
   "milliseconds": "ms",
   "multiplied": "x",
   "myconfig": "Meine Konfiguration",

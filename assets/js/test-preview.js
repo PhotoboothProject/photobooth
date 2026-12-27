@@ -74,8 +74,13 @@ const photoboothPreviewTest = (function () {
             pid: pid
         };
 
-        jQuery
-            .post('../api/previewCamera.php', dataVideo)
+        photoboothTools
+            .ajaxWithCsrf({
+                url: '../api/previewCamera.php',
+                method: 'POST',
+                dataType: 'json',
+                data: dataVideo
+            })
             .done(function (result) {
                 photoboothTools.console.log(dataVideo.play + ' webcam successfully.');
                 pid = result.pid;
@@ -102,12 +107,7 @@ const photoboothPreviewTest = (function () {
         if (config.commands.preview_kill) {
             api.runCmd('stop');
         }
-        if (config.preview.mode === PreviewMode.DEVICE.valueOf()) {
-            photoboothPreview.stopVideo();
-        } else if (config.preview.mode === PreviewMode.URL.valueOf()) {
-            previewIpcam.removeClass('streaming');
-            previewIpcam.hide();
-        }
+        photoboothPreview.stopVideo();
 
         setTimeout(() => {
             if (photoboothPreview.stream) {

@@ -19,8 +19,13 @@ function getMenuBtn(string $target, string $label, string $icon = '', bool $newT
     $iconElement = empty($icon) ? '' : '<i class="w-5 shrink-0 text-center mr-3 ' . $icon . '"></i>';
     $labelHtml = '<span class="min-w-0">' . $languageService->translate($label) . '</span>';
 
-    if ($target == 'shutdown-btn' || $target == 'reboot-btn') {
-        $iconClass = $target == 'reboot-btn' ? 'fa fa-rotate-right' : 'fa fa-power-off';
+    if ($target == 'shutdown-btn' || $target == 'reboot-btn' || $target == 'menu-unlock-print-btn' || $target == 'menu-reset-ai-btn') {
+        $iconClass = match ($target) {
+            'reboot-btn' => 'fa fa-rotate-right',
+            'menu-unlock-print-btn' => 'fa fa-unlock',
+            'menu-reset-ai-btn' => 'fa fa-wand-magic-sparkles',
+            default => 'fa fa-power-off',
+        };
         $iconElement = '<i class="w-5 shrink-0 text-center mr-3 ' . $iconClass . '"></i>';
         return '
             <button type="button" class="' . $btnClass . '" id="' . $target . '">

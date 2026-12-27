@@ -1016,6 +1016,8 @@
   "manual:video:video_gif": "Convert video to an animated gif. (Longer rendering time, larger file, worse quality)",
   "manual:video:video_qr": "Show QR code for video on screen.",
   "menu": "menu",
+  "menu_reset_ai": "Reset AI",
+  "menu_unlock_print": "Reset printer",
   "milliseconds": "ms",
   "multiplied": "x",
   "myconfig": "My Config",

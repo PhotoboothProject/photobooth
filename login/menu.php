@@ -38,9 +38,7 @@ if ($canAdmin) {
     echo '<div class="' . $gridClass . '">';
     echo getMenuBtn(PathUtility::getPublicPath('admin'), 'admin_panel', $config['icons']['admin']);
     echo getMenuBtn(PathUtility::getPublicPath('test'), 'testMenu', 'fa fa-flask');
-    echo '<div class="md:col-span-2">';
     echo getMenuBtn(PathUtility::getPublicPath('admin/debug'), 'debugpanel', 'fa fa-bug', false, 'secondary');
-    echo '</div>';
     echo '</div>';
 }
 
@@ -62,11 +60,15 @@ if ($canManual) {
 
 if ($menuSessionActive) {
     echo '<div class="' . $gridClass . ' border-t border-solid border-gray-200 pt-4">';
+    if (($config['print']['limit'] ?? 0) > 0) {
+        echo getMenuBtn('menu-unlock-print-btn', 'menu_unlock_print', '', false, 'secondary');
+    }
+    if (!empty($config['ai']['enabled']) && ($config['ai']['max_jobs_per_event'] ?? 0) > 0) {
+        echo getMenuBtn('menu-reset-ai-btn', 'menu_reset_ai', '', false, 'secondary');
+    }
     echo getMenuBtn('reboot-btn', 'reboot_button', '', false, 'secondary');
     echo getMenuBtn('shutdown-btn', 'shutdown_button', '', false, 'danger');
-    echo '<div class="md:col-span-2">';
     echo getMenuBtn(PathUtility::getPublicPath('login/logout.php'), 'logout', $config['icons']['logout'], false, 'secondary');
-    echo '</div>';
     echo '</div>';
 }
 ?>
