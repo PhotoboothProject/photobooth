@@ -148,13 +148,11 @@ function confirm() {
 function info() {
     local title=$1
     local message=$2
-    local height=${3:-10}
-    local width=${4:-60}
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1: $2" >>"$LOGFILE"
     if [ "$SILENT" = true ]; then
         echo "$title: $message"
-    else
-        whiptail --title "$title" --infobox "$message" "$height" "$width"  < /dev/tty > /dev/tty 2>&1
+    elif ! { printf '%s: %b\n' "$title" "$message" > /dev/tty; } 2>/dev/null; then
+        printf '%s: %b\n' "$title" "$message"
     fi
     sleep 1
 }
@@ -194,12 +192,8 @@ function print_logo() {
           @@%%%%%%%%%%%%%%%%%%%%%@
 "
 
-    if [ "$SILENT" = true ]; then
+    if [ "$SILENT" = true ] || ! { printf '%s\n' "$logo" > /dev/tty; } 2>/dev/null; then
         echo "$logo"
-    else
-        local height=22
-        local width=50
-        whiptail --title "Welcome!" --infobox "$logo" "$height" "$width"
     fi
     sleep 2
 }
