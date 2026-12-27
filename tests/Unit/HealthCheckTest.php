@@ -58,6 +58,7 @@ final class HealthCheckTest extends TestCase
     {
         $clean = (new HealthCheck('1.11.1-photobooth'))->renderReport();
         self::assertStringNotContainsString('go2rtc-troubleshooting', $clean);
+        self::assertStringContainsString('No errors found.', $clean);
         $cleanPatchedDev = (new HealthCheck('1.11.0+dev.e850b6a'))->renderReport();
         self::assertStringNotContainsString('go2rtc-troubleshooting', $cleanPatchedDev);
 
@@ -66,5 +67,7 @@ final class HealthCheckTest extends TestCase
         self::assertTrue($buggyCheck->healthStatus);
         self::assertStringContainsString('1.9.9', $buggyReport);
         self::assertStringContainsString('faq/faq/go2rtc-troubleshooting/#error-device-is-busy', $buggyReport);
+        self::assertStringNotContainsString('No errors found.', $buggyReport);
+        self::assertStringContainsString('please review the warning above', $buggyReport);
     }
 }

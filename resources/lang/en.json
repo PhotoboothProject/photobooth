@@ -453,6 +453,7 @@
   "healthGo2rtcFaqLink": "How to fix in FAQ",
   "healthGood": "No errors found.",
   "healthStatus": "Health Status",
+  "healthWarnings": "No critical errors found, but please review the warning above.",
   "hideFrame": "Hide Frames",
   "home": "Home",
   "image_height": "Image height",
