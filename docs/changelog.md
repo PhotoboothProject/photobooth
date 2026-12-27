@@ -64,7 +64,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - Selfie rename robustness; chroma preview visibility; loader clearing; hide video background during capture.
 - Installer fixes: PHP PPA validation, permissions/source lists/Wayland flag, unavailable PPA removal, software-properties-common fallback.
 - Installer: include `php-curl` in `PHP_PACKAGES` so `composer install` succeeds on fresh systems (e.g. Debian / Raspberry Pi OS Trixie) without rembg; replace `whiptail --infobox` with plain `/dev/tty` output to avoid alternate-screen flashing; detect fallback PHP versions after package install and fail on PHP CLI/Apache setup errors; skip `gvfs-gphoto2-volume-monitor` adjustment when absent; replace wildcard USB sync sudoers entries with the hardened root-owned `/usr/local/sbin/photobooth-usb-mount` wrapper (USB-only device check, `nosuid,nodev`) for `sudo-rs` compatibility and update both `sync-to-drive.js` and `remotebuzzer-server.js` (Move2USB) (@reloxx13).
-- HealthCheck: require PHP `8.4.1` and the `curl` extension to match `composer.json` (@reloxx13).
+- HealthCheck: require PHP `8.4.1`, `curl`, and `fileinfo` to match `composer.json` (@reloxx13).
 - CI: validate installer logs, sudoers files, `ext-curl`, and core endpoints (`/`, `/welcome/`, `/admin/`), and add a `debian:trixie` installer test job (@reloxx13).
 - Printing: copy casting and deprecations, rotate error surfacing, stop-second timing, iOS preview fixes, admin tooltip/label fixes, default path corrections.
 - Debug panel: fix PHP 8.4 CSV warnings in the print database, make tables scrollable on narrow screens, and show full Linux command lines that stay expanded during auto-refresh (@fmiccolis, @reloxx13).

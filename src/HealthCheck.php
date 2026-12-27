@@ -14,6 +14,7 @@ class HealthCheck
     public const MINIMUM_PHP_VERSION = '8.4.1';
     public const REQUIRED_PHP_EXTENSIONS = [
         'curl',
+        'fileinfo',
         'gd',
         'mbstring',
         'xml',

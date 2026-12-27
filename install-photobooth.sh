@@ -148,11 +148,12 @@ function confirm() {
 function info() {
     local title=$1
     local message=$2
+    local rendered_message="${message//\\n/$'\n'}"
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1: $2" >>"$LOGFILE"
     if [ "$SILENT" = true ]; then
-        echo "$title: $message"
-    elif ! { printf '%s: %b\n' "$title" "$message" > /dev/tty; } 2>/dev/null; then
-        printf '%s: %b\n' "$title" "$message"
+        printf '%s: %s\n' "$title" "$rendered_message"
+    elif ! { printf '%s: %s\n' "$title" "$rendered_message" > /dev/tty; } 2>/dev/null; then
+        printf '%s: %s\n' "$title" "$rendered_message"
     fi
     sleep 1
 }
