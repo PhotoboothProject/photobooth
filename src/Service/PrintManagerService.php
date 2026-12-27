@@ -232,26 +232,41 @@ class PrintManagerService
         }
     }
 
-    public static function getPrinters(): array
+    public static function getPrinters(bool $useCache = false): array
     {
         if (!function_exists('exec')) {
             return [];
+        }
+
+        $cacheDir = PathUtility::getAbsolutePath('var/cache');
+        $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . 'printers.json';
+        if ($useCache && is_readable($cacheFile) && (time() - (int) @filemtime($cacheFile)) < 60) {
+            $cached = json_decode((string) @file_get_contents($cacheFile), true);
+            if (is_array($cached)) {
+                return array_filter($cached, 'is_string');
+            }
         }
 
         if (Environment::isWindows()) {
             exec('powershell.exe -NoProfile -NonInteractive -Command "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ConvertTo-Json -InputObject @(Get-Printer -ErrorAction Stop | Select-Object -ExpandProperty Name) -Compress" 2>NUL', $output, $status);
             $names = $status === 0 ? json_decode(implode("\n", $output), true) : null;
             $names = is_array($names) ? array_filter($names, 'is_string') : [];
-            return array_combine($names, $names);
+            $printers = array_combine($names, $names);
+        } else {
+            exec('LC_ALL=C lpstat -p 2>/dev/null', $output, $status);
+            if ($status !== 0) {
+                return [];
+            }
+
+            preg_match_all('/^printer (\S+) /m', implode("\n", $output), $matches);
+            $printers = array_combine($matches[1], $matches[1]);
         }
 
-        exec('LC_ALL=C lpstat -p 2>/dev/null', $output, $status);
-        if ($status !== 0) {
-            return [];
+        if ($useCache && (is_dir($cacheDir) || @mkdir($cacheDir, 0775, true))) {
+            @file_put_contents($cacheFile, json_encode($printers), LOCK_EX);
         }
 
-        preg_match_all('/^printer (\S+) /m', implode("\n", $output), $matches);
-        return array_combine($matches[1], $matches[1]);
+        return $printers;
     }
 
     public static function getPrintCommand(string $printer, string $command): string

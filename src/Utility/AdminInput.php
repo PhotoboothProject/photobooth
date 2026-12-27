@@ -404,19 +404,19 @@ class AdminInput
                     }
                     $fontIndex = 0;
                     foreach ($files as $name => $fontPath) {
-                        $fontClassName .= '-' . $fontIndex;
+                        $currentFontClass = $fontClassName . '-' . $fontIndex;
                         // Public URL for preview image
                         $publicPath = PathUtility::getPublicPath($fontPath);
                         // Project-relative path (no installation root, no leading slash) to be stored in config
                         $origin = str_replace(PathUtility::getRootPath(), '', $fontPath);
                         $origin = ltrim($origin, '/');
                         $imageAttributes = [
-                            'onClick' => 'adminFontSelect(this, "' . $setting['name'] . '", "' . $fontClassName . '");',
+                            'onClick' => 'adminFontSelect(this, "' . $setting['name'] . '", "' . $currentFontClass . '");',
                             'data-origin' => $origin,
                             'title' => $name,
                             'class' => 'w-full h-full left-0 top-0 absolute object-contain cursor-pointer hover:shadow-lg',
                         ];
-                        $fonts .= '<style>.' . $fontClassName . ' {font-family:"' . $name . '"}</style>';
+                        $fonts .= '<style>.' . $currentFontClass . ' {font-family:"' . $name . '"}</style>';
                         $fonts           .= '<div class="w-full relative h-0 pb-2/3">' . FontUtility::getFontPreviewImage(fontPath: $publicPath, attributes: $imageAttributes) . '</div>';
                         $fontIndex++;
                     }

@@ -894,8 +894,56 @@ $(function () {
         return false;
     });
 
+    const bindMenuAction = (selector, apiPath, payload) => {
+        $(selector).on('click', function (ev) {
+            ev.preventDefault();
+            const $btn = $(this);
+            const url = environment.publicFolders.api + apiPath;
+            $('.pageLoader').addClass('isActive').find('label').text(photoboothTools.getTranslation('loading'));
+            photoboothTools
+                .ajaxWithCsrf({
+                    method: 'POST',
+                    url,
+                    dataType: 'json',
+                    data: payload
+                })
+                .done((data) => {
+                    if (data && data.success) {
+                        if (data.alreadyUnlocked) {
+                            openToast(photoboothTools.getTranslation('print_not_locked'), 'isWarning', 3000);
+                        } else {
+                            openToast(photoboothTools.getTranslation('success'), 'isSuccess', 2000);
+                        }
+                        $btn.hide();
+                    } else {
+                        openToast((data && data.error) || photoboothTools.getTranslation('error'), 'isError', 5000);
+                    }
+                })
+                .fail((jqXHR) => {
+                    if (photoboothTools.isCsrfErrorResponse(jqXHR)) {
+                        photoboothTools.handleCsrfMismatch(url);
+                        return;
+                    }
+                    const msg =
+                        (jqXHR.responseJSON && jqXHR.responseJSON.error) || photoboothTools.getTranslation('error');
+                    openToast(msg, 'isError', 5000);
+                })
+                .always(() => {
+                    $('.pageLoader').removeClass('isActive');
+                });
+
+            return false;
+        });
+    };
+
+    bindMenuAction('#menu-unlock-print-btn', '/printDB.php', { action: 'unlockPrint' });
+    bindMenuAction('#menu-reset-ai-btn', '/ai/resetUsage.php', {});
+
     $('#reboot-btn').on('click', function (ev) {
         ev.preventDefault();
+        if (!window.confirm(photoboothTools.getTranslation('reboot_confirm'))) {
+            return false;
+        }
         shellCommand('reboot');
 
         return false;
@@ -903,6 +951,9 @@ $(function () {
 
     $('#shutdown-btn').on('click', function (ev) {
         ev.preventDefault();
+        if (!window.confirm(photoboothTools.getTranslation('shutdown_confirm'))) {
+            return false;
+        }
         shellCommand('shutdown');
 
         return false;

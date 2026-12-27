@@ -99,7 +99,7 @@ function checkKeypadPin(pin) {
             }
 
             if (data.state == true) {
-                window.location.href = '../admin';
+                window.location.reload();
             } else {
                 $('.keypad_keybox').addClass('error');
                 $('.keypad_key').addClass('error');
