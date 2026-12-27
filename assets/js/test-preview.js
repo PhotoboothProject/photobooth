@@ -33,6 +33,27 @@ const photoboothPreviewTest = (function () {
 
     let pid;
 
+    api.startPreview = function () {
+        photoboothTools.console.log('Starting preview...');
+        buttonStartPreview.hide();
+        buttonStopPreview.show();
+        previewNone.hide();
+        if (config.commands.preview) {
+            photoboothTools.console.logDev('Running preview cmd (TEST).');
+            api.runCmd('start');
+        }
+        photoboothPreview.startVideo(CameraDisplayMode.TEST);
+
+        if (config.preview.mode === PreviewMode.DEVICE.valueOf()) {
+            setTimeout(() => {
+                if (!photoboothPreview.stream) {
+                    buttonStopPreview.hide();
+                    buttonStartPreview.show();
+                }
+            }, 4000);
+        }
+    };
+
     api.init = function () {
         previewNone.show();
         previewVideo.hide();
@@ -41,6 +62,10 @@ const photoboothPreviewTest = (function () {
         previewFrameCollage.hide();
         buttonStopPreview.hide();
         buttonHideFrame.hide();
+
+        if (config.preview.mode !== PreviewMode.NONE.valueOf()) {
+            api.startPreview();
+        }
     };
 
     api.runCmd = function (mode) {
@@ -63,23 +88,7 @@ const photoboothPreviewTest = (function () {
 
     buttonStartPreview.on('click', (event) => {
         event.preventDefault();
-
-        photoboothTools.console.log('Starting preview...');
-        buttonStartPreview.hide();
-        previewNone.hide();
-        if (config.commands.preview) {
-            photoboothTools.console.logDev('Running preview cmd (TEST).');
-            api.runCmd('start');
-        }
-        photoboothPreview.startVideo(CameraDisplayMode.TEST);
-
-        setTimeout(() => {
-            if (photoboothPreview.stream || config.preview.mode === PreviewMode.URL.valueOf()) {
-                buttonStopPreview.show();
-            } else {
-                buttonStartPreview.show();
-            }
-        }, 4000);
+        api.startPreview();
     });
 
     buttonStopPreview.on('click', (event) => {
