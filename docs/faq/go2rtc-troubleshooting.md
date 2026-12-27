@@ -42,6 +42,19 @@ That means: anything that works with the command `gphoto2` / `rpicam-still` / `f
 
 What’s not covered there is a timing issue related to previewing via go2rtc.
 
+### When to configure preview start and stop commands
+
+If you use `capture %s` for photos, you can leave both preview command fields empty. The wrapper stops go2rtc during capture and starts it again afterward.
+
+If you want **Stop** in the Live Preview test to stop the go2rtc stream, set both fields under **Commands** in the Expert admin view.
+
+| Field | Command |
+| --- | --- |
+| Command to generate a live preview | `sudo -n systemctl start go2rtc.service` |
+| Command to kill live preview | `sudo -n systemctl stop go2rtc.service` |
+
+With only the stop command set, **Start** cannot bring go2rtc back up. Stopping the service also disconnects other devices watching its streams. These commands apply when go2rtc runs on the same machine as Photobooth. The Setup Wizard grants the web server user permission to run both commands when it installs go2rtc.
+
 ---
 
 ## Problem Solving: go2rtc Preview via gphoto2
@@ -82,7 +95,7 @@ We can use a tiny pause between stopping the preview and starting the capture to
 sudo wget -O /usr/local/bin/capture https://raw.githubusercontent.com/PhotoboothProject/photobooth/refs/heads/dev/scripts/capture-gphoto2
 sudo chmod +x /usr/local/bin/capture
 ```
-The updated wrapper includes a half-second pause after stopping the preview and before triggering the capture.
+The wrapper waits half a second after stopping the preview, then gives `gphoto2` up to 10 seconds to finish. It restarts go2rtc even if the capture times out.
 
 Now try again!
 

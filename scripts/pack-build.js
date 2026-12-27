@@ -74,6 +74,7 @@ function createArchive(fileName, archive) {
     archive.file('package.json');
     archive.file('private/README.md');
     archive.file('README.md');
+    archive.file('scripts/capture-gphoto2');
     archive.file('view.php');
     archive.file('welcome/index.php');
     archive.directory('node_modules/@fortawesome/fontawesome-free/');
