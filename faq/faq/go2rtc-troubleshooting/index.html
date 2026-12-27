@@ -111,6 +111,10 @@
     <li class="toctree-l2"><a class="reference internal" href="#initial-notes">Initial notes</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#about-the-capture-wrapper-used-to-capture-images">About the capture wrapper used to capture images</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#when-to-configure-preview-start-and-stop-commands">When to configure preview start and stop commands</a>
+    </li>
+        </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#problem-solving-go2rtc-preview-via-gphoto2">Problem Solving: go2rtc Preview via gphoto2</a>
         <ul>
@@ -241,6 +245,28 @@
 <p><strong>3 Restarts go2rtc</strong></p>
 <p>That means: anything that works with the command <code>gphoto2</code> / <code>rpicam-still</code> / <code>fswebcam</code> will also work with capture, and the word can simply be replaced.</p>
 <p>What’s not covered there is a timing issue related to previewing via go2rtc.</p>
+<h3 id="when-to-configure-preview-start-and-stop-commands">When to configure preview start and stop commands</h3>
+<p>If you use <code>capture %s</code> for photos, you can leave both preview command fields empty. The wrapper stops go2rtc during capture and starts it again afterward.</p>
+<p>If you want <strong>Stop</strong> in the Live Preview test to stop the go2rtc stream, set both fields under <strong>Commands</strong> in the Expert admin view.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Command to generate a live preview</td>
+<td><code>sudo -n systemctl start go2rtc.service</code></td>
+</tr>
+<tr>
+<td>Command to kill live preview</td>
+<td><code>sudo -n systemctl stop go2rtc.service</code></td>
+</tr>
+</tbody>
+</table>
+<p>With only the stop command set, <strong>Start</strong> cannot bring go2rtc back up. Stopping the service also disconnects other devices watching its streams. These commands apply when go2rtc runs on the same machine as Photobooth. The Setup Wizard grants the web server user permission to run both commands when it installs go2rtc.</p>
 <hr />
 <h2 id="problem-solving-go2rtc-preview-via-gphoto2">Problem Solving: go2rtc Preview via gphoto2</h2>
 <h3 id="error-could-not-claim-the-usb-device">Error: could not claim the USB Device</h3>
@@ -264,7 +290,7 @@ choose 1.11.1-photobooth (or 1.9.8)
 <pre><code class="language-bash">sudo wget -O /usr/local/bin/capture https://raw.githubusercontent.com/PhotoboothProject/photobooth/refs/heads/dev/scripts/capture-gphoto2
 sudo chmod +x /usr/local/bin/capture
 </code></pre>
-<p>The updated wrapper includes a half-second pause after stopping the preview and before triggering the capture.</p>
+<p>The wrapper waits half a second after stopping the preview, then gives <code>gphoto2</code> up to 10 seconds to finish. It restarts go2rtc even if the capture times out.</p>
 <p>Now try again!</p>
 <p>Didn’t work? Then continue...</p>
 <h4 id="force-the-camera-to-exit-live-view">Force the camera to exit Live View</h4>
