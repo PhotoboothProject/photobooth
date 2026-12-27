@@ -22,6 +22,9 @@ function sanitizeFileList(mixed $list): array
     foreach (explode(',', $list) as $file) {
         if (preg_match('/^[A-Za-z0-9._-]+$/D', $file) === 1 && $file !== '.' && $file !== '..') {
             $files[] = $file;
+            if (count($files) >= 50) {
+                break;
+            }
         }
     }
 
@@ -95,27 +98,55 @@ try {
                             $remoteStorage->delete($storageFolder . '/thumbs/' . $file);
                             $remoteStorage->delete($storageFolder . '/originals/' . $file);
                         } elseif ($entry['operation'] === 'original') {
-                            $original = @file_get_contents(FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $file);
-                            if ($original === false || hash('xxh3', $original) !== $entry['revision']) {
+                            $originalPath = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $file;
+                            $originalHash = is_file($originalPath) ? @hash_file('xxh3', $originalPath) : false;
+                            if ($originalHash === false || $originalHash !== $entry['revision']) {
                                 $queue->markFailed($entry, 'Local original is missing, unreadable or changed after enqueue.', true);
                                 continue;
                             }
-                            $remoteStorage->write($storageFolder . '/originals/' . $file, $original);
+                            $originalStream = @fopen($originalPath, 'rb');
+                            if ($originalStream === false) {
+                                $queue->markFailed($entry, 'Local original is missing, unreadable or changed after enqueue.', true);
+                                continue;
+                            }
+                            try {
+                                $remoteStorage->writeStream($storageFolder . '/originals/' . $file, $originalStream);
+                            } finally {
+                                fclose($originalStream);
+                            }
                         } else {
-                            $image = @file_get_contents(FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $file);
-                            $thumb = @file_get_contents(FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR . $file);
-                            if ($image === false || $thumb === false) {
+                            $imagePath = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $file;
+                            $thumbPath = FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR . $file;
+                            $imageHash = is_file($imagePath) ? @hash_file('xxh3', $imagePath) : false;
+                            $thumbHash = is_file($thumbPath) ? @hash_file('xxh3', $thumbPath) : false;
+                            if ($imageHash === false || $thumbHash === false) {
                                 $queue->markFailed($entry, 'Local photo or thumbnail is missing or unreadable.', true);
                                 continue;
                             }
-                            $revision = hash('xxh3', $image) . '/' . hash('xxh3', $thumb);
+                            $revision = $imageHash . '/' . $thumbHash;
                             if ($revision !== $entry['revision']) {
                                 $queue->markFailed($entry, 'Local photo or thumbnail changed after enqueue.', true);
                                 continue;
                             }
-
-                            $remoteStorage->write($storageFolder . '/images/' . $file, $image);
-                            $remoteStorage->write($storageFolder . '/thumbs/' . $file, $thumb);
+                            $imageStream = @fopen($imagePath, 'rb');
+                            $thumbStream = @fopen($thumbPath, 'rb');
+                            if ($imageStream === false || $thumbStream === false) {
+                                if (is_resource($imageStream)) {
+                                    fclose($imageStream);
+                                }
+                                if (is_resource($thumbStream)) {
+                                    fclose($thumbStream);
+                                }
+                                $queue->markFailed($entry, 'Local photo or thumbnail is missing or unreadable.', true);
+                                continue;
+                            }
+                            try {
+                                $remoteStorage->writeStream($storageFolder . '/images/' . $file, $imageStream);
+                                $remoteStorage->writeStream($storageFolder . '/thumbs/' . $file, $thumbStream);
+                            } finally {
+                                fclose($imageStream);
+                                fclose($thumbStream);
+                            }
                         }
                     } catch (Throwable $error) {
                         $detail = RemoteStorageService::describeException($error);

@@ -274,6 +274,58 @@ final class RemoteStorageServiceTest extends TestCase
         self::assertTrue($service->isConnectionFailure(new UnableToLoadPrivateKey('bad key')));
     }
 
+    public function testCreateWebpageRejectsTemplateOutsideRoot(): void
+    {
+        $outside = tempnam(sys_get_temp_dir(), 'pb-outside-tpl-');
+        self::assertIsString($outside);
+        file_put_contents($outside, '<?php echo "leak";');
+
+        try {
+            $ftp = $this->ftpConfig(['template_location' => $outside]);
+            $this->setConfiguration($ftp);
+            $adapter = $this->createMock(FilesystemAdapter::class);
+            $adapter->method('fileExists')->willReturn(false);
+            $adapter->expects(self::never())->method('write');
+            $service = $this->makeService($ftp, $adapter);
+
+            $this->expectException(\RuntimeException::class);
+            $service->createWebpage();
+        } finally {
+            @unlink($outside);
+        }
+    }
+
+    public function testSftpAdapterRejectsLeadingTrailingNullByteAndOversizedPrivateKey(): void
+    {
+        foreach (["\0/etc/photobooth/id_ed25519", "/etc/photobooth/id_ed25519\0"] as $nullBytePath) {
+            try {
+                new RemoteStorageService($this->ftpConfig([
+                    'type' => RemoteStorageTypeEnum::SFTP,
+                    'port' => 22,
+                    'password' => '',
+                    'private_key' => $nullBytePath,
+                    'passphrase' => '',
+                ]), queueWorker: true);
+                self::fail('Expected UnableToLoadPrivateKey for private_key containing null bytes.');
+            } catch (UnableToLoadPrivateKey) {
+                self::addToAssertionCount(1);
+            }
+        }
+
+        $oversized = $this->root . DIRECTORY_SEPARATOR . 'big_key';
+        file_put_contents($oversized, str_repeat('A', 65537));
+        $service = new RemoteStorageService($this->ftpConfig([
+            'type' => RemoteStorageTypeEnum::SFTP,
+            'port' => 22,
+            'password' => '',
+            'private_key' => $oversized,
+            'passphrase' => '',
+        ]), queueWorker: true);
+
+        self::assertFalse($service->testConnection());
+        self::assertStringContainsString('Unable to load SSH private key.', $service->getLastError());
+    }
+
     /**
      * @return array{password: mixed, privateKey: mixed, passphrase: mixed}
      */

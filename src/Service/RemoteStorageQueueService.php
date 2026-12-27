@@ -88,7 +88,9 @@ class RemoteStorageQueueService
         if ($operation === 'original' && ($entries[$photoId]['operation'] ?? null) === 'delete') {
             // A retry of the old delete must not remove this regenerated original.
             $remoteMayExist = ($previous['remoteMayExist'] ?? false) || $entries[$photoId]['status'] !== self::STATUS_DONE;
-            unset($entries[$photoId]);
+            if ($entries[$photoId]['status'] !== self::STATUS_UPLOADING) {
+                unset($entries[$photoId]);
+            }
             $entries[$id] = $this->newEntry($id, $file, $operation, $this->destination, $revision, $remoteMayExist);
             return;
         }
@@ -353,7 +355,7 @@ class RemoteStorageQueueService
         return array_values(array_map(function (array $entry): array {
             $entry['blocked'] = $entry['status'] !== self::STATUS_DONE && $this->isBlocked($entry);
             $entry['destinationUnknown'] = $entry['destination'] === '';
-            $entry['galleryDisabled'] = $entry['operation'] === 'gallery' && !$this->createWebpage;
+            $entry['galleryDisabled'] = $entry['destination'] === $this->destination && $entry['operation'] === 'gallery' && !$this->createWebpage;
             $entry['retryable'] = $this->canRetryEntry($entry);
             $entry['id'] = self::entrySelector($entry);
             unset($entry['destination'], $entry['revision']);
@@ -555,7 +557,11 @@ class RemoteStorageQueueService
         $encoded = self::FILE_HEADER . json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         $temporary = $this->queueFile . '.' . bin2hex(random_bytes(8)) . '.php';
         try {
-            if (file_put_contents($temporary, $encoded) !== strlen($encoded) || !rename($temporary, $this->queueFile)) {
+            if (file_put_contents($temporary, $encoded) !== strlen($encoded)) {
+                throw new \RuntimeException('Unable to save remote storage queue.');
+            }
+            @chmod($temporary, 0600);
+            if (!rename($temporary, $this->queueFile)) {
                 throw new \RuntimeException('Unable to save remote storage queue.');
             }
         } finally {

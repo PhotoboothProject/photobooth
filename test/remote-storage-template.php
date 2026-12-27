@@ -11,7 +11,29 @@ require_once '../lib/boot.php';
 $config = $configurationService = ConfigurationService::getInstance()->getConfiguration();
 $languageService = LanguageService::getInstance();
 
-$templateLocation = PathUtility::getAbsolutePath($config['ftp']['template_location']);
+$resolveContainedPath = static function (string $path): ?string {
+    if ($path === '' || str_contains($path, "\0")) {
+        return null;
+    }
+    $realRoot = realpath(PathUtility::getRootPath());
+    $realPath = realpath(PathUtility::getAbsolutePath($path));
+    if ($realRoot === false || $realPath === false || !is_file($realPath)) {
+        return null;
+    }
+    $prefix = rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+    if (DIRECTORY_SEPARATOR === '\\') {
+        return str_starts_with(strtolower($realPath), strtolower($prefix)) ? $realPath : null;
+    }
+
+    return str_starts_with($realPath, $prefix) ? $realPath : null;
+};
+
+$templateLocation = $resolveContainedPath((string) $config['ftp']['template_location']);
+if ($templateLocation === null) {
+    http_response_code(400);
+    echo 'Remote gallery template is missing or outside the Photobooth root directory.';
+    exit();
+}
 $templateConfig = [
     'meta' => [
         'sitename' => 'Photobooth',
@@ -41,10 +63,8 @@ $templateConfig = [
 ];
 
 // apply the same developer overrides used by RemoteStorageService::createWebpage()
-$templateConfigOverride = PathUtility::getAbsolutePath($config['ftp']['template_config_location']);
-$realRoot = realpath(PathUtility::getRootPath());
-$realOverride = realpath($templateConfigOverride);
-if ($realRoot !== false && $realOverride !== false && str_starts_with($realOverride, rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) && is_file($realOverride)) {
+$realOverride = $resolveContainedPath((string) $config['ftp']['template_config_location']);
+if ($realOverride !== null) {
     $overrides = include $realOverride;
     if (is_array($overrides)) {
         $templateConfig = array_replace_recursive($templateConfig, $overrides);

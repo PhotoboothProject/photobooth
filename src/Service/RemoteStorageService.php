@@ -32,6 +32,7 @@ use Throwable;
 class RemoteStorageService
 {
     private const QUEUE_TIMEOUT_SECONDS = 8;
+    private const MAX_PRIVATE_KEY_BYTES = 65536;
 
     protected array $config;
     protected NamedLogger $logger;
@@ -51,8 +52,8 @@ class RemoteStorageService
             return;
         }
 
-        $templateLocation = PathUtility::getAbsolutePath($this->config['template_location']);
-        $template = is_file($templateLocation) ? @file_get_contents($templateLocation) : false;
+        $templateLocation = $this->resolveContainedPath((string) $this->config['template_location']);
+        $template = $templateLocation !== null ? @file_get_contents($templateLocation) : false;
         if ($template === false || $template === '') {
             throw new RuntimeException('Remote gallery template is missing, empty, or unreadable.');
         }
@@ -92,9 +93,8 @@ class RemoteStorageService
         // (e.g. for a custom template set via template_location): the file
         // must return an array which is merged over the defaults above.
         $overrideLocation = PathUtility::getAbsolutePath((string) $this->config['template_config_location']);
-        $realRoot = realpath(PathUtility::getRootPath());
-        $realOverride = realpath($overrideLocation);
-        if ($realRoot !== false && $realOverride !== false && str_starts_with($realOverride, rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) && is_file($realOverride)) {
+        $realOverride = $this->resolveContainedPath((string) $this->config['template_config_location']);
+        if ($realOverride !== null) {
             $overrides = include $realOverride;
             if (is_array($overrides)) {
                 $parameters = array_replace_recursive($parameters, $overrides);
@@ -217,6 +217,13 @@ class RemoteStorageService
         $this->filesystem->write($location, $contents);
     }
 
+    /** @param resource $contents */
+    public function writeStream(string $location, $contents): void
+    {
+        $this->logger->debug('Uploading...', [$location]);
+        $this->filesystem->writeStream($location, $contents);
+    }
+
     public function delete(string $location): void
     {
         $this->logger->debug('Deleting...', [$location]);
@@ -291,8 +298,29 @@ class RemoteStorageService
         );
     }
 
+    private function resolveContainedPath(string $path): ?string
+    {
+        if ($path === '' || str_contains($path, "\0")) {
+            return null;
+        }
+        $realRoot = realpath(PathUtility::getRootPath());
+        $realPath = realpath(PathUtility::getAbsolutePath($path));
+        if ($realRoot === false || $realPath === false || !is_file($realPath)) {
+            return null;
+        }
+        $prefix = rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        if (DIRECTORY_SEPARATOR === '\\') {
+            return str_starts_with(strtolower($realPath), strtolower($prefix)) ? $realPath : null;
+        }
+
+        return str_starts_with($realPath, $prefix) ? $realPath : null;
+    }
+
     protected function resolvePrivateKey(string $privateKey): ?string
     {
+        if (str_contains($privateKey, "\0")) {
+            throw new UnableToLoadPrivateKey('Unable to load SSH private key.');
+        }
         $privateKey = trim($privateKey);
         if ($privateKey === '') {
             return null;
@@ -310,8 +338,13 @@ class RemoteStorageService
             throw new UnableToLoadPrivateKey('Unable to load SSH private key.');
         }
 
-        $contents = @file_get_contents($privateKeyPath);
-        if ($contents === false || $contents === '') {
+        $size = @filesize($privateKeyPath);
+        if ($size === false || $size === 0 || $size > self::MAX_PRIVATE_KEY_BYTES) {
+            throw new UnableToLoadPrivateKey('Unable to load SSH private key.');
+        }
+
+        $contents = @file_get_contents($privateKeyPath, false, null, 0, self::MAX_PRIVATE_KEY_BYTES + 1);
+        if ($contents === false || $contents === '' || strlen($contents) > self::MAX_PRIVATE_KEY_BYTES) {
             throw new UnableToLoadPrivateKey('Unable to load SSH private key.');
         }
 

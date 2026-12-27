@@ -475,6 +475,49 @@ final class RemoteStorageQueueServiceTest extends TestCase
         }
     }
 
+    public function testGalleryDisabledDoesNotHideBlockedDestination(): void
+    {
+        $old = $this->open('old.example.test', gallery: true);
+        $this->enqueuePhotos($old, 'photo.jpg');
+
+        $current = $this->open('new.example.test', gallery: false);
+        $gallery = array_values(array_filter(
+            $current->getEntries(),
+            static fn (array $entry): bool => $entry['operation'] === 'gallery'
+        ));
+
+        self::assertCount(1, $gallery);
+        self::assertTrue($gallery[0]['blocked']);
+        self::assertFalse($gallery[0]['galleryDisabled']);
+    }
+
+    public function testRegeneratedOriginalPreservesUploadingDeleteClaim(): void
+    {
+        $queue = $this->open('ftp.example.test');
+        $this->enqueuePhotos($queue, 'ai.jpg');
+        $claim = $queue->claimNext();
+        self::assertNotNull($claim);
+        self::assertTrue($queue->markDone($claim));
+
+        $queue->delete(['ai.jpg'], true);
+        $deleteClaim = $queue->claimNext();
+        self::assertNotNull($deleteClaim);
+        self::assertSame('delete', $deleteClaim['operation']);
+
+        $tempDir = FolderEnum::TEMP->absolute();
+        if (!is_dir($tempDir)) {
+            mkdir($tempDir, 0700, true);
+        }
+        file_put_contents($tempDir . DIRECTORY_SEPARATOR . 'ai.jpg', 'new original');
+        $queue->enqueue([], ['ai.jpg']);
+
+        self::assertTrue($queue->markDone($deleteClaim));
+        $entries = $queue->getEntries();
+        $operations = array_column($entries, 'status', 'operation');
+        self::assertSame(RemoteStorageQueueService::STATUS_DONE, $operations['delete'] ?? null);
+        self::assertSame(RemoteStorageQueueService::STATUS_PENDING, $operations['original'] ?? null);
+    }
+
     /** @return list<string> */
     private function enqueuePhotos(RemoteStorageQueueService $queue, string ...$filenames): array
     {

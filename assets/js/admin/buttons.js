@@ -63,7 +63,11 @@ $(function () {
                     photoboothTools.console.logDev('Error:', error);
                     $('.pageLoader').removeClass('isActive');
                     elem.removeClass('saving');
-                    openToast(elem.find('.error').text().trim(), 'isError', 5000);
+                    openToast(
+                        photoboothTools.getTranslation('reset:failed') || elem.find('.error').text().trim(),
+                        'isError',
+                        5000
+                    );
                 });
         }
     });

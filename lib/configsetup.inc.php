@@ -2983,10 +2983,13 @@ return [
         ],
         'password' => [
             'view' => 'advanced',
-            'type' => 'input',
+            'type' => 'password',
             'placeholder' => '',
             'name' => 'ftp[password]',
             'value' => htmlspecialchars((string) $config['ftp']['password']),
+            'attributes' => [
+                'autocomplete' => 'off',
+            ],
         ],
         'private_key' => [
             'view' => 'advanced',
