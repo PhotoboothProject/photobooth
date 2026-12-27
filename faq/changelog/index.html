@@ -200,6 +200,8 @@
               <ul>
                   <li class="toctree-l1"><a class="reference internal" href="../faq/">FAQ</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../faq/remote-storage/">FTP/SFTP uploads</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../faq/preview/">Preview and live background</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../faq/pi-camera/">Pi Camera setup</a>
@@ -297,6 +299,9 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 </ul>
 <p><strong>Features</strong></p>
 <ul>
+<li>Queue FTP/SFTP uploads (including retained <code>originals/</code>, AI photos, and collages) and remote deletions in the background with exponential backoff, configurable max delay, manual retry (<strong>Retry all</strong> and per-row retry), media-reset cleanup, and QR upload status.</li>
+<li>Configure remote storage with an explicit path, public URL, photo QR link, and optional SFTP SSH private key/passphrase auth; existing settings migrate automatically. See the <a href="../faq/remote-storage/">FTP/SFTP guide</a>.</li>
+<li>The debug panel lists local network interfaces and generates QR codes for their Photobooth addresses.</li>
 <li>Add AI theme support, with optional source image uploads for style previews.</li>
 <li>Add selectable AI style sort order (<code>manual</code>, <code>name</code>, <code>most_used</code>, <code>last_used</code>, <code>random</code>, <code>enabled_first</code>) with style pinning, persistent usage tracking in <code>var/ai-jobs/usage.json</code>, and automatic switch to <code>manual</code> on drag or arrow reordering.</li>
 <li>Add an optional AI button in the gallery viewer to apply styles using pre-processed originals from <code>tmp</code>.</li>
@@ -368,6 +373,7 @@ An updated FAQ can always be found at <a href="http://localhost/faq">localhost/f
 </ul>
 <p><strong>Maintenance</strong></p>
 <ul>
+<li>Updated <code>phpseclib/phpseclib</code> to <code>3.0.60</code> (and <code>paragonie/constant_time_encoding</code> to <code>3.1.5</code>) to fix the PHP 8.6 <code>spl_object_hash()</code> deprecation.</li>
 <li>Updated PHP/frontend dependencies, development tools and GitHub Actions, including Symfony Config 8.1 and Tailwind CSS/PostCSS updates (@dependabot), with compatibility fixes (@reloxx13).</li>
 </ul>
 <hr>
