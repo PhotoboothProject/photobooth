@@ -77,6 +77,9 @@ final class ApplicationServiceTest extends TestCase
         self::assertFalse($service->checkUpdate($latest));
         self::assertFalse($service->checkUpdate('a7d0b2f-dev 2026-12-27'));
         self::assertTrue($service->checkUpdate('b1234567-dev 2026-12-28'));
+        self::assertFalse($service->checkUpdate('4.5.1'));
+        self::assertTrue($service->checkUpdate('5.0.0-beta1'));
+        self::assertTrue($service->checkUpdate('5.0.0'));
     }
 
     public function testDevBuildWithoutLocalHashReportsNoUpdate(): void
@@ -171,6 +174,7 @@ final class ApplicationServiceTest extends TestCase
             ) {
                 $this->version = $version;
                 $this->isDevBuild = $isDevBuild;
+                $this->packageVersion = $isDevBuild ? '5.0.0-dev' : $version;
             }
 
             /**

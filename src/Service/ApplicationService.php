@@ -9,6 +9,7 @@ class ApplicationService
     private const GITHUB_REPO = 'PhotoboothProject/photobooth';
 
     protected string $version;
+    protected string $packageVersion = '';
     protected bool $isDevBuild = false;
 
     public function __construct()
@@ -46,14 +47,14 @@ class ApplicationService
             throw new \Exception('Error decoding package file: ' . json_last_error_msg());
         }
 
-        $packageVersion = (string) ($package['version'] ?? 'unknown');
-        if (str_ends_with(strtolower($packageVersion), '-dev')) {
+        $this->packageVersion = (string) ($package['version'] ?? 'unknown');
+        if (str_ends_with(strtolower($this->packageVersion), '-dev')) {
             $this->isDevBuild = true;
             return $this->getGitVersion();
         }
 
         $this->isDevBuild = false;
-        return $packageVersion;
+        return $this->packageVersion;
     }
 
     private function getGitVersion(): string
@@ -188,13 +189,17 @@ class ApplicationService
             $localVersion = $this->getVersion();
 
             if ($this->isDevBuild) {
-                $localSha = $this->extractDevCommitSha($localVersion);
                 $remoteSha = $this->extractDevCommitSha($remoteVersion);
-                if ($localSha === null || $remoteSha === null) {
-                    return false;
+                if ($remoteSha !== null) {
+                    $localSha = $this->extractDevCommitSha($localVersion);
+                    if ($localSha === null) {
+                        return false;
+                    }
+                    $compareLength = min(strlen($localSha), strlen($remoteSha));
+                    return substr($localSha, 0, $compareLength) !== substr($remoteSha, 0, $compareLength);
                 }
-                $compareLength = min(strlen($localSha), strlen($remoteSha));
-                return substr($localSha, 0, $compareLength) !== substr($remoteSha, 0, $compareLength);
+
+                return $this->packageVersion !== '' && version_compare($this->packageVersion, $remoteVersion, '<');
             }
 
             return version_compare($localVersion, $remoteVersion, '<');

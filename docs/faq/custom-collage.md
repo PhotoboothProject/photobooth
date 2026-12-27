@@ -96,7 +96,7 @@ The application searches the following locations in order:
 
 To test changes, reload `http://localhost/test/collage.php` (or `http://localhost/photobooth/test/collage.php` when installed in a subfolder). A malformed JSON (missing quotes, trailing commas) will break the layout.
 
-## Extended collage object (v4.99+)
+## Extended collage object (v5.0+)
 Wrap the layout array in an object to set resolution, text, frames and backgrounds:
 
 ```
