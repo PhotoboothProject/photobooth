@@ -251,7 +251,7 @@
   "configurationChangedReload": "The configuration changed after you opened this page. Please reload it.",
   "confirm": "confirm",
   "csrf_session_reloading": "Session expired. Reloading...",
-  "cups_reset_button": "Reset printer queue",
+  "cups_reset_button": "Reset printer",
   "cups_reset_error": "Failed to reset printer queue",
   "cups_reset_none_disabled": "No paused printer queue found",
   "cups_reset_success": "Printer queue %s reset",

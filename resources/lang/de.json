@@ -251,7 +251,7 @@
   "configurationChangedReload": "Die Konfiguration wurde seit dem Öffnen geändert. Bitte lade die Seite neu.",
   "confirm": "bestätigen",
   "csrf_session_reloading": "Sitzung abgelaufen. Neuladen...",
-  "cups_reset_button": "Druckerwarteschlange zurücksetzen",
+  "cups_reset_button": "Drucker zurücksetzen",
   "cups_reset_error": "Druckerwarteschlange konnte nicht zurückgesetzt werden",
   "cups_reset_none_disabled": "Keine pausierte Druckerwarteschlange gefunden",
   "cups_reset_success": "Druckerwarteschlange %s zurückgesetzt",
