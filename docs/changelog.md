@@ -37,6 +37,7 @@ Please read the license notice [here](https://github.com/PhotoboothProject/photo
 - The main Photobooth page exposes an `event-` ID for custom CSS, derived from the active theme name or the start screen title and subtitle (@reloxx13).
 - Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.
 - Setup Wizard: allow selecting a GitHub release or pre-release tag interactively (`Select Release / Tag`) or via `--tag=<tag>` (overrides `--branch`).
+- Admin update check: check newer pre-releases for pre-release builds, check `dev` branch commits for `-dev` builds (replacing placeholder version `4.99.0` with `5.0.0-dev`), keep stable installs on stable releases, and avoid duplicate GitHub API requests.
 - QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.
 - Show an optional QR code on the start screen with a configurable link, corner, and caption under **Admin → Frontpage** (@gambijul).
 - Add a **QR view preview** button under **Admin → QR Code** that opens `view.php?preview=1` in a new tab with the saved settings and a self-contained demo image (@reloxx13).
