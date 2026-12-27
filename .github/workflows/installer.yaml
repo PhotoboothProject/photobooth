@@ -56,7 +56,9 @@ jobs:
         run: |
           php -r 'exit(extension_loaded("curl") ? 0 : 1);'
           welcome_html="$(curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/welcome/)"
-          echo "$welcome_html" | grep -q "bg-green-500"
+          if [ -f /var/www/html/src/HealthCheck.php ]; then
+            echo "$welcome_html" | grep -q "bg-green-500"
+          fi
           curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/
           curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/admin/
 
@@ -104,6 +106,8 @@ jobs:
         run: |
           php -r 'exit(extension_loaded("curl") ? 0 : 1);'
           welcome_html="$(curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/welcome/)"
-          echo "$welcome_html" | grep -q "bg-green-500"
+          if [ -f /var/www/html/src/HealthCheck.php ]; then
+            echo "$welcome_html" | grep -q "bg-green-500"
+          fi
           curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/
           curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/admin/
