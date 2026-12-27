@@ -874,9 +874,13 @@ function set_branch() {
     local new_branch
     if new_branch=$(whiptail --title "Set Git Branch" \
         --inputbox "Enter the branch you want to use (e.g., dev):" 10 50 "$BRANCH" 3>&1 1>&2 2>&3); then
-        BRANCH="$new_branch"
-        RELEASE_TAG=""
-        info "Git Branch" "Branch set to $BRANCH (release/tag cleared)"
+        if [[ -z "$new_branch" ]]; then
+            confirm "Invalid Branch" "Branch name cannot be empty."
+        else
+            BRANCH="$new_branch"
+            RELEASE_TAG=""
+            info "Git Branch" "Branch set to $BRANCH (release/tag cleared)"
+        fi
     else
         info "Git Branch" "No changes made to branch."
     fi
@@ -2558,8 +2562,9 @@ function install_go2rtc() {
     fi
 
     # Check if go2rtc is already installed
-    if installed_version=$(detect_go2rtc_version); then
-        if [[ $installed_version == "$go2rtc_version" ]]; then
+    if [[ -x /usr/local/bin/go2rtc || -x /usr/bin/go2rtc ]] || command -v go2rtc &>/dev/null; then
+        installed_version=$(detect_go2rtc_version || true)
+        if [[ -n "$installed_version" && "$installed_version" == "$go2rtc_version" ]]; then
             if [[ -f /etc/sudoers.d/020_www-data-systemctl ]]; then
                 chown root:root /etc/sudoers.d/020_www-data-systemctl >/dev/null 2>&1 || warn "Failed to set owner on /etc/sudoers.d/020_www-data-systemctl."
                 chmod 0440 /etc/sudoers.d/020_www-data-systemctl >/dev/null 2>&1 || warn "Failed to set permissions on /etc/sudoers.d/020_www-data-systemctl."
@@ -2567,7 +2572,11 @@ function install_go2rtc() {
             info "Install go2rtc" "go2rtc version ${go2rtc_version} already installed."
             return 0
         fi
-        info "Install go2rtc" "Found go2rtc version: $installed_version. Updating to version: $go2rtc_version"
+        if [[ -n "$installed_version" ]]; then
+            info "Install go2rtc" "Found go2rtc version: $installed_version. Updating to version: $go2rtc_version"
+        else
+            warn "Install go2rtc" "Found go2rtc binary, but could not detect its version. Reinstalling version: $go2rtc_version"
+        fi
     else
         if [[ "$go2rtc_update_only" == true ]]; then
             error "go2rtc not installed. Cannot update!"

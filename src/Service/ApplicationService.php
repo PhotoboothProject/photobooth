@@ -58,6 +58,9 @@ class ApplicationService
 
     private function getGitVersion(): string
     {
+        if (!function_exists('shell_exec')) {
+            return 'dev';
+        }
         $rootArg = escapeshellarg(PathUtility::getRootPath());
         $stderr = DIRECTORY_SEPARATOR === '\\' ? '2>NUL' : '2>/dev/null';
         $hash = trim((string) shell_exec('git -C ' . $rootArg . ' rev-parse --short HEAD ' . $stderr));
@@ -84,7 +87,7 @@ class ApplicationService
         ];
 
         $context = stream_context_create($options);
-        $content = file_get_contents($url, false, $context);
+        $content = @file_get_contents($url, false, $context);
         if ($content === false) {
             throw new \Exception('Failed to fetch data from GitHub API');
         }

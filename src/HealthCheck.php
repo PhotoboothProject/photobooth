@@ -73,7 +73,7 @@ class HealthCheck
 
     public static function detectGo2rtcVersion(): ?string
     {
-        if (DIRECTORY_SEPARATOR === '\\') {
+        if (DIRECTORY_SEPARATOR === '\\' || !function_exists('shell_exec')) {
             return null;
         }
 

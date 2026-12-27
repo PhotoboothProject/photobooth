@@ -98,6 +98,54 @@ final class ApplicationServiceTest extends TestCase
         self::assertMatchesRegularExpression('/^(?:[0-9a-f]{7,40}-dev(?:\s+\d{4}-\d{2}-\d{2})?|dev)$/i', $service->getVersion());
     }
 
+    public function testPreReleaseHandlesAlphaAndRcVersions(): void
+    {
+        $alphaService = $this->createStubService(
+            version: '5.0.0-alpha1',
+            isDevBuild: false,
+            responses: [
+                'https://api.github.com/repos/PhotoboothProject/photobooth/releases?per_page=20' => [
+                    ['tag_name' => 'v5.0.0-alpha1', 'draft' => false, 'prerelease' => true],
+                    ['tag_name' => 'v5.0.0-rc.1', 'draft' => false, 'prerelease' => true],
+                ],
+            ]
+        );
+        self::assertSame('5.0.0-rc.1', $alphaService->getLatestRelease());
+        self::assertTrue($alphaService->checkUpdate('5.0.0-rc.1'));
+    }
+
+    public function testEmptyReleaseListThrowsException(): void
+    {
+        $service = $this->createStubService(
+            version: '5.0.0-beta1',
+            isDevBuild: false,
+            responses: [
+                'https://api.github.com/repos/PhotoboothProject/photobooth/releases?per_page=20' => [
+                    ['tag_name' => 'v5.0.0-beta2', 'draft' => true, 'prerelease' => true],
+                ],
+            ]
+        );
+
+        $this->expectException(\Exception::class);
+        $service->getLatestRelease();
+    }
+
+    public function testMissingDevCommitShaThrowsException(): void
+    {
+        $service = $this->createStubService(
+            version: 'a7d0b2f0-dev 2026-12-27',
+            isDevBuild: true,
+            responses: [
+                'https://api.github.com/repos/PhotoboothProject/photobooth/branches/dev' => [
+                    'commit' => [],
+                ],
+            ]
+        );
+
+        $this->expectException(\Exception::class);
+        $service->getLatestRelease();
+    }
+
     /**
      * @param array<string, array<mixed>> $responses
      * @param \ArrayObject<int, string>|null $requestedUrls

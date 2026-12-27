@@ -69,6 +69,18 @@ const photoboothPreview = (function () {
         url.addClass('streaming');
     }
 
+    function getGo2rtcProbeUrl(streamUrl) {
+        try {
+            const parsed = new URL(streamUrl, window.location.href);
+            if (parsed.pathname.includes('/api/stream.') || parsed.pathname.includes('/api/frame.')) {
+                return parsed.origin + '/api';
+            }
+        } catch {
+            return null;
+        }
+        return null;
+    }
+
     function startUrlPreview(maxRetry = 3, retry = 0, token = null) {
         if (token === null) {
             clearPendingUrlPreview();
@@ -76,20 +88,21 @@ const photoboothPreview = (function () {
         }
         const delay = retry === 0 ? config.preview.url_delay : 500;
         const streamUrl = getPreviewUrlWithCacheBusting();
+        const probeUrl = getGo2rtcProbeUrl(streamUrl);
 
         urlPreviewTimeout = setTimeout(function () {
             urlPreviewTimeout = null;
             if (token !== urlPreviewToken) {
                 return;
             }
-            if (typeof fetch !== 'function' || typeof AbortController !== 'function') {
+            if (!probeUrl || typeof fetch !== 'function' || typeof AbortController !== 'function') {
                 showUrlStream(streamUrl);
                 return;
             }
 
             const controller = new AbortController();
             urlProbeController = controller;
-            fetch(streamUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: controller.signal })
+            fetch(probeUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: controller.signal })
                 .then(function () {
                     controller.abort();
                     if (urlProbeController === controller) {
@@ -109,11 +122,11 @@ const photoboothPreview = (function () {
                     }
                     if (retry < maxRetry) {
                         photoboothTools.console.logDev(
-                            'Preview: URL stream not ready yet, retrying (' + (retry + 1) + ' / ' + maxRetry + ').'
+                            'Preview: go2rtc API not ready yet, retrying (' + (retry + 1) + ' / ' + maxRetry + ').'
                         );
                         startUrlPreview(maxRetry, retry + 1, token);
                     } else {
-                        photoboothTools.console.log('ERROR: Preview: URL stream unavailable after retries: ', error);
+                        photoboothTools.console.log('ERROR: Preview: go2rtc API unavailable after retries: ', error);
                         showUrlStream(streamUrl);
                     }
                 });
