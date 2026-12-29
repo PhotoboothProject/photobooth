@@ -124,9 +124,7 @@ REMBG_PIP_PACKAGES=(
     "aiohttp"
 )
 
-# ==================================================
-# Logging / helper functions
-# ==================================================
+# Logging and helpers
 
 function log() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $*" >>"$LOGFILE"
@@ -487,7 +485,6 @@ function add_apt_repository_once() {
     local clean_repo="${repo#ppa:}"
     local cmd_output=""
 
-    # Sanity check
     if [[ -z "$repo" ]]; then
         error "No repository provided to add_apt_repository_once"
         return 1
@@ -503,12 +500,10 @@ function add_apt_repository_once() {
         return 0
     fi
 
-    # Ensure add-apt-repository is available
     if ! ensure_add_apt_repository; then
         return 1
     fi
 
-    # Add repository
     info "Add apt repository" "Adding repository: $repo"
     if cmd_output=$(add-apt-repository -y "$repo" 2>&1); then
         info "Add apt repository" "Successfully added repository: $repo"
@@ -524,9 +519,7 @@ function add_apt_repository_once() {
     fi
 }
 
-# ==================================================
 # Environment detection
-# ==================================================
 
 # Photobooth Setup Wizard update
 function self_update() {
@@ -652,7 +645,6 @@ function detect_single_home_user() {
 
 function check_username() {
     while true; do
-        # Try auto-detect first
         if [ -z "$USERNAME" ]; then
             local detected_user
             detected_user=$(detect_single_home_user)
@@ -678,7 +670,6 @@ function check_username() {
             fi
         fi
 
-        # Validate username
         if [ -n "$USERNAME" ]; then
             if id "$USERNAME" &>/dev/null; then
                 break
@@ -708,9 +699,7 @@ function check_webserver() {
     local installed_but_not_running=false
 
     for server in "${servers[@]}"; do
-        # Check if package is installed
         if dpkg-query -W -f='${Status}' "$server" 2>/dev/null | grep -q "ok installed"; then
-            # Check if systemctl exists and service is active
             if [[ "$HAS_SYSTEMD" == true ]] && systemctl is-active --quiet "$server"; then
                 info "Webserver Check" "$server is installed and running."
                 case $server in
@@ -895,7 +884,6 @@ function set_php_version_apache() {
         confirm "Apache Webserver" "Apache is now configured to use PHP ${version} "
         if [[ "$HAS_SYSTEMD" == true ]]; then
             if systemctl is-active --quiet apache2; then
-                # Restart if already running
                 if ! systemctl restart apache2 &>/dev/null; then
                     confirm "Apache Webserver" "Failed to restart Apache Webserver. Please reboot to apply."
                 fi
@@ -908,9 +896,7 @@ function set_php_version_apache() {
     fi
 }
 
-# ==================================================
 # Change defaults for install / update
-# ==================================================
 
 function is_valid_release_tag() {
     local tag="$1"
@@ -1076,9 +1062,6 @@ function toggle_skip_python() {
     fi
 }
 
-# ==================================================
-#
-# ==================================================
 function detect_browser() {
     local browser=""
 
@@ -1156,7 +1139,6 @@ function browser_shortcut() {
         return 1
     fi
 
-    # Ensure parent directory exists
     mkdir -p "$(dirname "$shortcut")" || {
         confirm "Browser Shortcut" "Error: Could not create $(dirname "$shortcut")"
         return 1
@@ -1243,9 +1225,7 @@ function browser_autostart() {
     return 0
 }
 
-# ==================================================
 # Permissions
-# ==================================================
 
 function set_private_acl() {
     if ! check_installfolderpath; then
@@ -1254,13 +1234,11 @@ function set_private_acl() {
 
     local folder="$INSTALLFOLDERPATH/private"
 
-    # Ensure folder exists
     if [ ! -d "$folder" ]; then
         warn "Folder $folder does not exist."
         return 1
     fi
 
-    # Set default ACLs for new files/folders
     setfacl -d -m u::rwx "$folder" >/dev/null 2>&1 || \
         warn "Failed to set default ACL for owner on $folder"
     setfacl -d -m g::rwx "$folder" >/dev/null 2>&1 || \
@@ -1268,7 +1246,6 @@ function set_private_acl() {
     setfacl -d -m o::r   "$folder" >/dev/null 2>&1 || \
         warn "Failed to set default ACL for others on $folder"
 
-    # Apply ACLs recursively to existing files/folders
     setfacl -R -m u::rwx "$folder" >/dev/null 2>&1 || \
         warn "Failed to apply ACL for owner recursively on $folder"
     setfacl -R -m g::rwx "$folder" >/dev/null 2>&1 || \
@@ -1287,10 +1264,8 @@ function general_permissions() {
         return 1
     fi
 
-    # Change ownership of the installation folder
     chown -R www-data:www-data "$INSTALLFOLDERPATH"/ >/dev/null 2>&1 || warn "Failed to set ownership for $INSTALLFOLDERPATH"
 
-    # Set permissions on private folder
     chmod 2775 "$INSTALLFOLDERPATH/private" >/dev/null 2>&1 || warn "Failed to set permissions and setgid bit on $INSTALLFOLDERPATH/private"
 
     if set_private_acl; then
@@ -1299,7 +1274,6 @@ function general_permissions() {
         warn "Failed to apply ACLs"
     fi
 
-    # Add `www-data` to necessary groups
     gpasswd -a www-data plugdev >/dev/null 2>&1 || warn "Failed to add www-data to plugdev group"
     gpasswd -a www-data video >/dev/null 2>&1 || warn "Failed to add www-data to video group"
     if [ -n "$USERNAME" ]; then
@@ -1308,17 +1282,14 @@ function general_permissions() {
         warn "No username defined! Can not add user to www-data group!"
     fi
 
-    # Fix permissions on cache folder
     info "Permissions" "Fixing permissions on cache folder."
     mkdir -p "/var/www/.cache" >/dev/null 2>&1 || warn "Failed to create /var/www/.cache directory"
     chown -R www-data:www-data "/var/www/.cache" >/dev/null 2>&1 || warn "Failed to set ownership for /var/www/.cache"
 
-    # Fix permissions on npm folder
     info "Permissions" "Fixing permissions on npm folder."
     mkdir -p "/var/www/.npm" >/dev/null 2>&1 || warn "Failed to create /var/www/.npm directory"
     chown -R www-data:www-data "/var/www/.npm" >/dev/null 2>&1 || warn "Failed to set ownership for /var/www/.npm"
 
-    # Disable camera automount
     info "Permissions" "Disabling camera automount."
     if [[ -f /usr/lib/gvfs/gvfs-gphoto2-volume-monitor ]]; then
         chmod -x /usr/lib/gvfs/gvfs-gphoto2-volume-monitor >/dev/null 2>&1 || warn "Failed to disable camera automount"
@@ -1343,14 +1314,12 @@ function gpio_permission() {
     local boot_config
     info "Remote Buzzer GPIO Configuration" "Removing deprecated GPIO settings and configuration"
 
-    # Determine the correct boot configuration file
     if [ -f '/boot/firmware/config.txt' ]; then
         boot_config="/boot/firmware/config.txt"
     else
         boot_config="/boot/config.txt"
     fi
 
-    # Add the www-data user to the GPIO group
     usermod -a -G gpio www-data >/dev/null 2>&1 || warn "Failed to add www-data to gpio group"
 
     sed -i '/# Photobooth/,/# Photobooth End/d' "$boot_config" >/dev/null 2>&1 || warn "Failed to remove old Photobooth GPIO configuration"
@@ -1364,7 +1333,7 @@ function gpio_permission() {
 
     # Update artifacts in the user configuration for the new implementation
     if [ -f "$INSTALLFOLDERPATH/config/my.config.inc.php" ]; then
-        sed -i '/remotebuzzer/{n;n;s/enabled/usebuttons/}' "$INSTALLFOLDERPATH/config/my.config.inc.php" >/dev/null 2>&1 || warn "Failed to update remotebuzzer configuration in my.config.inc.php"
+        sed -i "/'remotebuzzer'[[:space:]]*=>/,/^[[:space:]]*[])]/s/'enabled'[[:space:]]*=>/'usebuttons' =>/" "$INSTALLFOLDERPATH/config/my.config.inc.php" >/dev/null 2>&1 || warn "Failed to update remotebuzzer configuration in my.config.inc.php"
     fi
 
     info "Remote Buzzer GPIO Configuration" "Setup complete. Reboot your Raspberry Pi to apply the changes."
@@ -1380,7 +1349,6 @@ function remove_gpio_permission() {
     local boot_config
     info "Remote Buzzer GPIO Feature" "Removing GPIO access for www-data user."
 
-    # Determine the correct boot configuration file
     if [ -f "/boot/firmware/config.txt" ]; then
         boot_config="/boot/firmware/config.txt"
     elif [ -f "/boot/config.txt" ]; then
@@ -1390,7 +1358,6 @@ function remove_gpio_permission() {
         return 1
     fi
 
-    # Check if www-data is part of the gpio group
     if groups www-data | grep -q "\bgpio\b"; then
         if gpasswd -d www-data gpio >/dev/null 2>&1; then
             info "Remote Buzzer GPIO Feature" "Successfully removed www-data user from the gpio group."
@@ -1416,7 +1383,6 @@ function remove_gpio_permission() {
 }
 
 function setup_printer_groups() {
-    # Add www-data to lp group
     if gpasswd -a www-data lp >/dev/null 2>&1; then
         info "Printer Group Setup" "Added www-data to lp group."
     else
@@ -1424,7 +1390,6 @@ function setup_printer_groups() {
         return 1
     fi
 
-    # Add www-data to lpadmin group
     if gpasswd -a www-data lpadmin >/dev/null 2>&1; then
         info "Printer Group Setup" "Added www-data to lpadmin group."
     else
@@ -1513,7 +1478,6 @@ EOF
 }
 
 function remove_printer_groups() {
-    # Remove www-data from lp group
     if groups www-data | grep -q "\blp\b"; then
         if gpasswd -d www-data lp >/dev/null 2>&1; then
             info "Printer Group Removal" "Removed www-data from lp group."
@@ -1525,7 +1489,6 @@ function remove_printer_groups() {
         info "Printer Group Removal" "www-data is not a member of lp group. No action needed."
     fi
 
-    # Remove www-data from lpadmin group
     if groups www-data | grep -q "\blpadmin\b"; then
         if gpasswd -d www-data lpadmin >/dev/null 2>&1; then
             info "Printer Group Removal" "Removed www-data from lpadmin group."
@@ -1886,9 +1849,7 @@ function set_usb_sync() {
     fi
 }
 
-# ==================================================
 # UI
-# ==================================================
 function hide_mouse() {
     if is_wayland_env; then
         if [ -f "/usr/share/icons/PiXflat/cursors/left_ptr" ]; then
@@ -1968,20 +1929,15 @@ function restore_mouse() {
 }
 
 
-# ==================================================
-#
-# ==================================================
 function apache_webserver() {
     info "Webserver" "Installing Apache Webserver and dependencies..."
 
-    # Install required packages
     if ! install_packages "${APACHE_PACKAGES[@]}"; then
         error "Failed to install required apache2 packages. Aborting Apache Webserver installation."
         return 1
     fi
 
     if [[ "$HAS_SYSTEMD" == true ]] && ! systemctl is-active --quiet "apache2"; then
-        # Enable and start apache2 service
         if ! systemctl enable --now apache2 &>/dev/null; then
             warn "Failed to enable and start Apache Webserver."
             return 2
@@ -2325,9 +2281,7 @@ function check_python() {
     return 0
 }
 
-# ==================================================
 # Printer setup
-# ==================================================
 function restart_cups() {
     if /etc/init.d/cups restart >/dev/null 2>&1; then
         info "CUPS Service" "Restarted CUPS service successfully."
@@ -2404,9 +2358,6 @@ function cups_disable_remote_admin() {
     fi
 }
 
-# ==================================================
-#
-# ==================================================
 function update_php_ini() {
     local php_ini=$1
     local bu_date
@@ -2441,14 +2392,12 @@ function update_php_ini() {
 
     local php_ini_bak=$php_ini$bu_date.bak
 
-    # Backup the original file
     if ! cp "$php_ini" "$php_ini_bak"; then
         error "Failed to create a backup of '$php_ini'."
         return 3
     fi
     info "PHP INI Update" "Backup of PHP INI created at '$php_ini_bak'."
 
-    # Update upload_max_filesize
     if sed -i 's/^upload_max_filesize =.*/upload_max_filesize = 64M/' "$php_ini"; then
         info "PHP INI Update" "Updated upload_max_filesize to 64M in '$php_ini'."
     else
@@ -2456,7 +2405,6 @@ function update_php_ini() {
         return 4
     fi
 
-    # Update post_max_size
     if sed -i 's/^post_max_size =.*/post_max_size = 64M/' "$php_ini"; then
         info "PHP INI Update" "Updated post_max_size to 64M in '$php_ini'."
     else
@@ -2477,9 +2425,7 @@ function update_php_ini() {
     return 0
 }
 
-# ==================================================
 # Preview
-# ==================================================
 function setup_go2rtc_gphoto2() {
     GO2RTC_YAML_STREAM="photobooth: exec:gphoto2 --capture-movie --stdout#killsignal=2"
     GO2RTC_CAPTURE_CMD="gphoto2"
@@ -2611,7 +2557,6 @@ function install_go2rtc() {
     local go2rtc_version="${2:-$DEFAULT_GO2RTC_VERSION}"
     local go2rtc_update_only="${3:-false}"
 
-    # If no arch passed, auto-detect
     if [ -z "$arch" ]; then
         arch="$(uname -m)"
     fi
@@ -2624,7 +2569,6 @@ function install_go2rtc() {
     local installed_version
     local is_zip=false
 
-    # Stop service if possible
     if [[ "$HAS_SYSTEMD" == true ]] && [[ -f /etc/systemd/system/go2rtc.service ]] && systemctl is-active --quiet go2rtc.service; then
         if ! systemctl stop go2rtc.service &>/dev/null; then
             error "Failed to stop go2rtc service."
@@ -2632,7 +2576,6 @@ function install_go2rtc() {
         fi
     fi
 
-    # Check if go2rtc is already installed
     if [[ -x /usr/local/bin/go2rtc || -x /usr/bin/go2rtc ]] || command -v go2rtc &>/dev/null; then
         installed_version=$(detect_go2rtc_version || true)
         if [[ -n "$installed_version" && "$installed_version" == "$go2rtc_version" ]]; then
@@ -2656,7 +2599,6 @@ function install_go2rtc() {
         info "Install go2rtc" "Installing go2rtc version: $go2rtc_version"
     fi
 
-    # Detect OS
     local is_tar_gz=false
     if [[ "$OSTYPE" =~ linux ]]; then
         os="linux"
@@ -2686,7 +2628,6 @@ function install_go2rtc() {
             ;;
     esac
 
-    # Download and install go2rtc
     extension=""
     if [[ "$is_zip" == true ]]; then
         extension=".zip"
@@ -2735,7 +2676,6 @@ function install_go2rtc() {
         info "Install go2rtc" "go2rtc binary installed successfully."
     fi
 
-    # Service handling
     if [[ -f /etc/systemd/system/go2rtc.service ]]; then
         if [[ "$HAS_SYSTEMD" == true ]]; then
             if ! systemctl start go2rtc.service &>/dev/null; then
@@ -2805,7 +2745,6 @@ EOF
 function uninstall_go2rtc() {
     info "go2rtc" "Uninstalling the camera streaming service..."
 
-    # Stop and remove the service if it exists
     if [[ -f /etc/systemd/system/go2rtc.service ]]; then
         if [[ "$HAS_SYSTEMD" == true ]]; then
             if systemctl is-active --quiet go2rtc.service; then
@@ -2821,11 +2760,9 @@ function uninstall_go2rtc() {
             fi
         fi
 
-        # Remove the service file itself
         rm -f /etc/systemd/system/go2rtc.service || error "Failed to remove /etc/systemd/system/go2rtc.service"
     fi
 
-    # Remove related files
     rm -f /etc/go2rtc.yaml || error "Failed to remove /etc/go2rtc.yaml"
     rm -f /usr/local/bin/go2rtc || error "Failed to remove /usr/local/bin/go2rtc"
     rm -f /usr/local/bin/capture || error "Failed to remove /usr/local/bin/capture"
@@ -2839,7 +2776,6 @@ function go2rtc_config() {
     local codec_format="$2"
     local create_capture_wrapper=true create_go2rtc_cfg=true
 
-    # Validate arguments
     if [[ -z "$backend" ]]; then
         error "go2rtc config" "No backend specified (gphoto2, rpicam, libcamera, fswebcam)."
         return 1
@@ -2848,7 +2784,6 @@ function go2rtc_config() {
         codec_format=""
     fi
 
-    # Initialize GO2RTC_* vars via setup function
     case "$backend" in
         gphoto2)
             setup_go2rtc_gphoto2
@@ -2868,7 +2803,6 @@ function go2rtc_config() {
             ;;
     esac
 
-    # Handle configuration
     if [[ -f "/etc/go2rtc.yaml" ]]; then
         if [[ "$SILENT" == true ]]; then
             create_go2rtc_cfg=true
@@ -2892,7 +2826,6 @@ log:
 EOF
     fi
 
-    # Create or validate systemd service
     if [[ ! -f /etc/systemd/system/go2rtc.service ]]; then
         info "go2rtc service" "Creating go2rtc systemd service."
         cat >/etc/systemd/system/go2rtc.service <<EOF
@@ -2920,7 +2853,6 @@ EOF
         fi
     fi
 
-    # Handle capture script
     if [[ -f "/usr/local/bin/capture" ]]; then
         if [[ "$SILENT" == true ]]; then
             create_capture_wrapper=true
@@ -3016,8 +2948,8 @@ After=network.target
 [Service]
 Type=simple
 Restart=on-failure
-ExecStart=/usr/bin/python3 $INSTALLFOLDERPATH/api/cameracontrol.py --forceRecreateCam
-ExecStop=/usr/bin/python3 $INSTALLFOLDERPATH/api/cameracontrol.py --exit
+ExecStart=/usr/bin/python3 "$INSTALLFOLDERPATH/api/cameracontrol.py" --forceRecreateCam
+ExecStop=/usr/bin/python3 "$INSTALLFOLDERPATH/api/cameracontrol.py" --exit
 
 [Install]
 WantedBy=multi-user.target
@@ -3190,9 +3122,7 @@ function remove_gphoto_webcam() {
     return $error_count
 }
 
-# ==================================================
 # Rembg
-# ==================================================
 function rembg_install() {
     local script_dir="/var/www/rembg"
     local venv_dir="$script_dir/rembg_venv"
@@ -3210,10 +3140,10 @@ function rembg_install() {
         return 2
     fi
 
-    rm -rf "$venv_dir"
+    rm -rf "${venv_dir:?}"
 
     info "Rembg" "Creating virtual environment..."
-    sudo -u www-data bash -lc "python3 -m venv '$venv_dir'" || return 3
+    sudo -u www-data bash -lc 'python3 -m venv "$1"' _ "$venv_dir" || return 3
 
     local venv_py="$venv_dir/bin/python"
 
@@ -3269,7 +3199,7 @@ EOF
 }
 
 function rembg_remove() {
-    local script_dir="$INSTALLFOLDERPATH/rembg"
+    local script_dir="/var/www/rembg"
 
     if [[ "$HAS_SYSTEMD" == true ]]; then
         if systemctl is-active --quiet rembg.service 2>/dev/null; then
@@ -3288,15 +3218,16 @@ function rembg_remove() {
     fi
 
     rm -f /etc/systemd/system/rembg.service
-    rm -rf "$script_dir"
+    rm -rf "${script_dir:?}"
+    if [[ -n "$INSTALLFOLDERPATH" && -d "$INSTALLFOLDERPATH/rembg" ]]; then
+        rm -rf "${INSTALLFOLDERPATH:?}/rembg"
+    fi
 
     confirm "Rembg Removal" "Rembg and its service were removed."
     return 0
 }
 
-# ==================================================
 # Installation / update functions
-# ==================================================
 
 function check_git_install() {
     if photobooth_installed; then
@@ -3361,23 +3292,19 @@ function check_photobooth_version() {
         local git_hash=""
         local update_available=""
 
-        # Attempt to navigate to the installation folder
         if cd "$INSTALLFOLDERPATH" >/dev/null 2>&1; then
 
-            # Extract version from package.json if it exists
             if [ -f "package.json" ]; then
                 version=$(grep -oP '(?<="version": ")[^"]*' package.json 2>/dev/null || echo "Unknown")
             else
                 confirm "Warning" "package.json not found. Unable to retrieve the version."
             fi
 
-            # If installed via Git, append the Git hash
             if [ "$GIT_INSTALLED" = true ]; then
                 git_hash=$(sudo -u www-data git log --pretty=format:'%h' -n 1 2>/dev/null)
                 if [ -n "$git_hash" ]; then
                     version="$version (Git: $git_hash)"
 
-                    # Check for remote updates
                     local target_label="branch ${BRANCH}"
                     if [[ -n "$RELEASE_TAG" ]]; then
                         target_label="release tag ${RELEASE_TAG}"
@@ -3394,7 +3321,6 @@ function check_photobooth_version() {
                 fi
             fi
 
-            # Display Photobooth version information
             confirm "Photobooth Version" "Photobooth detected.\nVersion: $version\n$update_available"
         else
             confirm "Error" "Failed to access the installation folder: $INSTALLFOLDERPATH."
@@ -3452,10 +3378,8 @@ function start_git_install() {
 
     cd "$INSTALLFOLDERPATH" || { error "Failed to navigate to $INSTALLFOLDERPATH"; return 1; }
 
-    # Add Git remote (if applicable)
     add_git_remote >/dev/null 2>&1
 
-    # Configure Git settings and fetch the specified branch or release tag
     info "GitHub installation" "Installing/Updating Photobooth via git."
     sudo -u www-data git config core.fileMode false >/dev/null 2>&1
     if [[ -n "$RELEASE_TAG" ]]; then
@@ -3480,13 +3404,11 @@ function start_git_install() {
         fi
     fi
 
-    # Update Git submodules
     if ! sudo -u www-data git submodule update --init >/dev/null 2>&1; then
         error "Failed to update Git submodules."
         return 2
     fi
 
-    # Handle local changes, if any
     if [ -f "0001-backup-changes.patch" ]; then
         info "GitHub installation" "Attempting to reapply local changes..."
         if sudo -u www-data git am --whitespace=nowarn "0001-backup-changes.patch" >/dev/null 2>&1; then
@@ -3500,14 +3422,11 @@ function start_git_install() {
         sudo -u www-data mv "0001-backup-changes.patch" "$INSTALLFOLDERPATH/private/$(date +%Y%m%d%H%M%S)-backup-changes.patch" >/dev/null 2>&1
     fi
 
-    # Notify about npm installation and build
     info "GitHub installation" "Preparing for npm installation and build. This may take up to 15 minutes."
 
-    # Create necessary directories and set permissions
     mkdir -p /var/www/.npm /var/www/.cache >/dev/null 2>&1
     chown www-data:www-data /var/www/.npm /var/www/.cache >/dev/null 2>&1
 
-    # Run npm installation and build
     if ! sudo -u www-data npm install >/dev/null 2>&1; then
         error "npm installation failed."
         return 3
@@ -3553,19 +3472,16 @@ function fix_git_modules() {
         fi
     done
 
-    # Reset submodules
     if ! sudo -u www-data git submodule foreach --recursive git reset --hard >/dev/null 2>&1; then
         error "Failed to reset submodules."
         return 2
     fi
 
-    # Deinitialize submodules
     if ! sudo -u www-data git submodule deinit -f . >/dev/null 2>&1; then
         error "Failed to deinitialize submodules."
         return 3
     fi
 
-    # Initialize and update submodules
     if ! sudo -u www-data git submodule update --init --recursive >/dev/null 2>&1; then
         error "Failed to update submodules."
         return 4
@@ -3584,7 +3500,6 @@ function commit_git_changes() {
         return 1
     fi
 
-    # Change ownership of the installation folder
     chown -R www-data:www-data "$INSTALLFOLDERPATH"/ >/dev/null 2>&1 || warn "Failed to set ownership for $INSTALLFOLDERPATH"
 
     cd "$INSTALLFOLDERPATH" || {
@@ -3592,7 +3507,6 @@ function commit_git_changes() {
         return 1
     }
 
-    # Fix Git submodules before proceeding
     fix_git_modules
     case $? in
         0)
@@ -3620,13 +3534,11 @@ function commit_git_changes() {
             ;;
     esac
 
-    # Ensure Git user.name is set
     if [ -z "$(sudo -u www-data git config user.name)" ]; then
         warn "Git user.name not set! Setting it to 'Photobooth'."
         sudo -u www-data git config user.name "Photobooth" >/dev/null 2>&1
     fi
 
-    # Ensure Git user.email is set
     if [ -z "$(sudo -u www-data git config user.email)" ]; then
         warn "Git user.email not set! Setting it to 'Photobooth@localhost'."
         sudo -u www-data git config user.email "Photobooth@localhost" >/dev/null 2>&1
@@ -3635,13 +3547,11 @@ function commit_git_changes() {
     info "Photobooth GitHub Update" "Git user.name: $(sudo -u www-data git config user.name)"
     info "Photobooth GitHub Update" "Git user.email: $(sudo -u www-data git config user.email)"
 
-    # Check for uncommitted changes
     if [ "$(sudo -u www-data git status --porcelain)" = "" ]; then
         info "Photobooth GitHub Update" "No uncommitted changes detected."
     else
         backupbranch="backup-$(date +%Y%m%d%H%M%S)"
         if [ "$SILENT" = false ]; then
-            # Ask user whether to proceed with committing changes
             if ! whiptail --title "Uncommitted Changes Detected" \
                 --yesno "Uncommitted changes detected. Do you want to commit and keep them in a backup branch?\n\nNOTE: Changes will be kept in a local branch named '$backupbranch'." \
                 12 60; then
@@ -3651,7 +3561,6 @@ function commit_git_changes() {
         fi
         info "Photobooth GitHub Update" "Commiting changes and backing them up."
 
-        # Commit changes
         sudo -u www-data git add --all >/dev/null 2>&1
         if ! sudo -u www-data git commit -a -m "backup changes" >/dev/null 2>&1; then
             error "Failed to commit changes."
@@ -4008,9 +3917,7 @@ function install_or_update_photobooth() {
     return 0
 }
 
-# ==================================================
 # Menu
-# ==================================================
 function configure_mouse() {
     while true; do
         if ! CHOICE=$(whiptail --title "Mouse Configuration" \
@@ -4193,7 +4100,6 @@ function printer_setup() {
                 esac
                 ;;
             *)
-                # Handle invalid input
                 confirm "Error" "Invalid option. Please try again."
                 ;;
         esac
@@ -4233,7 +4139,6 @@ function manage_permissions() {
         case $CHOICE in
             1)
                 if [ -f "$SUDOERS_FILE" ]; then
-                    # Remove permissions if the file exists
                     info "Reboot/shutdown" "Removing reboot/shutdown permissions..."
                     if rm -f "$SUDOERS_FILE"; then
                         confirm "Reboot/shutdown" "Reboot/shutdown permissions have been removed successfully."
@@ -4294,7 +4199,6 @@ function manage_permissions() {
                 confirm "GPIO permissions" "GPIO permission removed. Please reboot your device to take effect."
                 ;;
             *)
-                # Handle invalid input
                 confirm "Error" "Invalid option. Please try again."
                 ;;
         esac
@@ -4322,15 +4226,12 @@ function configure_shortcuts() {
 
     detect_browser
 
-    # Ensure either $desktop_shortcut or $autostart_shortcut exists
     if [ -z "$desktop_shortcut" ] && [ ! -f "$autostart_shortcut" ]; then
-        # Check if the browser is unknown
         if [ "$WEBBROWSER" = "unknown" ]; then
             confirm "Photobooth Configuration" "No browser detected. Browser configuration cannot proceed."
             return
         fi
 
-        # Check if Photobooth is not found
         if [ "$PHOTOBOOTH_FOUND" = false ]; then
             confirm "Photobooth Configuration" "No Photobooth installation detected. Browser configuration cannot proceed."
             return
@@ -4476,7 +4377,6 @@ function go2rtc_setup() {
             test_cmd=''
         fi
 
-        # Attempt to install go2rtc and handle errors
         if ! ask_go2rtc_version; then
             confirm "go2rtc" "No version selected. Setup aborted."
             GO2RTC_UPDATE_ONLY=false
@@ -4746,9 +4646,7 @@ function misc_menu() {
     done
 }
 
-# ==================================================
 # Rembg Setup Menu
-# ==================================================
 function rembg_setup_menu() {
     while true; do
         local choice
@@ -4867,9 +4765,7 @@ function start_page() {
     done
 }
 
-# ==================================================
 # Argument parsing
-# ==================================================
 
 if [ "$UID" != 0 ]; then
     error "Only root is allowed to execute the Photobooth Setup Wizard.\n\nForgot sudo?"
@@ -4878,7 +4774,6 @@ fi
 
 log "############ Photobooth Setup Wizard started"
 
-# Parse args
 for arg in "$@"; do
     case $arg in
         --help)
@@ -5021,7 +4916,7 @@ if [ "$SILENT" = true ]; then
     install_system_icon || warn "Failed to install Photobooth system icon"
     exit
 else
-    # Non-silent mode → whiptail only
+    # Non-silent mode: whiptail only
     # Preserve terminal for interactive menus
     exec 3>&1 4>&2
 fi
