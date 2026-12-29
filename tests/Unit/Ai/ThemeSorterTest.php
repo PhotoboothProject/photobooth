@@ -13,14 +13,12 @@ final class ThemeSorterTest extends TestCase
     /**
      * @param list<string> $expectedIds
      * @param array<string, array{count: int, lastUsed: int}> $usage
-     * @param list<mixed> $activeIds
      */
     #[DataProvider('sortModes')]
     public function testSortModesAndTieBreakers(
         string $mode,
         array $expectedIds,
         array $usage = [],
-        array $activeIds = [],
     ): void {
         $themes = [
             ['id' => 'style-10', 'name' => 'Style 10', 'sortOrder' => 20, 'enabled' => true, 'pinned' => false],
@@ -33,7 +31,6 @@ final class ThemeSorterTest extends TestCase
             $themes,
             $mode,
             $usage,
-            $activeIds,
             static fn (array $items): array => array_reverse($items),
         );
 
@@ -128,7 +125,7 @@ final class ThemeSorterTest extends TestCase
         self::assertSame(['pinned-a', 'pinned-b', 'alpha', 'zeta'], array_column(ThemeSorter::sort($themes, ThemeSorter::MODE_MOST_USED, $usage), 'id'));
         self::assertSame(['pinned-a', 'pinned-b', 'alpha', 'zeta'], array_column(ThemeSorter::sort($themes, ThemeSorter::MODE_LAST_USED, $usage), 'id'));
 
-        $random = ThemeSorter::sort($themes, ThemeSorter::MODE_RANDOM, $usage, [], static fn (array $items): array => array_reverse($items));
+        $random = ThemeSorter::sort($themes, ThemeSorter::MODE_RANDOM, $usage, static fn (array $items): array => array_reverse($items));
         self::assertSame(['pinned-a', 'pinned-b', 'alpha', 'zeta'], array_column($random, 'id'));
 
         $calls = 0;
@@ -137,7 +134,7 @@ final class ThemeSorterTest extends TestCase
             ['id' => 'u2', 'name' => 'U2', 'sortOrder' => 20, 'enabled' => true, 'pinned' => false],
             ['id' => 'p1', 'name' => 'P1', 'sortOrder' => 30, 'enabled' => true, 'pinned' => true],
         ];
-        $sortedSingle = ThemeSorter::sort($singlePinned, ThemeSorter::MODE_RANDOM, [], [], static function (array $items) use (&$calls): array {
+        $sortedSingle = ThemeSorter::sort($singlePinned, ThemeSorter::MODE_RANDOM, [], static function (array $items) use (&$calls): array {
             $calls++;
 
             return array_reverse($items);

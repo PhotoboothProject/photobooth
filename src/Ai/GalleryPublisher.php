@@ -13,7 +13,6 @@ use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\DatabaseManagerService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\RemoteStorageQueueService;
-use Photobooth\Utility\FileUtility;
 use Photobooth\Utility\ImageUtility;
 use Photobooth\Utility\PathUtility;
 
@@ -154,42 +153,6 @@ final class GalleryPublisher
         }
 
         return $name;
-    }
-
-    /**
-     * Counts published AI results by theme slug in a gallery image directory.
-     *
-     * @return array<array-key, int>
-     */
-    public static function countResultsBySlug(string $imageDirectory): array
-    {
-        if (!is_dir($imageDirectory) || !is_readable($imageDirectory)) {
-            return [];
-        }
-
-        try {
-            $files = FileUtility::getFilesFromPath($imageDirectory, ['jpg', 'jpeg']);
-        } catch (\Exception) {
-            return [];
-        }
-
-        $counts = [];
-        foreach ($files as $file) {
-            $filename = pathinfo($file, PATHINFO_FILENAME);
-            $separator = strrpos($filename, self::AI_FILENAME_SEPARATOR);
-            if ($separator === false || $separator === 0) {
-                continue;
-            }
-
-            $slug = substr($filename, $separator + strlen(self::AI_FILENAME_SEPARATOR));
-            if (preg_match('/^[a-z0-9-]+$/D', $slug) !== 1) {
-                continue;
-            }
-
-            $counts[$slug] = ($counts[$slug] ?? 0) + 1;
-        }
-
-        return $counts;
     }
 
     /**

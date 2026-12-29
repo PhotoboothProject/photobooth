@@ -22,7 +22,7 @@ foreach (AiRuntime::themeManager()->loadThemes(true) as $theme) {
     $filteredThemes[] = $theme;
 }
 
-$sortedThemes = ThemeSorter::sort($filteredThemes, $sortMode, AiRuntime::themeUsage(), $activeFilter);
+$sortedThemes = ThemeSorter::sort($filteredThemes, $sortMode, AiRuntime::themeUsage());
 $themes = array_map(static fn (array $theme): array => [
     'id' => (string) ($theme['id'] ?? ''),
     'name' => (string) ($theme['name'] ?? ''),

@@ -73,7 +73,6 @@ function aiAdminPreviewUploadPath(array $upload): ?string
 $languageService = LanguageService::getInstance();
 $configService = ConfigurationService::getInstance();
 $currentSortMode = ThemeSorter::normalizeMode((string) ($config['ai']['sort_mode'] ?? ThemeSorter::MODE_MANUAL));
-$activeThemeIds = ThemeSorter::normalizeActiveThemeIds(is_array($config['ai']['active_themes'] ?? null) ? $config['ai']['active_themes'] : []);
 
 $configStore = AiRuntime::configStore();
 AiRuntime::autoThemeService()->ensureExists();
@@ -348,7 +347,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } else {
             $ids = array_values(array_map(
                 static fn (array $th): string => (string) ($th['id'] ?? ''),
-                ThemeSorter::sort($storedThemes, $currentSortMode, AiRuntime::themeUsage(), $activeThemeIds),
+                ThemeSorter::sort($storedThemes, $currentSortMode, AiRuntime::themeUsage()),
             ));
         }
         $idx = array_search($themeId, $ids, true);
@@ -454,7 +453,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 $themeUsage = AiRuntime::themeUsage();
-$themes = ThemeSorter::sort($configStore->themes(), $currentSortMode, $themeUsage, $activeThemeIds);
+$themes = ThemeSorter::sort($configStore->themes(), $currentSortMode, $themeUsage);
 $renderedThemeIdsJson = json_encode(array_values(array_map(static fn (array $th): string => (string) ($th['id'] ?? ''), $themes)), JSON_THROW_ON_ERROR);
 $configRevision = $configService->getConfigurationRevision();
 $sortModeLabels = [

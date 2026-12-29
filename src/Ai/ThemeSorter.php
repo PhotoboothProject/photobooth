@@ -51,7 +51,6 @@ final class ThemeSorter
     /**
      * @param list<array<string, mixed>> $themes
      * @param array<string, array{count: int, lastUsed: int}> $usageStats
-     * @param array<mixed> $activeThemeIds
      * @param (callable(list<array<string, mixed>>): list<array<string, mixed>>)|null $shuffler
      * @return list<array<string, mixed>>
      */
@@ -59,7 +58,6 @@ final class ThemeSorter
         array $themes,
         string $sortMode,
         array $usageStats = [],
-        array $activeThemeIds = [],
         ?callable $shuffler = null,
     ): array {
         $items = $themes;
