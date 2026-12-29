@@ -172,6 +172,28 @@ sudo systemctl start go2rtc
 
 The full configuration documentation can be found [here](https://github.com/AlexxIT/go2rtc?tab=readme-ov-file#configuration) inside the go2rtc GitHub repository.
 
+### Faster preview-to-photo switch (`gphoto2` with `1.11.2-photobooth`)
+
+On Linux, `1.11.2-photobooth` keeps the process group alive for the full `#killtimeout` grace period even after `gphoto2` exits early. With a positive timeout such as `#killtimeout=500ms`, stopping `go2rtc.service` always takes at least 500 ms.
+
+If you run `gphoto2` directly (not wrapped in a shell script) and want faster switching, disable the go2rtc grace timer and let `systemd` handle hangs:
+
+```yaml
+streams:
+  photobooth: exec:gphoto2 --capture-movie --stdout#killsignal=2#killtimeout=-1
+```
+
+In `/etc/systemd/system/go2rtc.service`, you can also lower `TimeoutStopSec` (for example from `5s` to `2s`), then reload and restart:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart go2rtc.service
+```
+
+Remove `log: exec: trace` after troubleshooting to avoid unnecessary journal writes on Raspberry Pi SD cards.
+
+On a Raspberry Pi 3B with a Canon EOS 650D, stopping `go2rtc.service` dropped from ~514 ms (`#killtimeout=500ms`) to ~58-118 ms (`#killtimeout=-1`). If `gphoto2` hangs and ignores `SIGINT`, `systemd` terminates `go2rtc` after `TimeoutStopSec`.
+
 ---
 
 ## Camera specific notes
