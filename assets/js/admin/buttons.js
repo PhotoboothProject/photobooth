@@ -1040,19 +1040,30 @@ $(function () {
             return false;
         }
 
-        if ((scan?.queued ?? 0) === 0 && (scan?.alreadyQueued ?? 0) === 0) {
+        const totalToUpload = (Number(scan?.queued) || 0) + (Number(scan?.alreadyQueued) || 0);
+        if (totalToUpload === 0) {
             openToast(photoboothTools.getTranslation('remotestoragequeue:sync_none'), 'isSuccess', 3000);
             $('.pageLoader').removeClass('isActive');
             elem.data('busy', false).prop('disabled', false).removeClass('opacity-60 cursor-wait');
             return false;
         }
 
-        $('.pageLoader').find('label').html(photoboothTools.getTranslation('remotestoragequeue:running'));
+        const formatUploadProgress = (key, uploaded, total) =>
+            photoboothTools
+                .getTranslation(key)
+                .replace('%uploaded%', String(uploaded))
+                .replace('%total%', String(Math.max(total, uploaded)));
+
+        const loaderLabel = $('.pageLoader').find('label');
+        loaderLabel.text(formatUploadProgress('remotestoragequeue:uploading', 0, totalToUpload));
         try {
             let result;
+            let uploaded = 0;
             let zeroDrains = 0;
             do {
                 result = await postApi('remoteStorageUpload.php', {}, ajaxTimeoutMs);
+                uploaded += Number(result?.drained) || 0;
+                loaderLabel.text(formatUploadProgress('remotestoragequeue:uploading', uploaded, totalToUpload));
                 if (result?.more && !result?.paused && !result?.running && !result?.skipped) {
                     zeroDrains = result?.drained > 0 ? 0 : zeroDrains + 1;
                 } else {
@@ -1067,7 +1078,12 @@ $(function () {
             } else if (result?.running) {
                 openToast(photoboothTools.getTranslation('remotestoragequeue:running'), 'isWarning', 4000);
             } else {
-                openToast(photoboothTools.getTranslation('remotestoragequeue:finished'), 'isSuccess', 4000);
+                const complete = !result?.more && uploaded >= totalToUpload;
+                openToast(
+                    formatUploadProgress('remotestoragequeue:sync_finished', uploaded, totalToUpload),
+                    complete ? 'isSuccess' : 'isWarning',
+                    4000
+                );
             }
         } catch (jqXHR) {
             const msg = extractError(jqXHR, 'remotestoragequeue:restart_failed');
