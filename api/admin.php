@@ -11,15 +11,17 @@ use Photobooth\Environment;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\DatabaseManagerService;
 use Photobooth\Service\ImageMetadataCacheService;
+use Photobooth\Service\LanguageService;
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\MailService;
 use Photobooth\Service\PrintManagerService;
 use Photobooth\Service\RemoteStorageQueueService;
 use Photobooth\Service\ThemeService;
 use Photobooth\Service\ProcessService;
-use Photobooth\Service\LanguageService;
 use Photobooth\Utility\ArrayUtility;
 use Photobooth\Utility\AdminKeypad;
+use Photobooth\Utility\EventIconCatalogUtility;
+use Photobooth\Utility\EventSymbolUtility;
 use Photobooth\Utility\PathUtility;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Finder\Finder;
@@ -28,6 +30,7 @@ header('Content-Type: application/json');
 $loggerService = LoggerService::getInstance();
 $logger = $loggerService->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
+$languageService = LanguageService::getInstance();
 
 checkCsrfOrFail($_POST);
 
@@ -53,8 +56,217 @@ if ($action === 'unlockPrint') {
     exit();
 }
 
-// Reset
-if ($action === 'reset') {
+if ($action === 'event_symbol_upload') {
+    $respondError = static function (int $statusCode, string $message): never {
+        http_response_code($statusCode);
+        echo json_encode([
+            'status' => 'error',
+            'message' => $message,
+        ]);
+        exit();
+    };
+
+    if (!isset($_FILES['event_symbol_image']) || !is_array($_FILES['event_symbol_image'])) {
+        $respondError(400, $languageService->translate('event_symbol:api_no_file_uploaded'));
+    }
+
+    $upload = $_FILES['event_symbol_image'];
+    $uploadError = isset($upload['error']) ? (int) $upload['error'] : UPLOAD_ERR_NO_FILE;
+    if ($uploadError !== UPLOAD_ERR_OK) {
+        $respondError(
+            400,
+            str_replace(
+                '%d',
+                (string) $uploadError,
+                $languageService->translate('event_symbol:api_upload_failed_code'),
+            ),
+        );
+    }
+
+    $tmpName = (string) ($upload['tmp_name'] ?? '');
+    if ($tmpName === '' || !is_uploaded_file($tmpName)) {
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_upload_file'));
+    }
+
+    $originalName = (string) ($upload['name'] ?? '');
+    $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+    if (!EventIconCatalogUtility::isAllowedCustomImageExtension($extension)) {
+        $respondError(415, $languageService->translate('event_symbol:api_file_type_not_allowed'));
+    }
+
+    $maxBytes = 8 * 1024 * 1024;
+    $sizeBytes = @filesize($tmpName);
+    if ($sizeBytes === false || $sizeBytes <= 0) {
+        $respondError(400, $languageService->translate('event_symbol:api_file_empty_or_too_large'));
+    }
+    if ($sizeBytes > $maxBytes) {
+        $respondError(413, $languageService->translate('event_symbol:api_file_empty_or_too_large'));
+    }
+
+    $allowedMimes = [
+        'svg' => ['image/svg+xml', 'text/xml', 'application/xml'],
+        'png' => ['image/png'],
+        'jpg' => ['image/jpeg'],
+        'jpeg' => ['image/jpeg'],
+        'webp' => ['image/webp'],
+        'gif' => ['image/gif'],
+        'avif' => ['image/avif'],
+    ];
+    $mime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo !== false) {
+            $mime = (string) finfo_file($finfo, $tmpName);
+        }
+    }
+    if ($mime === '' || !isset($allowedMimes[$extension]) || !in_array($mime, $allowedMimes[$extension], true)) {
+        $respondError(415, $languageService->translate('event_symbol:api_invalid_mime_type'));
+    }
+
+    $sanitizedSvg = null;
+    if ($extension === 'svg') {
+        $rawSvg = @file_get_contents($tmpName);
+        $sanitizedSvg = is_string($rawSvg) ? EventSymbolUtility::sanitizeSvg($rawSvg) : null;
+        if ($sanitizedSvg === null) {
+            $respondError(415, $languageService->translate('event_symbol:api_invalid_mime_type'));
+        }
+    }
+
+    $targetDirRelative = EventIconCatalogUtility::getCustomImageDirectoryRelative();
+    $targetDirAbsolute = EventIconCatalogUtility::getCustomImageDirectoryAbsolute();
+    if (!is_dir($targetDirAbsolute) && !@mkdir($targetDirAbsolute, 0775, true) && !is_dir($targetDirAbsolute)) {
+        $respondError(500, $languageService->translate('event_symbol:api_upload_dir_create_failed'));
+    }
+    if (!is_writable($targetDirAbsolute)) {
+        $respondError(500, $languageService->translate('event_symbol:api_upload_dir_not_writable'));
+    }
+
+    $htaccessPath = $targetDirAbsolute . DIRECTORY_SEPARATOR . '.htaccess';
+    if (!is_file($htaccessPath)) {
+        @file_put_contents(
+            $htaccessPath,
+            "Options -Indexes\n<IfModule mod_headers.c>\n    Header set X-Content-Type-Options \"nosniff\"\n    Header set Content-Security-Policy \"sandbox\"\n</IfModule>\n"
+        );
+    }
+
+    $basename = strtolower(pathinfo($originalName, PATHINFO_FILENAME));
+    $basename = preg_replace('/[^a-z0-9._-]+/', '-', $basename);
+    $basename = trim((string) $basename, '-._');
+    if ($basename === '') {
+        $basename = 'symbol';
+    }
+
+    $fileName = $basename . '.' . $extension;
+    $counter = 1;
+    while (file_exists($targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName) && $counter < 1000) {
+        $fileName = $basename . '-' . $counter . '.' . $extension;
+        $counter++;
+    }
+    if (file_exists($targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName)) {
+        $fileName = $basename . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
+    }
+
+    $targetAbsolutePath = $targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName;
+    if ($sanitizedSvg !== null) {
+        $saved = false;
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $handle = @fopen($targetAbsolutePath, 'xb');
+            if ($handle !== false) {
+                $written = @fwrite($handle, $sanitizedSvg);
+                fclose($handle);
+                if ($written !== false && $written === strlen($sanitizedSvg)) {
+                    $saved = true;
+                } else {
+                    @unlink($targetAbsolutePath);
+                }
+                break;
+            }
+            $fileName = $basename . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
+            $targetAbsolutePath = $targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName;
+        }
+        if (!$saved) {
+            $respondError(500, $languageService->translate('event_symbol:api_file_save_failed'));
+        }
+    } elseif (!move_uploaded_file($tmpName, $targetAbsolutePath)) {
+        $respondError(500, $languageService->translate('event_symbol:api_file_save_failed'));
+    }
+    @chmod($targetAbsolutePath, 0644);
+
+    $relativePath = $targetDirRelative . '/' . $fileName;
+    $iconEntry = EventIconCatalogUtility::buildCustomImageEntry($relativePath);
+    if ($iconEntry === null) {
+        @unlink($targetAbsolutePath);
+        $respondError(500, $languageService->translate('event_symbol:api_custom_icon_create_failed'));
+    }
+
+    EventIconCatalogUtility::invalidateCache();
+
+    echo json_encode([
+        'status' => 'success',
+        'message' => $languageService->translate('event_symbol:api_upload_success'),
+        'icon' => $iconEntry,
+    ]);
+    exit();
+} elseif ($action === 'event_symbol_delete') {
+    $respondError = static function (int $statusCode, string $message): never {
+        http_response_code($statusCode);
+        echo json_encode([
+            'status' => 'error',
+            'message' => $message,
+        ]);
+        exit();
+    };
+
+    $value = (string) ($data['value'] ?? '');
+    $normalized = EventSymbolUtility::normalizeCustomImageValue($value);
+    if ($normalized === '') {
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_custom_image_selection'));
+    }
+
+    $relativePath = EventSymbolUtility::getCustomImagePath($normalized);
+    $relativePath = ltrim(PathUtility::fixFilePath($relativePath), '/');
+    $allowedDirRelative = rtrim(EventIconCatalogUtility::getCustomImageDirectoryRelative(), '/');
+    $allowedPrefix = $allowedDirRelative . '/';
+    if (!str_starts_with(strtolower($relativePath), strtolower($allowedPrefix)) || str_contains($relativePath, '..')) {
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_file_path'));
+    }
+
+    $fileName = substr($relativePath, strlen($allowedPrefix));
+    if ($fileName === '' || $fileName !== basename($fileName)) {
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_file_path'));
+    }
+
+    $targetDirAbsolute = EventIconCatalogUtility::getCustomImageDirectoryAbsolute();
+    $realTargetDir = realpath($targetDirAbsolute);
+    $candidatePath = $targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName;
+    if ($realTargetDir === false || is_link($candidatePath) || !is_file($candidatePath)) {
+        $respondError(404, $languageService->translate('event_symbol:api_file_not_found'));
+    }
+
+    $realCandidate = realpath($candidatePath);
+    if ($realCandidate === false || dirname($realCandidate) !== $realTargetDir) {
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_file_path'));
+    }
+
+    if (!@unlink($realCandidate)) {
+        $respondError(500, $languageService->translate('event_symbol:api_file_delete_failed'));
+    }
+
+    EventIconCatalogUtility::invalidateCache();
+
+    echo json_encode([
+        'status' => 'success',
+        'message' => $languageService->translate('event_symbol:api_delete_success'),
+    ]);
+    exit();
+} elseif ($action === 'event_symbol_catalog') {
+    echo json_encode([
+        'status' => 'success',
+        'catalog' => EventIconCatalogUtility::getCatalog(true),
+    ]);
+    exit();
+    // Reset
+} elseif ($action === 'reset') {
     $resetOptions = [
         'remove_media' => (bool) ($data['reset']['remove_media'] ?? false),
         'remove_print_db' => (bool) ($data['reset']['remove_print_db'] ?? false),
@@ -182,6 +394,28 @@ if ($action === 'reset') {
     $newConfig = ArrayUtility::mergeRecursive($defaultConfig, $data);
     // Keep the raw text because the form parser converts the strings 'true' and 'false' to booleans.
     $newConfig['ui']['custom_css'] = $_POST['ui']['custom_css'] ?? $config['ui']['custom_css'];
+    $iconifyToCache = [];
+    if (isset($newConfig['event']['symbol'])) {
+        $newConfig['event']['symbol'] = EventSymbolUtility::normalize($newConfig['event']['symbol']);
+        if (EventSymbolUtility::getSymbolType($newConfig['event']['symbol']) === 'iconify') {
+            $iconifyToCache[$newConfig['event']['symbol']] = true;
+        }
+    }
+    if (isset($newConfig['icons']) && is_array($newConfig['icons'])) {
+        $newConfig['icons'] = EventSymbolUtility::normalizeIconsConfig(
+            $newConfig['icons'],
+            is_array($defaultConfig['icons'] ?? null) ? $defaultConfig['icons'] : []
+        );
+        foreach ($newConfig['icons'] as $iconKey => $iconValue) {
+            if (
+                !in_array($iconKey, EventSymbolUtility::NON_SINGLE_ICON_KEYS, true)
+                && is_string($iconValue)
+                && EventSymbolUtility::getSymbolType($iconValue) === 'iconify'
+            ) {
+                $iconifyToCache[$iconValue] = true;
+            }
+        }
+    }
 
     $rootPath = PathUtility::getRootPath();
 
@@ -457,6 +691,18 @@ if ($action === 'reset') {
                 'message' => LanguageService::getInstance()->translate('configurationChangedReload'),
             ]);
             exit;
+        }
+        $cacheStartedAt = microtime(true);
+        $cacheFailures = 0;
+        foreach (array_keys($iconifyToCache) as $iconifyValue) {
+            if ((microtime(true) - $cacheStartedAt) >= 6.0 || $cacheFailures >= 3) {
+                break;
+            }
+            if (EventSymbolUtility::cacheIconifySvg($iconifyValue) === null) {
+                $cacheFailures++;
+            } else {
+                $cacheFailures = 0;
+            }
         }
         try {
             $configurationService->load();

@@ -1,6 +1,7 @@
 <?php
 
 use Photobooth\Environment;
+use Photobooth\Utility\EventSymbolUtility;
 
 require_once '../lib/boot.php';
 
@@ -69,6 +70,14 @@ if (!empty($config['fonts']['gallery_title'])) {
 if (empty($config['screensaver']['text_position'])) {
     $config['screensaver']['text_position'] = 'center';
 }
+
+if (!empty($config['event']['symbol'])) {
+    $config['event']['symbol'] = EventSymbolUtility::normalize($config['event']['symbol']);
+}
+if (isset($config['icons']) && is_array($config['icons'])) {
+    $config['icons'] = EventSymbolUtility::normalizeIconsConfig($config['icons']);
+}
+$config['_iconifySvgs'] = EventSymbolUtility::collectCachedIconifySvgs($config);
 
 echo 'const config = ' . json_encode($config) . ';';
 echo 'const environment = ' . json_encode(new Environment()) . ';';

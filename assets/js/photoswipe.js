@@ -149,7 +149,9 @@ function initPhotoSwipeFromDOM(gallerySelector) {
             photoboothTools.modal.close();
             if (ssRunning) {
                 setSlideshowState(ssButtonClass, false);
-                $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
+                    $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                }
             }
             if (typeof rotaryController !== 'undefined') {
                 setTimeout(() => {
@@ -257,10 +259,9 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     ariaLabel: 'AI',
                     order: 7.1,
                     isButton: true,
-                    html:
-                        '<i class="' +
-                        ((config.icons && (config.icons.ai || config.icons.filter)) || 'fa fa-wand-magic-sparkles') +
-                        '"></i>',
+                    html: photoboothTools.renderIcon(
+                        (config.icons && (config.icons.ai || config.icons.filter)) || 'iconify:reicon:sparkle-filled'
+                    ),
                     onInit: (el, pswp) => {
                         setAiButtonState(el, false, null);
                         pswp.on('change', () => {
@@ -284,7 +285,9 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                         }
                         if (ssRunning) {
                             setSlideshowState(ssButtonClass, false);
-                            $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                            if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
+                                $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                            }
                         }
                         aiJobActive = true;
                         const target = currentSlideAiTarget;
@@ -327,7 +330,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     ariaLabel: 'mail',
                     order: orderNumber.shift(),
                     isButton: true,
-                    html: '<i class="' + config.icons.mail + '"></i>',
+                    html: photoboothTools.renderIcon(config.icons.mail),
 
                     onClick: (event, el, pswp) => {
                         photoBooth.showMailForm(slideFilename(pswp));
@@ -341,7 +344,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     ariaLabel: 'print',
                     order: orderNumber.shift(),
                     isButton: true,
-                    html: '<i class="' + config.icons.print + '"></i>',
+                    html: photoboothTools.renderIcon(config.icons.print),
                     onInit: (el) => {
                         const counter = $('#gallery-print-count');
                         $(el)
@@ -379,7 +382,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     ariaLabel: 'qrcode',
                     order: orderNumber.shift(),
                     isButton: true,
-                    html: '<i class="' + config.icons.qr + '"></i>',
+                    html: photoboothTools.renderIcon(config.icons.qr),
 
                     onInit: (el, pswp) => {
                         if (config.qr.pswp != 'hidden') {
@@ -425,7 +428,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     tagName: 'a',
                     order: orderNumber.shift(),
                     isButton: true,
-                    html: '<i class=" center ' + config.icons.download + '"></i>',
+                    html: photoboothTools.renderIcon(config.icons.download, 'center'),
 
                     onInit: (el, pswp) => {
                         pswp.on('change', () => {
@@ -441,7 +444,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     tagName: 'a',
                     order: orderNumber.shift(),
                     isButton: true,
-                    html: '<i class=" center ' + config.icons.chroma + '"></i>',
+                    html: photoboothTools.renderIcon(config.icons.chroma, 'center'),
 
                     onInit: (el, pswp) => {
                         pswp.on('change', () => {
@@ -458,11 +461,13 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     ariaLabel: 'Slideshow',
                     order: orderNumber.shift(),
                     isButton: true,
-                    html: '<i class="' + config.icons.slideshow_play + '"></i>',
+                    html: photoboothTools.renderIcon(config.icons.slideshow_play),
                     // eslint-disable-next-line no-unused-vars
                     onClick: (event, el, pswp) => {
                         // toggle slideshow on/off
-                        $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                        if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
+                            $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                        }
                         setSlideshowState(ssButtonClass, !ssRunning);
                     }
                 });
@@ -474,7 +479,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     ariaLabel: 'delete',
                     order: orderNumber.shift(),
                     isButton: true,
-                    html: '<i class="' + config.icons.delete + '"></i>',
+                    html: photoboothTools.renderIcon(config.icons.delete),
 
                     onClick: async (event, el, pswp) => {
                         event.preventDefault();
@@ -517,11 +522,12 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                 $('.pswp__button--arrow--next').removeClass('rotaryfocus');
             }
             $('.pswp__button--close').empty();
-            $('.pswp__button--close').html('<i class="' + config.icons.close + '"></i>');
+            $('.pswp__button--close').html(photoboothTools.renderIcon(config.icons.close));
             if (config.pswp.zoomEl) {
                 $('.pswp__button--zoom').empty();
-                $('.pswp__button--zoom').html('<i class="' + config.icons.zoom + '"></i>');
+                $('.pswp__button--zoom').html(photoboothTools.renderIcon(config.icons.zoom));
             }
+            photoboothTools.renderLucideIcons(document.querySelector('.pswp') || document);
             if (config.qr.enabled && config.qr.pswp != 'hidden') {
                 $('.pswp__button--qrcode').hide();
             }

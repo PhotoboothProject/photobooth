@@ -20,6 +20,18 @@ if (!fs.existsSync(archiveDir)) {
     fs.mkdirSync(archiveDir);
 }
 
+const lucideIconsDir = path.join(__dirname, '..', 'node_modules', 'lucide', 'dist', 'esm', 'icons');
+const lucideIconsJson = fs.existsSync(lucideIconsDir)
+    ? JSON.stringify(
+          fs
+              .readdirSync(lucideIconsDir)
+              .filter((file) => file.endsWith('.mjs'))
+              .map((file) => file.slice(0, -4))
+              .filter(Boolean)
+              .sort()
+      )
+    : null;
+
 createArchive(basename + '.tar.gz', archiver('tar', {
     gzip: true,
 }));
@@ -81,8 +93,15 @@ function createArchive(fileName, archive) {
     archive.directory('node_modules/photoswipe/');
     archive.file('node_modules/github-markdown-css/github-markdown.css');
     archive.file('node_modules/github-markdown-css/license');
+    archive.file('node_modules/iconify-icon/license.txt');
+    archive.file('node_modules/iconify-icon/dist/iconify-icon.min.js');
     archive.file('node_modules/jquery/LICENSE.txt');
     archive.directory('node_modules/jquery/dist/');
+    archive.file('node_modules/lucide/LICENSE');
+    archive.file('node_modules/lucide/dist/umd/lucide.min.js');
+    if (lucideIconsJson !== null) {
+        archive.append(lucideIconsJson, { name: 'resources/lucide-icons.json' });
+    }
     archive.file('node_modules/marvinj/LICENSE');
     archive.directory('node_modules/marvinj/marvinj/release/');
     archive.file('node_modules/normalize.css/LICENSE.md');

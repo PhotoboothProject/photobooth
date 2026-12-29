@@ -59,7 +59,9 @@ function initPhotoSlideFromDOM(gallerySelector) {
     gallery.on('close', function () {
         if (ssRunning) {
             setSlideshowState(ssButtonClass, false);
-            $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+            if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
+                $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+            }
         }
     });
 
@@ -90,11 +92,13 @@ function initPhotoSlideFromDOM(gallerySelector) {
             ariaLabel: 'Slideshow',
             order: 18,
             isButton: true,
-            html: '<i class="' + config.icons.slideshow_play + '"></i>',
+            html: photoboothTools.renderIcon(config.icons.slideshow_play),
             // eslint-disable-next-line no-unused-vars
             onClick: (event, el, pswp) => {
                 // toggle slideshow on/off
-                $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
+                    $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                }
                 setSlideshowState(ssButtonClass, !ssRunning);
             }
         });
@@ -103,7 +107,7 @@ function initPhotoSlideFromDOM(gallerySelector) {
             ariaLabel: 'Reload',
             order: 19,
             isButton: true,
-            html: '<i class="' + config.icons.refresh + '"></i>',
+            html: photoboothTools.renderIcon(config.icons.refresh),
             // eslint-disable-next-line no-unused-vars
             onClick: (event, el, pswp) => {
                 // Stop slideshow
@@ -118,11 +122,14 @@ function initPhotoSlideFromDOM(gallerySelector) {
     gallery.on('afterInit', () => {
         // photoswipe fully initialized and opening transition is running (if available)
         if ($('#galimages').children('a').length > 0) {
-            $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+            if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
+                $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+            }
             setSlideshowState(ssButtonClass, !ssRunning);
         }
         $('.pswp__button--close').empty();
-        $('.pswp__button--close').html('<i class="' + config.icons.close + '"></i>');
+        $('.pswp__button--close').html(photoboothTools.renderIcon(config.icons.close));
+        photoboothTools.renderLucideIcons(document.querySelector('.pswp') || document);
     });
 
     gallery.init();
@@ -159,7 +166,10 @@ $(function () {
 
     if (typeof standaloneReturnUrl === 'undefined' || !standaloneReturnUrl) {
         const reloadElement = $('<button class="button gallery__refresh rotaryfocus" data-command="gallery__refresh">');
-        reloadElement.append('<span class="button--icon"><i class="' + config.icons.refresh + '"></i></span>');
+        reloadElement.append(
+            '<span class="button--icon">' + photoboothTools.renderIcon(config.icons.refresh) + '</span>'
+        );
+        photoboothTools.renderLucideIcons(reloadElement[0]);
         reloadElement.append('<span class="button--label">Reload</span>');
         reloadElement.attr('href', '#');
         reloadElement.on('click', () => photoboothTools.reloadPage());

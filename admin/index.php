@@ -3,6 +3,7 @@
 require_once __DIR__ . '/admin_boot.php';
 
 use Photobooth\Service\ApplicationService;
+use Photobooth\Utility\AdminInput;
 use Photobooth\Utility\PathUtility;
 
 $appName = ApplicationService::getInstance()->getTitle();
@@ -41,5 +42,6 @@ include PathUtility::getAbsolutePath('admin/components/sidebar.php');
 
 <?php
 
+echo AdminInput::renderSharedIconPickerAssets();
 include PathUtility::getAbsolutePath('admin/components/footer.scripts.php');
 include PathUtility::getAbsolutePath('admin/components/footer.admin.php');

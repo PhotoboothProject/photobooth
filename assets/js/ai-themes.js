@@ -125,14 +125,23 @@
             loader.style.backgroundImage = '';
             if (message) {
                 const text = (statusEl && statusEl.textContent) || getLabel('running', '');
-                const spinnerClass =
+                const spinnerIcon =
                     typeof config !== 'undefined' && config && config.icons && config.icons.spinner
                         ? config.icons.spinner
                         : 'fa fa-spinner fa-spin';
                 message.textContent = '';
-                const icon = document.createElement('i');
-                icon.className = spinnerClass;
-                message.appendChild(icon);
+                if (typeof photoboothTools !== 'undefined' && typeof photoboothTools.renderIcon === 'function') {
+                    const iconWrap = document.createElement('span');
+                    iconWrap.innerHTML = photoboothTools.renderIcon(spinnerIcon, '', { spin: true });
+                    while (iconWrap.firstChild) {
+                        message.appendChild(iconWrap.firstChild);
+                    }
+                    photoboothTools.renderLucideIcons(message);
+                } else {
+                    const icon = document.createElement('i');
+                    icon.className = spinnerIcon;
+                    message.appendChild(icon);
+                }
                 message.appendChild(document.createElement('br'));
                 message.appendChild(document.createTextNode(text));
             }
@@ -477,10 +486,20 @@
                 img.src = previewSrc;
                 media.appendChild(img);
             } else {
-                const icon = document.createElement('i');
-                icon.className = 'fa fa-masks-theater';
-                icon.setAttribute('aria-hidden', 'true');
-                media.appendChild(icon);
+                const fallbackIcon =
+                    typeof config !== 'undefined' && config && config.icons && config.icons.ai
+                        ? config.icons.ai
+                        : 'iconify:reicon:sparkle-filled';
+                if (typeof photoboothTools !== 'undefined' && typeof photoboothTools.renderIcon === 'function') {
+                    media.innerHTML = photoboothTools.renderIcon(fallbackIcon);
+                    photoboothTools.renderLucideIcons(media);
+                } else {
+                    const icon = document.createElement('iconify-icon');
+                    icon.className = 'ui-symbol-icon ui-symbol-iconify';
+                    icon.setAttribute('icon', 'reicon:sparkle-filled');
+                    icon.setAttribute('aria-hidden', 'true');
+                    media.appendChild(icon);
+                }
             }
             item.appendChild(media);
 

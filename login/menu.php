@@ -26,7 +26,7 @@ echo $languageService->translate('menu');
     <?php if (!$config['protect']['index'] || (!$config['protect']['localhost_index'] && (isset($_SERVER['SERVER_ADDR']) && $_SERVER['REMOTE_ADDR'] === $_SERVER['SERVER_ADDR'])) || !$config['login']['enabled'] || (isset($_SESSION['auth']) && $_SESSION['auth'] === true)): ?>
         <div class="w-12 h-12 bg-white absolute right-4 top-4 rounded-b-l-lg shadow-xls flex items-center justify-center text-brand-1 cursor-pointer">
             <a href="<?=PathUtility::getPublicPath('')?>" >
-                <i class="!text-2xl <?php echo $config['icons']['close']; ?>"></i>
+                <?=\Photobooth\Utility\EventSymbolUtility::renderHtml($config['icons']['close'], '!text-2xl')?>
             </a>
         </div>
     <?php endif; ?>

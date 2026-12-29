@@ -7,6 +7,7 @@ use Photobooth\Configuration\PhotoboothConfiguration;
 use Photobooth\Environment;
 use Photobooth\Helper;
 use Photobooth\Utility\ArrayUtility;
+use Photobooth\Utility\EventSymbolUtility;
 use Photobooth\Utility\PathUtility;
 use Photobooth\Utility\SlugUtility;
 use Symfony\Component\Config\Definition\Processor;
@@ -372,6 +373,13 @@ class ConfigurationService
             if (array_key_exists('rental_pin', $config['login'])) {
                 $config['login']['rental_pin'] = $hashPinIfNeeded($config['login']['rental_pin']);
             }
+        }
+
+        if (isset($config['event']['symbol'])) {
+            $config['event']['symbol'] = EventSymbolUtility::normalize($config['event']['symbol']);
+        }
+        if (isset($config['icons']) && is_array($config['icons'])) {
+            $config['icons'] = EventSymbolUtility::normalizeIconsConfig($config['icons']);
         }
 
         return $config;

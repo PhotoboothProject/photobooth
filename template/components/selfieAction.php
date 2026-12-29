@@ -12,7 +12,7 @@ echo '<div class="buttonbar">';
 echo '<div class="container" id="form-container">';
 echo '    <form id="selfieForm" enctype="multipart/form-data">';
 echo '       <label class="button take-selfie-btn" for="images" data-command="take-selfie">';
-echo '            <span class="button--icon"><i class="' . $config['icons']['take_picture'] . '"></i></span>';
+echo '            <span class="button--icon">' . \Photobooth\Utility\EventSymbolUtility::renderHtml($config['icons']['take_picture']) . '</span>';
 echo '            <span class="button--label">' . $languageService->translate('takeSelfie') . '</span>';
 echo '        </label>';
 echo '        <button type="button" class="button" id="selfieSubmitBtn" style="display: none;">';

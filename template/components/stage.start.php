@@ -1,6 +1,7 @@
 <?php
 use Photobooth\Utility\PathUtility;
 use Photobooth\Utility\StartpageTextPosition;
+use Photobooth\Utility\EventSymbolUtility;
 
 $startpageTextPosition = StartpageTextPosition::resolve(
     $config['ui']['startpage_text_position'] ?? null,
@@ -20,7 +21,7 @@ $startpageTextPosition = StartpageTextPosition::resolve(
                         <?php if ($config['event']['enabled']): ?>
                             <h1 class="event-text">
                                 <?= $config['event']['textLeft'] ?>
-                                <i class="fa <?= $config['event']['symbol'] ?>" aria-hidden="true"></i>
+                                <?= EventSymbolUtility::renderHtml($config['event']['symbol'] ?? '', 'event-symbol-icon') ?>
                                 <?= $config['event']['textRight'] ?>
                             </h1>
                         <?php endif; ?>

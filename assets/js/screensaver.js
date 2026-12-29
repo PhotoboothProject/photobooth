@@ -101,8 +101,7 @@
             const buildEventText = () => {
                 const left = config.event.textLeft || '';
                 const right = config.event.textRight || '';
-                const symbolClass = config.event.symbol || '';
-                const symbol = symbolClass ? `<i class="fa ${symbolClass}" aria-hidden="true"></i>` : '';
+                const symbol = photoboothTools.renderIcon(config.event.symbol || '', 'screensaver-event-icon');
                 return [left, symbol, right].filter(Boolean).join(' ').trim();
             };
 
@@ -184,6 +183,7 @@
                     resetSlots();
                 }
             }
+            photoboothTools.renderLucideIcons(overlay[0] || document);
 
             screensaverFlip = !screensaverFlip;
         };

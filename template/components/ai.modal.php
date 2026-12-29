@@ -43,7 +43,7 @@ echo '<p class="ai-theme-notice">' . $aiEsc($aiLang->translate('ai:privacy_notic
 echo '</div>';
 echo '<div class="modal-buttonbar">';
 echo '<button type="button" class="modal-button rotaryfocus" data-ai-nav-close>';
-echo '<span class="modal-button--icon"><i class="' . $aiEsc((string) ($config['icons']['close'] ?? 'fa fa-times')) . '"></i></span>';
+echo '<span class="modal-button--icon">' . \Photobooth\Utility\EventSymbolUtility::renderHtml((string) ($config['icons']['close'] ?? 'fa fa-times')) . '</span>';
 echo '<span class="modal-button--label">' . $aiEsc($aiLang->translate('close')) . '</span>';
 echo '</button>';
 echo '</div>';

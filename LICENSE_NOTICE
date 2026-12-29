@@ -3,3 +3,8 @@ LICENSE NOTE
 Once build, Photobooth incorporates several parts and optimizations that are covered by a different license which could apply to Photobooth as well.
 
 All dependencies include their respective LICENSE files.
+
+Bundled third-party icon assets:
+- resources/icons/reicon--sparkle-filled.svg (REICON, MIT License, Copyright (c) 2025 REICON, see resources/icons/reicon.LICENSE)
+- node_modules/iconify-icon (MIT License, Copyright (c) 2022-PRESENT Vjacheslav Trushkin, see node_modules/iconify-icon/license.txt)
+- node_modules/lucide (ISC License, Copyright (c) 2026 Lucide Icons and Contributors; portions derived from Feather under MIT License, Copyright (c) 2013-present Cole Bemis; see node_modules/lucide/LICENSE)
