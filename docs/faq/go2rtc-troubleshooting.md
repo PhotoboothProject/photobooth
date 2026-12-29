@@ -188,10 +188,6 @@ sudo systemctl daemon-reload
 sudo systemctl restart go2rtc.service
 ```
 
-Remove `log: exec: trace` after troubleshooting to avoid unnecessary journal writes on Raspberry Pi SD cards.
-
-On a Raspberry Pi 3B with a Canon EOS 650D, switching to an unpacked `1.11.2-photobooth` binary reduced `go2rtc` startup until `/api` responds from ~1.15 s (UPX) to ~179 ms, and stopping `go2rtc.service` without waiting out the grace timer dropped to ~58-118 ms.
-
 ---
 
 ## Camera specific notes
