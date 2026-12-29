@@ -143,6 +143,7 @@ class Rembg
                 }
             }
 
+            $imageHandler->imageModified = true;
             $logger->debug('Background removal applied successfully via service');
 
             return [$imageHandler, $processedImage];

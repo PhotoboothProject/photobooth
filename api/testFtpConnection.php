@@ -36,7 +36,9 @@ if ($port === false) {
 }
 if (isset($form['timeout'])) {
     $timeout = filter_var($form['timeout'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 5, 'max_range' => 60]]);
-    if ($timeout !== false) {
+    if ($timeout === false) {
+        $missing[] = 'timeout';
+    } else {
         $settings['timeout'] = $timeout;
     }
 }
