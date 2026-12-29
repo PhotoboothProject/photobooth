@@ -137,6 +137,10 @@
         </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#adjusting-the-go2rtc-configuration">Adjusting the go2rtc configuration</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#faster-preview-to-photo-switch-gphoto2-with-1112-photobooth">Faster preview-to-photo switch (gphoto2 with 1.11.2-photobooth)</a>
+    </li>
+        </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#camera-specific-notes">Camera specific notes</a>
         <ul>
@@ -333,6 +337,15 @@ sudo chmod +x /usr/local/bin/capture
 sudo systemctl start go2rtc
 </code></pre>
 <p>The full configuration documentation can be found <a href="https://github.com/AlexxIT/go2rtc?tab=readme-ov-file#configuration">here</a> inside the go2rtc GitHub repository.</p>
+<h3 id="faster-preview-to-photo-switch-gphoto2-with-1112-photobooth">Faster preview-to-photo switch (<code>gphoto2</code> with <code>1.11.2-photobooth</code>)</h3>
+<p>On Linux, <code>1.11.2-photobooth</code> skips the remaining <code>#killtimeout</code> wait after <code>gphoto2</code> exits when no live process-group descendants remain (while still sending a final group <code>SIGKILL</code> before reaping). With a direct <code>exec:gphoto2</code> command, <code>#killtimeout=500ms</code> already exits quickly and keeps a <code>SIGKILL</code> fallback if <code>gphoto2</code> hangs.</p>
+<pre><code class="language-yaml">streams:
+  photobooth: exec:gphoto2 --capture-movie --stdout#killsignal=2#killtimeout=500ms
+</code></pre>
+<p>If you wrap <code>gphoto2</code> in a shell script or want <code>systemd</code> alone to handle hangs, you can set <code>#killtimeout=-1</code> and lower <code>TimeoutStopSec</code> in <code>/etc/systemd/system/go2rtc.service</code> (for example from <code>5s</code> to <code>2s</code>), then reload and restart:</p>
+<pre><code class="language-bash">sudo systemctl daemon-reload
+sudo systemctl restart go2rtc.service
+</code></pre>
 <hr />
 <h2 id="camera-specific-notes">Camera specific notes</h2>
 <p>While setting up go2rtc using the Photobooth Setup Wizard we're creating a default configuration which covers a wide range of devices. It might be, that your camera does not work out of the box with the default configuration and requires some extra work to be used on Photobooth. You're always welcome to contribute camera specific notes not listed below.</p>
