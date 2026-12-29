@@ -377,6 +377,12 @@ if ($action === 'event_symbol_upload') {
     if (isset($newConfig['event']['symbol'])) {
         $newConfig['event']['symbol'] = EventSymbolUtility::normalize($newConfig['event']['symbol']);
     }
+    if (isset($newConfig['icons']) && is_array($newConfig['icons'])) {
+        $newConfig['icons'] = EventSymbolUtility::normalizeIconsConfig(
+            $newConfig['icons'],
+            is_array($defaultConfig['icons'] ?? null) ? $defaultConfig['icons'] : []
+        );
+    }
     $collageInput = $data['collage'] ?? null;
     if (!is_array($collageInput) || !array_key_exists('background', $collageInput)) {
         // Keep legacy single background value if the field is not part of the current admin form.

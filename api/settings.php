@@ -74,6 +74,9 @@ if (empty($config['screensaver']['text_position'])) {
 if (!empty($config['event']['symbol'])) {
     $config['event']['symbol'] = EventSymbolUtility::normalize($config['event']['symbol']);
 }
+if (isset($config['icons']) && is_array($config['icons'])) {
+    $config['icons'] = EventSymbolUtility::normalizeIconsConfig($config['icons']);
+}
 
 echo 'const config = ' . json_encode($config) . ';';
 echo 'const environment = ' . json_encode(new Environment()) . ';';

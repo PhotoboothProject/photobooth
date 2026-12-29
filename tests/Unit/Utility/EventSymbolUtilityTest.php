@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Photobooth\Tests\Unit\Utility;
+
+use Photobooth\Service\LanguageService;
+use Photobooth\Utility\AdminInput;
+use Photobooth\Utility\EventSymbolUtility;
+use PHPUnit\Framework\TestCase;
+
+final class EventSymbolUtilityTest extends TestCase
+{
+    public function testNormalizeIconPreservesModifiersAndFallback(): void
+    {
+        self::assertSame('', EventSymbolUtility::normalizeIcon(''));
+        self::assertSame('fa fa-home', EventSymbolUtility::normalizeIcon('', 'fa fa-home'));
+        self::assertSame('fa fa-circle-notch fa-spin fa-fw', EventSymbolUtility::normalizeIcon('fa fa-circle-notch fa-spin fa-fw'));
+        self::assertSame('iconify:mdi:camera', EventSymbolUtility::normalizeIcon('iconify:mdi:camera'));
+        self::assertSame('loader-2', EventSymbolUtility::normalizeIcon('loader-2'));
+        self::assertSame('image:private/images/event-symbols/test.svg', EventSymbolUtility::normalizeIcon('image:private/images/event-symbols/test.svg'));
+        self::assertSame('camera', EventSymbolUtility::normalizeIcon('image:private/images/event-symbols/../../secret.svg'));
+    }
+
+    public function testNormalizeIconsConfigSkipsTogglePairs(): void
+    {
+        $normalized = EventSymbolUtility::normalizeIconsConfig([
+            'home' => 'fa-house',
+            'spinner' => 'loader-2',
+            'password_toggle' => 'fa-eye fa-eye-slash',
+            'slideshow_toggle' => 'fa-play fa-pause',
+            'close' => '',
+        ], [
+            'close' => 'fa fa-times',
+        ]);
+
+        self::assertSame('fa fa-house', $normalized['home']);
+        self::assertSame('loader-2', $normalized['spinner']);
+        self::assertSame('fa-eye fa-eye-slash', $normalized['password_toggle']);
+        self::assertSame('fa-play fa-pause', $normalized['slideshow_toggle']);
+        self::assertSame('fa fa-times', $normalized['close']);
+    }
+
+    public function testRenderHtmlCoversAllProvidersAndSpin(): void
+    {
+        self::assertSame('', EventSymbolUtility::renderHtml(''));
+
+        $fa = EventSymbolUtility::renderHtml('fa fa-cog', 'w-5', true);
+        self::assertStringContainsString('<i class="fa fa-cog fa-spin w-5" aria-hidden="true"></i>', $fa);
+
+        $iconify = EventSymbolUtility::renderHtml('iconify:mdi:camera', 'center', true);
+        self::assertStringContainsString('<iconify-icon class="ui-symbol-icon ui-symbol-iconify center ui-symbol-spin" icon="mdi:camera"', $iconify);
+
+        $lucide = EventSymbolUtility::renderHtml('loader-2', '', true);
+        self::assertStringContainsString('data-lucide="loader-2"', $lucide);
+        self::assertStringContainsString('ui-symbol-spin', $lucide);
+
+        $image = EventSymbolUtility::renderHtml('image:private/images/event-symbols/logo.svg', 'ml-2');
+        self::assertStringContainsString('<img class="ui-symbol-icon ui-symbol-image ml-2"', $image);
+        self::assertStringContainsString('private/images/event-symbols/logo.svg', $image);
+
+        $xss = EventSymbolUtility::renderHtml('"><script>alert(1)</script>');
+        self::assertStringNotContainsString('<script>', $xss);
+    }
+
+    public function testRenderLucideIconUsesSharedModalWithoutCatalogPayload(): void
+    {
+        $previous = $GLOBALS[LanguageService::class] ?? null;
+        $language = $this->createStub(LanguageService::class);
+        $language->method('translate')->willReturnArgument(0);
+        $GLOBALS[LanguageService::class] = $language;
+
+        try {
+            $html = AdminInput::renderLucideIcon([
+                'type' => 'lucide-icon',
+                'name' => 'icons[spinner]',
+                'value' => 'loader-2',
+                'placeholder' => 'fa fa-cog fa-spin',
+                'data-icon-spin' => 'true',
+            ], 'icons_spinner');
+
+            self::assertStringNotContainsString('adminIconSelection-catalog', $html);
+            self::assertStringNotContainsString('adminSharedIconPickerModal', $html);
+            self::assertStringContainsString('data-default-icon="fa fa-cog fa-spin"', $html);
+            self::assertStringContainsString('data-icon-spin="1"', $html);
+            self::assertStringContainsString('ui-symbol-spin', $html);
+        } finally {
+            if ($previous === null) {
+                unset($GLOBALS[LanguageService::class]);
+            } else {
+                $GLOBALS[LanguageService::class] = $previous;
+            }
+        }
+    }
+}

@@ -4,6 +4,12 @@ namespace Photobooth\Utility;
 
 final class EventSymbolUtility
 {
+    /** @var string[] */
+    public const NON_SINGLE_ICON_KEYS = ['password_toggle', 'slideshow_toggle'];
+
+    /** @var string[] */
+    public const SPIN_ICON_KEYS = ['admin_save', 'mail_submit', 'spinner'];
+
     /**
      * Keep the historical Font Awesome options so existing setups stay selectable.
      *
@@ -309,6 +315,79 @@ final class EventSymbolUtility
         }
 
         return 'lucide';
+    }
+
+    public static function normalizeIcon(?string $value, string $fallback = ''): string
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return $fallback;
+        }
+
+        return self::normalize($value);
+    }
+
+    /**
+     * @param array<string, mixed> $icons
+     * @param array<string, mixed> $defaultIcons
+     *
+     * @return array<string, mixed>
+     */
+    public static function normalizeIconsConfig(array $icons, array $defaultIcons = []): array
+    {
+        foreach ($icons as $key => $value) {
+            if (in_array($key, self::NON_SINGLE_ICON_KEYS, true)) {
+                continue;
+            }
+            if (!is_string($value)) {
+                continue;
+            }
+            $fallback = is_string($defaultIcons[$key] ?? null) ? $defaultIcons[$key] : '';
+            $icons[$key] = self::normalizeIcon($value, $fallback);
+        }
+
+        return $icons;
+    }
+
+    public static function renderHtml(?string $value, string $extraClasses = '', bool $spin = false): string
+    {
+        $normalized = self::normalizeIcon($value, '');
+        if ($normalized === '') {
+            return '';
+        }
+
+        $esc = static fn (string $raw): string => htmlspecialchars($raw, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $extra = trim($extraClasses);
+        $extraSuffix = $extra !== '' ? ' ' . $extra : '';
+        $spinClass = $spin ? ' ui-symbol-spin' : '';
+        $type = self::getSymbolType($normalized);
+
+        if ($type === 'fa') {
+            $faClasses = self::getFontAwesomeClasses($normalized);
+            if ($faClasses === '') {
+                return '';
+            }
+            if ($spin && !preg_match('/(^|\s)fa-spin(\s|$)/', $faClasses)) {
+                $faClasses .= ' fa-spin';
+            }
+            return '<i class="' . $esc(trim($faClasses . $extraSuffix)) . '" aria-hidden="true"></i>';
+        }
+
+        if ($type === 'iconify') {
+            $iconifyName = self::getIconifyName($normalized);
+            return '<iconify-icon class="' . $esc(trim('ui-symbol-icon ui-symbol-iconify' . $extraSuffix . $spinClass)) . '" icon="' . $esc($iconifyName) . '" aria-hidden="true"></iconify-icon>';
+        }
+
+        if ($type === 'image') {
+            $publicPath = self::getCustomImagePublicPath($normalized);
+            if ($publicPath === '') {
+                return '';
+            }
+            return '<img class="' . $esc(trim('ui-symbol-icon ui-symbol-image' . $extraSuffix . $spinClass)) . '" src="' . $esc($publicPath) . '" alt="" aria-hidden="true">';
+        }
+
+        $lucideName = self::getLucideFallback($normalized);
+        return '<i class="' . $esc(trim('ui-symbol-icon ui-symbol-lucide' . $extraSuffix . $spinClass)) . '" data-lucide="' . $esc($lucideName) . '" aria-hidden="true"></i>';
     }
 
     public static function getLucideFallback(?string $value): string

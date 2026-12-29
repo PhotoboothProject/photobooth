@@ -333,6 +333,43 @@
   }
 }
 
+.ui-symbol-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+iconify-icon.ui-symbol-iconify {
+  display: inline-block;
+  font-size: 1em;
+}
+
+.ui-symbol-image {
+  object-fit: contain;
+}
+
+.ui-symbol-lucide svg,
+svg.ui-symbol-lucide {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes ui-symbol-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ui-symbol-spin {
+  animation: ui-symbol-spin 1s linear infinite;
+}
+
 @media (max-width: 767px) {
   .stage--start .stage-start__text {
     &--top,

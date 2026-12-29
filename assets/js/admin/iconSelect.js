@@ -2,6 +2,15 @@
 /* globals csrf photoboothTools */
 
 const MAX_ICON_GRID_ITEMS = 600;
+let activeIconPicker = null;
+
+function getSharedIconPickerModal() {
+    return document.getElementById('adminSharedIconPickerModal');
+}
+
+function getPickerDefaultIcon(picker) {
+    return normalizeEventSymbolValue(picker?.getAttribute('data-default-icon') || 'camera');
+}
 const CUSTOM_IMAGE_PREFIX = 'image:';
 const CUSTOM_IMAGE_CATEGORY = 'custom-images';
 const CUSTOM_IMAGE_DIRECTORY = 'private/images/event-symbols/';
@@ -687,22 +696,30 @@ function updateDeleteCustomImageButton(picker, value) {
 }
 
 function updatePickerPreview(picker, value) {
-    const entry = findEntryByValue(picker, value) || createEntryFromRawValue(value);
+    const modal = getSharedIconPickerModal();
+    const entry = findEntryByValue(modal || picker, value) || createEntryFromRawValue(value);
     const previewButton = picker.querySelector('.adminIconSelection-open');
     const currentText = picker.querySelector('.adminIconSelection-current');
+    const isSpin = picker.getAttribute('data-icon-spin') === '1';
 
     if (!previewButton || !entry) {
         return;
     }
 
-    previewButton.innerHTML = renderEntryIcon(entry, 'adminIconSelection-iconWrap--preview text-brand-1');
+    const wrapClasses = `adminIconSelection-iconWrap--preview text-brand-1${isSpin ? ' ui-symbol-spin' : ''}`;
+    previewButton.innerHTML =
+        entry.provider === 'fa' && isSpin && !/(^|\s)fa-spin(\s|$)/.test(entry.faClasses)
+            ? renderEntryIcon({ ...entry, faClasses: `${entry.faClasses} fa-spin` }, 'adminIconSelection-iconWrap--preview text-brand-1')
+            : entry.provider === 'fa'
+              ? renderEntryIcon(entry, 'adminIconSelection-iconWrap--preview text-brand-1')
+              : renderEntryIcon(entry, wrapClasses);
     if (currentText) {
         currentText.textContent = normalizeEventSymbolValue(entry.value);
     }
 
-    const directInput = picker.querySelector('.adminIconSelection-directInput');
-    if (directInput) {
-        directInput.value = normalizeEventSymbolValue(entry.value);
+    const modalDirectInput = activeIconPicker === picker && modal ? modal.querySelector('.adminIconSelection-directInput') : null;
+    if (modalDirectInput) {
+        modalDirectInput.value = normalizeEventSymbolValue(entry.value);
     }
 
     updateDeleteCustomImageButton(picker, entry.value);
@@ -715,16 +732,18 @@ function setPickerIcon(picker, value) {
         return;
     }
 
-    const normalized = normalizeEventSymbolValue(value);
+    const fallback = getPickerDefaultIcon(picker);
+    const normalized = String(value || '').trim() === '' ? fallback : normalizeEventSymbolValue(value);
     input.value = normalized;
     updatePickerPreview(picker, normalized);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function buildIconButton(picker, entry) {
+function buildIconButton(modal, entry) {
+    const targetPicker = activeIconPicker;
     const selectedValue = normalizeEventSymbolValue(
-        picker.querySelector('.adminIconSelection-input')?.value || picker.getAttribute('data-default-icon') || 'camera'
+        targetPicker?.querySelector('.adminIconSelection-input')?.value || getPickerDefaultIcon(targetPicker)
     );
 
     const isSelected = selectedValue === entry.value;
@@ -752,13 +771,15 @@ function buildIconButton(picker, entry) {
         deleteButton.addEventListener('click', function (event) {
             event.preventDefault();
             event.stopPropagation();
-            deleteCustomImage(picker, entry.value);
+            deleteCustomImage(modal, entry.value);
         });
         button.appendChild(deleteButton);
     }
 
     button.addEventListener('click', function () {
-        setPickerIcon(picker, entry.value);
+        if (activeIconPicker) {
+            setPickerIcon(activeIconPicker, entry.value);
+        }
         closeAdminIconSelect();
     });
 
@@ -1034,7 +1055,9 @@ async function uploadCustomImage(picker) {
             picker._iconPickerState.activeCategory = CUSTOM_IMAGE_CATEGORY;
             updateCategoryButtons(picker, CUSTOM_IMAGE_CATEGORY);
             renderIconGridForPicker(picker);
-            setPickerIcon(picker, entry.value);
+            if (activeIconPicker) {
+                setPickerIcon(activeIconPicker, entry.value);
+            }
             setUploadStatus(
                 picker,
                 payload.message || translateLabel('event_symbol:upload_success', 'Image uploaded.'),
@@ -1085,25 +1108,94 @@ async function deleteCustomImage(picker, value) {
 
     try {
         const payload = await postIconAction(data);
-        removeEntryByValue(picker, normalizedValue);
+        const modal = getSharedIconPickerModal() || picker;
+        removeEntryByValue(modal, normalizedValue);
 
-        const input = picker.querySelector('.adminIconSelection-input');
-        if (input && normalizeEventSymbolValue(input.value) === normalizedValue) {
-            setPickerIcon(picker, 'camera');
-        }
+        document.querySelectorAll('.adminIconSelection').forEach((fieldPicker) => {
+            const input = fieldPicker.querySelector('.adminIconSelection-input');
+            if (input && normalizeEventSymbolValue(input.value) === normalizedValue) {
+                setPickerIcon(fieldPicker, getPickerDefaultIcon(fieldPicker));
+            }
+        });
 
         setUploadStatus(
-            picker,
+            modal,
             payload.message || translateLabel('event_symbol:delete_success', 'Image deleted.'),
             'success'
         );
     } catch (error) {
         setUploadStatus(
-            picker,
+            getSharedIconPickerModal() || picker,
             error.message || translateLabel('event_symbol:delete_failed', 'Delete failed.'),
             'error'
         );
     }
+}
+
+function initSharedIconPickerModal() {
+    const modal = getSharedIconPickerModal();
+    if (!modal || modal.getAttribute('data-icon-picker-init') === '1') {
+        return modal;
+    }
+
+    const entries = buildPickerEntries(modal);
+    const categories = buildCategoryList(modal, entries);
+    const activeCategory = categories.some((item) => item.id === 'all') ? 'all' : categories[0]?.id || 'all';
+
+    modal._iconPickerState = {
+        entries: entries,
+        categories: categories,
+        activeCategory: activeCategory,
+        searchQuery: ''
+    };
+
+    renderCategoryButtons(modal);
+
+    const searchInput = modal.querySelector('.adminIconSelection-search');
+    if (searchInput) {
+        searchInput.addEventListener('input', function () {
+            modal._iconPickerState.searchQuery = this.value || '';
+            renderIconGridForPicker(modal);
+        });
+    }
+
+    const directInput = modal.querySelector('.adminIconSelection-directInput');
+    const directApply = modal.querySelector('.adminIconSelection-directApply');
+
+    if (directInput && directApply) {
+        const applyDirect = () => {
+            if (activeIconPicker) {
+                setPickerIcon(activeIconPicker, directInput.value || getPickerDefaultIcon(activeIconPicker));
+            }
+            renderIconGridForPicker(modal);
+        };
+        directApply.addEventListener('click', applyDirect);
+        directInput.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                applyDirect();
+            }
+        });
+    }
+
+    const uploadButton = modal.querySelector('.adminIconSelection-uploadBtn');
+    const uploadInput = modal.querySelector('.adminIconSelection-uploadInput');
+    if (uploadInput) {
+        uploadInput.addEventListener('change', function () {
+            updateUploadFileName(modal);
+        });
+        updateUploadFileName(modal);
+    }
+
+    if (uploadButton) {
+        uploadButton.addEventListener('click', function () {
+            uploadCustomImage(modal);
+        });
+    }
+
+    updateCategoryButtons(modal, activeCategory);
+    modal.setAttribute('data-icon-picker-init', '1');
+    return modal;
 }
 
 function initAdminIconSelection(picker) {
@@ -1111,71 +1203,18 @@ function initAdminIconSelection(picker) {
         return;
     }
 
-    const entries = buildPickerEntries(picker);
-    const categories = buildCategoryList(picker, entries);
-    const activeCategory = categories.some((item) => item.id === 'all') ? 'all' : categories[0]?.id || 'all';
-
-    picker._iconPickerState = {
-        entries: entries,
-        categories: categories,
-        activeCategory: activeCategory,
-        searchQuery: ''
-    };
-
-    renderCategoryButtons(picker);
-
-    const searchInput = picker.querySelector('.adminIconSelection-search');
-    if (searchInput) {
-        searchInput.addEventListener('input', function () {
-            picker._iconPickerState.searchQuery = this.value || '';
-            renderIconGridForPicker(picker);
-        });
-    }
-
     const valueInput = picker.querySelector('.adminIconSelection-input');
     if (valueInput) {
         valueInput.addEventListener('change', function () {
-            const normalized = normalizeEventSymbolValue(this.value || 'camera');
+            const fallback = getPickerDefaultIcon(picker);
+            const normalized = String(this.value || '').trim() === '' ? fallback : normalizeEventSymbolValue(this.value);
             this.value = normalized;
             updatePickerPreview(picker, normalized);
-            renderIconGridForPicker(picker);
         });
 
-        valueInput.value = normalizeEventSymbolValue(valueInput.value || 'camera');
-        updatePickerPreview(picker, valueInput.value);
-    }
-
-    const directInput = picker.querySelector('.adminIconSelection-directInput');
-    const directApply = picker.querySelector('.adminIconSelection-directApply');
-
-    if (directInput && directApply) {
-        directApply.addEventListener('click', function () {
-            setPickerIcon(picker, directInput.value || 'camera');
-            renderIconGridForPicker(picker);
-        });
-
-        directInput.addEventListener('keydown', function (event) {
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                setPickerIcon(picker, directInput.value || 'camera');
-                renderIconGridForPicker(picker);
-            }
-        });
-    }
-
-    const uploadButton = picker.querySelector('.adminIconSelection-uploadBtn');
-    const uploadInput = picker.querySelector('.adminIconSelection-uploadInput');
-    if (uploadInput) {
-        uploadInput.addEventListener('change', function () {
-            updateUploadFileName(picker);
-        });
-        updateUploadFileName(picker);
-    }
-
-    if (uploadButton) {
-        uploadButton.addEventListener('click', function () {
-            uploadCustomImage(picker);
-        });
+        const initial = String(valueInput.value || '').trim() === '' ? getPickerDefaultIcon(picker) : normalizeEventSymbolValue(valueInput.value);
+        valueInput.value = initial;
+        updatePickerPreview(picker, initial);
     }
 
     const deleteButton = picker.querySelector('.adminIconSelection-deleteImage');
@@ -1187,7 +1226,6 @@ function initAdminIconSelection(picker) {
         });
     }
 
-    updateCategoryButtons(picker, activeCategory);
     picker.setAttribute('data-icon-picker-init', '1');
 }
 
@@ -1200,34 +1238,36 @@ function initAllAdminIconSelections() {
 // eslint-disable-next-line no-unused-vars
 function openAdminIconSelect(element) {
     const picker = element.closest('.adminIconSelection');
-    if (!picker) {
+    const modal = initSharedIconPickerModal();
+    if (!picker || !modal) {
         return;
     }
 
     initAdminIconSelection(picker);
-    if (picker.getAttribute('data-icon-grid-rendered') !== '1') {
-        renderIconGridForPicker(picker);
-        picker.setAttribute('data-icon-grid-rendered', '1');
-    }
-    picker.classList.add('isOpen');
-    refreshIconCatalogIfStale(picker);
+    activeIconPicker = picker;
+    renderIconGridForPicker(modal);
+    modal.setAttribute('data-icon-grid-rendered', '1');
+    modal.classList.add('isOpen');
+    refreshIconCatalogIfStale(modal);
 
-    const searchInput = picker.querySelector('.adminIconSelection-search');
+    const searchInput = modal.querySelector('.adminIconSelection-search');
     if (searchInput) {
         searchInput.focus();
     }
 
-    const directInput = picker.querySelector('.adminIconSelection-directInput');
-    const currentValue = picker.querySelector('.adminIconSelection-input')?.value || '';
+    const directInput = modal.querySelector('.adminIconSelection-directInput');
+    const currentValue = picker.querySelector('.adminIconSelection-input')?.value || getPickerDefaultIcon(picker);
     if (directInput) {
         directInput.value = normalizeEventSymbolValue(currentValue);
     }
 }
 
 function closeAdminIconSelect() {
-    document.querySelectorAll('.adminIconSelection').forEach((picker) => {
-        picker.classList.remove('isOpen');
-    });
+    const modal = getSharedIconPickerModal();
+    if (modal) {
+        modal.classList.remove('isOpen');
+    }
+    activeIconPicker = null;
 }
 
 $(function () {

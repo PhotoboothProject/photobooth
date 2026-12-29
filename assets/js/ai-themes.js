@@ -125,14 +125,23 @@
             loader.style.backgroundImage = '';
             if (message) {
                 const text = (statusEl && statusEl.textContent) || getLabel('running', '');
-                const spinnerClass =
+                const spinnerIcon =
                     typeof config !== 'undefined' && config && config.icons && config.icons.spinner
                         ? config.icons.spinner
                         : 'fa fa-spinner fa-spin';
                 message.textContent = '';
-                const icon = document.createElement('i');
-                icon.className = spinnerClass;
-                message.appendChild(icon);
+                if (typeof photoboothTools !== 'undefined' && typeof photoboothTools.renderIcon === 'function') {
+                    const iconWrap = document.createElement('span');
+                    iconWrap.innerHTML = photoboothTools.renderIcon(spinnerIcon, '', { spin: true });
+                    while (iconWrap.firstChild) {
+                        message.appendChild(iconWrap.firstChild);
+                    }
+                    photoboothTools.renderLucideIcons(message);
+                } else {
+                    const icon = document.createElement('i');
+                    icon.className = spinnerIcon;
+                    message.appendChild(icon);
+                }
                 message.appendChild(document.createElement('br'));
                 message.appendChild(document.createTextNode(text));
             }

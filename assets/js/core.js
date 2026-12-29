@@ -206,13 +206,8 @@ const photoBooth = (function () {
         }
         api.reset();
         startPage.addClass('stage--active');
-        if (window.lucide && window.lucide.createIcons && window.lucide.icons) {
-            window.lucide.createIcons({
-                icons: window.lucide.icons
-            });
-            document.querySelectorAll('[data-lucide] svg').forEach((svg) => {
-                svg.setAttribute('stroke-width', '2.8');
-            });
+        if (window.photoboothTools && typeof photoboothTools.renderLucideIcons === 'function') {
+            photoboothTools.renderLucideIcons(document);
         }
         if (usesBackgroundPreview) {
             photoboothPreview.startVideo(CameraDisplayMode.BACKGROUND);
@@ -824,9 +819,9 @@ const photoBooth = (function () {
                                     '<button type="button" class="button collageNext rotaryfocus" id="btnCollageNext">'
                                 );
                                 takePictureButton.append(
-                                    '<span class="button--icon"><i class="' +
-                                        config.icons.take_picture +
-                                        '"></i></span>'
+                                    '<span class="button--icon">' +
+                                        photoboothTools.renderIcon(config.icons.take_picture) +
+                                        '</span>'
                                 );
                                 takePictureButton.append(
                                     '<span class="button--label">' +
@@ -845,7 +840,9 @@ const photoBooth = (function () {
                                     '<button type="button" class="button collageProcess rotaryfocus" id="btnCollageProcess">'
                                 );
                                 collageProcessButton.append(
-                                    '<span class="button--icon"><i class="' + config.icons.save + '"></i></span>'
+                                    '<span class="button--icon">' +
+                                        photoboothTools.renderIcon(config.icons.save) +
+                                        '</span>'
                                 );
                                 collageProcessButton.append(
                                     '<span class="button--label">' +
@@ -865,7 +862,9 @@ const photoBooth = (function () {
 
                             const retakeButton = $('<button type="button" class="button collageRetake rotaryfocus">');
                             retakeButton.append(
-                                '<span class="button--icon"><i class="' + config.icons.refresh + '"></i></span>'
+                                '<span class="button--icon">' +
+                                    photoboothTools.renderIcon(config.icons.refresh) +
+                                    '</span>'
                             );
                             retakeButton.append(
                                 '<span class="button--label">' +
@@ -886,7 +885,9 @@ const photoBooth = (function () {
 
                             const abortButton = $('<button type="button" class="button collageAbort rotaryfocus">');
                             abortButton.append(
-                                '<span class="button--icon"><i class="' + config.icons.delete + '"></i></span>'
+                                '<span class="button--icon">' +
+                                    photoboothTools.renderIcon(config.icons.delete) +
+                                    '</span>'
                             );
                             abortButton.append(
                                 '<span class="button--label">' + photoboothTools.getTranslation('abort') + '</span>'
@@ -896,6 +897,7 @@ const photoBooth = (function () {
                             });
 
                             rotaryController.focusSet(loader);
+                            photoboothTools.renderLucideIcons(loaderButtonBar[0]);
                         }
                     } else if (result.success === PhotoStyle.CHROMA) {
                         chromaFile = result.file;
@@ -1042,7 +1044,10 @@ const photoBooth = (function () {
                 }, notificationTimeout || 5000);
             } else {
                 const reloadButton = $('<button type="button" class="button rotaryfocus">');
-                reloadButton.append('<span class="button--icon"><i class="' + config.icons.refresh + '"></i></span>');
+                reloadButton.append(
+                    '<span class="button--icon">' + photoboothTools.renderIcon(config.icons.refresh) + '</span>'
+                );
+                photoboothTools.renderLucideIcons(reloadButton[0]);
                 reloadButton.append(
                     '<span class="button--label">' + photoboothTools.getTranslation('reload') + '</span>'
                 );
@@ -1061,13 +1066,13 @@ const photoBooth = (function () {
         resultPage.removeClass('stage--active');
         setFiltersEnabled(false);
         loaderMessage.html(
-            '<i class="' +
-                config.icons.spinner +
-                '"></i><br>' +
+            photoboothTools.renderIcon(config.icons.spinner, '', { spin: true }) +
+                '<br>' +
                 (api.photoStyle === PhotoStyle.COLLAGE
                     ? photoboothTools.getTranslation('busyCollage')
                     : photoboothTools.getTranslation('busy'))
         );
+        photoboothTools.renderLucideIcons(loaderMessage[0]);
 
         if (
             (api.photoStyle === PhotoStyle.PHOTO || api.photoStyle === PhotoStyle.CUSTOM) &&
@@ -1149,8 +1154,11 @@ const photoBooth = (function () {
         videoBackground.hide();
         loader.css('--stage-background', 'var(--background-countdown-color)');
         loaderMessage.html(
-            '<i class="' + config.icons.spinner + '"></i><br>' + photoboothTools.getTranslation('busyVideo')
+            photoboothTools.renderIcon(config.icons.spinner, '', { spin: true }) +
+                '<br>' +
+                photoboothTools.getTranslation('busyVideo')
         );
+        photoboothTools.renderLucideIcons(loaderMessage[0]);
 
         photoboothTools
             .ajaxWithCsrf({
@@ -1546,11 +1554,12 @@ const photoBooth = (function () {
                             const done = status === 'remoteUploadDone';
                             qrStatus.classList.toggle('status--failed', failed);
                             qrStatus.classList.toggle('status--done', done);
-                            qrStatus.firstElementChild.className = failed
-                                ? config.icons.admin_save_error
+                            qrStatus.innerHTML = failed
+                                ? photoboothTools.renderIcon(config.icons.admin_save_error)
                                 : done
-                                  ? config.icons.admin_save_success
-                                  : config.icons.spinner;
+                                  ? photoboothTools.renderIcon(config.icons.admin_save_success)
+                                  : photoboothTools.renderIcon(config.icons.spinner, '', { spin: true });
+                            photoboothTools.renderLucideIcons(qrStatus);
                             qrStatus.title = photoboothTools.getTranslation(status);
                             qrStatus.setAttribute('aria-label', qrStatus.title);
                         });
@@ -1580,7 +1589,8 @@ const photoBooth = (function () {
                     qrStatus.id = 'qrUploadStatus';
                     qrStatus.classList.add('stage-code__status');
                     qrStatus.setAttribute('role', 'img');
-                    qrStatus.innerHTML = '<i class="' + config.icons.spinner + '"></i>';
+                    qrStatus.innerHTML = photoboothTools.renderIcon(config.icons.spinner, '', { spin: true });
+                    photoboothTools.renderLucideIcons(qrStatus);
                     qrStatus.title = photoboothTools.getTranslation('remoteUploadPending');
                     qrStatus.setAttribute('aria-label', qrStatus.title);
                     qrWrapper.append(qrStatus);

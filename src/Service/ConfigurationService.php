@@ -378,6 +378,9 @@ class ConfigurationService
         if (isset($config['event']['symbol'])) {
             $config['event']['symbol'] = EventSymbolUtility::normalize($config['event']['symbol']);
         }
+        if (isset($config['icons']) && is_array($config['icons'])) {
+            $config['icons'] = EventSymbolUtility::normalizeIconsConfig($config['icons']);
+        }
 
         return $config;
     }

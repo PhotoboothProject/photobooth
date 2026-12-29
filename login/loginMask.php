@@ -26,7 +26,7 @@ $languageService = LanguageService::getInstance();
         <div class="relative mt-2">
             <label class="<?=$labelClass?>" for="password"><?=$languageService->translate('login_password')?></label>
             <input class="<?=$inputClass?>"  type="password" name="password" id="password" autocomplete="on" required>
-            <span toggle="#password" class="absolute w-10 h-10 bottom-0 right-0 cursor-pointer text-brand-1 flex items-center justify-center password-toggle <?=$config['icons']['password_visibility']?>"></span>
+            <span toggle="#password" class="absolute w-10 h-10 bottom-0 right-0 cursor-pointer text-brand-1 flex items-center justify-center password-toggle"><?=\Photobooth\Utility\EventSymbolUtility::renderHtml($config['icons']['password_visibility'])?></span>
         </div>
 
         <!-- btn -->
