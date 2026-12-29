@@ -174,11 +174,20 @@ const photoboothTools = (function () {
             return `<i class="${escapeIconAttr(`${faClasses}${extraSuffix}`)}" aria-hidden="true"></i>`;
         };
         const renderIconify = (val) => {
-            const iconifyName = normalizeIconifyIcon(val);
-            if (!iconifyName) {
-                return `<iconify-icon class="${escapeIconAttr(`ui-symbol-icon ui-symbol-iconify${extraSuffix}${spinClass}`)}" icon="mdi:camera" aria-hidden="true"></iconify-icon>`;
+            const iconifyName = normalizeIconifyIcon(val) || 'mdi:camera';
+            const cls = escapeIconAttr(`ui-symbol-icon ui-symbol-iconify${extraSuffix}${spinClass}`);
+            const cachedMap =
+                typeof config !== 'undefined' &&
+                config &&
+                config._iconifySvgs &&
+                typeof config._iconifySvgs === 'object'
+                    ? config._iconifySvgs
+                    : null;
+            const cachedSvg = cachedMap ? cachedMap[`iconify:${iconifyName}`] : null;
+            if (typeof cachedSvg === 'string' && cachedSvg.startsWith('<svg')) {
+                return cachedSvg.replace(/^<svg\b[^>]*class="[^"]*"/i, `<svg class="${cls}"`);
             }
-            return `<iconify-icon class="${escapeIconAttr(`ui-symbol-icon ui-symbol-iconify${extraSuffix}${spinClass}`)}" icon="${escapeIconAttr(iconifyName)}" aria-hidden="true"></iconify-icon>`;
+            return `<iconify-icon class="${cls}" icon="${escapeIconAttr(iconifyName)}" aria-hidden="true"></iconify-icon>`;
         };
         const renderLucide = (val) => {
             const lucideName =

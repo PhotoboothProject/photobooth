@@ -485,7 +485,12 @@ final class EventSymbolUtility
 
         if ($type === 'iconify') {
             $iconifyName = self::getIconifyName($normalized);
-            return '<iconify-icon class="' . $esc(trim('ui-symbol-icon ui-symbol-iconify' . $extraSuffix . $spinClass)) . '" icon="' . $esc($iconifyName) . '" aria-hidden="true"></iconify-icon>';
+            $classes = trim('ui-symbol-icon ui-symbol-iconify' . $extraSuffix . $spinClass);
+            $inlineSvg = self::getCachedIconifySvg($iconifyName, $classes);
+            if ($inlineSvg !== null) {
+                return $inlineSvg;
+            }
+            return '<iconify-icon class="' . $esc($classes) . '" icon="' . $esc($iconifyName) . '" aria-hidden="true"></iconify-icon>';
         }
 
         if ($type === 'image') {
@@ -498,6 +503,141 @@ final class EventSymbolUtility
 
         $lucideName = self::getLucideFallback($normalized);
         return '<i class="' . $esc(trim('ui-symbol-icon ui-symbol-lucide' . $extraSuffix . $spinClass)) . '" data-lucide="' . $esc($lucideName) . '" aria-hidden="true"></i>';
+    }
+
+    public static function getCachedIconifySvg(?string $value, string $classes = 'ui-symbol-icon ui-symbol-iconify'): ?string
+    {
+        $iconifyName = self::normalizeIconifyName($value);
+        if ($iconifyName === '') {
+            return null;
+        }
+
+        $safeFile = str_replace(':', '--', $iconifyName) . '.svg';
+        $candidates = [
+            PathUtility::getAbsolutePath('private/cache/event-icons/iconify/' . $safeFile),
+            PathUtility::getAbsolutePath('resources/icons/' . $safeFile),
+        ];
+
+        $svg = null;
+        foreach ($candidates as $path) {
+            if (!is_file($path)) {
+                continue;
+            }
+            $raw = @file_get_contents($path);
+            if (is_string($raw) && trim($raw) !== '') {
+                $svg = self::sanitizeSvg($raw);
+                if ($svg !== null) {
+                    break;
+                }
+            }
+        }
+
+        if ($svg === null) {
+            return null;
+        }
+
+        $escClasses = htmlspecialchars(trim($classes), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $svg = (string) preg_replace('/\s(?:class|width|height|aria-hidden)="[^"]*"/i', '', $svg, -1);
+        $injected = preg_replace('/^<svg\b/i', '<svg class="' . $escClasses . '" width="1em" height="1em" aria-hidden="true"', $svg, 1);
+
+        return is_string($injected) ? $injected : $svg;
+    }
+
+    public static function cacheIconifySvg(?string $value): ?string
+    {
+        $iconifyName = self::normalizeIconifyName($value);
+        if ($iconifyName === '') {
+            return null;
+        }
+
+        $existing = self::getCachedIconifySvg($iconifyName);
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        [$prefix, $name] = explode(':', $iconifyName, 2);
+        $url = 'https://api.iconify.design/' . rawurlencode($prefix) . '/' . rawurlencode($name) . '.svg';
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'GET',
+                'header' => "User-Agent: Photobooth/icon-cache\r\nAccept: image/svg+xml\r\n",
+                'timeout' => 4,
+                'ignore_errors' => true,
+            ],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+            ],
+        ]);
+
+        $raw = @file_get_contents($url, false, $context);
+        if ($raw === false) {
+            return null;
+        }
+        $headers = http_get_last_response_headers() ?? [];
+        if (preg_match('/\s200(?:\s|$)/', $headers[0] ?? '') !== 1) {
+            return null;
+        }
+
+        $sanitized = self::sanitizeSvg($raw);
+        if ($sanitized === null) {
+            return null;
+        }
+
+        $safeFile = str_replace(':', '--', $iconifyName) . '.svg';
+        $cachePath = PathUtility::getAbsolutePath('private/cache/event-icons/iconify/' . $safeFile);
+        $cacheDir = dirname($cachePath);
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0775, true);
+        }
+        $tmpPath = $cachePath . '.tmp.' . getmypid() . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmpPath, $sanitized, LOCK_EX) !== false && !@rename($tmpPath, $cachePath)) {
+            @unlink($tmpPath);
+        }
+
+        return self::getCachedIconifySvg($iconifyName);
+    }
+
+    /**
+     * Collects locally cached inline SVGs for all Iconify icons currently used in config.
+     *
+     * @param array<string, mixed> $config
+     *
+     * @return array<string, string>
+     */
+    public static function collectCachedIconifySvgs(array $config): array
+    {
+        $candidates = [];
+        $eventSymbol = $config['event']['symbol'] ?? null;
+        if (is_string($eventSymbol) && $eventSymbol !== '') {
+            $candidates[] = $eventSymbol;
+        }
+        if (isset($config['icons']) && is_array($config['icons'])) {
+            foreach ($config['icons'] as $key => $value) {
+                if (in_array($key, self::NON_SINGLE_ICON_KEYS, true) || !is_string($value) || $value === '') {
+                    continue;
+                }
+                $candidates[] = $value;
+            }
+        }
+
+        $svgs = [];
+        foreach ($candidates as $candidate) {
+            if (self::getSymbolType($candidate) !== 'iconify') {
+                continue;
+            }
+            $iconifyName = self::getIconifyName($candidate);
+            $key = 'iconify:' . $iconifyName;
+            if (isset($svgs[$key])) {
+                continue;
+            }
+            $svg = self::getCachedIconifySvg($iconifyName, '');
+            if ($svg !== null) {
+                $svgs[$key] = $svg;
+            }
+        }
+
+        return $svgs;
     }
 
     public static function getLucideFallback(?string $value): string

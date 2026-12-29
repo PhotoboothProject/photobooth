@@ -213,7 +213,10 @@ class AdminInput
             $faSpin = ($isSpin && !preg_match('/(^|\s)fa-spin(\s|$)/', $selectedFaClasses)) ? ' fa-spin' : '';
             $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview text-brand-1" aria-hidden="true"><i class="' . $selectedFaClasses . $faSpin . ' adminIconSelection-faIcon"></i></span>';
         } elseif ($selectedType === 'iconify') {
-            $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview text-brand-1" aria-hidden="true"><iconify-icon class="adminIconSelection-iconifyIcon' . $spinClass . '" icon="' . $selectedIconifyName . '"></iconify-icon></span>';
+            $inlineSvg = EventSymbolUtility::getCachedIconifySvg($selectedIconifyName, 'adminIconSelection-iconifyIcon' . $spinClass);
+            $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview text-brand-1" aria-hidden="true">'
+                . ($inlineSvg !== null ? $inlineSvg : '<iconify-icon class="adminIconSelection-iconifyIcon' . $spinClass . '" icon="' . $selectedIconifyName . '"></iconify-icon>')
+                . '</span>';
         } elseif ($selectedType === 'image' && $selectedImagePath !== '') {
             $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview" aria-hidden="true"><img class="adminIconSelection-imageIcon' . $spinClass . '" src="' . $selectedImagePath . '" alt="" /></span>';
         } else {

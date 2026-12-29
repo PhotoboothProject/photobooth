@@ -32,7 +32,12 @@ $startpageTextPosition = StartpageTextPosition::resolve(
                                 <?php if ($eventSymbolType === 'fa'): ?>
                                     <i class="event-symbol-icon <?= htmlspecialchars($eventSymbolValue, ENT_QUOTES) ?>" aria-hidden="true"></i>
                                 <?php elseif ($eventSymbolType === 'iconify'): ?>
-                                    <iconify-icon class="event-symbol-icon" icon="<?= htmlspecialchars($eventSymbolValue, ENT_QUOTES) ?>" aria-hidden="true"></iconify-icon>
+                                    <?php $eventInlineSvg = EventSymbolUtility::getCachedIconifySvg($eventSymbolValue, 'event-symbol-icon'); ?>
+                                    <?php if ($eventInlineSvg !== null): ?>
+                                        <?= $eventInlineSvg ?>
+                                    <?php else: ?>
+                                        <iconify-icon class="event-symbol-icon" icon="<?= htmlspecialchars($eventSymbolValue, ENT_QUOTES) ?>" aria-hidden="true"></iconify-icon>
+                                    <?php endif; ?>
                                 <?php elseif ($eventSymbolType === 'image' && $eventSymbolValue !== ''): ?>
                                     <img class="event-symbol-icon event-symbol-image" src="<?= htmlspecialchars($eventSymbolValue, ENT_QUOTES) ?>" alt="" aria-hidden="true">
                                 <?php else: ?>

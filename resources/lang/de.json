@@ -1036,7 +1036,7 @@
   "manual:userinterface:icons_admin_save_error": "Icon für einen Fehler beim Speichern im Admin-Bereich.",
   "manual:userinterface:icons_admin_save_success": "Icon für erfolgreiches Speichern im Admin-Bereich.",
   "manual:userinterface:icons_admin_signout": "Icon für das Abmelden im Admin-Bereich.",
-  "manual:userinterface:icons_ai": "Icon für KI-Stile und fehlende KI-Vorschauen. Der Standard `iconify:reicon:sparkle-filled` lädt über Iconify (benötigt Internet); für Offline-Boxen Lucide (z. B. `sparkles`) oder Font Awesome wählen.",
+  "manual:userinterface:icons_ai": "Icon für KI-Stile und fehlende KI-Vorschauen. Der Standard `iconify:reicon:sparkle-filled` ist lokal gebündelt; ausgewählte Iconify-Icons werden beim Speichern als Inline-SVG für den Offline-Betrieb gecacht.",
   "manual:userinterface:icons_chroma": "Icon für den Chroma-Modus.",
   "manual:userinterface:icons_chromaCapture": "Icon für die Chroma-Aufnahme.",
   "manual:userinterface:icons_close": "Icon zum Schließen.",

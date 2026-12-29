@@ -6,7 +6,7 @@ Photobooth provides a unified icon picker in the admin panel for `event.symbol` 
 
 - **Font Awesome Free (offline):** All bundled classic Font Awesome icons (`solid`, `regular`, `brands`) are available locally under **Classic (FA)** and mapped into the topic categories.
 - **Lucide (offline):** Local stroke icons (including UI icons such as arrows, chevrons, QR, trash, printer, and loaders) are bundled via `lucide` and work without internet access.
-- **Iconify (online):** Event and UI icons in `iconify:<prefix>:<name>` format (for example `iconify:reicon:sparkle-filled`) are fetched from `api.iconify.design` / `api.simplesvg.com` at runtime.
+- **Iconify (cached locally on save):** When browsing the picker, icons are fetched from `api.iconify.design` / `api.simplesvg.com`. When you save your configuration in the admin panel, Photobooth downloads and sanitizes every selected Iconify SVG once into `private/cache/event-icons/iconify/` and renders it inline so selected icons stay permanently available offline (even after browser restarts or cleared caches). The default `icons.ai` SVG (`reicon:sparkle-filled`) is also bundled under `resources/icons/`.
 - **Custom uploads (offline):** Upload your own `.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, or `.avif` file (max 8 MB) directly in the picker. Files are stored under `private/images/event-symbols/`.
 
 ## Categories and style filter
@@ -21,7 +21,7 @@ The picker uses a single shared modal across all icon fields:
 
 Opening the admin panel never blocks on external HTTP requests. If the cached icon catalog is missing or older than 24 hours, the picker opens immediately with cached or fallback icons and refreshes in the background.
 
-If your booth has no internet connection, choose **Font Awesome**, **Lucide**, or **uploaded images**. Note that the default `icons.ai` value (`iconify:reicon:sparkle-filled`) loads via Iconify; switch it to a local icon such as `sparkles` (Lucide) or `fa fa-wand-magic-sparkles` (Font Awesome) for offline setups.
+If your booth has no internet connection during setup, choose **Font Awesome**, **Lucide**, or **uploaded images**. Any Iconify icon you select and save while online (as well as the bundled default `icons.ai` = `iconify:reicon:sparkle-filled`) continues to render inline without internet access.
 
 ## Exceptions and spinners
 

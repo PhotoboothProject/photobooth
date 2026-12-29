@@ -324,6 +324,13 @@
                     if (!iconifyName) {
                         return '';
                     }
+                    const cachedSvg =
+                        config && config._iconifySvgs && typeof config._iconifySvgs === 'object'
+                            ? config._iconifySvgs[`iconify:${iconifyName}`]
+                            : null;
+                    if (typeof cachedSvg === 'string' && cachedSvg.startsWith('<svg')) {
+                        return cachedSvg.replace(/^<svg\b[^>]*class="[^"]*"/i, '<svg class="screensaver-event-icon"');
+                    }
                     return `<iconify-icon class="screensaver-event-icon" icon="${escapeAttribute(iconifyName)}" aria-hidden="true"></iconify-icon>`;
                 }
                 const lucideName = String(symbolValue || '')

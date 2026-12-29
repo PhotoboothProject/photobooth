@@ -396,12 +396,24 @@ if ($action === 'event_symbol_upload') {
     $newConfig['ui']['custom_css'] = $_POST['ui']['custom_css'] ?? $config['ui']['custom_css'];
     if (isset($newConfig['event']['symbol'])) {
         $newConfig['event']['symbol'] = EventSymbolUtility::normalize($newConfig['event']['symbol']);
+        if (EventSymbolUtility::getSymbolType($newConfig['event']['symbol']) === 'iconify') {
+            EventSymbolUtility::cacheIconifySvg($newConfig['event']['symbol']);
+        }
     }
     if (isset($newConfig['icons']) && is_array($newConfig['icons'])) {
         $newConfig['icons'] = EventSymbolUtility::normalizeIconsConfig(
             $newConfig['icons'],
             is_array($defaultConfig['icons'] ?? null) ? $defaultConfig['icons'] : []
         );
+        foreach ($newConfig['icons'] as $iconKey => $iconValue) {
+            if (
+                !in_array($iconKey, EventSymbolUtility::NON_SINGLE_ICON_KEYS, true)
+                && is_string($iconValue)
+                && EventSymbolUtility::getSymbolType($iconValue) === 'iconify'
+            ) {
+                EventSymbolUtility::cacheIconifySvg($iconValue);
+            }
+        }
     }
 
     $rootPath = PathUtility::getRootPath();

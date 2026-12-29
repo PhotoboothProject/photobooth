@@ -77,6 +77,7 @@ if (!empty($config['event']['symbol'])) {
 if (isset($config['icons']) && is_array($config['icons'])) {
     $config['icons'] = EventSymbolUtility::normalizeIconsConfig($config['icons']);
 }
+$config['_iconifySvgs'] = EventSymbolUtility::collectCachedIconifySvgs($config);
 
 echo 'const config = ' . json_encode($config) . ';';
 echo 'const environment = ' . json_encode(new Environment()) . ';';

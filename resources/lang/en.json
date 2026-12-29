@@ -1036,7 +1036,7 @@
   "manual:userinterface:icons_admin_save_error": "Defines the icon class used for the save-error icon in the admin panel.",
   "manual:userinterface:icons_admin_save_success": "Defines the icon class used for the save-success icon in the admin panel.",
   "manual:userinterface:icons_admin_signout": "Defines the icon class used for the sign-out button in the admin panel.",
-  "manual:userinterface:icons_ai": "Defines the icon used for the AI styles button and missing AI style previews. Default `iconify:reicon:sparkle-filled` loads via Iconify (requires internet); choose a Lucide (e.g. `sparkles`) or Font Awesome icon for offline booths.",
+  "manual:userinterface:icons_ai": "Defines the icon used for the AI styles button and missing AI style previews. Default `iconify:reicon:sparkle-filled` is bundled locally; selected Iconify icons are cached locally as inline SVGs on save for offline use.",
   "manual:userinterface:icons_chroma": "Defines the icon class used for the chroma keying button.",
   "manual:userinterface:icons_chromaCapture": "Defines the icon class used for the chroma capture button.",
   "manual:userinterface:icons_close": "Defines the icon class used for the close button.",

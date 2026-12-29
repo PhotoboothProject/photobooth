@@ -81,6 +81,17 @@ final class EventSymbolUtilityTest extends TestCase
         $iconify = EventSymbolUtility::renderHtml('iconify:mdi:camera', 'center', true);
         self::assertStringContainsString('<iconify-icon class="ui-symbol-icon ui-symbol-iconify center ui-symbol-spin" icon="mdi:camera"', $iconify);
 
+        $cachedIconify = EventSymbolUtility::renderHtml('iconify:reicon:sparkle-filled', 'center', true);
+        self::assertStringStartsWith('<svg ', $cachedIconify);
+        self::assertStringContainsString('ui-symbol-spin', $cachedIconify);
+        self::assertStringContainsString('currentColor', $cachedIconify);
+        $collected = EventSymbolUtility::collectCachedIconifySvgs([
+            'event' => ['symbol' => 'iconify:reicon:sparkle-filled'],
+            'icons' => ['ai' => 'iconify:reicon:sparkle-filled', 'slideshow_toggle' => 'fa-play fa-pause'],
+        ]);
+        self::assertArrayHasKey('iconify:reicon:sparkle-filled', $collected);
+        self::assertStringStartsWith('<svg ', $collected['iconify:reicon:sparkle-filled']);
+
         $lucide = EventSymbolUtility::renderHtml('loader-2', '', true);
         self::assertStringContainsString('data-lucide="loader-2"', $lucide);
         self::assertStringContainsString('ui-symbol-spin', $lucide);
