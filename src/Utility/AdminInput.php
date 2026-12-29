@@ -196,7 +196,8 @@ class AdminInput
         $languageService = LanguageService::getInstance();
         $attributes = self::buildAttributes($setting);
         $selectedIcon = EventSymbolUtility::normalize((string) ($setting['value'] ?? 'camera'));
-        $iconCatalog = EventIconCatalogUtility::getCatalog();
+        $catalogStale = !EventIconCatalogUtility::hasFreshCache();
+        $iconCatalog = EventIconCatalogUtility::getCatalog(false);
         $categoryTranslationKeys = [
             'all' => 'event_symbol:category_all',
             'event' => 'event_symbol:category_event',
@@ -286,7 +287,7 @@ class AdminInput
         }
 
         return '
-            <div class="adminIconSelection group flex flex-col gap-3" data-default-icon="' . $selectedIconEscaped . '">
+            <div class="adminIconSelection group flex flex-col gap-3" data-default-icon="' . $selectedIconEscaped . '"' . ($catalogStale ? ' data-icon-catalog-stale="1"' : '') . '>
                 ' . self::renderHeadline($label) . '
                 <div class="w-full flex items-start gap-3">
                     <button type="button" class="adminIconSelection-open w-20 h-20 rounded-lg border-2 border-brand-1 bg-white hover:shadow-lg transition flex items-center justify-center shrink-0" onclick="openAdminIconSelect(this)">

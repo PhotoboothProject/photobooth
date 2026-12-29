@@ -955,6 +955,53 @@ async function postIconAction(formData) {
     return payload;
 }
 
+async function refreshIconCatalogIfStale(picker) {
+    if (
+        !picker ||
+        picker.getAttribute('data-icon-catalog-stale') !== '1' ||
+        picker.getAttribute('data-icon-catalog-loading') === '1'
+    ) {
+        return;
+    }
+
+    picker.setAttribute('data-icon-catalog-loading', '1');
+    const data = new FormData();
+    data.append('type', 'event_symbol_catalog');
+
+    try {
+        const payload = await postIconAction(data);
+        if (!payload.catalog || typeof payload.catalog !== 'object') {
+            return;
+        }
+
+        const catalogNode = picker.querySelector('.adminIconSelection-catalog');
+        if (catalogNode) {
+            catalogNode.textContent = JSON.stringify(payload.catalog);
+        }
+
+        const state = picker._iconPickerState;
+        if (!state) {
+            return;
+        }
+
+        state.entries = buildPickerEntries(picker);
+        state.categories = buildCategoryList(picker, state.entries);
+        if (!state.categories.some((item) => item.id === state.activeCategory)) {
+            state.activeCategory = state.categories.some((item) => item.id === 'all')
+                ? 'all'
+                : state.categories[0]?.id || 'all';
+        }
+        renderCategoryButtons(picker);
+        updateCategoryButtons(picker, state.activeCategory);
+        renderIconGridForPicker(picker);
+        picker.setAttribute('data-icon-catalog-stale', '0');
+    } catch {
+        // Offline or slow remote API: keep cached/fallback icons silently.
+    } finally {
+        picker.removeAttribute('data-icon-catalog-loading');
+    }
+}
+
 async function uploadCustomImage(picker) {
     const fileInput = picker.querySelector('.adminIconSelection-uploadInput');
     const uploadButton = picker.querySelector('.adminIconSelection-uploadBtn');
@@ -1163,6 +1210,7 @@ function openAdminIconSelect(element) {
         picker.setAttribute('data-icon-grid-rendered', '1');
     }
     picker.classList.add('isOpen');
+    refreshIconCatalogIfStale(picker);
 
     const searchInput = picker.querySelector('.adminIconSelection-search');
     if (searchInput) {

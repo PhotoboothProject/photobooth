@@ -231,13 +231,17 @@ final class EventIconCatalogUtility
     /**
      * @return array{generatedAt:string,categories:array<int,array{id:string,title:string,source:string}>,icons:array<int,array{provider:string,value:string,label:string,categories:array<int,string>,search:string}>}
      */
-    public static function getCatalog(): array
+    public static function getCatalog(bool $allowRemoteRefresh = true): array
     {
         $cachePath = PathUtility::getAbsolutePath(self::CACHE_FILE);
         $cached = self::readCache($cachePath);
 
         if ($cached !== null && self::isCacheFresh($cachePath)) {
             return self::withCustomImages($cached);
+        }
+
+        if (!$allowRemoteRefresh) {
+            return self::withCustomImages($cached ?? self::fallbackCatalog());
         }
 
         $fresh = self::buildCatalog();
@@ -251,6 +255,12 @@ final class EventIconCatalogUtility
         }
 
         return self::withCustomImages(self::fallbackCatalog());
+    }
+
+    public static function hasFreshCache(): bool
+    {
+        $cachePath = PathUtility::getAbsolutePath(self::CACHE_FILE);
+        return self::isCacheFresh($cachePath) && self::readCache($cachePath) !== null;
     }
 
     public static function invalidateCache(): void

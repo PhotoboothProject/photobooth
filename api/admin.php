@@ -240,6 +240,12 @@ if ($action === 'event_symbol_upload') {
         'message' => $languageService->translate('event_symbol:api_delete_success'),
     ]);
     exit();
+} elseif ($action === 'event_symbol_catalog') {
+    echo json_encode([
+        'status' => 'success',
+        'catalog' => EventIconCatalogUtility::getCatalog(true),
+    ]);
+    exit();
 } elseif ($action === 'reset') {
     $resetOptions = [
         'remove_media' => (bool) ($data['reset']['remove_media'] ?? false),
