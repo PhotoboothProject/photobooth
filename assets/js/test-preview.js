@@ -68,7 +68,9 @@ const photoboothPreviewTest = (function () {
         previewFrameCollage.hide();
         previewFramePicture.hide();
         previewNone.show();
-        if (config.commands.preview_kill) {
+        const shouldStopPreload =
+            config.preview.mode === PreviewMode.URL.valueOf() && Number(config.preview.go2rtc_preload_timeout) > 0;
+        if (config.commands.preview_kill || shouldStopPreload) {
             if (keepalive) {
                 const body = new URLSearchParams();
                 body.set('play', 'stop');

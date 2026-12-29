@@ -22,6 +22,7 @@ use Photobooth\Utility\ArrayUtility;
 use Photobooth\Utility\AdminKeypad;
 use Photobooth\Utility\EventIconCatalogUtility;
 use Photobooth\Utility\EventSymbolUtility;
+use Photobooth\Utility\Go2rtcUtility;
 use Photobooth\Utility\PathUtility;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Finder\Finder;
@@ -691,6 +692,9 @@ if ($action === 'event_symbol_upload') {
                 'message' => LanguageService::getInstance()->translate('configurationChangedReload'),
             ]);
             exit;
+        }
+        if ((int) ($newConfig['preview']['go2rtc_preload_timeout'] ?? 0) === 0 && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0) {
+            Go2rtcUtility::cancelPreload((string) ($config['preview']['url'] ?? ''));
         }
         $cacheStartedAt = microtime(true);
         $cacheFailures = 0;

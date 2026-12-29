@@ -5,6 +5,7 @@
 require_once '../lib/boot.php';
 
 use Photobooth\Service\LoggerService;
+use Photobooth\Utility\Go2rtcUtility;
 
 header('Content-Type: application/json');
 $logger = LoggerService::getInstance()->getLogger('main');
@@ -51,21 +52,25 @@ if ($_POST['play'] === 'start') {
         ];
     }
 } else {
-    $killcmd = sprintf($config['commands']['preview_kill']);
-    $success = exec($killcmd, $output, $retval);
-    if ($success) {
-        switch ($retval) {
-            case 127:
-                $output = 'Command not found';
-                $success = false;
-                break;
-            case 0:
-                $success = true;
-                break;
-            default:
-                $success = 'unknown';
-                break;
+    $killcmd = trim(sprintf($config['commands']['preview_kill']));
+    if ($killcmd !== '') {
+        $success = exec($killcmd, $output, $retval);
+        if ($success) {
+            switch ($retval) {
+                case 127:
+                    $output = 'Command not found';
+                    $success = false;
+                    break;
+                case 0:
+                    $success = true;
+                    break;
+                default:
+                    $success = 'unknown';
+                    break;
+            }
         }
+    } elseif (($config['preview']['mode'] ?? '') === 'url' && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0) {
+        Go2rtcUtility::cancelPreload((string) ($config['preview']['url'] ?? ''));
     }
     if ($simpleExec) {
         $data = [

@@ -59,7 +59,7 @@ final class PreviewConfiguration
                 ->integerNode('go2rtc_preload_timeout')
                     ->defaultValue(0)
                     ->min(0)
-                    ->max(1800)
+                    ->max(600)
                     ->beforeNormalization()
                         ->ifString()
                         ->then(function (string $value): int {

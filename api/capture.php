@@ -84,9 +84,6 @@ try {
     if ($_POST['style'] === 'video') {
         $captureHandler->captureCmd = $config['commands']['take_video'];
         $captureHandler->captureWithCmd();
-        if (($config['preview']['mode'] ?? '') === 'url' && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0) {
-            Go2rtcUtility::schedulePreload((string) ($config['preview']['url'] ?? ''), (int) $config['preview']['go2rtc_preload_timeout']);
-        }
     } elseif ($config['dev']['demo_images']) {
         $captureHandler->captureDemo();
     } elseif ($config['preview']['mode'] === 'device_cam' && $config['preview']['camTakesPic']) {
@@ -104,7 +101,7 @@ try {
             $captureHandler->captureCmd = $config['commands']['take_picture'];
         }
         $captureHandler->captureWithCmd();
-        if (($config['preview']['mode'] ?? '') === 'url' && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0) {
+        if ($captureHandler->captureReturnValue === 0 && ($config['preview']['mode'] ?? '') === 'url' && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0) {
             Go2rtcUtility::schedulePreload((string) ($config['preview']['url'] ?? ''), (int) $config['preview']['go2rtc_preload_timeout']);
         }
     }
