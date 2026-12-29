@@ -39,7 +39,7 @@ final class HealthCheckTest extends TestCase
     public function testGo2rtcVersionParsingAndBugDetection(): void
     {
         self::assertSame('1.9.8', HealthCheck::parseGo2rtcVersion('go2rtc version 1.9.8 linux/arm64'));
-        self::assertSame('1.11.1-photobooth', HealthCheck::parseGo2rtcVersion('go2rtc version 1.11.1-photobooth linux/arm64'));
+        self::assertSame('1.11.2-photobooth', HealthCheck::parseGo2rtcVersion('go2rtc version 1.11.2-photobooth linux/arm64'));
         self::assertSame('1.11.0+dev.e850b6a', HealthCheck::parseGo2rtcVersion('go2rtc version 1.11.0+dev.e850b6a linux/arm64'));
         self::assertSame('1.9.10', HealthCheck::parseGo2rtcVersion('version=1.9.10 revision=abc'));
         self::assertNull(HealthCheck::parseGo2rtcVersion('unknown output'));
@@ -48,7 +48,7 @@ final class HealthCheckTest extends TestCase
         self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.9.9'));
         self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.10.0'));
         self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.11.1'));
-        self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.11.1-photobooth'));
+        self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.11.2-photobooth'));
         self::assertFalse(HealthCheck::isBuggyGo2rtcVersion('1.12.0-photobooth'));
         self::assertTrue(HealthCheck::isBuggyGo2rtcVersion('1.11.0+dev.e850b6a'));
     }
@@ -60,8 +60,8 @@ final class HealthCheckTest extends TestCase
         $healthySummary = $language->translate('healthGood');
         self::assertStringNotContainsString($versionLabel, (new HealthCheck(null))->renderReport());
 
-        $clean = (new HealthCheck('1.11.1-photobooth'))->renderReport();
-        self::assertStringContainsString($versionLabel . ' 1.11.1-photobooth', $clean);
+        $clean = (new HealthCheck('1.11.2-photobooth'))->renderReport();
+        self::assertStringContainsString($versionLabel . ' 1.11.2-photobooth', $clean);
         self::assertStringNotContainsString('go2rtc-troubleshooting', $clean);
         self::assertStringContainsString($healthySummary, $clean);
 

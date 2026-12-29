@@ -79,13 +79,13 @@ go2rtc -version
 
 (Alternatively open [http://localhost:1984/api](http://localhost:1984/api) and check the `version` field.)
 
-If you are running upstream `1.9.9` or newer (without the `-photobooth` suffix), switch to `1.11.1-photobooth` (fork build [`reloxx13/go2rtc v1.11.1-photobooth`](https://github.com/reloxx13/go2rtc/releases/tag/v1.11.1-photobooth), includes [AlexxIT/go2rtc#2911](https://github.com/AlexxIT/go2rtc/pull/2911), [#2912](https://github.com/AlexxIT/go2rtc/pull/2912), and [#2810](https://github.com/AlexxIT/go2rtc/pull/2810)) or downgrade to upstream version `1.9.8` as a workaround:
+If you are running upstream `1.9.9` or newer (without the `-photobooth` suffix), switch to `1.11.2-photobooth` (fork build [`reloxx13/go2rtc v1.11.2-photobooth`](https://github.com/reloxx13/go2rtc/releases/tag/v1.11.2-photobooth), includes [AlexxIT/go2rtc#2911](https://github.com/AlexxIT/go2rtc/pull/2911), [#2912](https://github.com/AlexxIT/go2rtc/pull/2912), [#2810](https://github.com/AlexxIT/go2rtc/pull/2810), [#2917](https://github.com/AlexxIT/go2rtc/pull/2917), [#2926](https://github.com/AlexxIT/go2rtc/pull/2926), [#2928](https://github.com/AlexxIT/go2rtc/pull/2928), [#2594](https://github.com/AlexxIT/go2rtc/pull/2594), [#2884](https://github.com/AlexxIT/go2rtc/pull/2884), [#2769](https://github.com/AlexxIT/go2rtc/pull/2769), and [#2771](https://github.com/AlexxIT/go2rtc/pull/2771)) or downgrade to upstream version `1.9.8` as a workaround:
 
 ```text
 sudo bash install-photobooth.sh
 choose 4 go2rtc
 choose 5 update or downgrade go2rtc only
-choose 1.11.1-photobooth (or 1.9.8)
+choose 1.11.2-photobooth (or 1.9.8)
 ```
 
 #### Delay capture

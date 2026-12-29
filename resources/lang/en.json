@@ -505,7 +505,7 @@
   "githead": "Latest changes",
   "healthCheck": "Health check",
   "healthError": "ERROR: Please fix mentioned errors to enjoy your Photobooth!",
-  "healthGo2rtcBuggyWarning": "Warning: go2rtc %s has a known camera release bug (upstream 1.9.9+). Switch to 1.11.1-photobooth or downgrade to 1.9.8.",
+  "healthGo2rtcBuggyWarning": "Warning: go2rtc %s has a known camera release bug (upstream 1.9.9+). Switch to 1.11.2-photobooth or downgrade to 1.9.8.",
   "healthGo2rtcFaqLink": "How to fix in FAQ",
   "healthGo2rtcVersion": "go2rtc version:",
   "healthGood": "No errors found.",

@@ -505,7 +505,7 @@
   "githead": "Neueste Änderung",
   "healthCheck": "Integritätsprüfung",
   "healthError": "FEHLER: Bitte beheben Sie die/den genannten Fehler, um Ihre Photobooth in Aktion zu erleben!",
-  "healthGo2rtcBuggyWarning": "go2rtc %s kann die Kamera nach der Vorschau blockieren. Betroffen sind Originalversionen ab 1.9.9. Wechsle zu 1.11.1-photobooth oder zurück zu 1.9.8.",
+  "healthGo2rtcBuggyWarning": "go2rtc %s kann die Kamera nach der Vorschau blockieren. Betroffen sind Originalversionen ab 1.9.9. Wechsle zu 1.11.2-photobooth oder zurück zu 1.9.8.",
   "healthGo2rtcFaqLink": "Lösung in den FAQ",
   "healthGo2rtcVersion": "go2rtc-Version:",
   "healthGood": "Keine Fehler gefunden.",
