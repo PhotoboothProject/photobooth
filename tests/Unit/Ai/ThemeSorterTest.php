@@ -77,11 +77,9 @@ final class ThemeSorterTest extends TestCase
                 'mode' => ThemeSorter::MODE_RANDOM,
                 'expectedIds' => ['zeta', 'alpha', 'style-2', 'style-10'],
             ],
-            'enabled_first puts active before disabled' => [
-                'mode' => ThemeSorter::MODE_ENABLED_FIRST,
+            'removed enabled_first mode falls back to manual' => [
+                'mode' => 'enabled_first',
                 'expectedIds' => ['alpha', 'style-2', 'style-10', 'zeta'],
-                'usage' => [],
-                'activeIds' => ['alpha', 'style-2', 'style-10'],
             ],
         ];
     }
@@ -110,33 +108,32 @@ final class ThemeSorterTest extends TestCase
         self::assertSame(['a-id', 'z-id'], array_column($sorted, 'id'));
     }
 
-    public function testEnabledFirstCoversAllFiveBuckets(): void
+    public function testPinnedThemesAlwaysSortFirstInAllModes(): void
     {
         $themes = [
-            ['id' => 'disabled', 'name' => 'Disabled', 'sortOrder' => 1, 'enabled' => false, 'pinned' => false],
-            ['id' => 'enabled-hidden', 'name' => 'Enabled Hidden', 'sortOrder' => 2, 'enabled' => true, 'pinned' => false],
-            ['id' => 'unpinned-active', 'name' => 'Unpinned Active', 'sortOrder' => 3, 'enabled' => true, 'pinned' => false],
-            ['id' => 'pinned-inactive', 'name' => 'Pinned Inactive', 'sortOrder' => 4, 'enabled' => false, 'pinned' => true],
-            ['id' => 'pinned-hidden', 'name' => 'Pinned Hidden', 'sortOrder' => 5, 'enabled' => true, 'pinned' => true],
-            ['id' => 'pinned-active', 'name' => 'Pinned Active', 'sortOrder' => 6, 'enabled' => true, 'pinned' => true],
+            ['id' => 'zeta', 'name' => 'Zeta', 'sortOrder' => 10, 'enabled' => true, 'pinned' => false],
+            ['id' => 'alpha', 'name' => 'Alpha', 'sortOrder' => 20, 'enabled' => true, 'pinned' => false],
+            ['id' => 'pinned-b', 'name' => 'Pinned B', 'sortOrder' => 30, 'enabled' => false, 'pinned' => true],
+            ['id' => 'pinned-a', 'name' => 'Pinned A', 'sortOrder' => 40, 'enabled' => true, 'pinned' => true],
+        ];
+        $usage = [
+            'alpha' => ['count' => 10, 'lastUsed' => 500],
+            'zeta' => ['count' => 5, 'lastUsed' => 400],
+            'pinned-b' => ['count' => 1, 'lastUsed' => 100],
+            'pinned-a' => ['count' => 2, 'lastUsed' => 200],
         ];
 
-        $sorted = ThemeSorter::sort($themes, ThemeSorter::MODE_ENABLED_FIRST, [], ['pinned-active', 'unpinned-active']);
-        self::assertSame(
-            ['pinned-active', 'pinned-inactive', 'pinned-hidden', 'unpinned-active', 'enabled-hidden', 'disabled'],
-            array_column($sorted, 'id'),
-        );
+        self::assertSame(['pinned-b', 'pinned-a', 'zeta', 'alpha'], array_column(ThemeSorter::sort($themes, ThemeSorter::MODE_MANUAL, $usage), 'id'));
+        self::assertSame(['pinned-a', 'pinned-b', 'alpha', 'zeta'], array_column(ThemeSorter::sort($themes, ThemeSorter::MODE_NAME, $usage), 'id'));
+        self::assertSame(['pinned-a', 'pinned-b', 'alpha', 'zeta'], array_column(ThemeSorter::sort($themes, ThemeSorter::MODE_MOST_USED, $usage), 'id'));
+        self::assertSame(['pinned-a', 'pinned-b', 'alpha', 'zeta'], array_column(ThemeSorter::sort($themes, ThemeSorter::MODE_LAST_USED, $usage), 'id'));
+
+        $random = ThemeSorter::sort($themes, ThemeSorter::MODE_RANDOM, $usage, [], static fn (array $items): array => array_reverse($items));
+        self::assertSame(['pinned-a', 'pinned-b', 'alpha', 'zeta'], array_column($random, 'id'));
     }
 
     public function testBlankActiveThemeIdsAreNormalizedAsEmptyFilter(): void
     {
-        $themes = [
-            ['id' => 'disabled', 'name' => 'Disabled', 'sortOrder' => 1, 'enabled' => false],
-            ['id' => 'enabled', 'name' => 'Enabled', 'sortOrder' => 2, 'enabled' => true],
-        ];
-
-        $sorted = ThemeSorter::sort($themes, ThemeSorter::MODE_ENABLED_FIRST, [], ['', '  ', null]);
-        self::assertSame(['enabled', 'disabled'], array_column($sorted, 'id'));
         self::assertSame([], ThemeSorter::normalizeActiveThemeIds(['', '  ', 123, null]));
     }
 

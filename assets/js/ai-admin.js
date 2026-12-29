@@ -589,7 +589,7 @@
             const data = await postAdminAction('toggle_pin', { themeId, pinned: nextPinned });
             if (data.ok) {
                 updatePinButtonVisual(pinBtn, row, Boolean(data.pinned));
-                if (currentSortMode === 'enabled_first' && Array.isArray(data.orderedIds)) {
+                if (currentSortMode !== 'random' && Array.isArray(data.orderedIds)) {
                     applyServerRowOrder(data.orderedIds);
                 }
                 reorderStatus.textContent = root.dataset.msgSortSaved || root.dataset.msgReorderSaved || 'Saved.';

@@ -11,7 +11,6 @@ use Photobooth\Ai\AiResult;
 use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\AiSchema;
 use Photobooth\Ai\AutoThemeService;
-use Photobooth\Ai\GalleryPublisher;
 use Photobooth\Ai\ImageNormalizer;
 use Photobooth\Ai\PromptExpander;
 use Photobooth\Ai\ThemeSorter;
@@ -454,7 +453,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     }
 }
 
-$themes = ThemeSorter::sort($configStore->themes(), $currentSortMode, AiRuntime::themeUsage(), $activeThemeIds);
+$themeUsage = AiRuntime::themeUsage();
+$themes = ThemeSorter::sort($configStore->themes(), $currentSortMode, $themeUsage, $activeThemeIds);
 $renderedThemeIdsJson = json_encode(array_values(array_map(static fn (array $th): string => (string) ($th['id'] ?? ''), $themes)), JSON_THROW_ON_ERROR);
 $configRevision = $configService->getConfigurationRevision();
 $sortModeLabels = [
@@ -463,9 +463,7 @@ $sortModeLabels = [
     ThemeSorter::MODE_MOST_USED => $languageService->translate('ai:sort_mode_most_used'),
     ThemeSorter::MODE_LAST_USED => $languageService->translate('ai:sort_mode_last_used'),
     ThemeSorter::MODE_RANDOM => $languageService->translate('ai:sort_mode_random'),
-    ThemeSorter::MODE_ENABLED_FIRST => $languageService->translate('ai:sort_mode_enabled_first'),
 ];
-$resultCounts = GalleryPublisher::countResultsBySlug(FolderEnum::IMAGES->absolute());
 
 $csrfToken = (string) ($_SESSION['csrf'] ?? '');
 $adminApiUrl = PathUtility::getPublicPath('api/ai/admin.php');
@@ -715,7 +713,7 @@ $secondaryBtnClasses = (string) constant('ADMIN_SECONDARY_BUTTON_CLASSES');
                                                     <?php endif; ?>
                                                 </td>
                                                 <td class="py-3 pr-3 text-xs text-gray-600"><?= aiAdminEscape($tSlug) ?></td>
-                                                <td class="py-3 pr-3 text-right tabular-nums"><?= $resultCounts[$tSlug] ?? 0 ?></td>
+                                                <td class="py-3 pr-3 text-right tabular-nums"><?= (int) ($themeUsage[$tid]['count'] ?? 0) ?></td>
                                                 <td class="py-3 pr-3 text-right whitespace-nowrap space-x-1">
                                                     <button
                                                         type="button"
