@@ -142,7 +142,7 @@ class Image
     public string $textZoneValign = 'middle';
 
     /**
-     * Rotation angle for zone text (currently only 0 supported)
+     * Rotation angle for zone text
      */
     public int $textZoneRotation = 0;
 
@@ -1030,7 +1030,9 @@ class Image
                 if ($font === false) {
                     throw new \Exception('Failed to download font from: ' . $this->fontPath);
                 }
-                file_put_contents($tempFontPath, $this->fontPath);
+                if (file_put_contents($tempFontPath, $font) === false) {
+                    throw new \Exception('Failed to save downloaded font to: ' . $tempFontPath);
+                }
                 $fontPath = $tempFontPath;
             } else {
                 $fontPath = FontUtility::getFontPath($this->fontPath);

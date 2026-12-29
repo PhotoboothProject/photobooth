@@ -180,4 +180,116 @@ final class CollageTest extends TestCase
             }
         }
     }
+
+    public function testZoneRotationPrecedenceAndAdminPreservation(): void
+    {
+        $previousRoot = PathUtility::$rootPathCache;
+        $temp = sys_get_temp_dir();
+        $root = (realpath($temp) ?: $temp) . '/photobooth-zone-rot-' . bin2hex(random_bytes(6));
+        mkdir($root . '/private/collage/layouts', 0700, true);
+        mkdir($root . '/template/collage', 0700, true);
+        mkdir($root . '/private/fonts', 0700, true);
+        $fontPath = $root . '/private/fonts/GreatVibes-Regular.ttf';
+        copy(__DIR__ . '/../../resources/fonts/GreatVibes-Regular.ttf', $fontPath);
+        PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
+
+        $writeLayout = static function (string $path, ?int $rotation) use ($root): void {
+            $ta = [
+                'mode' => 'zone',
+                'x' => '20',
+                'y' => '20',
+                'w' => '160',
+                'h' => '100',
+                'align' => 'center',
+                'valign' => 'middle',
+            ];
+            if ($rotation !== null) {
+                $ta['rotation'] = $rotation;
+            }
+            file_put_contents($root . '/' . $path, json_encode([
+                'width' => 200,
+                'height' => 140,
+                'layout' => [[0, 0, 200, 140, 0]],
+                'text_alignment' => $ta,
+            ], JSON_THROW_ON_ERROR));
+        };
+
+        try {
+            $writeLayout('private/collage/layouts/private-rot.json', 90);
+            $writeLayout('private/collage/layouts/private-no-rot.json', null);
+            $writeLayout('template/collage/template-rot.json', 90);
+
+            $baseConfig = (new Processor())->processConfiguration(new PhotoboothConfiguration(), [[]]);
+            $baseConfig['collage']['orientation'] = 'landscape';
+            $baseConfig['collage']['allow_selection'] = false;
+
+            $makeCollage = static function (string $layout, int $adminRotation) use ($baseConfig) {
+                $c = CollageConfigFactory::fromConfig($baseConfig);
+                $c->collageLayout = $layout;
+                $c->collageAllowSelection = false;
+                $c->textOnCollageEnabled = 'enabled';
+                $c->textOnCollageRotation = $adminRotation;
+                $c->textOnCollageFont = 'GreatVibes-Regular.ttf';
+                $c->textOnCollageLine1 = 'Hi';
+                $c->textOnCollageLine2 = '';
+                $c->textOnCollageLine3 = '';
+                $c->textOnCollageFontSize = 24;
+                $c->textOnCollageLinespace = 30;
+                return $c;
+            };
+
+            // private/ layout with explicit rotation overrides admin rotation without allow_selection.
+            $privateRot = $makeCollage('private-rot', 15);
+            self::assertInstanceOf(\GdImage::class, Collage::renderCollageTextPreview($baseConfig, $privateRot));
+            self::assertTrue($privateRot->textZoneMode);
+            self::assertSame(90, $privateRot->textZoneRotation);
+
+            // private/ layout without rotation keeps admin rotation.
+            $privateNoRot = $makeCollage('private-no-rot', 45);
+            self::assertInstanceOf(\GdImage::class, Collage::renderCollageTextPreview($baseConfig, $privateNoRot));
+            self::assertTrue($privateNoRot->textZoneMode);
+            self::assertSame(45, $privateNoRot->textZoneRotation);
+
+            // template/ layout without allow_selection keeps zone alignment and admin rotation.
+            $templateRot = $makeCollage('template-rot', 30);
+            self::assertInstanceOf(\GdImage::class, Collage::renderCollageTextPreview($baseConfig, $templateRot));
+            self::assertTrue($templateRot->textZoneMode);
+            self::assertSame(30, $templateRot->textZoneRotation);
+        } finally {
+            Collage::reset();
+            PathUtility::$rootPathCache = $previousRoot;
+            $filesystem = new Filesystem();
+            $normalizedFontPath = PathUtility::fixFilePath($fontPath);
+            $lockedAncestors = array_map(
+                static fn (string $path): string => PathUtility::fixFilePath($path),
+                [dirname($fontPath), dirname($fontPath, 2), $root]
+            );
+            if (is_dir($root)) {
+                $iterator = new \RecursiveIteratorIterator(
+                    new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+                    \RecursiveIteratorIterator::CHILD_FIRST
+                );
+                foreach ($iterator as $item) {
+                    $itemPath = $item->getPathname();
+                    $normalizedItemPath = PathUtility::fixFilePath($itemPath);
+                    try {
+                        $filesystem->remove($itemPath);
+                    } catch (IOException $exception) {
+                        $isLockedFont = $normalizedItemPath === $normalizedFontPath;
+                        $isLockedAncestor = in_array($normalizedItemPath, $lockedAncestors, true) && is_file($fontPath);
+                        if (PHP_OS_FAMILY !== 'Windows' || (!$isLockedFont && !$isLockedAncestor)) {
+                            throw $exception;
+                        }
+                    }
+                }
+                try {
+                    $filesystem->remove($root);
+                } catch (IOException $exception) {
+                    if (PHP_OS_FAMILY !== 'Windows' || !is_file($fontPath)) {
+                        throw $exception;
+                    }
+                }
+            }
+        }
+    }
 }

@@ -260,6 +260,34 @@ final class ImageTest extends TestCase
         }
     }
 
+    public function testSetPhotoTextOptionsMapsAllTextFields(): void
+    {
+        $renderer = new Image();
+        $renderer->setPhotoTextOptions([
+            'font_size' => 72,
+            'linespace' => 88,
+            'locationx' => 120,
+            'locationy' => 240,
+            'rotation' => -15,
+            'font_color' => '#123456',
+            'font' => 'resources/fonts/GreatVibes-Regular.ttf',
+            'line1' => 'Line 1',
+            'line2' => 'Line 2',
+            'line3' => 'Line 3',
+        ]);
+
+        self::assertSame(72, $renderer->fontSize);
+        self::assertSame(88, $renderer->textLineSpacing);
+        self::assertSame(120, $renderer->fontLocationX);
+        self::assertSame(240, $renderer->fontLocationY);
+        self::assertSame(-15, $renderer->fontRotation);
+        self::assertSame('#123456', $renderer->fontColor);
+        self::assertSame('resources/fonts/GreatVibes-Regular.ttf', $renderer->fontPath);
+        self::assertSame('Line 1', $renderer->textLine1);
+        self::assertSame('Line 2', $renderer->textLine2);
+        self::assertSame('Line 3', $renderer->textLine3);
+    }
+
     /** @return array{int, int, int, int} */
     private function assertTextBounds(?array $bounds): array
     {
