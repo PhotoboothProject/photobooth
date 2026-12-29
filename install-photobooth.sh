@@ -1333,7 +1333,7 @@ function gpio_permission() {
 
     # Update artifacts in the user configuration for the new implementation
     if [ -f "$INSTALLFOLDERPATH/config/my.config.inc.php" ]; then
-        sed -i '/remotebuzzer/{n;n;s/enabled/usebuttons/}' "$INSTALLFOLDERPATH/config/my.config.inc.php" >/dev/null 2>&1 || warn "Failed to update remotebuzzer configuration in my.config.inc.php"
+        sed -i "/'remotebuzzer'[[:space:]]*=>/,/^[[:space:]]*[])]/s/'enabled'[[:space:]]*=>/'usebuttons' =>/" "$INSTALLFOLDERPATH/config/my.config.inc.php" >/dev/null 2>&1 || warn "Failed to update remotebuzzer configuration in my.config.inc.php"
     fi
 
     info "Remote Buzzer GPIO Configuration" "Setup complete. Reboot your Raspberry Pi to apply the changes."
@@ -2948,8 +2948,8 @@ After=network.target
 [Service]
 Type=simple
 Restart=on-failure
-ExecStart=/usr/bin/python3 $INSTALLFOLDERPATH/api/cameracontrol.py --forceRecreateCam
-ExecStop=/usr/bin/python3 $INSTALLFOLDERPATH/api/cameracontrol.py --exit
+ExecStart=/usr/bin/python3 "$INSTALLFOLDERPATH/api/cameracontrol.py" --forceRecreateCam
+ExecStop=/usr/bin/python3 "$INSTALLFOLDERPATH/api/cameracontrol.py" --exit
 
 [Install]
 WantedBy=multi-user.target
@@ -3140,10 +3140,10 @@ function rembg_install() {
         return 2
     fi
 
-    rm -rf "$venv_dir"
+    rm -rf "${venv_dir:?}"
 
     info "Rembg" "Creating virtual environment..."
-    sudo -u www-data bash -lc "python3 -m venv '$venv_dir'" || return 3
+    sudo -u www-data bash -lc 'python3 -m venv "$1"' _ "$venv_dir" || return 3
 
     local venv_py="$venv_dir/bin/python"
 
@@ -3199,7 +3199,7 @@ EOF
 }
 
 function rembg_remove() {
-    local script_dir="$INSTALLFOLDERPATH/rembg"
+    local script_dir="/var/www/rembg"
 
     if [[ "$HAS_SYSTEMD" == true ]]; then
         if systemctl is-active --quiet rembg.service 2>/dev/null; then
@@ -3218,7 +3218,10 @@ function rembg_remove() {
     fi
 
     rm -f /etc/systemd/system/rembg.service
-    rm -rf "$script_dir"
+    rm -rf "${script_dir:?}"
+    if [[ -n "$INSTALLFOLDERPATH" && -d "$INSTALLFOLDERPATH/rembg" ]]; then
+        rm -rf "${INSTALLFOLDERPATH:?}/rembg"
+    fi
 
     confirm "Rembg Removal" "Rembg and its service were removed."
     return 0
