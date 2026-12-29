@@ -31,6 +31,7 @@ final class EventSymbolUtility
         'fa-light fa-champagne-glasses' => 'Champagne Glasses',
         'fa-gears' => 'Gears',
         'fa-users' => 'People',
+        'fa-solid fa-sun' => 'Sun',
     ];
 
     /**
@@ -552,16 +553,83 @@ final class EventSymbolUtility
     }
 
     /**
+     * Returns legacy event FA icons plus all free classic Font Awesome icons
+     * from the locally bundled metadata (cached for fast admin rendering).
+     *
      * @return array<int, array{value:string,label:string}>
      */
     public static function getLegacyIconList(): array
     {
+        $metadataPath = PathUtility::getAbsolutePath('node_modules/@fortawesome/fontawesome-free/metadata/icon-families.json');
+        $cachePath = PathUtility::getAbsolutePath('private/cache/event-icons/fa-icons.json');
+        $metadataMtime = is_file($metadataPath) ? (int) filemtime($metadataPath) : 0;
+
+        if ($metadataMtime > 0 && is_file($cachePath)) {
+            $cachedRaw = @file_get_contents($cachePath);
+            $cached = is_string($cachedRaw) ? json_decode($cachedRaw, true) : null;
+            if (is_array($cached) && ($cached['mtime'] ?? 0) === $metadataMtime && is_array($cached['icons'] ?? null)) {
+                /** @var array<int, array{value:string,label:string}> $icons */
+                $icons = $cached['icons'];
+                return $icons;
+            }
+        }
+
         $result = [];
-        foreach (self::LEGACY_FONT_AWESOME_ICONS as $value => $label) {
+        $seen = [];
+        $addEntry = static function (string $value, string $label) use (&$result, &$seen): void {
+            $normalized = self::sanitizeFontAwesomeClasses($value);
+            if ($normalized === '' || isset($seen[$normalized])) {
+                return;
+            }
+            $seen[$normalized] = true;
             $result[] = [
-                'value' => $value,
+                'value' => $normalized,
                 'label' => $label,
             ];
+        };
+
+        foreach (self::LEGACY_FONT_AWESOME_ICONS as $value => $label) {
+            $addEntry($value, $label);
+        }
+
+        if ($metadataMtime > 0) {
+            $raw = @file_get_contents($metadataPath);
+            $decoded = is_string($raw) ? json_decode($raw, true) : null;
+            if (is_array($decoded)) {
+                foreach ($decoded as $name => $info) {
+                    if (!is_string($name) || !is_array($info)) {
+                        continue;
+                    }
+                    $label = trim((string) ($info['label'] ?? $name));
+                    $freeStyles = $info['familyStylesByLicense']['free'] ?? [];
+                    if (!is_array($freeStyles)) {
+                        continue;
+                    }
+                    foreach ($freeStyles as $entry) {
+                        if (!is_array($entry) || ($entry['family'] ?? '') !== 'classic') {
+                            continue;
+                        }
+                        $style = (string) ($entry['style'] ?? '');
+                        if (!in_array($style, ['solid', 'regular', 'brands'], true)) {
+                            continue;
+                        }
+                        $styleLabel = $style === 'solid' ? $label : $label . ' (' . ucfirst($style) . ')';
+                        $addEntry('fa-' . $style . ' fa-' . $name, $styleLabel);
+                    }
+                }
+            }
+
+            $cacheDir = dirname($cachePath);
+            if (!is_dir($cacheDir)) {
+                @mkdir($cacheDir, 0775, true);
+            }
+            $encoded = json_encode(['mtime' => $metadataMtime, 'icons' => $result], JSON_UNESCAPED_SLASHES);
+            if (is_string($encoded)) {
+                $tmpPath = $cachePath . '.tmp.' . getmypid() . '.' . bin2hex(random_bytes(4));
+                if (@file_put_contents($tmpPath, $encoded, LOCK_EX) !== false && !@rename($tmpPath, $cachePath)) {
+                    @unlink($tmpPath);
+                }
+            }
         }
 
         return $result;

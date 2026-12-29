@@ -114,4 +114,16 @@ final class EventSymbolUtilityTest extends TestCase
             }
         }
     }
+
+    public function testGetLegacyIconListIncludesBundledFontAwesomeIcons(): void
+    {
+        $icons = EventSymbolUtility::getLegacyIconList();
+        $values = array_column($icons, 'value');
+
+        self::assertGreaterThan(1000, count($icons));
+        self::assertContains('fa fa-solid fa-sun', $values);
+        self::assertContains('fa fa-solid fa-house', $values);
+        self::assertContains('fa fa-brands fa-telegram', $values);
+        self::assertContains('fa fa-solid fa-wand-magic-sparkles', $values);
+    }
 }
