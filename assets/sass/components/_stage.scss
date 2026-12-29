@@ -355,9 +355,9 @@ iconify-icon.ui-symbol-iconify {
 
 .ui-symbol-lucide svg,
 svg.ui-symbol-lucide {
-  width: 100%;
-  height: 100%;
-  display: block;
+  width: 1em;
+  height: 1em;
+  display: inline-block;
 }
 
 @keyframes ui-symbol-spin {
