@@ -110,8 +110,9 @@
     }
 
     let aiLoaderActive = false;
+    let awaitingAiRender = false;
 
-    function setProgressVisible(visible, restoreStage = true) {
+    function setProgressVisible(visible, restoreStage = true, clearContent = restoreStage) {
         const loader = document.querySelector('[data-stage="loader"]');
         if (!loader) {
             return;
@@ -153,11 +154,13 @@
             }
         } else if (aiLoaderActive) {
             aiLoaderActive = false;
-            if (message) {
-                message.textContent = '';
-            }
-            if (btnBar) {
-                clearNode(btnBar);
+            if (clearContent) {
+                if (message) {
+                    message.textContent = '';
+                }
+                if (btnBar) {
+                    clearNode(btnBar);
+                }
             }
             if (!restoreStage) {
                 return;
@@ -529,6 +532,12 @@
         const restoreStage = options.restoreStage !== false;
         const jobToCancel = activeJobId;
         activeJobId = null;
+        if (awaitingAiRender) {
+            awaitingAiRender = false;
+            if (typeof photoBooth !== 'undefined' && typeof photoBooth.cancelRenderPic === 'function') {
+                photoBooth.cancelRenderPic();
+            }
+        }
         setProgressVisible(false, restoreStage);
         activePollId += 1;
         updateKeepButton();
@@ -617,11 +626,17 @@
         activeThemeId = themeId;
         updateActiveCardHighlight();
         const hasRenderPic = typeof photoBooth !== 'undefined' && typeof photoBooth.renderPic === 'function';
-        const hideLoader = () => setProgressVisible(false, false);
+        awaitingAiRender = hasRenderPic;
         renderResultPic(outputFile, {
             cacheKey: job.jobId,
-            onReady: hideLoader,
-            onError: hideLoader
+            onReady: () => {
+                awaitingAiRender = false;
+                setProgressVisible(false, false, true);
+            },
+            onError: () => {
+                awaitingAiRender = false;
+                setProgressVisible(false, false, false);
+            }
         });
         if (!hasRenderPic) {
             setProgressVisible(false);
