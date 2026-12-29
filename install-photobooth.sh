@@ -94,7 +94,7 @@ EXTRA_PACKAGES=(
 
 # go2rtc
 # Skip upstream 1.9.9+: exec handler rewrite breaks gphoto2 camera release (Device is busy, AlexxIT/go2rtc#2910)
-DEFAULT_GO2RTC_VERSION="1.9.8"
+DEFAULT_GO2RTC_VERSION="1.11.2-photobooth"
 GO2RTC_VERSIONS=("1.11.2-photobooth" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
 GO2RTC_UPDATE_ONLY=false
 GO2RTC_EXTRA_PACKAGES=(
@@ -2602,8 +2602,12 @@ function install_go2rtc() {
     local is_tar_gz=false
     if [[ "$OSTYPE" =~ linux ]]; then
         os="linux"
+        # Use unpacked tar.gz release assets for -photobooth builds to avoid UPX startup overhead.
+        if [[ "$go2rtc_version" == *-photobooth ]]; then
+            is_tar_gz=true
+        fi
     elif [[ "$OSTYPE" =~ darwin ]]; then
-        if [[ "$GO2RTC_VERSION" == *-photobooth ]]; then
+        if [[ "$go2rtc_version" == *-photobooth ]]; then
             os="darwin"
             is_tar_gz=true
         else
@@ -2617,11 +2621,23 @@ function install_go2rtc() {
 
     case "$arch" in
         x86_64|amd64) goarch="amd64" ;;
-        i386) goarch="i386" ;;
+        i386)
+            if [[ "$is_tar_gz" == true ]]; then
+                goarch="386"
+            else
+                goarch="i386"
+            fi
+            ;;
         armv7l|arm) goarch="arm" ;;
         armv6l) goarch="armv6" ;;
         aarch64|arm64) goarch="arm64" ;;
-        mips|mipsel) goarch="mipsel" ;;
+        mips|mipsel)
+            if [[ "$is_tar_gz" == true ]]; then
+                goarch="mipsle"
+            else
+                goarch="mipsel"
+            fi
+            ;;
         *)
             error "Unsupported go2rtc architecture: $arch"
             return 3
@@ -2637,7 +2653,7 @@ function install_go2rtc() {
     file="go2rtc_${os}_${goarch}${extension}"
 
     go2rtc_repo="AlexxIT/go2rtc"
-    if [[ "$GO2RTC_VERSION" == *-photobooth ]]; then
+    if [[ "$go2rtc_version" == *-photobooth ]]; then
         go2rtc_repo="reloxx13/go2rtc"
     fi
 
@@ -2646,7 +2662,7 @@ function install_go2rtc() {
     if [[ "$install_bin" == true ]]; then
         mkdir -p /usr/local/bin
         if [[ "$is_zip" == true ]]; then
-            if ! wget -qO /tmp/go2rtc.zip "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+            if ! wget -qO /tmp/go2rtc.zip "https://github.com/${go2rtc_repo}/releases/download/v${go2rtc_version}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc zip file."
                 return 4
             fi
@@ -2656,7 +2672,7 @@ function install_go2rtc() {
             fi
             rm /tmp/go2rtc.zip
         elif [[ "$is_tar_gz" == true ]]; then
-            if ! wget -qO /tmp/go2rtc.tar.gz "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+            if ! wget -qO /tmp/go2rtc.tar.gz "https://github.com/${go2rtc_repo}/releases/download/v${go2rtc_version}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc tar.gz archive."
                 return 4
             fi
@@ -2667,7 +2683,7 @@ function install_go2rtc() {
             fi
             rm -f /tmp/go2rtc.tar.gz
         else
-            if ! wget -qO /usr/local/bin/go2rtc "https://github.com/${go2rtc_repo}/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+            if ! wget -qO /usr/local/bin/go2rtc "https://github.com/${go2rtc_repo}/releases/download/v${go2rtc_version}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc binary."
                 return 4
             fi

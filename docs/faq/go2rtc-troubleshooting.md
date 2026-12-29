@@ -172,6 +172,22 @@ sudo systemctl start go2rtc
 
 The full configuration documentation can be found [here](https://github.com/AlexxIT/go2rtc?tab=readme-ov-file#configuration) inside the go2rtc GitHub repository.
 
+### Faster preview-to-photo switch (`gphoto2` with `1.11.2-photobooth`)
+
+On Linux, `1.11.2-photobooth` skips the remaining `#killtimeout` wait after `gphoto2` exits when no live process-group descendants remain (while still sending a final group `SIGKILL` before reaping). With a direct `exec:gphoto2` command, `#killtimeout=500ms` already exits quickly and keeps a `SIGKILL` fallback if `gphoto2` hangs.
+
+```yaml
+streams:
+  photobooth: exec:gphoto2 --capture-movie --stdout#killsignal=2#killtimeout=500ms
+```
+
+If you wrap `gphoto2` in a shell script or want `systemd` alone to handle hangs, you can set `#killtimeout=-1` and lower `TimeoutStopSec` in `/etc/systemd/system/go2rtc.service` (for example from `5s` to `2s`), then reload and restart:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart go2rtc.service
+```
+
 ---
 
 ## Camera specific notes
