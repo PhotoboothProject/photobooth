@@ -594,6 +594,56 @@ final class RemoteStorageQueueServiceTest extends TestCase
         self::assertSame(['uploads' => 0, 'originals' => 0, 'alreadyQueued' => 3], $queue->enqueueMissing($remoteNoOrig, false));
     }
 
+    public function testEnqueueMissingHandlesUploadingFailedGalleryAndConnectionRestore(): void
+    {
+        $queue = $this->open('event.test', true);
+        $this->enqueuePhotos($queue, 'inflight.jpg', 'failed.jpg');
+
+        $inflight = $queue->claimNext(['inflight.jpg']);
+        self::assertNotNull($inflight);
+        self::assertSame('inflight.jpg', $inflight['file']);
+
+        $failed = $queue->claimNext(['failed.jpg']);
+        self::assertNotNull($failed);
+        self::assertSame('failed.jpg', $failed['file']);
+        $queue->pauseAfterConnectionFailure($failed, 'temporary outage');
+        self::assertNotNull($queue->getConnectionRetry());
+
+        $failingRemote = $this->createMock(RemoteStorageService::class);
+        $failingRemote->method('getStorageFolder')->willReturn('photos/event');
+        $failingRemote->method('listFileNames')->willThrowException(new \RuntimeException('connection lost'));
+        try {
+            $queue->enqueueMissing($failingRemote, false);
+            self::fail('Expected RuntimeException from failing remote listing');
+        } catch (\RuntimeException) {
+            self::assertNotNull($queue->getConnectionRetry());
+        }
+
+        // Re-claim and mark failed entry explicitly as STATUS_FAILED to verify requeue path
+        $failed = $queue->claimNext(['failed.jpg']);
+        self::assertNotNull($failed);
+        $queue->markFailed($failed, 'perm error', true);
+        file_put_contents(FolderEnum::IMAGES->absolute() . '/fresh.jpg', 'fresh-img');
+        file_put_contents(FolderEnum::THUMBS->absolute() . '/fresh.jpg', 'fresh-th');
+
+        $remote = $this->createMock(RemoteStorageService::class);
+        $remote->method('getStorageFolder')->willReturn('photos/event');
+        $remote->method('listFileNames')->willReturn([]);
+
+        $counts = $queue->enqueueMissing($remote, false);
+        self::assertSame(['uploads' => 2, 'originals' => 0, 'alreadyQueued' => 1], $counts);
+        self::assertNull($queue->getConnectionRetry());
+
+        $entriesByFile = [];
+        foreach ($queue->getEntries() as $entry) {
+            $entriesByFile[$entry['operation'] . ':' . $entry['file']] = $entry;
+        }
+        self::assertSame(RemoteStorageQueueService::STATUS_UPLOADING, $entriesByFile['upload:inflight.jpg']['status']);
+        self::assertSame(RemoteStorageQueueService::STATUS_PENDING, $entriesByFile['upload:failed.jpg']['status']);
+        self::assertSame(RemoteStorageQueueService::STATUS_PENDING, $entriesByFile['upload:fresh.jpg']['status']);
+        self::assertArrayHasKey('gallery:', $entriesByFile);
+    }
+
     /** @return list<string> */
     private function enqueuePhotos(RemoteStorageQueueService $queue, string ...$filenames): array
     {
