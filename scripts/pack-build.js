@@ -87,6 +87,16 @@ function createArchive(fileName, archive) {
     archive.directory('node_modules/jquery/dist/');
     archive.file('node_modules/lucide/LICENSE');
     archive.file('node_modules/lucide/dist/umd/lucide.min.js');
+    const lucideIconsDir = path.join(__dirname, '..', 'node_modules', 'lucide', 'dist', 'esm', 'icons');
+    if (fs.existsSync(lucideIconsDir)) {
+        const lucideIconNames = fs
+            .readdirSync(lucideIconsDir)
+            .filter((file) => file.endsWith('.mjs'))
+            .map((file) => file.slice(0, -4))
+            .filter(Boolean)
+            .sort();
+        archive.append(JSON.stringify(lucideIconNames), { name: 'resources/lucide-icons.json' });
+    }
     archive.file('node_modules/marvinj/LICENSE');
     archive.directory('node_modules/marvinj/marvinj/release/');
     archive.file('node_modules/normalize.css/LICENSE.md');

@@ -16,7 +16,9 @@ final class EventIconCatalogUtility
     private const CACHE_VERSION = 4;
     private const CACHE_FILE = 'private/cache/event-icons/catalog.json';
     private const CACHE_TTL_SECONDS = 86400;
-    private const HTTP_TIMEOUT_SECONDS = 12;
+    private const HTTP_TIMEOUT_SECONDS = 4;
+    private const REFRESH_TIME_BUDGET_SECONDS = 15;
+    private const MAX_CONSECUTIVE_FAILURES = 3;
 
     private const LUCIDE_CATEGORIES_URL = 'https://lucide.dev/api/categories';
     private const LUCIDE_TAGS_URL = 'https://lucide.dev/api/tags';
@@ -367,12 +369,20 @@ final class EventIconCatalogUtility
         $seen = [];
         $prefixQuota = [];
 
+        $startedAt = microtime(true);
+        $consecutiveFailures = 0;
+
         foreach (self::ICONIFY_BUCKETS as $categoryId => $queries) {
             foreach ($queries as $query) {
+                if ((microtime(true) - $startedAt) >= self::REFRESH_TIME_BUDGET_SECONDS || $consecutiveFailures >= self::MAX_CONSECUTIVE_FAILURES) {
+                    break 2;
+                }
                 $data = self::fetchIconifySearch($query);
                 if ($data === null) {
+                    $consecutiveFailures++;
                     continue;
                 }
+                $consecutiveFailures = 0;
 
                 $collections = $data['collections'];
                 foreach ($data['icons'] as $iconName) {
@@ -564,6 +574,12 @@ final class EventIconCatalogUtility
             return null;
         }
 
+        $responseHeaders = http_get_last_response_headers() ?? [];
+        $statusLine = $responseHeaders[0] ?? '';
+        if (preg_match('/\s200(?:\s|$)/', $statusLine) !== 1) {
+            return null;
+        }
+
         $decoded = json_decode($payload, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
             return null;
@@ -687,7 +703,12 @@ final class EventIconCatalogUtility
             return;
         }
 
-        @file_put_contents($cachePath, $json, LOCK_EX);
+        $tmpPath = $cachePath . '.tmp.' . getmypid() . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmpPath, $json, LOCK_EX) !== false) {
+            if (!@rename($tmpPath, $cachePath)) {
+                @unlink($tmpPath);
+            }
+        }
     }
 
     private static function isCacheFresh(string $cachePath): bool

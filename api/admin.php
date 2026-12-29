@@ -58,59 +58,51 @@ if ($action === 'unlockPrint') {
 
 // Reset
 if ($action === 'event_symbol_upload') {
-    if (!isset($_FILES['event_symbol_image']) || !is_array($_FILES['event_symbol_image'])) {
+    $respondError = static function (int $statusCode, string $message): never {
+        http_response_code($statusCode);
         echo json_encode([
             'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_no_file_uploaded'),
+            'message' => $message,
         ]);
         exit();
+    };
+
+    if (!isset($_FILES['event_symbol_image']) || !is_array($_FILES['event_symbol_image'])) {
+        $respondError(400, $languageService->translate('event_symbol:api_no_file_uploaded'));
     }
 
     $upload = $_FILES['event_symbol_image'];
     $uploadError = isset($upload['error']) ? (int) $upload['error'] : UPLOAD_ERR_NO_FILE;
     if ($uploadError !== UPLOAD_ERR_OK) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => str_replace(
+        $respondError(
+            400,
+            str_replace(
                 '%d',
                 (string) $uploadError,
                 $languageService->translate('event_symbol:api_upload_failed_code'),
             ),
-        ]);
-        exit();
+        );
     }
 
     $tmpName = (string) ($upload['tmp_name'] ?? '');
     if ($tmpName === '' || !is_uploaded_file($tmpName)) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_invalid_upload_file'),
-        ]);
-        exit();
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_upload_file'));
     }
 
     $originalName = (string) ($upload['name'] ?? '');
     $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
     if (!EventIconCatalogUtility::isAllowedCustomImageExtension($extension)) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_file_type_not_allowed'),
-        ]);
-        exit();
+        $respondError(415, $languageService->translate('event_symbol:api_file_type_not_allowed'));
     }
 
     $maxBytes = 8 * 1024 * 1024;
-    $sizeBytes = isset($upload['size']) ? (int) $upload['size'] : 0;
-    if ($sizeBytes <= 0 || $sizeBytes > $maxBytes) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_file_empty_or_too_large'),
-        ]);
-        exit();
+    $sizeBytes = @filesize($tmpName);
+    if ($sizeBytes === false || $sizeBytes <= 0 || $sizeBytes > $maxBytes) {
+        $respondError(413, $languageService->translate('event_symbol:api_file_empty_or_too_large'));
     }
 
     $allowedMimes = [
-        'svg' => ['image/svg+xml', 'text/xml', 'application/xml', 'text/plain'],
+        'svg' => ['image/svg+xml', 'text/xml', 'application/xml'],
         'png' => ['image/png'],
         'jpg' => ['image/jpeg'],
         'jpeg' => ['image/jpeg'],
@@ -123,32 +115,36 @@ if ($action === 'event_symbol_upload') {
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         if ($finfo !== false) {
             $mime = (string) finfo_file($finfo, $tmpName);
-            finfo_close($finfo);
         }
     }
     if ($mime === '' || !isset($allowedMimes[$extension]) || !in_array($mime, $allowedMimes[$extension], true)) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_invalid_mime_type'),
-        ]);
-        exit();
+        $respondError(415, $languageService->translate('event_symbol:api_invalid_mime_type'));
+    }
+
+    $sanitizedSvg = null;
+    if ($extension === 'svg') {
+        $rawSvg = @file_get_contents($tmpName);
+        $sanitizedSvg = is_string($rawSvg) ? EventSymbolUtility::sanitizeSvg($rawSvg) : null;
+        if ($sanitizedSvg === null) {
+            $respondError(415, $languageService->translate('event_symbol:api_invalid_mime_type'));
+        }
     }
 
     $targetDirRelative = EventIconCatalogUtility::getCustomImageDirectoryRelative();
     $targetDirAbsolute = EventIconCatalogUtility::getCustomImageDirectoryAbsolute();
     if (!is_dir($targetDirAbsolute) && !@mkdir($targetDirAbsolute, 0775, true) && !is_dir($targetDirAbsolute)) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_upload_dir_create_failed'),
-        ]);
-        exit();
+        $respondError(500, $languageService->translate('event_symbol:api_upload_dir_create_failed'));
     }
     if (!is_writable($targetDirAbsolute)) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_upload_dir_not_writable'),
-        ]);
-        exit();
+        $respondError(500, $languageService->translate('event_symbol:api_upload_dir_not_writable'));
+    }
+
+    $htaccessPath = $targetDirAbsolute . DIRECTORY_SEPARATOR . '.htaccess';
+    if (!is_file($htaccessPath)) {
+        @file_put_contents(
+            $htaccessPath,
+            "Options -Indexes\n<IfModule mod_headers.c>\n    Header set X-Content-Type-Options \"nosniff\"\n    Header set Content-Security-Policy \"sandbox\"\n</IfModule>\n"
+        );
     }
 
     $basename = strtolower(pathinfo($originalName, PATHINFO_FILENAME));
@@ -160,18 +156,21 @@ if ($action === 'event_symbol_upload') {
 
     $fileName = $basename . '.' . $extension;
     $counter = 1;
-    while (is_file($targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName) && $counter < 1000) {
+    while (file_exists($targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName) && $counter < 1000) {
         $fileName = $basename . '-' . $counter . '.' . $extension;
         $counter++;
     }
+    if (file_exists($targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName)) {
+        $fileName = $basename . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
+    }
 
     $targetAbsolutePath = $targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName;
-    if (!move_uploaded_file($tmpName, $targetAbsolutePath)) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_file_save_failed'),
-        ]);
-        exit();
+    if ($sanitizedSvg !== null) {
+        if (@file_put_contents($targetAbsolutePath, $sanitizedSvg, LOCK_EX) === false) {
+            $respondError(500, $languageService->translate('event_symbol:api_file_save_failed'));
+        }
+    } elseif (!move_uploaded_file($tmpName, $targetAbsolutePath)) {
+        $respondError(500, $languageService->translate('event_symbol:api_file_save_failed'));
     }
     @chmod($targetAbsolutePath, 0644);
 
@@ -179,11 +178,7 @@ if ($action === 'event_symbol_upload') {
     $iconEntry = EventIconCatalogUtility::buildCustomImageEntry($relativePath);
     if ($iconEntry === null) {
         @unlink($targetAbsolutePath);
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_custom_icon_create_failed'),
-        ]);
-        exit();
+        $respondError(500, $languageService->translate('event_symbol:api_custom_icon_create_failed'));
     }
 
     EventIconCatalogUtility::invalidateCache();
@@ -195,42 +190,48 @@ if ($action === 'event_symbol_upload') {
     ]);
     exit();
 } elseif ($action === 'event_symbol_delete') {
-    $value = (string) ($data['value'] ?? '');
-    $normalized = EventSymbolUtility::normalize($value);
-    if (!EventSymbolUtility::isCustomImageSymbol($normalized)) {
+    $respondError = static function (int $statusCode, string $message): never {
+        http_response_code($statusCode);
         echo json_encode([
             'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_invalid_custom_image_selection'),
+            'message' => $message,
         ]);
         exit();
+    };
+
+    $value = (string) ($data['value'] ?? '');
+    $normalized = EventSymbolUtility::normalizeCustomImageValue($value);
+    if ($normalized === '') {
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_custom_image_selection'));
     }
 
     $relativePath = EventSymbolUtility::getCustomImagePath($normalized);
     $relativePath = ltrim(PathUtility::fixFilePath($relativePath), '/');
-    $allowedPrefix = rtrim(EventIconCatalogUtility::getCustomImageDirectoryRelative(), '/') . '/';
-    if (!str_starts_with($relativePath, $allowedPrefix) || str_contains($relativePath, '..')) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_invalid_file_path'),
-        ]);
-        exit();
+    $allowedDirRelative = rtrim(EventIconCatalogUtility::getCustomImageDirectoryRelative(), '/');
+    $allowedPrefix = $allowedDirRelative . '/';
+    if (!str_starts_with(strtolower($relativePath), strtolower($allowedPrefix)) || str_contains($relativePath, '..')) {
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_file_path'));
     }
 
-    $absolutePath = PathUtility::getAbsolutePath($relativePath);
-    if (!is_file($absolutePath)) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_file_not_found'),
-        ]);
-        exit();
+    $fileName = substr($relativePath, strlen($allowedPrefix));
+    if ($fileName === '' || $fileName !== basename($fileName)) {
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_file_path'));
     }
 
-    if (!@unlink($absolutePath)) {
-        echo json_encode([
-            'status' => 'error',
-            'message' => $languageService->translate('event_symbol:api_file_delete_failed'),
-        ]);
-        exit();
+    $targetDirAbsolute = EventIconCatalogUtility::getCustomImageDirectoryAbsolute();
+    $realTargetDir = realpath($targetDirAbsolute);
+    $candidatePath = $targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName;
+    if ($realTargetDir === false || is_link($candidatePath) || !is_file($candidatePath)) {
+        $respondError(404, $languageService->translate('event_symbol:api_file_not_found'));
+    }
+
+    $realCandidate = realpath($candidatePath);
+    if ($realCandidate === false || dirname($realCandidate) !== $realTargetDir) {
+        $respondError(400, $languageService->translate('event_symbol:api_invalid_file_path'));
+    }
+
+    if (!@unlink($realCandidate)) {
+        $respondError(500, $languageService->translate('event_symbol:api_file_delete_failed'));
     }
 
     EventIconCatalogUtility::invalidateCache();
@@ -382,11 +383,6 @@ if ($action === 'event_symbol_upload') {
             $newConfig['icons'],
             is_array($defaultConfig['icons'] ?? null) ? $defaultConfig['icons'] : []
         );
-    }
-    $collageInput = $data['collage'] ?? null;
-    if (!is_array($collageInput) || !array_key_exists('background', $collageInput)) {
-        // Keep legacy single background value if the field is not part of the current admin form.
-        $newConfig['collage']['background'] = $config['collage']['background'] ?? '';
     }
 
     $rootPath = PathUtility::getRootPath();

@@ -93,7 +93,7 @@ final class EventSymbolUtility
 
         if (self::isFontAwesomeSymbol($lower)) {
             $faClasses = self::sanitizeFontAwesomeClasses($lower);
-            return $faClasses !== '' ? $faClasses : 'fa-camera';
+            return $faClasses !== '' ? $faClasses : 'fa fa-camera';
         }
 
         if (self::isIconifySymbol($lower)) {
@@ -130,7 +130,7 @@ final class EventSymbolUtility
         $classes = [];
         foreach ($tokens as $token) {
             $token = trim($token);
-            if ($token === '' || (!str_starts_with($token, 'fa-') && $token !== 'fa')) {
+            if ($token === '' || preg_match('/^fa(?:-[a-z0-9-]+)?$/', $token) !== 1) {
                 continue;
             }
             $classes[$token] = true;
@@ -154,6 +154,112 @@ final class EventSymbolUtility
         }
 
         return implode(' ', array_keys($classes));
+    }
+
+    public static function sanitizeSvg(string $content): ?string
+    {
+        if (trim($content) === '' || preg_match('/<!(?:DOCTYPE|ENTITY)/i', $content) === 1) {
+            return null;
+        }
+
+        if (!class_exists(\DOMDocument::class)) {
+            return null;
+        }
+
+        $previousUseInternalErrors = libxml_use_internal_errors(true);
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        try {
+            $loaded = $dom->loadXML($content, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previousUseInternalErrors);
+        }
+
+        if (!$loaded || !$dom->documentElement || strtolower($dom->documentElement->localName ?? '') !== 'svg') {
+            return null;
+        }
+
+        $allowedTags = [
+            'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon',
+            'defs', 'clippath', 'mask', 'title', 'desc', 'lineargradient', 'radialgradient', 'stop', 'use',
+        ];
+        $allowedAttrs = [
+            'xmlns', 'viewbox', 'width', 'height', 'fill', 'fill-opacity', 'fill-rule', 'clip-rule',
+            'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+            'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'opacity', 'transform',
+            'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'points',
+            'id', 'class', 'clip-path', 'mask', 'offset', 'stop-color', 'stop-opacity',
+            'gradientunits', 'gradienttransform', 'preserveaspectratio', 'href', 'xlink:href',
+        ];
+
+        $sanitizeNode = static function (\DOMNode $node) use (&$sanitizeNode, $allowedTags, $allowedAttrs): void {
+            $children = [];
+            foreach ($node->childNodes as $child) {
+                $children[] = $child;
+            }
+            foreach ($children as $child) {
+                if ($child instanceof \DOMComment || $child instanceof \DOMProcessingInstruction || $child instanceof \DOMDocumentType) {
+                    $node->removeChild($child);
+                    continue;
+                }
+                if (!$child instanceof \DOMElement) {
+                    continue;
+                }
+                $tag = strtolower($child->localName ?? $child->nodeName);
+                if (!in_array($tag, $allowedTags, true)) {
+                    $node->removeChild($child);
+                    continue;
+                }
+                if ($child->hasAttributes()) {
+                    $toRemove = [];
+                    foreach ($child->attributes as $attr) {
+                        $attrName = strtolower($attr->nodeName);
+                        $attrVal = trim($attr->value);
+                        if (str_starts_with($attrName, 'on') || !in_array($attrName, $allowedAttrs, true)) {
+                            $toRemove[] = $attr->nodeName;
+                            continue;
+                        }
+                        if (($attrName === 'href' || $attrName === 'xlink:href') && !str_starts_with($attrVal, '#')) {
+                            $toRemove[] = $attr->nodeName;
+                            continue;
+                        }
+                        if (preg_match('/javascript\s*:|data\s*:|vbscript\s*:|url\s*\(\s*[\'"]?\s*(?!#)/i', $attrVal) === 1) {
+                            $toRemove[] = $attr->nodeName;
+                        }
+                    }
+                    foreach ($toRemove as $name) {
+                        $child->removeAttribute($name);
+                    }
+                }
+                $sanitizeNode($child);
+            }
+        };
+
+        $sanitizeNode($dom);
+        $root = $dom->documentElement;
+        if (!$root instanceof \DOMElement) {
+            return null;
+        }
+        if ($root->hasAttributes()) {
+            $toRemove = [];
+            foreach ($root->attributes as $attr) {
+                $attrName = strtolower($attr->nodeName);
+                $attrVal = trim($attr->value);
+                if (
+                    str_starts_with($attrName, 'on')
+                    || (!in_array($attrName, $allowedAttrs, true) && !str_starts_with($attrName, 'xmlns:'))
+                    || preg_match('/javascript\s*:|data\s*:|vbscript\s*:|url\s*\(\s*[\'"]?\s*(?!#)/i', $attrVal) === 1
+                ) {
+                    $toRemove[] = $attr->nodeName;
+                }
+            }
+            foreach ($toRemove as $name) {
+                $root->removeAttribute($name);
+            }
+        }
+
+        $sanitized = $dom->saveXML($root);
+        return is_string($sanitized) && trim($sanitized) !== '' ? $sanitized : null;
     }
 
     public static function normalizeLucideName(?string $value): string

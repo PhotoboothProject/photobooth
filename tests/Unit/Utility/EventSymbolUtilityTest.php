@@ -20,6 +20,28 @@ final class EventSymbolUtilityTest extends TestCase
         self::assertSame('loader-2', EventSymbolUtility::normalizeIcon('loader-2'));
         self::assertSame('image:private/images/event-symbols/test.svg', EventSymbolUtility::normalizeIcon('image:private/images/event-symbols/test.svg'));
         self::assertSame('camera', EventSymbolUtility::normalizeIcon('image:private/images/event-symbols/../../secret.svg'));
+        self::assertSame('fa fa-camera', EventSymbolUtility::normalizeIcon('fa-solid'));
+        self::assertSame('', EventSymbolUtility::sanitizeFontAwesomeClasses('fa-a"><img/src=x/onerror=alert(1)>'));
+    }
+
+    public function testSanitizeSvgStripsDangerousMarkupAndBlocksDtd(): void
+    {
+        self::assertNull(EventSymbolUtility::sanitizeSvg('<!DOCTYPE svg [<!ENTITY xxe "boom">]><svg></svg>'));
+
+        $dirty = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)" viewBox="0 0 24 24">'
+            . '<script>alert(1)</script>'
+            . '<foreignObject><body onload="alert(1)"></body></foreignObject>'
+            . '<a href="javascript:alert(1)"><circle cx="12" cy="12" r="10"/></a>'
+            . '<path d="M0 0h10v10H0z" onclick="alert(2)" fill="currentColor"/>'
+            . '</svg>';
+        $clean = EventSymbolUtility::sanitizeSvg($dirty);
+        self::assertIsString($clean);
+        self::assertStringNotContainsString('<script', $clean);
+        self::assertStringNotContainsString('onload', $clean);
+        self::assertStringNotContainsString('onclick', $clean);
+        self::assertStringNotContainsString('foreignObject', $clean);
+        self::assertStringNotContainsString('javascript:', $clean);
+        self::assertStringContainsString('<path', $clean);
     }
 
     public function testNormalizeIconsConfigSkipsTogglePairs(): void

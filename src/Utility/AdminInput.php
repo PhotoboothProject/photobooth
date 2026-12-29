@@ -313,14 +313,14 @@ class AdminInput
         }
 
         return '
-            <div id="adminSharedIconPickerModal" class="adminIconSelectionModal group hidden [&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center"' . ($catalogStale ? ' data-icon-catalog-stale="1"' : '') . '>
+            <div id="adminSharedIconPickerModal" class="adminIconSelectionModal group hidden [&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center" role="dialog" aria-modal="true" aria-labelledby="adminSharedIconPickerTitle"' . ($catalogStale ? ' data-icon-catalog-stale="1"' : '') . '>
                 <script type="application/json" class="adminIconSelection-catalog">' . $catalogJson . '</script>
                 <script type="application/json" class="adminIconSelection-legacy-icons">' . $legacyIconsJson . '</script>
                 <div class="w-full h-full left-0 top-0 z-10 absolute bg-black/60 cursor-pointer" onclick="closeAdminIconSelect()"></div>
                 <div class="w-[95%] h-[90%] max-w-6xl bg-white p-4 pt-2 rounded-sm relative z-20 flex flex-col overflow-hidden">
                     <div class="w-full flex items-center mb-2">
-                        <h2 class="flex text-brand-1 font-bold">' . $chooseLabelEscaped . '</h2>
-                        <div class="ml-auto flex items-center justify-center p-3 text-xl fa fa-close cursor-pointer" onclick="closeAdminIconSelect()"></div>
+                        <h2 id="adminSharedIconPickerTitle" class="flex text-brand-1 font-bold">' . $chooseLabelEscaped . '</h2>
+                        <button type="button" class="ml-auto flex items-center justify-center p-3 text-xl fa fa-close cursor-pointer" aria-label="Close" onclick="closeAdminIconSelect()"></button>
                     </div>
                     <div class="w-full flex flex-col gap-2 mb-3">
                         <input

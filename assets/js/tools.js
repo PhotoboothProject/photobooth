@@ -68,7 +68,10 @@ const photoboothTools = (function () {
         if (raw.toLowerCase().startsWith(CUSTOM_ICON_PREFIX)) {
             raw = raw.slice(CUSTOM_ICON_PREFIX.length);
         }
-        raw = raw.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/{2,}/g, '/');
+        raw = raw
+            .replace(/\\/g, '/')
+            .replace(/^\/+/, '')
+            .replace(/\/{2,}/g, '/');
         if (!raw || raw.includes('..') || raw.includes('\0') || !/^[A-Za-z0-9._/-]+$/.test(raw)) {
             return '';
         }
@@ -94,7 +97,7 @@ const photoboothTools = (function () {
         const classes = [];
         let hasIconClass = false;
         raw.split(/\s+/).forEach((token) => {
-            if (!token || (token !== 'fa' && !token.startsWith('fa-')) || unique[token]) {
+            if (!token || !/^fa(?:-[a-z0-9-]+)?$/.test(token) || unique[token]) {
                 return;
             }
             unique[token] = true;
@@ -150,7 +153,7 @@ const photoboothTools = (function () {
     };
 
     api.renderIcon = function (value, extraClasses = '', options = {}) {
-        const raw = String(value || '').trim();
+        let raw = String(value || '').trim();
         if (!raw) {
             return '';
         }
@@ -158,9 +161,26 @@ const photoboothTools = (function () {
         const extra = String(extraClasses || '').trim();
         const extraSuffix = extra ? ` ${extra}` : '';
         const spinClass = spin ? ' ui-symbol-spin' : '';
-        const lower = raw.toLowerCase();
+        let lower = raw.toLowerCase();
 
-        if (lower.startsWith(CUSTOM_ICON_PREFIX) || raw.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase().startsWith(CUSTOM_ICON_DIR)) {
+        if (lower.startsWith('lucide:')) {
+            raw = raw.slice(7).trim();
+            lower = raw.toLowerCase();
+        } else if (lower.startsWith('fa:')) {
+            raw = raw.slice(3).trim();
+            lower = raw.toLowerCase();
+        } else if (lower.startsWith('iconify:')) {
+            raw = raw.slice(8).trim();
+            lower = raw.toLowerCase();
+        }
+        if (!raw) {
+            return '';
+        }
+
+        if (
+            lower.startsWith(CUSTOM_ICON_PREFIX) ||
+            raw.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase().startsWith(CUSTOM_ICON_DIR)
+        ) {
             const normalizedImage = normalizeCustomIconImage(raw);
             if (!normalizedImage) {
                 return '';
@@ -215,7 +235,7 @@ const photoboothTools = (function () {
             icons: window.lucide.icons,
             root: scope
         });
-        scope.querySelectorAll('.event-symbol-icon[data-lucide] svg, .event-symbol-icon.lucide').forEach((svg) => {
+        scope.querySelectorAll('.event-symbol-icon.lucide').forEach((svg) => {
             svg.setAttribute('stroke-width', '2.8');
         });
     };
@@ -514,7 +534,11 @@ const photoboothTools = (function () {
         },
         showWaiting: (message) => {
             api.overlay.show(
-                '<div>' + api.renderIcon(config.icons?.spinner || 'fa fa-spinner fa-spin', '', { spin: true }) + '</div><div>' + message + '</div>',
+                '<div>' +
+                    api.renderIcon(config.icons?.spinner || 'fa fa-spinner fa-spin', '', { spin: true }) +
+                    '</div><div>' +
+                    message +
+                    '</div>',
                 'progress'
             );
             api.renderLucideIcons(api.overlay.element);
@@ -536,7 +560,9 @@ const photoboothTools = (function () {
                 el.textContent = '';
 
                 const iconWrap = document.createElement('div');
-                iconWrap.innerHTML = api.renderIcon(config.icons?.spinner || 'fa fa-spinner fa-spin', '', { spin: true });
+                iconWrap.innerHTML = api.renderIcon(config.icons?.spinner || 'fa fa-spinner fa-spin', '', {
+                    spin: true
+                });
                 api.renderLucideIcons(iconWrap);
 
                 messageEl = document.createElement('div');

@@ -21,6 +21,7 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 
 ### Gallery and sharing
 
+- Choose event and UI icons (`event.symbol`, `icons.*` except toggle pairs) with a unified picker supporting Font Awesome, Lucide, Iconify, and uploaded SVG/image symbols (@paaaaaaul0101, @reloxx13).
 - Set the gallery’s image size, enable thumbnails, or close the gallery overlay after inactivity. The gallery reuses the loaded result photo, updates its entry when a filter changes, and opens the next photo when you delete one. The result screen shows an error if the processed image cannot load (@reloxx13).
 - Guests can open individual photos through the public QR viewer. The viewer serves previews through the download endpoint, and the admin panel can preview the saved QR settings with a demo photo. The start-screen subtitle can serve as a fallback when event text is unavailable (@reloxx13).
 - Add a short caption to QR codes on the result screen and in the gallery. The start screen can also show its own QR code with a configurable link, corner, and caption (@gambijul, @reloxx13).

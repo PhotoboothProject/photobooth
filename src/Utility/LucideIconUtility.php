@@ -17,6 +17,16 @@ final class LucideIconUtility
 
         $iconsPath = PathUtility::getAbsolutePath('node_modules/lucide/dist/esm/icons');
         if (!is_dir($iconsPath)) {
+            $bundledManifest = PathUtility::getAbsolutePath('resources/lucide-icons.json');
+            if (is_file($bundledManifest)) {
+                $decoded = json_decode((string) file_get_contents($bundledManifest), true);
+                if (is_array($decoded) && count($decoded) > 0) {
+                    $manifestIcons = array_values(array_unique(array_filter($decoded, 'is_string')));
+                    sort($manifestIcons, SORT_STRING);
+                    self::$iconNames = $manifestIcons;
+                    return self::$iconNames;
+                }
+            }
             self::$iconNames = self::getFallbackIcons();
             return self::$iconNames;
         }

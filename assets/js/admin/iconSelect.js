@@ -3,6 +3,7 @@
 
 const MAX_ICON_GRID_ITEMS = 600;
 let activeIconPicker = null;
+let lastIconPickerTrigger = null;
 
 function getSharedIconPickerModal() {
     return document.getElementById('adminSharedIconPickerModal');
@@ -120,7 +121,7 @@ function sanitizeFontAwesomeClasses(value) {
 
     tokens.forEach((token) => {
         const t = token.trim();
-        if (!t || (!t.startsWith('fa-') && t !== 'fa')) {
+        if (!t || !/^fa(?:-[a-z0-9-]+)?$/.test(t)) {
             return;
         }
         if (unique[t]) {
@@ -609,16 +610,22 @@ function buildCategoryList(picker, entries) {
     return result;
 }
 
-function renderLucideIcons() {
+function renderLucideIcons(root = document) {
     if (!window.lucide || !window.lucide.createIcons || !window.lucide.icons) {
         return;
     }
 
+    const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+    if (!scope.querySelector('[data-lucide]')) {
+        return;
+    }
+
     window.lucide.createIcons({
-        icons: window.lucide.icons
+        icons: window.lucide.icons,
+        root: scope
     });
 
-    document
+    scope
         .querySelectorAll('.adminIconSelection svg.lucide, .event-symbol-icon.lucide, .screensaver-event-icon.lucide')
         .forEach((svg) => {
             svg.setAttribute('stroke-width', '2.8');
@@ -629,26 +636,27 @@ function escapeAttribute(value) {
     return String(value || '')
         .replace(/&/g, '&amp;')
         .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 }
 
 function renderEntryIcon(entry, sizeClass) {
-    const wrapClass = `adminIconSelection-iconWrap ${sizeClass}`;
+    const wrapClass = `adminIconSelection-iconWrap ${escapeAttribute(sizeClass)}`;
 
     if (entry.provider === 'fa') {
-        return `<span class="${wrapClass}" aria-hidden="true"><i class="${entry.faClasses} adminIconSelection-faIcon"></i></span>`;
+        return `<span class="${wrapClass}" aria-hidden="true"><i class="${escapeAttribute(entry.faClasses)} adminIconSelection-faIcon"></i></span>`;
     }
 
     if (entry.provider === 'iconify') {
-        return `<span class="${wrapClass}" aria-hidden="true"><iconify-icon icon="${entry.iconifyName}" class="adminIconSelection-iconifyIcon"></iconify-icon></span>`;
+        return `<span class="${wrapClass}" aria-hidden="true"><iconify-icon icon="${escapeAttribute(entry.iconifyName)}" class="adminIconSelection-iconifyIcon"></iconify-icon></span>`;
     }
 
     if (entry.provider === 'image') {
         return `<span class="${wrapClass}" aria-hidden="true"><img src="${escapeAttribute(entry.imageSrc)}" class="adminIconSelection-imageIcon" alt="" loading="lazy" /></span>`;
     }
 
-    return `<span class="${wrapClass}" aria-hidden="true"><i data-lucide="${entry.lucideName}" class="adminIconSelection-lucideIcon h-full w-full"></i></span>`;
+    return `<span class="${wrapClass}" aria-hidden="true"><i data-lucide="${escapeAttribute(entry.lucideName)}" class="adminIconSelection-lucideIcon h-full w-full"></i></span>`;
 }
 
 function findEntryByValue(picker, value) {
@@ -695,7 +703,7 @@ function updateDeleteCustomImageButton(picker, value) {
     }
 }
 
-function updatePickerPreview(picker, value) {
+function updatePickerPreview(picker, value, hydrateLucide = true) {
     const modal = getSharedIconPickerModal();
     const entry = findEntryByValue(modal || picker, value) || createEntryFromRawValue(value);
     const previewButton = picker.querySelector('.adminIconSelection-open');
@@ -709,7 +717,10 @@ function updatePickerPreview(picker, value) {
     const wrapClasses = `adminIconSelection-iconWrap--preview text-brand-1${isSpin ? ' ui-symbol-spin' : ''}`;
     previewButton.innerHTML =
         entry.provider === 'fa' && isSpin && !/(^|\s)fa-spin(\s|$)/.test(entry.faClasses)
-            ? renderEntryIcon({ ...entry, faClasses: `${entry.faClasses} fa-spin` }, 'adminIconSelection-iconWrap--preview text-brand-1')
+            ? renderEntryIcon(
+                  { ...entry, faClasses: `${entry.faClasses} fa-spin` },
+                  'adminIconSelection-iconWrap--preview text-brand-1'
+              )
             : entry.provider === 'fa'
               ? renderEntryIcon(entry, 'adminIconSelection-iconWrap--preview text-brand-1')
               : renderEntryIcon(entry, wrapClasses);
@@ -717,13 +728,16 @@ function updatePickerPreview(picker, value) {
         currentText.textContent = normalizeEventSymbolValue(entry.value);
     }
 
-    const modalDirectInput = activeIconPicker === picker && modal ? modal.querySelector('.adminIconSelection-directInput') : null;
+    const modalDirectInput =
+        activeIconPicker === picker && modal ? modal.querySelector('.adminIconSelection-directInput') : null;
     if (modalDirectInput) {
         modalDirectInput.value = normalizeEventSymbolValue(entry.value);
     }
 
     updateDeleteCustomImageButton(picker, entry.value);
-    renderLucideIcons();
+    if (hydrateLucide) {
+        renderLucideIcons(previewButton);
+    }
 }
 
 function setPickerIcon(picker, value) {
@@ -747,21 +761,34 @@ function buildIconButton(modal, entry) {
     );
 
     const isSelected = selectedValue === entry.value;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className =
+    const tile = document.createElement('div');
+    tile.className =
         'adminIconSelection-item min-h-20 rounded-lg border p-2 flex flex-col items-center justify-center gap-1 transition text-[11px] ' +
         (entry.provider === 'image' ? 'min-h-24 ' : '') +
         (isSelected
             ? 'border-brand-1 bg-brand-1/10 text-brand-1'
             : 'border-gray-300 bg-white text-gray-700 hover:border-brand-1 hover:text-brand-1');
-    button.setAttribute('data-icon-name', entry.value);
-    button.setAttribute('title', `${entry.label} (${entry.value})`);
-    button.innerHTML =
-        renderEntryIcon(entry, 'adminIconSelection-iconWrap--grid') +
-        '<span class="block text-center leading-tight break-words">' +
-        entry.label +
-        '</span>';
+    tile.setAttribute('data-icon-name', entry.value);
+
+    const selectButton = document.createElement('button');
+    selectButton.type = 'button';
+    selectButton.className = 'w-full flex flex-col items-center justify-center gap-1 cursor-pointer';
+    selectButton.setAttribute('title', `${entry.label} (${entry.value})`);
+    selectButton.innerHTML = renderEntryIcon(entry, 'adminIconSelection-iconWrap--grid');
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'block text-center leading-tight break-words';
+    labelSpan.textContent = entry.label;
+    selectButton.appendChild(labelSpan);
+
+    selectButton.addEventListener('click', function () {
+        if (activeIconPicker) {
+            setPickerIcon(activeIconPicker, entry.value);
+        }
+        closeAdminIconSelect();
+    });
+
+    tile.appendChild(selectButton);
 
     if (entry.provider === 'image') {
         const deleteButton = document.createElement('button');
@@ -773,17 +800,10 @@ function buildIconButton(modal, entry) {
             event.stopPropagation();
             deleteCustomImage(modal, entry.value);
         });
-        button.appendChild(deleteButton);
+        tile.appendChild(deleteButton);
     }
 
-    button.addEventListener('click', function () {
-        if (activeIconPicker) {
-            setPickerIcon(activeIconPicker, entry.value);
-        }
-        closeAdminIconSelect();
-    });
-
-    return button;
+    return tile;
 }
 
 function renderIconGridForPicker(picker) {
@@ -834,7 +854,7 @@ function renderIconGridForPicker(picker) {
         grid.appendChild(hint);
     }
 
-    renderLucideIcons();
+    renderLucideIcons(grid);
 }
 
 function renderCategoryButtons(picker) {
@@ -1051,10 +1071,8 @@ async function uploadCustomImage(picker) {
         const payload = await postIconAction(data);
         const entry = createEntryFromCatalogItem(payload.icon || null);
         if (entry) {
-            upsertEntry(picker, entry);
             picker._iconPickerState.activeCategory = CUSTOM_IMAGE_CATEGORY;
-            updateCategoryButtons(picker, CUSTOM_IMAGE_CATEGORY);
-            renderIconGridForPicker(picker);
+            upsertEntry(picker, entry);
             if (activeIconPicker) {
                 setPickerIcon(activeIconPicker, entry.value);
             }
@@ -1207,14 +1225,18 @@ function initAdminIconSelection(picker) {
     if (valueInput) {
         valueInput.addEventListener('change', function () {
             const fallback = getPickerDefaultIcon(picker);
-            const normalized = String(this.value || '').trim() === '' ? fallback : normalizeEventSymbolValue(this.value);
+            const normalized =
+                String(this.value || '').trim() === '' ? fallback : normalizeEventSymbolValue(this.value);
             this.value = normalized;
             updatePickerPreview(picker, normalized);
         });
 
-        const initial = String(valueInput.value || '').trim() === '' ? getPickerDefaultIcon(picker) : normalizeEventSymbolValue(valueInput.value);
+        const initial =
+            String(valueInput.value || '').trim() === ''
+                ? getPickerDefaultIcon(picker)
+                : normalizeEventSymbolValue(valueInput.value);
         valueInput.value = initial;
-        updatePickerPreview(picker, initial);
+        updatePickerPreview(picker, initial, false);
     }
 
     const deleteButton = picker.querySelector('.adminIconSelection-deleteImage');
@@ -1235,6 +1257,16 @@ function initAllAdminIconSelections() {
     });
 }
 
+function handleIconPickerKeydown(event) {
+    if (event.key === 'Escape') {
+        const modal = getSharedIconPickerModal();
+        if (modal && modal.classList.contains('isOpen')) {
+            event.preventDefault();
+            closeAdminIconSelect();
+        }
+    }
+}
+
 // eslint-disable-next-line no-unused-vars
 function openAdminIconSelect(element) {
     const picker = element.closest('.adminIconSelection');
@@ -1245,6 +1277,8 @@ function openAdminIconSelect(element) {
 
     initAdminIconSelection(picker);
     activeIconPicker = picker;
+    lastIconPickerTrigger = element;
+    setUploadStatus(modal, '', 'info');
     renderIconGridForPicker(modal);
     modal.setAttribute('data-icon-grid-rendered', '1');
     modal.classList.add('isOpen');
@@ -1267,10 +1301,16 @@ function closeAdminIconSelect() {
     if (modal) {
         modal.classList.remove('isOpen');
     }
+    const trigger = lastIconPickerTrigger;
+    lastIconPickerTrigger = null;
     activeIconPicker = null;
+    if (trigger && typeof trigger.focus === 'function') {
+        trigger.focus();
+    }
 }
 
 $(function () {
     initAllAdminIconSelections();
-    renderLucideIcons();
+    renderLucideIcons(document);
+    document.addEventListener('keydown', handleIconPickerKeydown);
 });

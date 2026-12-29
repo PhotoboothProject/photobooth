@@ -194,7 +194,7 @@
                 let hasIconClass = false;
                 raw.split(/\s+/).forEach((token) => {
                     const t = token.trim();
-                    if (!t || (!t.startsWith('fa-') && t !== 'fa') || unique[t]) {
+                    if (!t || !/^fa(?:-[a-z0-9-]+)?$/.test(t) || unique[t]) {
                         return;
                     }
                     unique[t] = true;
@@ -315,28 +315,32 @@
                 }
                 if (isFontAwesomeValue(symbolValue)) {
                     const classes = sanitizeFontAwesomeClasses(symbolValue);
-                    return classes ? `<i class="screensaver-event-icon ${classes}" aria-hidden="true"></i>` : '';
+                    return classes
+                        ? `<i class="screensaver-event-icon ${escapeAttribute(classes)}" aria-hidden="true"></i>`
+                        : '';
                 }
                 if (isIconifyValue(symbolValue)) {
                     const iconifyName = normalizeIconifyValue(symbolValue);
                     if (!iconifyName) {
                         return '';
                     }
-                    return `<iconify-icon class="screensaver-event-icon" icon="${iconifyName}" aria-hidden="true"></iconify-icon>`;
+                    return `<iconify-icon class="screensaver-event-icon" icon="${escapeAttribute(iconifyName)}" aria-hidden="true"></iconify-icon>`;
                 }
                 const lucideName = String(symbolValue || '')
                     .trim()
                     .toLowerCase();
-                return `<i class="screensaver-event-icon" data-lucide="${lucideName}" aria-hidden="true"></i>`;
+                return `<i class="screensaver-event-icon" data-lucide="${escapeAttribute(lucideName)}" aria-hidden="true"></i>`;
             };
             const renderLucideIcons = () => {
                 if (!window.lucide || !window.lucide.createIcons || !window.lucide.icons) {
                     return;
                 }
+                const overlayEl = overlay[0] || document;
                 window.lucide.createIcons({
-                    icons: window.lucide.icons
+                    icons: window.lucide.icons,
+                    root: overlayEl
                 });
-                $('.screensaver-overlay [data-lucide] svg').attr('stroke-width', '2.8');
+                $('.screensaver-overlay svg.lucide').attr('stroke-width', '2.8');
             };
             const buildEventText = () => {
                 const left = config.event.textLeft || '';

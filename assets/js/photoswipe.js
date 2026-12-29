@@ -286,8 +286,8 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                         if (ssRunning) {
                             setSlideshowState(ssButtonClass, false);
                             if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
-                    $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
-                }
+                                $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                            }
                         }
                         aiJobActive = true;
                         const target = currentSlideAiTarget;
@@ -466,8 +466,8 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     onClick: (event, el, pswp) => {
                         // toggle slideshow on/off
                         if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
-                    $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
-                }
+                            $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                        }
                         setSlideshowState(ssButtonClass, !ssRunning);
                     }
                 });
