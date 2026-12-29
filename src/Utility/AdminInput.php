@@ -291,6 +291,7 @@ class AdminInput
             JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT,
         );
         $searchPlaceholderEscaped = htmlspecialchars($languageService->translate('event_symbol:search_placeholder'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $closeLabelEscaped = htmlspecialchars($languageService->translate('close'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $chooseLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:choose_icon'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $directPlaceholderEscaped = htmlspecialchars($languageService->translate('event_symbol:direct_placeholder'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $applyDirectLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:apply_direct'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -324,7 +325,7 @@ class AdminInput
                 <div class="w-[95%] h-[90%] max-w-6xl bg-white p-4 pt-2 rounded-sm relative z-20 flex flex-col overflow-hidden">
                     <div class="w-full flex items-center mb-2">
                         <h2 id="adminSharedIconPickerTitle" class="flex text-brand-1 font-bold">' . $chooseLabelEscaped . '</h2>
-                        <button type="button" class="ml-auto flex items-center justify-center p-3 text-xl fa fa-close cursor-pointer" aria-label="Close" onclick="closeAdminIconSelect()"></button>
+                        <button type="button" class="ml-auto flex items-center justify-center p-3 text-xl fa fa-close cursor-pointer" aria-label="' . $closeLabelEscaped . '" onclick="closeAdminIconSelect()"></button>
                     </div>
                     <div class="w-full flex flex-col gap-2 mb-3">
                         <input
@@ -362,7 +363,7 @@ class AdminInput
                                 ' . $uploadButtonLabelEscaped . '
                             </button>
                         </div>
-                        <div class="adminIconSelection-uploadStatus min-h-5 text-xs text-gray-600"></div>
+                        <div class="adminIconSelection-uploadStatus min-h-5 text-xs text-gray-600" role="status" aria-live="polite"></div>
                         <div class="adminIconSelection-themes flex flex-wrap gap-2 overflow-y-auto max-h-24 pr-1">
                             ' . $categoryMarkup . '
                         </div>

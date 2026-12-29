@@ -60,6 +60,8 @@ const photoboothTools = (function () {
             .replace(/>/g, '&gt;');
     }
 
+    api.escapeIconAttr = escapeIconAttr;
+
     function normalizeCustomIconImage(value) {
         let raw = String(value || '').trim();
         if (!raw) {
@@ -139,6 +141,27 @@ const photoboothTools = (function () {
         return prefix && icon ? `${prefix}:${icon}` : '';
     }
 
+    api.normalizeCustomIconImage = normalizeCustomIconImage;
+    api.sanitizeFaClasses = sanitizeFaClasses;
+    api.normalizeIconifyIcon = normalizeIconifyIcon;
+
+    api.getCachedIconifySvg = function (iconifyName, classes) {
+        const normalizedName = normalizeIconifyIcon(iconifyName);
+        const cachedMap =
+            typeof config !== 'undefined' && config && config._iconifySvgs && typeof config._iconifySvgs === 'object'
+                ? config._iconifySvgs
+                : null;
+        const cachedSvg = cachedMap && normalizedName ? cachedMap[`iconify:${normalizedName}`] : null;
+        if (typeof cachedSvg !== 'string' || !cachedSvg.startsWith('<svg')) {
+            return null;
+        }
+        const cls = escapeIconAttr(String(classes || '').trim());
+        return cachedSvg.replace(/^<svg\b([^>]*)>/i, (_, attrs) => {
+            const cleaned = attrs.replace(/\sclass="[^"]*"/i, '');
+            return `<svg class="${cls}"${cleaned}>`;
+        });
+    };
+
     api.isFontAwesomeIcon = function (value) {
         const raw = String(value || '')
             .trim()
@@ -175,22 +198,12 @@ const photoboothTools = (function () {
         };
         const renderIconify = (val) => {
             const iconifyName = normalizeIconifyIcon(val) || 'mdi:camera';
-            const cls = escapeIconAttr(`ui-symbol-icon ui-symbol-iconify${extraSuffix}${spinClass}`);
-            const cachedMap =
-                typeof config !== 'undefined' &&
-                config &&
-                config._iconifySvgs &&
-                typeof config._iconifySvgs === 'object'
-                    ? config._iconifySvgs
-                    : null;
-            const cachedSvg = cachedMap ? cachedMap[`iconify:${iconifyName}`] : null;
-            if (typeof cachedSvg === 'string' && cachedSvg.startsWith('<svg')) {
-                return cachedSvg.replace(/^<svg\b([^>]*)>/i, (_, attrs) => {
-                    const cleaned = attrs.replace(/\sclass="[^"]*"/i, '');
-                    return `<svg class="${cls}"${cleaned}>`;
-                });
+            const cls = `ui-symbol-icon ui-symbol-iconify${extraSuffix}${spinClass}`;
+            const cachedSvg = api.getCachedIconifySvg(iconifyName, cls);
+            if (cachedSvg !== null) {
+                return cachedSvg;
             }
-            return `<iconify-icon class="${cls}" icon="${escapeIconAttr(iconifyName)}" aria-hidden="true"></iconify-icon>`;
+            return `<iconify-icon class="${escapeIconAttr(cls)}" icon="${escapeIconAttr(iconifyName)}" aria-hidden="true"></iconify-icon>`;
         };
         const renderLucide = (val) => {
             const lucideName =
@@ -203,7 +216,8 @@ const photoboothTools = (function () {
         };
 
         if (lowerInput.startsWith('lucide:')) {
-            return renderLucide(rawInput.slice(7).trim());
+            const lucideTarget = rawInput.slice(7).trim();
+            return api.isFontAwesomeIcon(lucideTarget) ? renderFa(lucideTarget) : renderLucide(lucideTarget);
         }
         if (lowerInput.startsWith('fa:')) {
             return renderFa(rawInput.slice(3).trim());

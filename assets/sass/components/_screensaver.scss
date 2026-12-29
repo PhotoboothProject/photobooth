@@ -63,6 +63,11 @@
       display: inline-block;
     }
 
+    i.screensaver-event-icon.fa {
+      width: auto;
+      min-width: 1em;
+    }
+
     .lucide,
     .screensaver-event-icon svg {
       stroke-width: 2.8;

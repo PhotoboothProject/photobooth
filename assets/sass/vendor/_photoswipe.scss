@@ -7,6 +7,23 @@
 .pswp__button--mail,
 .pswp__button--playpause,
 .pswp__button--share,
+.pswp__button--fs,
+.pswp__button--delete,
+.pswp__button--reload,
+.pswp__button--ai,
+.pswp--zoom-allowed .pswp__button--zoom {
+  display: inline-flex;
+}
+
+.pswp__button--close,
+.pswp__button--qrcode,
+.pswp__button--print,
+.pswp__button--print-chroma-keying,
+.pswp__button--download,
+.pswp__button--custom-download,
+.pswp__button--mail,
+.pswp__button--playpause,
+.pswp__button--share,
 .pswp__button--zoom,
 .pswp__button--fs,
 .pswp__button--delete,
@@ -14,7 +31,6 @@
 .pswp__button--ai {
   color: var(--gallery-button-color);
   background: transparent !important;
-  display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 24px;

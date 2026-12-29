@@ -18,7 +18,6 @@ function getMenuBtn(string $target, string $label, string $icon = '', bool $newT
     $isActionBtn = in_array($target, ['shutdown-btn', 'reboot-btn', 'cups-reset-btn', 'menu-unlock-print-btn', 'menu-reset-ai-btn', 'menu-ftp-upload-btn'], true);
     $alignClass = ($isActionBtn || !empty($icon)) ? ' !justify-start text-left' : ' text-center';
     $btnClass = $baseClass . ' w-full relative px-4 leading-tight' . $alignClass;
-    $iconElement = empty($icon) ? '' : \Photobooth\Utility\EventSymbolUtility::renderHtml($icon, 'w-5 shrink-0 text-center mr-3');
     $labelHtml = '<span class="min-w-0">' . $languageService->translate($label) . '</span>';
 
     if ($isActionBtn) {
@@ -38,6 +37,7 @@ function getMenuBtn(string $target, string $label, string $icon = '', bool $newT
             </button>
         ';
     }
+    $iconElement = empty($icon) ? '' : \Photobooth\Utility\EventSymbolUtility::renderHtml($icon, 'w-5 shrink-0 text-center mr-3');
     return '
         <a href="' . $target . '" class="' . $btnClass . '" target="' . ($newTab ? '_blank' : '_self') . '">
             ' . $iconElement . '

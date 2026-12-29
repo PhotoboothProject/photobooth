@@ -136,6 +136,12 @@ body {
   .ui-symbol-spin {
     animation: ui-symbol-spin 1s linear infinite;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-symbol-spin {
+      animation: none;
+    }
+  }
 }
 
 @keyframes ui-symbol-spin {

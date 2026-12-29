@@ -416,15 +416,6 @@ if ($action === 'event_symbol_upload') {
             }
         }
     }
-    $cacheStartedAt = microtime(true);
-    foreach (array_keys($iconifyToCache) as $iconifyValue) {
-        if ((microtime(true) - $cacheStartedAt) >= 6.0) {
-            break;
-        }
-        if (EventSymbolUtility::cacheIconifySvg($iconifyValue) === null) {
-            break;
-        }
-    }
 
     $rootPath = PathUtility::getRootPath();
 
@@ -700,6 +691,18 @@ if ($action === 'event_symbol_upload') {
                 'message' => LanguageService::getInstance()->translate('configurationChangedReload'),
             ]);
             exit;
+        }
+        $cacheStartedAt = microtime(true);
+        $cacheFailures = 0;
+        foreach (array_keys($iconifyToCache) as $iconifyValue) {
+            if ((microtime(true) - $cacheStartedAt) >= 6.0 || $cacheFailures >= 3) {
+                break;
+            }
+            if (EventSymbolUtility::cacheIconifySvg($iconifyValue) === null) {
+                $cacheFailures++;
+            } else {
+                $cacheFailures = 0;
+            }
         }
         try {
             $configurationService->load();

@@ -512,28 +512,52 @@ final class EventSymbolUtility
             return null;
         }
 
-        $safeFile = str_replace(':', '--', $iconifyName) . '.svg';
-        $candidates = [
-            PathUtility::getAbsolutePath('private/cache/event-icons/iconify/' . $safeFile),
-            PathUtility::getAbsolutePath('resources/icons/' . $safeFile),
-        ];
+        /** @var array<string, string|null> $requestCache */
+        static $requestCache = [];
+        /** @var int $svgInstanceCounter */
+        static $svgInstanceCounter = 0;
 
-        $svg = null;
-        foreach ($candidates as $path) {
-            if (!is_file($path)) {
-                continue;
-            }
-            $raw = @file_get_contents($path);
-            if (is_string($raw) && trim($raw) !== '') {
-                $svg = self::sanitizeSvg($raw);
-                if ($svg !== null) {
-                    break;
+        $safeFile = str_replace(':', '--', $iconifyName) . '.svg';
+        $cachePath = PathUtility::getAbsolutePath('private/cache/event-icons/iconify/' . $safeFile);
+        $cacheKey = $cachePath . '|' . (is_file($cachePath) ? (int) filemtime($cachePath) : 0);
+
+        if (!array_key_exists($cacheKey, $requestCache)) {
+            $candidates = [
+                $cachePath,
+                PathUtility::getAbsolutePath('resources/icons/' . $safeFile),
+            ];
+
+            $svg = null;
+            foreach ($candidates as $path) {
+                if (!is_file($path)) {
+                    continue;
+                }
+                $raw = @file_get_contents($path);
+                if (is_string($raw) && trim($raw) !== '') {
+                    $svg = self::sanitizeSvg($raw);
+                    if ($svg !== null) {
+                        break;
+                    }
                 }
             }
+            $requestCache[$cacheKey] = $svg;
         }
 
+        $svg = $requestCache[$cacheKey];
         if ($svg === null) {
             return null;
+        }
+
+        if (preg_match_all('/\bid="([^"]+)"/', $svg, $idMatches) > 0) {
+            $svgInstanceCounter++;
+            $idPrefix = 'uisvg-' . $svgInstanceCounter . '-';
+            $ids = array_unique($idMatches[1]);
+            foreach ($ids as $id) {
+                $quoted = preg_quote($id, '/');
+                $svg = (string) preg_replace('/\bid="' . $quoted . '"/', 'id="' . $idPrefix . $id . '"', $svg);
+                $svg = (string) preg_replace('/url\(\s*#' . $quoted . '\s*\)/', 'url(#' . $idPrefix . $id . ')', $svg);
+                $svg = (string) preg_replace('/\b((?:xlink:)?href)="#' . $quoted . '"/', '$1="#' . $idPrefix . $id . '"', $svg);
+            }
         }
 
         $escClasses = htmlspecialchars(trim($classes), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

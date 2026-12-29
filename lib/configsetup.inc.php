@@ -471,7 +471,7 @@ return [
             'name' => 'event[symbol]',
             'placeholder' => EventSymbolUtility::normalize($defaultConfig['event']['symbol'] ?? 'camera'),
             'data-theme-field' => 'true',
-            'value' => EventSymbolUtility::normalize($config['event']['symbol'] ?? ''),
+            'value' => $config['event']['symbol'] ?? '',
         ],
         'event_textRight' => [
             'view' => 'basic',

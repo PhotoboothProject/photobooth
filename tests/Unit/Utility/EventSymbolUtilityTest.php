@@ -132,6 +132,60 @@ final class EventSymbolUtilityTest extends TestCase
         }
     }
 
+    public function testGetCachedIconifySvgScopesDuplicateIds(): void
+    {
+        $cacheDir = dirname(__DIR__, 3) . '/private/cache/event-icons/iconify';
+        $testFile = $cacheDir . '/test-review--id-scope.svg';
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0775, true);
+        }
+        file_put_contents(
+            $testFile,
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><mask id="mask0"><rect width="24" height="24" fill="white"/></mask></defs><rect width="24" height="24" mask="url(#mask0)"/></svg>'
+        );
+
+        try {
+            $first = EventSymbolUtility::getCachedIconifySvg('test-review:id-scope');
+            $second = EventSymbolUtility::getCachedIconifySvg('test-review:id-scope');
+            self::assertIsString($first);
+            self::assertIsString($second);
+            self::assertNotSame($first, $second);
+            $m1 = [];
+            $m2 = [];
+            self::assertSame(1, preg_match('/id="(uisvg-\d+-mask0)"/', $first, $m1));
+            self::assertSame(1, preg_match('/id="(uisvg-\d+-mask0)"/', $second, $m2));
+            $id1 = $m1[1] ?? '';
+            $id2 = $m2[1] ?? '';
+            self::assertNotSame('', $id1);
+            self::assertNotSame('', $id2);
+            self::assertNotSame($id1, $id2);
+            self::assertStringContainsString('mask="url(#' . $id1 . ')"', $first);
+            self::assertStringContainsString('mask="url(#' . $id2 . ')"', $second);
+        } finally {
+            @unlink($testFile);
+        }
+    }
+
+    public function testRenderSharedIconPickerAssetsHasLocalizedCloseAndLiveStatus(): void
+    {
+        $previous = $GLOBALS[LanguageService::class] ?? null;
+        $language = $this->createStub(LanguageService::class);
+        $language->method('translate')->willReturnCallback(static fn (string $key): string => $key === 'close' ? 'Schliessen' : $key);
+        $GLOBALS[LanguageService::class] = $language;
+
+        try {
+            $html = AdminInput::renderSharedIconPickerAssets();
+            self::assertStringContainsString('aria-label="Schliessen"', $html);
+            self::assertStringContainsString('role="status" aria-live="polite"', $html);
+        } finally {
+            if ($previous === null) {
+                unset($GLOBALS[LanguageService::class]);
+            } else {
+                $GLOBALS[LanguageService::class] = $previous;
+            }
+        }
+    }
+
     public function testRenderLucideIconUsesSharedModalWithoutCatalogPayload(): void
     {
         $previous = $GLOBALS[LanguageService::class] ?? null;
