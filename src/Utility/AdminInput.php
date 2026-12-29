@@ -206,14 +206,15 @@ class AdminInput
         $selectedType = EventSymbolUtility::getSymbolType($selectedIcon);
         $selectedFaClasses = htmlspecialchars(EventSymbolUtility::getFontAwesomeClasses($selectedIcon), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $selectedLucideName = htmlspecialchars(EventSymbolUtility::getLucideFallback($selectedIcon), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $selectedIconifyName = htmlspecialchars(EventSymbolUtility::getIconifyName($selectedIcon), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $selectedIconifyNameRaw = EventSymbolUtility::getIconifyName($selectedIcon);
+        $selectedIconifyName = htmlspecialchars($selectedIconifyNameRaw, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $selectedImagePath = htmlspecialchars(EventSymbolUtility::getCustomImagePublicPath($selectedIcon), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $spinClass = $isSpin ? ' ui-symbol-spin' : '';
         if ($selectedType === 'fa') {
             $faSpin = ($isSpin && !preg_match('/(^|\s)fa-spin(\s|$)/', $selectedFaClasses)) ? ' fa-spin' : '';
             $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview text-brand-1" aria-hidden="true"><i class="' . $selectedFaClasses . $faSpin . ' adminIconSelection-faIcon"></i></span>';
         } elseif ($selectedType === 'iconify') {
-            $inlineSvg = EventSymbolUtility::getCachedIconifySvg($selectedIconifyName, 'adminIconSelection-iconifyIcon' . $spinClass);
+            $inlineSvg = EventSymbolUtility::getCachedIconifySvg($selectedIconifyNameRaw, 'adminIconSelection-iconifyIcon' . $spinClass);
             $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview text-brand-1" aria-hidden="true">'
                 . ($inlineSvg !== null ? $inlineSvg : '<iconify-icon class="adminIconSelection-iconifyIcon' . $spinClass . '" icon="' . $selectedIconifyName . '"></iconify-icon>')
                 . '</span>';

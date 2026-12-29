@@ -537,8 +537,15 @@ final class EventSymbolUtility
         }
 
         $escClasses = htmlspecialchars(trim($classes), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $svg = (string) preg_replace('/\s(?:class|width|height|aria-hidden)="[^"]*"/i', '', $svg, -1);
-        $injected = preg_replace('/^<svg\b/i', '<svg class="' . $escClasses . '" width="1em" height="1em" aria-hidden="true"', $svg, 1);
+        $injected = preg_replace_callback(
+            '/^<svg\b([^>]*)>/i',
+            static function (array $matches) use ($escClasses): string {
+                $attrs = (string) preg_replace('/\s(?:class|width|height|aria-hidden)="[^"]*"/i', '', $matches[1]);
+                return '<svg class="' . $escClasses . '" width="1em" height="1em" aria-hidden="true"' . $attrs . '>';
+            },
+            $svg,
+            1
+        );
 
         return is_string($injected) ? $injected : $svg;
     }
@@ -562,6 +569,7 @@ final class EventSymbolUtility
                 'method' => 'GET',
                 'header' => "User-Agent: Photobooth/icon-cache\r\nAccept: image/svg+xml\r\n",
                 'timeout' => 4,
+                'follow_location' => 0,
                 'ignore_errors' => true,
             ],
             'ssl' => [
@@ -570,8 +578,9 @@ final class EventSymbolUtility
             ],
         ]);
 
-        $raw = @file_get_contents($url, false, $context);
-        if ($raw === false) {
+        $maxBytes = 65536;
+        $raw = @file_get_contents($url, false, $context, 0, $maxBytes + 1);
+        if ($raw === false || strlen($raw) > $maxBytes) {
             return null;
         }
         $headers = http_get_last_response_headers() ?? [];
@@ -591,7 +600,9 @@ final class EventSymbolUtility
             @mkdir($cacheDir, 0775, true);
         }
         $tmpPath = $cachePath . '.tmp.' . getmypid() . '.' . bin2hex(random_bytes(4));
-        if (@file_put_contents($tmpPath, $sanitized, LOCK_EX) !== false && !@rename($tmpPath, $cachePath)) {
+        if (@file_put_contents($tmpPath, $sanitized, LOCK_EX) === false) {
+            @unlink($tmpPath);
+        } elseif (!@rename($tmpPath, $cachePath)) {
             @unlink($tmpPath);
         }
 

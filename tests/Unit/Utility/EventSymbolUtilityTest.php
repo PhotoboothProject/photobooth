@@ -92,6 +92,10 @@ final class EventSymbolUtilityTest extends TestCase
         self::assertArrayHasKey('iconify:reicon:sparkle-filled', $collected);
         self::assertStringStartsWith('<svg ', $collected['iconify:reicon:sparkle-filled']);
 
+        $withDollar = EventSymbolUtility::getCachedIconifySvg('reicon:sparkle-filled', 'ui-symbol-icon $0');
+        self::assertIsString($withDollar);
+        self::assertStringContainsString('class="ui-symbol-icon $0"', $withDollar);
+
         $lucide = EventSymbolUtility::renderHtml('loader-2', '', true);
         self::assertStringContainsString('data-lucide="loader-2"', $lucide);
         self::assertStringContainsString('ui-symbol-spin', $lucide);
@@ -102,6 +106,30 @@ final class EventSymbolUtilityTest extends TestCase
 
         $xss = EventSymbolUtility::renderHtml('"><script>alert(1)</script>');
         self::assertStringNotContainsString('<script>', $xss);
+    }
+
+    public function testGetCachedIconifySvgPreservesChildDimensionsAndClasses(): void
+    {
+        $cacheDir = dirname(__DIR__, 3) . '/private/cache/event-icons/iconify';
+        $testFile = $cacheDir . '/test-review--rect-check.svg';
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0775, true);
+        }
+        file_put_contents(
+            $testFile,
+            '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" class="inner-shape" fill="currentColor"/></svg>'
+        );
+
+        try {
+            $rendered = EventSymbolUtility::getCachedIconifySvg('test-review:rect-check', 'ui-symbol-icon ui-symbol-iconify');
+            self::assertIsString($rendered);
+            self::assertStringContainsString('<svg class="ui-symbol-icon ui-symbol-iconify" width="1em" height="1em" aria-hidden="true"', $rendered);
+            self::assertStringContainsString('width="18"', $rendered);
+            self::assertStringContainsString('height="14"', $rendered);
+            self::assertStringContainsString('class="inner-shape"', $rendered);
+        } finally {
+            @unlink($testFile);
+        }
     }
 
     public function testRenderLucideIconUsesSharedModalWithoutCatalogPayload(): void

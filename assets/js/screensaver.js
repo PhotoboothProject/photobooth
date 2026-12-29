@@ -329,7 +329,10 @@
                             ? config._iconifySvgs[`iconify:${iconifyName}`]
                             : null;
                     if (typeof cachedSvg === 'string' && cachedSvg.startsWith('<svg')) {
-                        return cachedSvg.replace(/^<svg\b[^>]*class="[^"]*"/i, '<svg class="screensaver-event-icon"');
+                        return cachedSvg.replace(/^<svg\b([^>]*)>/i, (_, attrs) => {
+                            const cleaned = attrs.replace(/\sclass="[^"]*"/i, '');
+                            return `<svg class="screensaver-event-icon"${cleaned}>`;
+                        });
                     }
                     return `<iconify-icon class="screensaver-event-icon" icon="${escapeAttribute(iconifyName)}" aria-hidden="true"></iconify-icon>`;
                 }

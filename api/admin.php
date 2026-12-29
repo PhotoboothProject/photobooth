@@ -394,10 +394,11 @@ if ($action === 'event_symbol_upload') {
     $newConfig = ArrayUtility::mergeRecursive($defaultConfig, $data);
     // Keep the raw text because the form parser converts the strings 'true' and 'false' to booleans.
     $newConfig['ui']['custom_css'] = $_POST['ui']['custom_css'] ?? $config['ui']['custom_css'];
+    $iconifyToCache = [];
     if (isset($newConfig['event']['symbol'])) {
         $newConfig['event']['symbol'] = EventSymbolUtility::normalize($newConfig['event']['symbol']);
         if (EventSymbolUtility::getSymbolType($newConfig['event']['symbol']) === 'iconify') {
-            EventSymbolUtility::cacheIconifySvg($newConfig['event']['symbol']);
+            $iconifyToCache[$newConfig['event']['symbol']] = true;
         }
     }
     if (isset($newConfig['icons']) && is_array($newConfig['icons'])) {
@@ -411,8 +412,17 @@ if ($action === 'event_symbol_upload') {
                 && is_string($iconValue)
                 && EventSymbolUtility::getSymbolType($iconValue) === 'iconify'
             ) {
-                EventSymbolUtility::cacheIconifySvg($iconValue);
+                $iconifyToCache[$iconValue] = true;
             }
+        }
+    }
+    $cacheStartedAt = microtime(true);
+    foreach (array_keys($iconifyToCache) as $iconifyValue) {
+        if ((microtime(true) - $cacheStartedAt) >= 6.0) {
+            break;
+        }
+        if (EventSymbolUtility::cacheIconifySvg($iconifyValue) === null) {
+            break;
         }
     }
 

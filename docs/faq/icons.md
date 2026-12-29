@@ -21,7 +21,7 @@ The picker uses a single shared modal across all icon fields:
 
 Opening the admin panel never blocks on external HTTP requests. If the cached icon catalog is missing or older than 24 hours, the picker opens immediately with cached or fallback icons and refreshes in the background.
 
-If your booth has no internet connection during setup, choose **Font Awesome**, **Lucide**, or **uploaded images**. Any Iconify icon you select and save while online (as well as the bundled default `icons.ai` = `iconify:reicon:sparkle-filled`) continues to render inline without internet access.
+If your booth has no internet connection during setup, choose **Font Awesome**, **Lucide**, or **uploaded images**. Any Iconify icon you select and save while online (as well as the bundled default `icons.ai` = `iconify:reicon:sparkle-filled`) continues to render inline without internet access. If you edit or restore `config/my.config.inc.php` manually without `private/cache/`, open the admin panel once while online and click **Save** to cache the selected Iconify SVGs locally.
 
 ## Exceptions and spinners
 

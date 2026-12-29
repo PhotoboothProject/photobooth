@@ -31,7 +31,7 @@ body {
   }
 
   .adminIconSelection-lucideIcon,
-  .adminIconSelection-iconWrap > svg {
+  .adminIconSelection-iconWrap > svg:not(.adminIconSelection-iconifyIcon) {
     width: 100%;
     height: 100%;
     display: block;

@@ -185,7 +185,10 @@ const photoboothTools = (function () {
                     : null;
             const cachedSvg = cachedMap ? cachedMap[`iconify:${iconifyName}`] : null;
             if (typeof cachedSvg === 'string' && cachedSvg.startsWith('<svg')) {
-                return cachedSvg.replace(/^<svg\b[^>]*class="[^"]*"/i, `<svg class="${cls}"`);
+                return cachedSvg.replace(/^<svg\b([^>]*)>/i, (_, attrs) => {
+                    const cleaned = attrs.replace(/\sclass="[^"]*"/i, '');
+                    return `<svg class="${cls}"${cleaned}>`;
+                });
             }
             return `<iconify-icon class="${cls}" icon="${escapeIconAttr(iconifyName)}" aria-hidden="true"></iconify-icon>`;
         };
