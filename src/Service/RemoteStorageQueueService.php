@@ -40,7 +40,7 @@ class RemoteStorageQueueService
     /**
      * Compares local images, thumbs, and retained originals against remote storage and queues missing files.
      *
-     * @return array{uploads: int, originals: int}
+     * @return array{uploads: int, originals: int, alreadyQueued: int}
      */
     public function enqueueMissing(RemoteStorageService $remoteStorage, bool $keepOriginal): array
     {
@@ -49,19 +49,24 @@ class RemoteStorageQueueService
         $remoteThumbs = $remoteStorage->listFileNames($storageFolder . '/thumbs');
         $remoteOriginals = $keepOriginal ? $remoteStorage->listFileNames($storageFolder . '/originals') : [];
 
+        // Only clear an outage pause once all remote directory listings succeeded.
+        $this->markConnectionRestored();
+
         $imagesDir = FolderEnum::IMAGES->absolute();
         $thumbsDir = FolderEnum::THUMBS->absolute();
+        $localValidImages = [];
         $missingUploads = [];
         foreach ($this->listLocalMediaFiles($imagesDir) as $file) {
             if (!is_file($thumbsDir . DIRECTORY_SEPARATOR . $file)) {
                 continue;
             }
+            $localValidImages[$file] = true;
             if (!isset($remoteImages[$file]) || !isset($remoteThumbs[$file])) {
                 $missingUploads[] = $file;
             }
         }
 
-        $missingOriginals = [];
+        $candidateOriginals = [];
         if ($keepOriginal) {
             $tempDir = FolderEnum::TEMP->absolute();
             foreach ($this->listLocalMediaFiles($tempDir) as $file) {
@@ -78,22 +83,114 @@ class RemoteStorageQueueService
                     // Rendered collages in data/tmp/ include post-processing; only their raw single shots belong in originals/.
                     continue;
                 }
-                if (!isset($remoteOriginals[$file])) {
-                    $missingOriginals[] = $file;
+                if (isset($remoteOriginals[$file])) {
+                    continue;
                 }
+                $parent = $this->resolveOriginalParent($file, $localValidImages, $remoteImages, $remoteThumbs);
+                if ($parent === null) {
+                    // Skip orphaned originals without a valid gallery image and thumbnail.
+                    continue;
+                }
+                $candidateOriginals[$file] = $parent;
             }
         }
 
-        $this->markConnectionRestored();
-        if ($missingUploads === [] && $missingOriginals === []) {
-            return ['uploads' => 0, 'originals' => 0];
-        }
-
+        $alreadyQueued = 0;
         $queuedUploads = 0;
         $queuedOriginals = 0;
-        $this->enqueueInternal($missingUploads, $missingOriginals, true, $queuedUploads, $queuedOriginals);
+        $this->modify(function (array &$data) use ($missingUploads, $candidateOriginals, &$alreadyQueued, &$queuedUploads, &$queuedOriginals): void {
+            $images = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR;
+            $thumbs = FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR;
+            $temp = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR;
+            $queuedAnyUpload = false;
 
-        return ['uploads' => $queuedUploads, 'originals' => $queuedOriginals];
+            foreach (array_unique($missingUploads) as $file) {
+                $image = @hash_file('xxh3', $images . $file);
+                $thumb = @hash_file('xxh3', $thumbs . $file);
+                if ($image === false || $thumb === false) {
+                    continue;
+                }
+                $photoId = $this->destination . ':' . $file;
+                if (($data['entries'][$photoId]['operation'] ?? null) === 'delete') {
+                    continue;
+                }
+                $queuedAnyUpload = true;
+                if ($this->enqueueUpload($data['entries'], $file, 'upload', $image . '/' . $thumb, true)) {
+                    $queuedUploads++;
+                } elseif (in_array($data['entries'][$photoId]['status'] ?? null, [self::STATUS_PENDING, self::STATUS_UPLOADING], true)) {
+                    $alreadyQueued++;
+                }
+            }
+
+            foreach ($candidateOriginals as $file => $parent) {
+                $photoId = $this->destination . ':' . $file;
+                $parentId = $this->destination . ':' . $parent;
+                if (
+                    ($data['entries'][$photoId]['operation'] ?? null) === 'delete'
+                    || ($data['entries'][$parentId]['operation'] ?? null) === 'delete'
+                ) {
+                    continue;
+                }
+                $revision = @hash_file('xxh3', $temp . $file);
+                if ($revision === false) {
+                    continue;
+                }
+                $entryId = $this->destination . ':original:' . $file;
+                if ($this->enqueueUpload($data['entries'], $file, 'original', $revision, true)) {
+                    $queuedOriginals++;
+                } elseif (in_array($data['entries'][$entryId]['status'] ?? null, [self::STATUS_PENDING, self::STATUS_UPLOADING], true)) {
+                    $alreadyQueued++;
+                }
+            }
+
+            if ($this->createWebpage && $queuedAnyUpload) {
+                $id = $this->destination . ':';
+                $data['entries'][$id] ??= $this->newEntry($id, '', 'gallery', $this->destination);
+            }
+        });
+
+        return [
+            'uploads' => $queuedUploads,
+            'originals' => $queuedOriginals,
+            'alreadyQueued' => $alreadyQueued,
+        ];
+    }
+
+    /**
+     * @param array<string, true> $localValidImages
+     * @param array<string, true> $remoteImages
+     * @param array<string, true> $remoteThumbs
+     */
+    private function resolveOriginalParent(string $file, array $localValidImages, array $remoteImages, array $remoteThumbs): ?string
+    {
+        $hasValidParent = static fn (string $candidate): bool => isset($localValidImages[$candidate])
+            || (isset($remoteImages[$candidate]) && isset($remoteThumbs[$candidate]));
+
+        if ($hasValidParent($file)) {
+            return $file;
+        }
+        $stem = pathinfo($file, PATHINFO_FILENAME);
+        $ext = pathinfo($file, PATHINFO_EXTENSION);
+        if (preg_match('/^(.+)-[0-9]+(_ai_[a-z0-9-]+)$/D', $stem, $m) === 1) {
+            $parent = $m[1] . $m[2] . '.' . $ext;
+            if ($hasValidParent($parent)) {
+                return $parent;
+            }
+            if ($hasValidParent($m[1] . $m[2] . '.jpg')) {
+                return $m[1] . $m[2] . '.jpg';
+            }
+        }
+        if (preg_match('/^(.+)-[0-9]+$/D', $stem, $m) === 1) {
+            $parent = $m[1] . '.' . $ext;
+            if ($hasValidParent($parent)) {
+                return $parent;
+            }
+            if ($hasValidParent($m[1] . '.jpg')) {
+                return $m[1] . '.jpg';
+            }
+        }
+
+        return null;
     }
 
     /**

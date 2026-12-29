@@ -26,7 +26,7 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 - Add a short caption to QR codes on the result screen and in the gallery. The start screen can also show its own QR code with a configurable link, corner, and caption (@gambijul, @reloxx13).
 - Send photos to multiple email recipients. Configure the message fields and choose the on-screen keyboard layout and appearance (@andi34).
 - Set a remote folder, public URL, and per-photo QR link for FTP or SFTP storage. SFTP can authenticate with an SSH private key and passphrase. Existing remote storage settings migrate automatically (@fmiccolis). [Remote storage guide](faq/remote-storage.md)
-- Queue FTP/SFTP uploads and remote deletions in the background. The queue covers photos, collages, AI results, and retained originals. Failed connections use exponential backoff with a configurable maximum delay. The debug panel can retry one entry or the whole queue, the photo’s QR code shows upload status, and a media reset clears queued entries (@fmiccolis).
+- Queue FTP/SFTP uploads and remote deletions in the background. The queue covers photos, collages, AI results, and retained originals. Failed connections use exponential backoff with a configurable maximum delay. The admin menu includes a **Start FTP upload** button to scan and upload only missing files, the debug panel can retry one entry or the whole queue, the photo’s QR code shows upload status, and a media reset clears queued entries (@fmiccolis, @reloxx13).
 
 ### AI styles
 

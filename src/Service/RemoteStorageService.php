@@ -215,6 +215,13 @@ class RemoteStorageService
     public function listFileNames(string $directory): array
     {
         try {
+            $adapter = (new \ReflectionProperty($this->filesystem, 'adapter'))->getValue($this->filesystem);
+            if ($adapter instanceof SftpAdapter) {
+                return $this->listSftpFileNames($adapter, $directory);
+            }
+            if ($adapter instanceof FtpAdapter) {
+                return $this->listFtpFileNames($adapter, $directory);
+            }
             if (!$this->filesystem->directoryExists($directory)) {
                 return [];
             }
@@ -226,8 +233,108 @@ class RemoteStorageService
             }
 
             return $files;
+        } catch (RuntimeException $exception) {
+            throw $exception;
         } catch (Throwable $exception) {
             throw new RuntimeException('Unable to list remote directory ' . $directory . ': ' . self::describeException($exception), 0, $exception);
+        }
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function listSftpFileNames(SftpAdapter $adapter, string $directory): array
+    {
+        /** @var ConnectionProvider $provider */
+        $provider = (new \ReflectionProperty($adapter, 'connectionProvider'))->getValue($adapter);
+        $sftp = $provider->provideConnection();
+        $location = '/' . trim($directory, '/');
+        $listing = $sftp->rawlist($location, false);
+        if ($listing === false) {
+            $stat = $sftp->stat($location);
+            $error = (string) $sftp->getLastSFTPError();
+            if (
+                $stat === false
+                && (str_contains($error, 'SSH_FX_NO_SUCH_FILE') || stripos($error, 'No such file') !== false)
+            ) {
+                return [];
+            }
+            throw new RuntimeException('Unable to list SFTP directory ' . $directory . ($error !== '' ? ': ' . $error : '.'));
+        }
+
+        $files = [];
+        foreach ($listing as $filename => $attributes) {
+            $name = (string) $filename;
+            if ($name === '.' || $name === '..') {
+                continue;
+            }
+            if (is_array($attributes) && ($attributes['type'] ?? null) === 1) {
+                $files[$name] = true;
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function listFtpFileNames(FtpAdapter $adapter, string $directory): array
+    {
+        $method = new \ReflectionMethod($adapter, 'connection');
+        $connection = $method->invoke($adapter);
+        $previousDir = @ftp_pwd($connection);
+        if ($previousDir === false) {
+            throw new RuntimeException('FTP connection lost while checking ' . $directory . '.');
+        }
+        $location = '/' . trim($directory, '/');
+        $cwdResponse = @ftp_raw($connection, 'CWD ' . $location);
+        $firstLine = is_array($cwdResponse) ? (string) ($cwdResponse[0] ?? '') : '';
+        if ($cwdResponse === null || $firstLine === '') {
+            throw new RuntimeException('FTP connection error while checking ' . $directory . '.');
+        }
+        if (!str_starts_with($firstLine, '250')) {
+            if (
+                str_starts_with($firstLine, '550')
+                && preg_match('/no such|not found|does not exist/i', $firstLine) === 1
+                && preg_match('/permission|denied|access/i', $firstLine) !== 1
+            ) {
+                return [];
+            }
+            throw new RuntimeException('Unable to access FTP directory ' . $directory . ': ' . trim($firstLine));
+        }
+
+        try {
+            $mlsd = @ftp_mlsd($connection, '.');
+            if (is_array($mlsd)) {
+                $files = [];
+                foreach ($mlsd as $entry) {
+                    if (($entry['type'] ?? '') === 'file' && isset($entry['name']) && is_string($entry['name'])) {
+                        $files[basename($entry['name'])] = true;
+                    }
+                }
+
+                return $files;
+            }
+
+            $nlist = @ftp_nlist($connection, '.');
+            if ($nlist === false) {
+                throw new RuntimeException('Unable to list FTP directory ' . $directory . '.');
+            }
+            $files = [];
+            foreach ($nlist as $item) {
+                $name = basename($item);
+                if ($name === '' || $name === '.' || $name === '..') {
+                    continue;
+                }
+                if (@ftp_size($connection, $name) >= 0) {
+                    $files[$name] = true;
+                }
+            }
+
+            return $files;
+        } finally {
+            @ftp_chdir($connection, $previousDir);
         }
     }
 

@@ -541,21 +541,37 @@ final class RemoteStorageQueueServiceTest extends TestCase
         file_put_contents(FolderEnum::THUMBS->absolute() . '/no_thumb.jpg', 'th3');
 
         // Rendered framed collage in tmp/ (MUST be skipped as original) + raw single shots (MUST be queued) + raw AI photo (MUST be queued)
+        file_put_contents(FolderEnum::IMAGES->absolute() . '/collage.jpg', 'img-collage');
+        file_put_contents(FolderEnum::THUMBS->absolute() . '/collage.jpg', 'th-collage');
         file_put_contents(FolderEnum::TEMP->absolute() . '/collage.jpg', 'rendered-collage');
         file_put_contents(FolderEnum::TEMP->absolute() . '/collage-0.jpg', 'raw-0');
         file_put_contents(FolderEnum::TEMP->absolute() . '/collage-1.jpg', 'raw-1');
+        file_put_contents(FolderEnum::IMAGES->absolute() . '/photo_ai_disco.jpg', 'ai-img');
+        file_put_contents(FolderEnum::THUMBS->absolute() . '/photo_ai_disco.jpg', 'ai-th');
         file_put_contents(FolderEnum::TEMP->absolute() . '/photo_ai_disco.jpg', 'ai-raw');
+
+        // Orphaned original without valid image+thumb (MUST be skipped)
+        file_put_contents(FolderEnum::TEMP->absolute() . '/orphan_ai_disco.jpg', 'orphan-raw');
+
+        // Pending delete job with leftover tmp/ file (MUST be skipped and keep delete job!)
+        file_put_contents(FolderEnum::TEMP->absolute() . '/deleting.jpg', 'del-orig');
+        $queue->delete(['deleting.jpg'], true);
+
+        // Already pending missing upload (MUST be counted in alreadyQueued, not requeued)
+        file_put_contents(FolderEnum::IMAGES->absolute() . '/pending_img.jpg', 'p-img');
+        file_put_contents(FolderEnum::THUMBS->absolute() . '/pending_img.jpg', 'p-th');
+        $queue->enqueue(['pending_img.jpg']);
 
         $remote = $this->createMock(RemoteStorageService::class);
         $remote->method('getStorageFolder')->willReturn('photos/event');
         $remote->method('listFileNames')->willReturnMap([
-            ['photos/event/images', ['present.jpg' => true, 'no_thumb.jpg' => true]],
-            ['photos/event/thumbs', ['present.jpg' => true, 'removed.jpg' => true]],
+            ['photos/event/images', ['present.jpg' => true, 'no_thumb.jpg' => true, 'collage.jpg' => true, 'photo_ai_disco.jpg' => true]],
+            ['photos/event/thumbs', ['present.jpg' => true, 'removed.jpg' => true, 'collage.jpg' => true, 'photo_ai_disco.jpg' => true]],
             ['photos/event/originals', ['present.jpg' => true]],
         ]);
 
         $counts = $queue->enqueueMissing($remote, true);
-        self::assertSame(['uploads' => 2, 'originals' => 3], $counts);
+        self::assertSame(['uploads' => 2, 'originals' => 3, 'alreadyQueued' => 1], $counts);
 
         $pending = array_values(array_filter(
             $queue->getEntries(),
@@ -563,8 +579,19 @@ final class RemoteStorageQueueServiceTest extends TestCase
         ));
         $uploads = array_column(array_filter($pending, static fn (array $e): bool => $e['operation'] === 'upload'), 'file');
         $originals = array_column(array_filter($pending, static fn (array $e): bool => $e['operation'] === 'original'), 'file');
-        self::assertEqualsCanonicalizing(['removed.jpg', 'no_thumb.jpg'], $uploads);
+        $deletes = array_column(array_filter($pending, static fn (array $e): bool => $e['operation'] === 'delete'), 'file');
+        self::assertEqualsCanonicalizing(['removed.jpg', 'no_thumb.jpg', 'pending_img.jpg'], $uploads);
         self::assertEqualsCanonicalizing(['collage-0.jpg', 'collage-1.jpg', 'photo_ai_disco.jpg'], $originals);
+        self::assertSame(['deleting.jpg'], $deletes);
+
+        // When keepOriginal is false, no originals should be queried or queued
+        $remoteNoOrig = $this->createMock(RemoteStorageService::class);
+        $remoteNoOrig->method('getStorageFolder')->willReturn('photos/event');
+        $remoteNoOrig->expects(self::exactly(2))->method('listFileNames')->willReturnMap([
+            ['photos/event/images', ['present.jpg' => true, 'collage.jpg' => true, 'photo_ai_disco.jpg' => true]],
+            ['photos/event/thumbs', ['present.jpg' => true, 'collage.jpg' => true, 'photo_ai_disco.jpg' => true]],
+        ]);
+        self::assertSame(['uploads' => 0, 'originals' => 0, 'alreadyQueued' => 3], $queue->enqueueMissing($remoteNoOrig, false));
     }
 
     /** @return list<string> */

@@ -75,6 +75,9 @@ if ($menuSessionActive) {
     if (Environment::isLinux() && function_exists('exec')) {
         echo getMenuBtn('cups-reset-btn', 'cups_reset_button', '', false, 'secondary');
     }
+    if ($canAdmin && !empty($config['ftp']['enabled'])) {
+        echo getMenuBtn('menu-ftp-upload-btn', 'menu_ftp_upload', 'fa fa-upload', false, 'secondary');
+    }
     if ($canAdmin) {
         echo getMenuBtn(PathUtility::getPublicPath('admin/debug'), 'debugpanel', 'fa fa-bug', false, 'secondary');
     }

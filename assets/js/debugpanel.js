@@ -118,14 +118,9 @@ class DebugPanel {
         this.remoteUploadEntry = undefined;
         this.remoteUploadMessage = '';
         this.debugContent.addEventListener('click', (event) => {
-            const restartButton = event.target.closest('[data-remote-queue-action="restart"]');
-            if (restartButton && !restartButton.disabled) {
-                this.restartRemoteUpload(restartButton.closest('[data-remote-queue-entry]')?.dataset.remoteQueueEntry);
-                return;
-            }
-            const syncButton = event.target.closest('[data-remote-queue-action="sync-missing"]');
-            if (syncButton && !syncButton.disabled) {
-                this.syncMissingRemoteUploads();
+            const button = event.target.closest('[data-remote-queue-action="restart"]');
+            if (button && !button.disabled) {
+                this.restartRemoteUpload(button.closest('[data-remote-queue-entry]')?.dataset.remoteQueueEntry);
             }
         });
 
@@ -236,9 +231,7 @@ class DebugPanel {
     }
 
     updateRemoteQueueControls() {
-        for (const button of this.debugContent.querySelectorAll(
-            '[data-remote-queue-action="restart"], [data-remote-queue-action="sync-missing"]'
-        )) {
+        for (const button of this.debugContent.querySelectorAll('[data-remote-queue-action="restart"]')) {
             button.disabled = this.remoteUploadRunning || button.hasAttribute('data-remote-queue-disabled');
             button.style.opacity = button.disabled ? '0.5' : '';
             button.style.cursor = this.remoteUploadRunning ? 'wait' : button.disabled ? 'not-allowed' : 'pointer';
@@ -274,56 +267,6 @@ class DebugPanel {
         }
 
         return response.json();
-    }
-
-    async syncMissingRemoteUploads() {
-        if (this.remoteUploadRunning) {
-            return;
-        }
-        const { dataset: messages } = this.debugContent.querySelector('[data-remote-queue-status]');
-        this.remoteUploadRunning = true;
-        this.remoteUploadEntry = undefined;
-        this.remoteUploadMessage = messages.scanning;
-        this.updateRemoteQueueControls();
-
-        const refreshIntervalId = setInterval(() => {
-            if (this.currentNavigationId === 'nav-remotestoragequeue' && !this.autorefresh) {
-                this.fetchContent(true);
-            }
-        }, 2000);
-
-        try {
-            const scan = await this.postRemoteStorage('remoteStorageAdmin.php', { action: 'sync_missing' });
-            if ((scan.queued ?? 0) === 0) {
-                this.remoteUploadMessage = messages.syncNone;
-                return;
-            }
-            this.remoteUploadMessage = messages.running;
-            this.updateRemoteQueueControls();
-            let result;
-            do {
-                result = await this.postRemoteStorage('remoteStorageUpload.php', {});
-            } while (result.more && result.drained > 0 && !result.paused && !result.running && !result.skipped);
-            if (result.skipped) {
-                this.remoteUploadMessage = messages.disabled;
-            } else if (result.paused) {
-                this.remoteUploadMessage = messages.paused;
-            } else if (result.running) {
-                this.remoteUploadMessage = messages.running;
-            } else {
-                this.remoteUploadMessage = messages.finished;
-            }
-        } catch (error) {
-            this.remoteUploadMessage = messages.syncFailed + ' ' + error.message;
-        } finally {
-            clearInterval(refreshIntervalId);
-            this.remoteUploadRunning = false;
-            if (this.currentNavigationId === 'nav-remotestoragequeue') {
-                await this.fetchContent(true);
-            } else {
-                this.updateRemoteQueueControls();
-            }
-        }
     }
 
     async restartRemoteUpload(entry) {

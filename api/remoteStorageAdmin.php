@@ -72,6 +72,7 @@ if ($action === 'sync_missing') {
         exit();
     }
     session_write_close();
+    @set_time_limit(max(60, (int) ($config['ftp']['timeout'] ?? 30) * 3 + 30));
     try {
         $remoteStorage = new RemoteStorageService(queueWorker: true);
         $result = $queue->enqueueMissing($remoteStorage, (bool) $config['picture']['keep_original']);
@@ -89,6 +90,7 @@ if ($action === 'sync_missing') {
         'queuedUploads' => $result['uploads'],
         'queuedOriginals' => $result['originals'],
         'queued' => $total,
+        'alreadyQueued' => $result['alreadyQueued'],
         'hint' => 'trigger api/remoteStorageUpload.php to start uploading',
     ]);
     exit();

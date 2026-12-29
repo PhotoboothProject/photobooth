@@ -987,6 +987,101 @@ $(function () {
     bindMenuAction('#menu-unlock-print-btn', '/printDB.php', { action: 'unlockPrint' });
     bindMenuAction('#menu-reset-ai-btn', '/ai/resetUsage.php', {});
 
+    $('#menu-ftp-upload-btn').on('click', async function (ev) {
+        ev.preventDefault();
+        const elem = $(this);
+        if (elem.data('busy')) {
+            return false;
+        }
+        elem.data('busy', true).prop('disabled', true).addClass('opacity-60 cursor-wait');
+        $('.pageLoader').addClass('isActive');
+        $('.pageLoader').find('label').html(photoboothTools.getTranslation('remotestoragequeue:scanning'));
+
+        const postApi = async (endpoint, fields, timeoutMs) => {
+            const payload = { ...fields };
+            if (typeof csrf !== 'undefined') {
+                payload[csrf.key] = csrf.token;
+            }
+            const response = await $.ajax({
+                type: 'POST',
+                url: environment.publicFolders.api + '/' + endpoint,
+                dataType: 'json',
+                data: payload,
+                timeout: timeoutMs
+            });
+            return response;
+        };
+
+        const extractError = (jqXHR, fallbackKey) => {
+            if (jqXHR && photoboothTools.isCsrfErrorResponse(jqXHR)) {
+                photoboothTools.handleCsrfMismatch(environment.publicFolders.api + '/remoteStorageAdmin.php');
+                return null;
+            }
+            return (
+                (jqXHR && jqXHR.responseJSON && jqXHR.responseJSON.error) || photoboothTools.getTranslation(fallbackKey)
+            );
+        };
+
+        const ajaxTimeoutMs = Math.max(60000, ((Number(config.ftp?.timeout) || 30) + 30) * 1000);
+        let scan;
+        try {
+            scan = await postApi(
+                'remoteStorageAdmin.php',
+                { action: 'sync_missing' },
+                Math.max(60000, ajaxTimeoutMs * 3)
+            );
+        } catch (jqXHR) {
+            const msg = extractError(jqXHR, 'remotestoragequeue:sync_failed');
+            if (msg !== null) {
+                openToast(msg, 'isError', 5000);
+            }
+            $('.pageLoader').removeClass('isActive');
+            elem.data('busy', false).prop('disabled', false).removeClass('opacity-60 cursor-wait');
+            return false;
+        }
+
+        if ((scan?.queued ?? 0) === 0 && (scan?.alreadyQueued ?? 0) === 0) {
+            openToast(photoboothTools.getTranslation('remotestoragequeue:sync_none'), 'isSuccess', 3000);
+            $('.pageLoader').removeClass('isActive');
+            elem.data('busy', false).prop('disabled', false).removeClass('opacity-60 cursor-wait');
+            return false;
+        }
+
+        $('.pageLoader').find('label').html(photoboothTools.getTranslation('remotestoragequeue:running'));
+        try {
+            let result;
+            let zeroDrains = 0;
+            do {
+                result = await postApi('remoteStorageUpload.php', {}, ajaxTimeoutMs);
+                if (result?.more && !result?.paused && !result?.running && !result?.skipped) {
+                    zeroDrains = result?.drained > 0 ? 0 : zeroDrains + 1;
+                } else {
+                    break;
+                }
+            } while (zeroDrains < 2);
+
+            if (result?.skipped) {
+                openToast(photoboothTools.getTranslation('remotestoragequeue:disabled'), 'isWarning', 4000);
+            } else if (result?.paused) {
+                openToast(photoboothTools.getTranslation('remotestoragequeue:paused'), 'isWarning', 5000);
+            } else if (result?.running) {
+                openToast(photoboothTools.getTranslation('remotestoragequeue:running'), 'isWarning', 4000);
+            } else {
+                openToast(photoboothTools.getTranslation('remotestoragequeue:finished'), 'isSuccess', 4000);
+            }
+        } catch (jqXHR) {
+            const msg = extractError(jqXHR, 'remotestoragequeue:restart_failed');
+            if (msg !== null) {
+                openToast(msg, 'isError', 5000);
+            }
+        } finally {
+            $('.pageLoader').removeClass('isActive');
+            elem.data('busy', false).prop('disabled', false).removeClass('opacity-60 cursor-wait');
+        }
+
+        return false;
+    });
+
     $('#reboot-btn').on('click', function (ev) {
         ev.preventDefault();
         if (!window.confirm(photoboothTools.getTranslation('reboot_confirm'))) {
