@@ -1,6 +1,6 @@
 {
   "name": "photobooth",
-  "version": "5.0.0-dev",
+  "version": "5.0.0-beta2",
   "description": "A Photobooth webinterface for Linux and Windows",
   "engines": {
     "node": ">=24.0.0",
