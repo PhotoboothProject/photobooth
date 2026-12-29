@@ -260,7 +260,7 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     order: 7.1,
                     isButton: true,
                     html: photoboothTools.renderIcon(
-                        (config.icons && (config.icons.ai || config.icons.filter)) || 'fa fa-wand-magic-sparkles'
+                        (config.icons && (config.icons.ai || config.icons.filter)) || 'iconify:reicon:sparkle-filled'
                     ),
                     onInit: (el, pswp) => {
                         setAiButtonState(el, false, null);
