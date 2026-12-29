@@ -34,6 +34,12 @@ if ($port === false) {
 } else {
     $settings['port'] = $port;
 }
+if (isset($form['timeout'])) {
+    $timeout = filter_var($form['timeout'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 5, 'max_range' => 60]]);
+    if ($timeout !== false) {
+        $settings['timeout'] = $timeout;
+    }
+}
 $type = $form['type'] ?? $settings['type']->value;
 $type = is_string($type) ? RemoteStorageTypeEnum::tryFrom($type) : null;
 if ($type === null) {

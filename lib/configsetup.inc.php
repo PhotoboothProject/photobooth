@@ -3057,6 +3057,14 @@ return [
             'value' => $config['ftp']['retry_max_delay_minutes'],
             'attributes' => ['min' => 1, 'max' => 60, 'step' => 1],
         ],
+        'timeout' => [
+            'view' => 'advanced',
+            'type' => 'number',
+            'placeholder' => $defaultConfig['ftp']['timeout'],
+            'name' => 'ftp[timeout]',
+            'value' => $config['ftp']['timeout'],
+            'attributes' => ['min' => 5, 'max' => 60, 'step' => 1],
+        ],
         'create_webpage' => [
             'view' => 'basic',
             'type' => 'checkbox',

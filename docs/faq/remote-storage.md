@@ -42,6 +42,7 @@ Open **Admin → Debug → Remote storage queue** to see jobs, attempts, errors,
 - **Retry all** resumes pending work and requeues failed jobs for the active destination. It is disabled when there are no pending or failed jobs that can run.
 - The retry icon reruns just that row, including a completed job that is still listed. The status shows `retry` immediately and then updates from the queue. Retrying a completed photo upload writes the photo and thumbnail again. Retrying an original uploads just the original.
 - After a connection failure, Photobooth waits 30 seconds before trying again. The delay doubles after each connection failure up to `retry_max_delay_minutes`, which defaults to 15 and accepts 1 to 60. Kiosk tabs and new captures share the delay for that destination. A successful remote operation resets it.
+- `timeout` sets the FTP/SFTP connection and upload timeout in seconds (default 30, range 5 to 60). Increase it if uploads fail with timeout errors against slow or sleeping NAS drives.
 - `retry_automatic` is on by default. Turn it off to hold the queue after a connection failure until a manual retry. File errors have up to three attempts. Connection failures preserve those attempts.
 
 If a job is blocked after a destination change, restore the original protocol, host, port, username and path to run it. Photobooth remembers the original destination after a finished upload leaves the table so it can still route a later remote deletion there.

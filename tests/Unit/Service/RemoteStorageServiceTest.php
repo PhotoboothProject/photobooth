@@ -192,6 +192,32 @@ final class RemoteStorageServiceTest extends TestCase
         $service->delete('gallery/images/photo.jpg');
     }
 
+    public function testFtpConfigurationDefaultsIncludeTimeoutAndAcceptValidRange(): void
+    {
+        $processor = new Processor();
+        $node = FtpConfiguration::getNode()->getNode(true);
+        $defaults = $processor->process($node, []);
+        self::assertSame(30, $defaults['timeout']);
+
+        $custom = $processor->process($node, [['timeout' => '45']]);
+        self::assertSame(45, $custom['timeout']);
+    }
+
+    public function testSftpAdapterUsesConfiguredQueueTimeout(): void
+    {
+        $service = new RemoteStorageService($this->ftpConfig([
+            'type' => RemoteStorageTypeEnum::SFTP,
+            'port' => 22,
+            'timeout' => 45,
+        ]), queueWorker: true);
+        $filesystem = (new ReflectionProperty(RemoteStorageService::class, 'filesystem'))->getValue($service);
+        $adapter = (new ReflectionProperty($filesystem, 'adapter'))->getValue($filesystem);
+        $provider = (new ReflectionProperty($adapter, 'connectionProvider'))->getValue($adapter);
+        $timeout = (new ReflectionProperty($provider, 'timeout'))->getValue($provider);
+
+        self::assertSame(45, $timeout);
+    }
+
     public function testFtpConfigurationDefaultsIncludeEmptySshKeySettings(): void
     {
         $config = (new Processor())->process(FtpConfiguration::getNode()->getNode(true), []);
