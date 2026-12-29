@@ -1,13 +1,14 @@
 # Photobooth test best practices
 
-Use `test-audit` for new, changed, or reviewed tests. Pick the smallest check that catches the regression through a real entry point.
+Use `test-audit` for new/changed/reviewed tests. Smallest check through real entry point.
 
-- **PHP configuration and compatibility:** Follow [ConfigurationServiceTest](../../tests/Unit/Service/ConfigurationServiceTest.php). Test writes under a temporary project root. Assert values or file contents. Restore globals and caches. Cover defaults for existing configs when relevant.
-- **Paths and external commands:** Use data providers for path variants as in [PathUtilityTest](../../tests/Unit/Utility/PathUtilityTest.php). Use controlled fixtures for command construction or discovery as in [PrintManagerServiceTest](../../tests/Unit/Service/PrintManagerServiceTest.php). Keep expectations portable and report platform skips.
-- **Browser behavior:** Run [theme save](../../tests/browser/theme-save-order.html) and [screensaver folder](../../tests/browser/screensaver-folder.html) separately. Fixtures load production JS and control external responses. PHPUnit discovers only `tests/Unit`. Use the DDEV app in visible Chrome for layout, actual admin save/reload, or PHP requests.
-- **Hardware and media:** Use demo inputs or isolated fixtures. Check actual output. Command success alone is insufficient. Report material camera, printer, or platform gaps.
+- **PHP config/compat:** Follow [ConfigurationServiceTest](../../tests/Unit/Service/ConfigurationServiceTest.php). Temp project root, assert values/files, restore globals/caches, test defaults vs. old configs.
+- **Paths/commands:** Data providers like [PathUtilityTest](../../tests/Unit/Utility/PathUtilityTest.php). Controlled fixtures like [PrintManagerServiceTest](../../tests/Unit/Service/PrintManagerServiceTest.php). Keep portable; report platform skips.
+- **Browser/JS:** Run fixtures in [tests/browser/](../../tests/browser/) (e.g. [theme-save-order.html](../../tests/browser/theme-save-order.html), [screensaver-folder.html](../../tests/browser/screensaver-folder.html), AI, gallery, collage preview, debug panel, download). Node tests: `node --test tests/js/*.test.cjs` (e.g. [remotebuzzer-server.test.cjs](../../tests/js/remotebuzzer-server.test.cjs)). PHPUnit runs `tests/Unit` only. Layout/admin save/PHP requests: DDEV (`https://photobooth.ddev.site:9443/`, HTTP `:9080`) in visible Chrome; report if `ddev` missing from `PATH`.
+- **Hardware/media:** Demo inputs / isolated fixtures. Verify real output (exit 0 not enough). Report camera/printer/platform gaps.
 
-## Run relevant checks
+## Checks
 
-- PHP: `composer phpunit` or `composer phpunit -- --filter ConfigurationServiceTest` for focused checks. Run `composer phpstan` and `composer cgl:ci` as relevant. Lint new PHP files with `composer lint -- lint`.
-- Frontend: `npm run eslint` for JS, scoped formatting, and `npm run build:gulp` after asset changes. Match applicable CI in the [build workflow](../../.github/workflows/build.yml), [pre-commit workflow](../../.github/workflows/linters.yaml), [Sass workflow](../../.github/workflows/gulp_sass.yml), and [FAQ workflow](../../.github/workflows/build-faq.yml).
+- **PHP:** `composer phpunit` (`-- --filter ConfigurationServiceTest` to scope; `php bin/composer` if `composer` absent), `composer phpstan`, `composer cgl:ci`, `composer lint` (fallback `php -l <file>` if `tools/` missing).
+- **Frontend/lang:** `npm run eslint`, `npx prettier --check`, `node --test tests/js/*.test.cjs`, `npm run build:gulp` (`build:sass` / `tw:admin` as needed). `scripts/sort-json.js` writes in place: check JSON key order read-only on review.
+- **CI refs:** [build.yml](../../.github/workflows/build.yml), [linters.yaml](../../.github/workflows/linters.yaml), [gulp_sass.yml](../../.github/workflows/gulp_sass.yml), [build-faq.yml](../../.github/workflows/build-faq.yml).
