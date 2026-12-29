@@ -17,6 +17,14 @@ const CUSTOM_IMAGE_CATEGORY = 'custom-images';
 const CUSTOM_IMAGE_DIRECTORY = 'private/images/event-symbols/';
 const ICON_UPLOAD_FIELD = 'event_symbol_image';
 const ADMIN_API_URL = '../api/admin.php';
+const STYLE_FILTER_OPTIONS = [
+    { id: 'all', key: 'event_symbol:style_all', fallback: 'All styles' },
+    { id: 'solid', key: 'event_symbol:style_solid', fallback: 'Solid / Filled' },
+    { id: 'outline', key: 'event_symbol:style_outline', fallback: 'Outline / Regular' },
+    { id: 'duotone', key: 'event_symbol:style_duotone', fallback: 'Duotone' },
+    { id: 'brands', key: 'event_symbol:style_brands', fallback: 'Brands' }
+];
+
 const CATEGORY_TRANSLATION_KEYS = {
     all: 'event_symbol:category_all',
     event: 'event_symbol:category_event',
@@ -558,13 +566,16 @@ function buildPickerEntries(picker) {
         seenValues[normalizedValue] = true;
         const label = item && item.label ? String(item.label) : normalizedValue;
         const lucideFallback = mapLegacyToLucide(normalizedValue);
+        const itemCategories = Array.isArray(item && item.categories)
+            ? Array.from(new Set(['legacy', 'all', ...item.categories.filter((id) => typeof id === 'string' && id)]))
+            : ['legacy', 'all'];
 
         entries.push({
             provider: 'fa',
             value: normalizedValue,
             label: label,
-            categories: ['legacy', 'all'],
-            searchText: `${normalizedValue} ${label.toLowerCase()} ${lucideFallback} legacy`,
+            categories: itemCategories,
+            searchText: `${normalizedValue} ${label.toLowerCase()} ${lucideFallback} ${itemCategories.join(' ')} legacy`,
             lucideName: lucideFallback,
             iconifyName: '',
             faClasses: faClasses,
@@ -806,6 +817,105 @@ function buildIconButton(modal, entry) {
     return tile;
 }
 
+function detectIconStyle(entry) {
+    if (!entry || entry.provider === 'image') {
+        return 'other';
+    }
+    if (entry.provider === 'lucide') {
+        return 'outline';
+    }
+    const value = String(entry.value || '').toLowerCase();
+    if (entry.provider === 'fa') {
+        if (value.includes('fa-brands')) {
+            return 'brands';
+        }
+        if (
+            value.includes('fa-regular') ||
+            value.includes('fa-light') ||
+            value.includes('fa-thin') ||
+            value.endsWith('-o')
+        ) {
+            return 'outline';
+        }
+        return 'solid';
+    }
+    if (/(duotone|duo-|bulk|two-tone|twotone|contrast)/.test(value)) {
+        return 'duotone';
+    }
+    if (/(outline|outlined|-line$|-line-|light|thin|stroke|linear)/.test(value)) {
+        return 'outline';
+    }
+    if (/(solid|fill|filled|bold)/.test(value)) {
+        return 'solid';
+    }
+    return 'outline';
+}
+
+function updateStyleButtons(picker, activeStyle) {
+    picker.querySelectorAll('.adminIconSelection-style').forEach((button) => {
+        const isActive = button.getAttribute('data-icon-style') === activeStyle;
+        button.classList.toggle('bg-brand-1', isActive);
+        button.classList.toggle('text-white', isActive);
+        button.classList.toggle('border-brand-1', isActive);
+        button.classList.toggle('bg-gray-100', !isActive);
+        button.classList.toggle('text-gray-700', !isActive);
+        button.classList.toggle('border-gray-300', !isActive);
+    });
+}
+
+function renderStyleButtons(picker) {
+    const state = picker._iconPickerState;
+    const stylesContainer = picker.querySelector('.adminIconSelection-styles');
+    if (!stylesContainer || !state) {
+        return;
+    }
+
+    const activeCategory = state.activeCategory || 'all';
+    const availableStyles = {};
+    state.entries.forEach((entry) => {
+        if (activeCategory !== 'all' && entry.categories.indexOf(activeCategory) === -1) {
+            return;
+        }
+        const style = detectIconStyle(entry);
+        if (style !== 'other') {
+            availableStyles[style] = true;
+        }
+    });
+
+    const visibleOptions = STYLE_FILTER_OPTIONS.filter(
+        (option) => option.id === 'all' || Boolean(availableStyles[option.id])
+    );
+    if (visibleOptions.length <= 2) {
+        state.activeStyle = 'all';
+        stylesContainer.innerHTML = '';
+        stylesContainer.classList.add('hidden');
+        return;
+    }
+
+    if (state.activeStyle !== 'all' && !availableStyles[state.activeStyle]) {
+        state.activeStyle = 'all';
+    }
+
+    stylesContainer.classList.remove('hidden');
+    stylesContainer.innerHTML = '';
+    visibleOptions.forEach((option) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('data-icon-style', option.id);
+        button.className =
+            'adminIconSelection-style px-2 py-0.5 rounded-md text-[11px] font-medium border border-gray-300 bg-gray-100 text-gray-700 hover:border-brand-1 hover:text-brand-1 transition';
+        button.textContent = translateLabel(option.key, option.fallback);
+        button.addEventListener('click', function () {
+            picker._iconPickerState.activeStyle = option.id;
+            updateStyleButtons(picker, option.id);
+            renderIconGridForPicker(picker);
+        });
+        stylesContainer.appendChild(button);
+    });
+
+    updateStyleButtons(picker, state.activeStyle || 'all');
+}
+
 function renderIconGridForPicker(picker) {
     const grid = picker.querySelector('.adminIconSelection-grid');
     if (!grid || !picker._iconPickerState) {
@@ -817,9 +927,14 @@ function renderIconGridForPicker(picker) {
         .trim()
         .toLowerCase();
     const activeCategory = state.activeCategory || 'all';
+    const activeStyle = state.activeStyle || 'all';
 
     const filtered = state.entries.filter((entry) => {
         if (activeCategory !== 'all' && entry.categories.indexOf(activeCategory) === -1) {
+            return false;
+        }
+
+        if (activeStyle !== 'all' && detectIconStyle(entry) !== activeStyle) {
             return false;
         }
 
@@ -875,12 +990,14 @@ function renderCategoryButtons(picker) {
         button.addEventListener('click', function () {
             picker._iconPickerState.activeCategory = category.id;
             updateCategoryButtons(picker, category.id);
+            renderStyleButtons(picker);
             renderIconGridForPicker(picker);
         });
         themesContainer.appendChild(button);
     });
 
     updateCategoryButtons(picker, state.activeCategory || 'all');
+    renderStyleButtons(picker);
 }
 
 function refreshPickerCategories(picker) {
@@ -1164,6 +1281,7 @@ function initSharedIconPickerModal() {
         entries: entries,
         categories: categories,
         activeCategory: activeCategory,
+        activeStyle: 'all',
         searchQuery: ''
     };
 

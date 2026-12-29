@@ -362,6 +362,7 @@ class AdminInput
                         <div class="adminIconSelection-themes flex flex-wrap gap-2 overflow-y-auto max-h-24 pr-1">
                             ' . $categoryMarkup . '
                         </div>
+                        <div class="adminIconSelection-styles flex flex-wrap gap-2"></div>
                     </div>
                     <div class="adminIconSelection-grid grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2 overflow-y-auto pr-1"></div>
                 </div>

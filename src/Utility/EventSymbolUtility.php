@@ -556,35 +556,146 @@ final class EventSymbolUtility
      * Returns legacy event FA icons plus all free classic Font Awesome icons
      * from the locally bundled metadata (cached for fast admin rendering).
      *
-     * @return array<int, array{value:string,label:string}>
+     * @return array<int, array{value:string,label:string,categories:string[]}>
      */
     public static function getLegacyIconList(): array
     {
         $metadataPath = PathUtility::getAbsolutePath('node_modules/@fortawesome/fontawesome-free/metadata/icon-families.json');
+        $categoriesPath = PathUtility::getAbsolutePath('node_modules/@fortawesome/fontawesome-free/metadata/categories.yml');
         $cachePath = PathUtility::getAbsolutePath('private/cache/event-icons/fa-icons.json');
         $metadataMtime = is_file($metadataPath) ? (int) filemtime($metadataPath) : 0;
+        $categoriesMtime = is_file($categoriesPath) ? (int) filemtime($categoriesPath) : 0;
+        $cacheVersion = 2;
 
         if ($metadataMtime > 0 && is_file($cachePath)) {
             $cachedRaw = @file_get_contents($cachePath);
             $cached = is_string($cachedRaw) ? json_decode($cachedRaw, true) : null;
-            if (is_array($cached) && ($cached['mtime'] ?? 0) === $metadataMtime && is_array($cached['icons'] ?? null)) {
-                /** @var array<int, array{value:string,label:string}> $icons */
+            if (
+                is_array($cached)
+                && ($cached['version'] ?? 0) === $cacheVersion
+                && ($cached['mtime'] ?? 0) === $metadataMtime
+                && ($cached['categoriesMtime'] ?? 0) === $categoriesMtime
+                && is_array($cached['icons'] ?? null)
+            ) {
+                /** @var array<int, array{value:string,label:string,categories:string[]}> $icons */
                 $icons = $cached['icons'];
                 return $icons;
             }
         }
 
+        $faCategoryMap = [
+            'photos-images' => ['photo'],
+            'film-video' => ['photo'],
+            'media-playback' => ['photo', 'music'],
+            'food-beverage' => ['food'],
+            'fruits-vegetables' => ['food'],
+            'music-audio' => ['music'],
+            'animals' => ['nature'],
+            'nature' => ['nature'],
+            'weather' => ['nature'],
+            'camping' => ['nature'],
+            'astronomy' => ['nature'],
+            'users-people' => ['people'],
+            'hands' => ['people'],
+            'communication' => ['people'],
+            'social' => ['people'],
+            'time' => ['time'],
+            'maps' => ['time'],
+            'buildings' => ['time'],
+            'transportation' => ['time'],
+            'travel-hotel' => ['time'],
+            'automotive' => ['time'],
+            'maritime' => ['time'],
+            'holidays' => ['event'],
+            'halloween' => ['event'],
+            'emoji' => ['event'],
+            'sports-fitness' => ['event'],
+            'gaming' => ['event'],
+            'childhood' => ['event'],
+            'shopping' => ['event'],
+            'arrows' => ['tools'],
+            'design' => ['tools'],
+            'editing' => ['tools'],
+            'devices-hardware' => ['tools'],
+            'files' => ['tools'],
+            'security' => ['tools'],
+            'shapes' => ['tools'],
+            'spinners' => ['tools'],
+            'toggle' => ['tools'],
+            'connectivity' => ['tools'],
+            'coding' => ['tools'],
+            'construction' => ['tools'],
+            'text-formatting' => ['tools'],
+            'writing' => ['tools'],
+            'alert' => ['tools'],
+            'accessibility' => ['tools'],
+        ];
+
+        $iconGroupsByName = [];
+        if ($categoriesMtime > 0) {
+            $lines = @file($categoriesPath, FILE_IGNORE_NEW_LINES);
+            if (is_array($lines)) {
+                $currentCategory = '';
+                $inIcons = false;
+                foreach ($lines as $line) {
+                    if (preg_match('/^([a-z0-9-]+):\s*$/', $line, $m) === 1) {
+                        $currentCategory = $m[1];
+                        $inIcons = false;
+                        continue;
+                    }
+                    if ($currentCategory === '') {
+                        continue;
+                    }
+                    if (preg_match('/^\s{2}icons:\s*$/', $line) === 1) {
+                        $inIcons = true;
+                        continue;
+                    }
+                    if ($inIcons) {
+                        if (preg_match('/^\s{4}-\s+([a-z0-9-]+)\s*$/', $line, $m) === 1) {
+                            foreach ($faCategoryMap[$currentCategory] ?? [] as $group) {
+                                $iconGroupsByName[$m[1]][$group] = true;
+                            }
+                        } elseif (preg_match('/^\s{2}[a-z]/', $line) === 1) {
+                            $inIcons = false;
+                        }
+                    }
+                }
+            }
+        }
+
+        $resolveCategories = static function (string $name, string $label) use ($iconGroupsByName): array {
+            $cats = ['legacy' => true, 'all' => true];
+            foreach (array_keys($iconGroupsByName[$name] ?? []) as $group) {
+                $cats[$group] = true;
+            }
+            $haystack = strtolower($name . ' ' . $label);
+            if (preg_match('/heart|love|wedding|ring|kiss|romance|rose/', $haystack) === 1) {
+                $cats['love'] = true;
+            }
+            if (preg_match('/camera|photo|video|selfie|image|gallery|film/', $haystack) === 1) {
+                $cats['photo'] = true;
+            }
+            if (preg_match('/party|balloon|cake|gift|champagne|confetti|sparkle|crown|star/', $haystack) === 1) {
+                $cats['event'] = true;
+            }
+            return array_keys($cats);
+        };
+
         $result = [];
         $seen = [];
-        $addEntry = static function (string $value, string $label) use (&$result, &$seen): void {
+        $addEntry = static function (string $value, string $label, string $baseName = '') use (&$result, &$seen, $resolveCategories): void {
             $normalized = self::sanitizeFontAwesomeClasses($value);
             if ($normalized === '' || isset($seen[$normalized])) {
                 return;
+            }
+            if ($baseName === '' && preg_match('/fa-([a-z0-9-]+)$/', $normalized, $m) === 1) {
+                $baseName = $m[1];
             }
             $seen[$normalized] = true;
             $result[] = [
                 'value' => $normalized,
                 'label' => $label,
+                'categories' => $resolveCategories($baseName, $label),
             ];
         };
 
@@ -614,7 +725,7 @@ final class EventSymbolUtility
                             continue;
                         }
                         $styleLabel = $style === 'solid' ? $label : $label . ' (' . ucfirst($style) . ')';
-                        $addEntry('fa-' . $style . ' fa-' . $name, $styleLabel);
+                        $addEntry('fa-' . $style . ' fa-' . $name, $styleLabel, $name);
                     }
                 }
             }
@@ -623,7 +734,10 @@ final class EventSymbolUtility
             if (!is_dir($cacheDir)) {
                 @mkdir($cacheDir, 0775, true);
             }
-            $encoded = json_encode(['mtime' => $metadataMtime, 'icons' => $result], JSON_UNESCAPED_SLASHES);
+            $encoded = json_encode(
+                ['version' => $cacheVersion, 'mtime' => $metadataMtime, 'categoriesMtime' => $categoriesMtime, 'icons' => $result],
+                JSON_UNESCAPED_SLASHES
+            );
             if (is_string($encoded)) {
                 $tmpPath = $cachePath . '.tmp.' . getmypid() . '.' . bin2hex(random_bytes(4));
                 if (@file_put_contents($tmpPath, $encoded, LOCK_EX) !== false && !@rename($tmpPath, $cachePath)) {
