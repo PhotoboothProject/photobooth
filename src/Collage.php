@@ -291,7 +291,9 @@ class Collage
 
         self::$pictureOrientation = $c->collageOrientation;
 
-        [$collageConfigFilePath, $collageJson] = self::readLayout($c->collageLayout, self::$pictureOrientation);
+        [$collageConfigFilePath, $collageJson, $collageConfigRelativePath] = self::readLayout($c->collageLayout, self::$pictureOrientation);
+        $collageConfigIsPrivate = is_string($collageConfigRelativePath)
+            && str_starts_with(str_replace('\\', '/', $collageConfigRelativePath), 'private/');
 
         // Save the original admin setting for text on collage
         $adminTextOnCollageEnabled = $c->textOnCollageEnabled;
@@ -346,9 +348,12 @@ class Collage
                         $c->textOnCollageLinespace = isset($collageJson['text_linespace']) ? $collageJson['text_linespace'] : $c->textOnCollageLinespace;
                     }
 
-                    // JSON layout can only disable or customize text if admin has enabled it
+                    // JSON layout can only disable or customize text if admin has enabled it.
+                    // Layouts under private/ may always override rotation or disable text;
+                    // other layouts require allow_selection to disable text and keep admin rotation.
                     if ($adminTextOnCollageEnabled === 'enabled') {
-                        if ($c->collageAllowSelection && isset($collageJson['text_disabled']) && $collageJson['text_disabled'] === true) {
+                        $allowJsonTextOverrides = $c->collageAllowSelection || $collageConfigIsPrivate;
+                        if ($allowJsonTextOverrides && isset($collageJson['text_disabled']) && $collageJson['text_disabled'] === true) {
                             $c->textOnCollageEnabled = 'disabled';
                         } elseif (isset($collageJson['text_alignment']) && is_array($collageJson['text_alignment'])) {
                             $ta = $collageJson['text_alignment'];
@@ -367,8 +372,12 @@ class Collage
                                 $c->textZonePadding = isset($ta['padding']) ? (float) Helper::doMath(str_replace(array_keys($replace), array_values($replace), $ta['padding'])) : 0;
                                 $c->textZoneAlign = $ta['align'] ?? 'center';
                                 $c->textZoneValign = $ta['valign'] ?? 'middle';
+                                $c->textZoneRotation = $c->textOnCollageRotation;
+                                if ($collageConfigIsPrivate && isset($ta['rotation'])) {
+                                    $c->textZoneRotation = (int) $ta['rotation'];
+                                }
 
-                                // In zone mode: ignore admin X/Y/Rotation values
+                                // In zone mode: ignore admin X/Y values
                                 // Keep admin font, color, text lines, fontSize (as start), lineHeight (as factor)
                             } else {
                                 // Legacy mode: calculate X/Y position based on alignment
@@ -381,7 +390,7 @@ class Collage
                                     $c->textOnCollageFontSize = (int) Helper::doMath(str_replace(array_keys($replace), array_values($replace), $ta['fontSize']));
                                 }
 
-                                if (isset($ta['rotation'])) {
+                                if ($collageConfigIsPrivate && isset($ta['rotation'])) {
                                     $c->textOnCollageRotation = (int) $ta['rotation'];
                                 }
 
@@ -742,21 +751,25 @@ class Collage
             }
         }
 
-        $imageHandler->fontSize = $c->textOnCollageFontSize;
-        $imageHandler->fontRotation = $c->textOnCollageRotation;
-        $imageHandler->fontLocationX = $c->textOnCollageLocationX;
-        $imageHandler->fontLocationY = $c->textOnCollageLocationY;
-        $imageHandler->fontColor = $c->textOnCollageFontColor;
-        $imageHandler->fontPath = $c->textOnCollageFont;
-        $imageHandler->textLine1 = $c->textOnCollageLine1;
-        $imageHandler->textLine2 = $c->textOnCollageLine2;
-        $imageHandler->textLine3 = $c->textOnCollageLine3;
-        $imageHandler->textLineSpacing = $c->textOnCollageLinespace;
+        $imageHandler->setPhotoTextOptions([
+            'font_size' => $c->textOnCollageFontSize,
+            'linespace' => $c->textOnCollageLinespace,
+            'locationx' => $c->textOnCollageLocationX,
+            'locationy' => $c->textOnCollageLocationY,
+            'rotation' => $c->textOnCollageRotation,
+            'font_color' => $c->textOnCollageFontColor,
+            'font' => $c->textOnCollageFont,
+            'line1' => $c->textOnCollageLine1,
+            'line2' => $c->textOnCollageLine2,
+            'line3' => $c->textOnCollageLine3,
+        ]);
 
         // Set zone mode properties if enabled
         $imageHandler->textZoneMode = $c->textZoneMode;
         if ($c->textZoneMode) {
-            $c->textZoneRotation = $text['rotation'] ?? 0;
+            if (isset($text['rotation'])) {
+                $c->textZoneRotation = (int) $text['rotation'];
+            }
             $imageHandler->textZoneX = $c->textZoneX;
             $imageHandler->textZoneY = $c->textZoneY;
             $imageHandler->textZoneW = $c->textZoneW;
