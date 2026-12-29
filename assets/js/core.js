@@ -1506,6 +1506,7 @@ const photoBooth = (function () {
 
             loader.removeClass('stage--active showBackgroundImage');
             loader.css('background-image', '');
+            options.onReady?.();
 
             if (config.qr.enabled && config.qr.result != 'hidden') {
                 if (document.getElementById('resultQR')) {
@@ -1582,6 +1583,7 @@ const photoBooth = (function () {
         };
 
         preloadImage.onerror = () => {
+            options.onError?.();
             api.errorPic({ error: 'Failed to load result image: ' + filename });
         };
         preloadImage.src = imageUrl;
