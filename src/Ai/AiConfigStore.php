@@ -206,8 +206,14 @@ final class AiConfigStore
                 ) {
                     return false;
                 }
-            } elseif ($currentIds !== $previousIds) {
-                return false;
+            } else {
+                $manualIds = array_map(
+                    static fn (array $theme): string => (string) ($theme['id'] ?? ''),
+                    ThemeSorter::sort($themes, ThemeSorter::MODE_MANUAL),
+                );
+                if ($manualIds !== $previousIds) {
+                    return false;
+                }
             }
             $positions = array_flip($orderedIds);
             foreach ($themes as $i => $theme) {

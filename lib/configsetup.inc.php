@@ -1653,7 +1653,6 @@ return [
                 ThemeSorter::MODE_MOST_USED => $languageService->translate('ai:sort_mode_most_used'),
                 ThemeSorter::MODE_LAST_USED => $languageService->translate('ai:sort_mode_last_used'),
                 ThemeSorter::MODE_RANDOM => $languageService->translate('ai:sort_mode_random'),
-                ThemeSorter::MODE_ENABLED_FIRST => $languageService->translate('ai:sort_mode_enabled_first'),
             ],
             'value' => $config['ai']['sort_mode'] ?? ThemeSorter::MODE_MANUAL,
         ],

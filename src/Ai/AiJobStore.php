@@ -392,7 +392,8 @@ final class AiJobStore
         }
         $clean = [];
         foreach ($rawThemes as $id => $entry) {
-            if (!is_string($id) || $id === '' || !is_array($entry)) {
+            $key = (string) $id;
+            if ($key === '' || !is_array($entry)) {
                 continue;
             }
             $count = $entry['count'] ?? null;
@@ -400,7 +401,7 @@ final class AiJobStore
             if (!is_int($count) || $count < 0 || !is_int($lastUsed) || $lastUsed < 0) {
                 continue;
             }
-            $clean[$id] = ['count' => $count, 'lastUsed' => $lastUsed];
+            $clean[$key] = ['count' => $count, 'lastUsed' => $lastUsed];
         }
 
         return $clean;

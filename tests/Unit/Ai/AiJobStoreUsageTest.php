@@ -64,6 +64,17 @@ final class AiJobStoreUsageTest extends TestCase
         );
     }
 
+    public function testNumericThemeIdsSurviveJsonDecode(): void
+    {
+        $this->store->recordThemeUsage('123', 1700000200);
+        $this->store->recordThemeUsage('123', 1700000300);
+
+        self::assertSame(
+            ['123' => ['count' => 2, 'lastUsed' => 1700000300]],
+            $this->store->readThemeUsage(),
+        );
+    }
+
     public function testReserveUsagePreservesThemeStatsIncludingDayRollover(): void
     {
         mkdir($this->dir, 0o775, true);

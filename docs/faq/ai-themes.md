@@ -34,9 +34,9 @@ In the ComfyUI API workflow, put `{{IMAGE}}` in the `LoadImage` input that reads
 
 - Theme Prompt Manager imports replace the regular themes. Export first if you may need the existing themes later.
 - Drag a theme or use its arrow buttons to move it. Photobooth saves the order as you go.
-- Choose a **Style sort order** in **Admin -> AI** or directly in the AI Style Manager (`manual`, `name`, `most_used`, `last_used`, `random`, `enabled_first`). Pin styles to keep them on top in `enabled_first`. Moving a style manually while another mode is active saves the current visual order and switches back to `manual`.
+- Choose a **Style sort order** in **Admin -> AI** or directly in the AI Style Manager (`manual`, `name`, `most_used`, `last_used`, `random`). Pinned styles always stay on top in every sort mode. Moving a style manually while another mode is active saves the current visual order and switches back to `manual`.
 - Usage counters for `most_used` and `last_used` are stored in `var/ai-jobs/usage.json`. **Reset AI usage counters** resets only day/event job limits and keeps style statistics; **Reset AI style statistics** clears the per-theme statistics separately.
-- The **Results** column counts the photos and collages currently saved in the gallery for each style.
+- The **Uses** column shows the recorded per-style generation counter from `var/ai-jobs/usage.json` (independent of deleted gallery files).
 - In the theme editor, enter a style name and click **Generate prompt with AI** to create or review both prompts. The editor sends the style name and both prompt fields. The system Auto-Theme uses event and start screen text.
 - Collages process each photo separately. Preview generations also use the provider and count toward event usage.
 - In the style editor, select an optional **Preview source image** before generating a preview. Choose a JPG, PNG, or WebP file up to 4 MB and 24 megapixels. Photobooth sends a resized copy to the configured provider and saves only the generated preview. Leave the field empty to use a demo image.

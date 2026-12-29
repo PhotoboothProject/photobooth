@@ -104,7 +104,7 @@
 
                 const sortSelect = document.createElement('select');
                 sortSelect.id = 'ai-sort-mode';
-                for (const mode of ['manual', 'name', 'enabled_first']) {
+                for (const mode of ['manual', 'name', 'most_used']) {
                     const opt = document.createElement('option');
                     opt.value = mode;
                     opt.textContent = mode;
@@ -169,21 +169,21 @@
                 };
 
                 // 2a: set_sort_mode reorders in-place and keeps row listeners intact
-                sortSelect.value = 'enabled_first';
+                sortSelect.value = 'most_used';
                 sortSelect.dispatchEvent(new Event('change'));
-                assert(lastReq().action === 'set_sort_mode' && lastReq().sortMode === 'enabled_first' && lastReq().configurationRevision === 'rev-1', 'set_sort_mode must send mode and revision');
-                phase2Respond({ ok: true, sortMode: 'enabled_first', configurationRevision: 'rev-2', orderedIds: ['gamma', 'alpha'] });
+                assert(lastReq().action === 'set_sort_mode' && lastReq().sortMode === 'most_used' && lastReq().configurationRevision === 'rev-1', 'set_sort_mode must send mode and revision');
+                phase2Respond({ ok: true, sortMode: 'most_used', configurationRevision: 'rev-2', orderedIds: ['gamma', 'alpha'] });
                 await waitIdle();
                 assert(p2Order() === 'gamma,alpha' && phase2Root.dataset.configRevision === 'rev-2', 'set_sort_mode must reorder in-place and update revision');
                 alphaRow.querySelector('[data-move-theme="down"]').click();
                 assert(listenerHits === 1, 'In-place reorder must preserve direct listeners on row children');
 
-                // 2b: toggle_pin in enabled_first reorders rows in-place
+                // 2b: toggle_pin in most_used reorders rows in-place
                 p2Pin('alpha').click();
                 assert(lastReq().action === 'toggle_pin' && lastReq().themeId === 'alpha' && lastReq().pinned === true, 'toggle_pin must send themeId and next pinned state');
                 phase2Respond({ ok: true, id: 'alpha', pinned: true, orderedIds: ['alpha', 'gamma'] });
                 await waitIdle();
-                assert(p2Order() === 'alpha,gamma' && p2Pin('alpha').getAttribute('aria-pressed') === 'true' && alphaRow.dataset.pinned === '1', 'toggle_pin must update row pin state and reorder in enabled_first');
+                assert(p2Order() === 'alpha,gamma' && p2Pin('alpha').getAttribute('aria-pressed') === 'true' && alphaRow.dataset.pinned === '1', 'toggle_pin must update row pin state and reorder in most_used');
 
                 // 2c: reorder conflict in non-manual mode restores both row order and sort mode
                 p2Button('gamma', 'up').form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: p2Button('gamma', 'up') }));
@@ -191,13 +191,13 @@
                 assert(lastReq().previousIds.join(',') === 'alpha,gamma' && lastReq().orderedIds.join(',') === 'gamma,alpha', 'reorder_themes must send visual previousIds and orderedIds');
                 phase2Respond({ ok: false, errorCode: 'CONFIG_CONFLICT' }, 409);
                 await waitIdle();
-                assert(p2Order() === 'alpha,gamma' && sortSelect.value === 'enabled_first' && phase2Status.textContent.includes('Config conflict'), 'CONFIG_CONFLICT on reorder must restore rows and sort select');
+                assert(p2Order() === 'alpha,gamma' && sortSelect.value === 'most_used' && phase2Status.textContent.includes('Config conflict'), 'CONFIG_CONFLICT on reorder must restore rows and sort select');
 
-                // 2d: reorder success in non-manual mode switches to manual without visual jump
+                // 2d: reorder success in non-manual mode switches to manual and applies effective orderedIds
                 p2Button('gamma', 'up').form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: p2Button('gamma', 'up') }));
-                phase2Respond({ ok: true, sortMode: 'manual', switchedFrom: 'enabled_first', configurationRevision: 'rev-3' });
+                phase2Respond({ ok: true, sortMode: 'manual', switchedFrom: 'most_used', configurationRevision: 'rev-3', orderedIds: ['alpha', 'gamma'] });
                 await waitIdle();
-                assert(sortSelect.value === 'manual' && p2Order() === 'gamma,alpha' && phase2Root.dataset.configRevision === 'rev-3' && phase2Status.textContent.includes('Switched to manual'), 'Successful non-manual reorder must switch sort select to manual without jumping');
+                assert(sortSelect.value === 'manual' && p2Order() === 'alpha,gamma' && phase2Root.dataset.configRevision === 'rev-3' && phase2Status.textContent.includes('Switched to manual'), 'Successful non-manual reorder must switch sort select to manual and apply server orderedIds');
 
                 // 2e: set_sort_mode CONFIG_CONFLICT reverts select
                 sortSelect.value = 'name';

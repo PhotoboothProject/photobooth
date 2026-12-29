@@ -14,7 +14,6 @@ final class ThemeSorter
     public const MODE_MOST_USED = 'most_used';
     public const MODE_LAST_USED = 'last_used';
     public const MODE_RANDOM = 'random';
-    public const MODE_ENABLED_FIRST = 'enabled_first';
 
     public const MODES = [
         self::MODE_MANUAL,
@@ -22,7 +21,6 @@ final class ThemeSorter
         self::MODE_MOST_USED,
         self::MODE_LAST_USED,
         self::MODE_RANDOM,
-        self::MODE_ENABLED_FIRST,
     ];
 
     public static function normalizeMode(string $mode): string
@@ -53,7 +51,6 @@ final class ThemeSorter
     /**
      * @param list<array<string, mixed>> $themes
      * @param array<string, array{count: int, lastUsed: int}> $usageStats
-     * @param array<mixed> $activeThemeIds
      * @param (callable(list<array<string, mixed>>): list<array<string, mixed>>)|null $shuffler
      * @return list<array<string, mixed>>
      */
@@ -61,33 +58,38 @@ final class ThemeSorter
         array $themes,
         string $sortMode,
         array $usageStats = [],
-        array $activeThemeIds = [],
         ?callable $shuffler = null,
     ): array {
         $items = $themes;
         $mode = self::normalizeMode($sortMode);
 
         if ($mode === self::MODE_RANDOM) {
-            if ($shuffler !== null) {
-                return $shuffler($items);
-            }
-            for ($i = count($items) - 1; $i > 0; $i--) {
-                $j = random_int(0, $i);
-                [$items[$i], $items[$j]] = [$items[$j], $items[$i]];
+            $pinned = [];
+            $unpinned = [];
+            foreach ($items as $item) {
+                if (!empty($item['pinned'])) {
+                    $pinned[] = $item;
+                } else {
+                    $unpinned[] = $item;
+                }
             }
 
-            return $items;
+            return array_merge(
+                self::shuffleGroup($pinned, $shuffler),
+                self::shuffleGroup($unpinned, $shuffler),
+            );
         }
 
-        $activeIds = self::normalizeActiveThemeIds($activeThemeIds);
-        $activeSet = $activeIds === [] ? [] : array_fill_keys($activeIds, true);
+        usort($items, static function (array $a, array $b) use ($mode, $usageStats): int {
+            $pinCompare = ((int) !empty($b['pinned'])) <=> ((int) !empty($a['pinned']));
+            if ($pinCompare !== 0) {
+                return $pinCompare;
+            }
 
-        usort($items, static function (array $a, array $b) use ($mode, $usageStats, $activeIds, $activeSet): int {
             return match ($mode) {
                 self::MODE_NAME => self::compareByName($a, $b),
                 self::MODE_MOST_USED => self::compareByUsage($a, $b, $usageStats, 'count', 'lastUsed'),
                 self::MODE_LAST_USED => self::compareByUsage($a, $b, $usageStats, 'lastUsed', 'count'),
-                self::MODE_ENABLED_FIRST => self::compareEnabledFirst($a, $b, $activeIds, $activeSet),
                 default => self::compareManualTieBreak($a, $b),
             };
         });
@@ -131,45 +133,24 @@ final class ThemeSorter
     }
 
     /**
-     * @param array<string, mixed> $a
-     * @param array<string, mixed> $b
-     * @param list<string> $activeIds
-     * @param array<string, bool> $activeSet
+     * @param list<array<string, mixed>> $group
+     * @param (callable(list<array<string, mixed>>): list<array<string, mixed>>)|null $shuffler
+     * @return list<array<string, mixed>>
      */
-    private static function compareEnabledFirst(array $a, array $b, array $activeIds, array $activeSet): int
+    private static function shuffleGroup(array $group, ?callable $shuffler): array
     {
-        $rankA = self::enabledFirstRank($a, $activeIds, $activeSet);
-        $rankB = self::enabledFirstRank($b, $activeIds, $activeSet);
-
-        return ($rankA <=> $rankB) ?: self::compareManualTieBreak($a, $b);
-    }
-
-    /**
-     * @param array<string, mixed> $theme
-     * @param list<string> $activeIds
-     * @param array<string, bool> $activeSet
-     */
-    private static function enabledFirstRank(array $theme, array $activeIds, array $activeSet): int
-    {
-        $id = (string) ($theme['id'] ?? '');
-        $isEnabled = !empty($theme['enabled']);
-        $isActive = $isEnabled && ($activeIds === [] || isset($activeSet[$id]));
-        $isPinned = !empty($theme['pinned']);
-
-        if ($isPinned && $isActive) {
-            return 0;
+        if (count($group) < 2) {
+            return $group;
         }
-        if ($isPinned) {
-            return 1;
+        if ($shuffler !== null) {
+            return $shuffler($group);
         }
-        if ($isActive) {
-            return 2;
-        }
-        if ($isEnabled) {
-            return 3;
+        for ($i = count($group) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$group[$i], $group[$j]] = [$group[$j], $group[$i]];
         }
 
-        return 4;
+        return $group;
     }
 
     /**

@@ -59,7 +59,6 @@ if ($sessionToken === '' || !hash_equals($sessionToken, $csrfToken)) {
 $action = (string) ($input['action'] ?? '');
 $registry = AiRuntime::registry();
 $configStore = AiRuntime::configStore();
-$activeThemeIds = ThemeSorter::normalizeActiveThemeIds(is_array($config['ai']['active_themes'] ?? null) ? $config['ai']['active_themes'] : []);
 
 if ($action === 'list_models') {
     $driver = $config['ai']['provider'];
@@ -151,7 +150,7 @@ if ($action === 'set_sort_mode') {
         aiAdminRespond(409, ['ok' => false, 'errorCode' => 'CONFIG_CONFLICT']);
     }
     $orderedIds = array_column(
-        ThemeSorter::sort($configStore->themes(), $sortMode, AiRuntime::themeUsage(), $activeThemeIds),
+        ThemeSorter::sort($configStore->themes(), $sortMode, AiRuntime::themeUsage()),
         'id',
     );
     aiAdminRespond(200, [
@@ -173,7 +172,7 @@ if ($action === 'toggle_pin') {
     }
     $sortMode = ThemeSorter::normalizeMode((string) ($config['ai']['sort_mode'] ?? ThemeSorter::MODE_MANUAL));
     $orderedIds = array_column(
-        ThemeSorter::sort($configStore->themes(), $sortMode, AiRuntime::themeUsage(), $activeThemeIds),
+        ThemeSorter::sort($configStore->themes(), $sortMode, AiRuntime::themeUsage()),
         'id',
     );
     aiAdminRespond(200, [
@@ -197,7 +196,15 @@ if ($action === 'reorder_themes') {
         if (!$configStore->reorderThemes($orderedIds, $previousIds, false)) {
             aiAdminRespond(409, ['ok' => false, 'errorCode' => 'STALE_ORDER']);
         }
-        aiAdminRespond(200, ['ok' => true, 'sortMode' => ThemeSorter::MODE_MANUAL]);
+        $effectiveIds = array_column(
+            ThemeSorter::sort($configStore->themes(), ThemeSorter::MODE_MANUAL),
+            'id',
+        );
+        aiAdminRespond(200, [
+            'ok' => true,
+            'sortMode' => ThemeSorter::MODE_MANUAL,
+            'orderedIds' => array_map('strval', $effectiveIds),
+        ]);
     }
 
     $expectedRevision = $input['configurationRevision'] ?? null;
@@ -237,11 +244,16 @@ if ($action === 'reorder_themes') {
         }
         aiAdminRespond(409, ['ok' => false, 'errorCode' => 'CONFIG_CONFLICT']);
     }
+    $effectiveIds = array_column(
+        ThemeSorter::sort($configStore->themes(), ThemeSorter::MODE_MANUAL),
+        'id',
+    );
     aiAdminRespond(200, [
         'ok' => true,
         'sortMode' => ThemeSorter::MODE_MANUAL,
         'switchedFrom' => $sortMode,
         'configurationRevision' => $newRevision,
+        'orderedIds' => array_map('strval', $effectiveIds),
     ]);
 }
 

@@ -23,7 +23,7 @@ final class AiSortingEndpointsTest extends TestCase
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/pb_sort_ep_' . bin2hex(random_bytes(5));
-        foreach (['config', 'private/ai', 'var/ai-jobs', 'resources/lang'] as $dir) {
+        foreach (['config', 'data/images', 'private/ai', 'var/ai-jobs', 'resources/lang'] as $dir) {
             mkdir($this->root . '/' . $dir, 0o775, true);
         }
         copy(dirname(__DIR__, 3) . '/package.json', $this->root . '/package.json');
@@ -103,7 +103,7 @@ final class AiSortingEndpointsTest extends TestCase
                 require_once $repoRoot . '/vendor/autoload.php';
                 \Photobooth\Utility\PathUtility::$rootPathCache = rtrim($testRoot, '/\\') . DIRECTORY_SEPARATOR;
                 $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
-                $allowed = ['/api/csrf.php', '/api/ai/themes.php', '/api/ai/admin.php', '/api/admin.php'];
+                $allowed = ['/api/csrf.php', '/api/ai/themes.php', '/api/ai/admin.php', '/api/admin.php', '/admin/ai/index.php'];
                 if (!in_array($path, $allowed, true)) {
                     http_response_code(404);
                     echo 'Not found';
@@ -170,6 +170,76 @@ final class AiSortingEndpointsTest extends TestCase
             $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
         }
         @rmdir($this->root);
+    }
+
+    public function testAdminAiPageDisplaysRecordedUsageCountsInsteadOfGalleryFilenames(): void
+    {
+        // Create gallery files that deliberately disagree with usage.json counts.
+        file_put_contents($this->root . '/data/images/20261229_120000_ai_beta.jpg', 'stub');
+        file_put_contents($this->root . '/data/images/20261229_120001_ai_beta.jpg', 'stub');
+        file_put_contents($this->root . '/data/images/20261229_120002_ai_hidden.jpg', 'stub');
+
+        // Also test a theme whose id differs from its slug (usage is recorded by themeId).
+        $oldRoot = PathUtility::$rootPathCache;
+        PathUtility::$rootPathCache = $this->root . DIRECTORY_SEPARATOR;
+        try {
+            $configStore = new AiConfigStore($this->root . '/private/ai', dirname(__DIR__, 3) . '/config');
+            $configStore->saveTheme([
+                'id' => 'custom-id',
+                'slug' => 'custom-slug',
+                'name' => 'Custom ID Theme',
+                'prompt' => 'Custom prompt',
+                'enabled' => true,
+                'sortOrder' => 30,
+            ]);
+            file_put_contents($this->root . '/data/images/20261229_120003_ai_custom-slug.jpg', 'stub');
+            $jobStore = new AiJobStore($this->root . '/var/ai-jobs');
+            $jobStore->recordThemeUsage('custom-id', 1700000700);
+            $jobStore->recordThemeUsage('custom-id', 1700000800);
+            $jobStore->recordThemeUsage('custom-id', 1700000900);
+        } finally {
+            PathUtility::$rootPathCache = $oldRoot;
+        }
+
+        // Link admin templates needed when rendering admin/ai/index.php from the temp root.
+        $repoRoot = dirname(__DIR__, 3);
+        $createdLinks = [];
+        try {
+            $dest = $this->root . '/admin';
+            if (!file_exists($dest) && !is_link($dest)) {
+                if (!@symlink($repoRoot . '/admin', $dest)) {
+                    self::markTestSkipped('Could not create symlink for admin');
+                }
+                $createdLinks[] = $dest;
+            }
+
+            $res = $this->httpRequest('GET', '/admin/ai/index.php');
+            self::assertSame(200, $res['status'], 'Expected HTTP 200 from admin/ai/index.php, got: ' . substr($res['raw'], 0, 500));
+            self::assertStringContainsString('>Uses</th>', $res['raw']);
+
+            $counts = [];
+            $matched = preg_match_all(
+                '/<tr[^>]*data-theme-id="([^"]+)"[^>]*>.*?<td class="py-3 pr-3 text-right tabular-nums">(\d+)<\/td>/s',
+                $res['raw'],
+                $matches,
+                PREG_SET_ORDER
+            );
+            self::assertGreaterThan(0, $matched, 'Could not parse theme rows from admin/ai/index.php output.');
+            foreach ($matches as $m) {
+                $counts[$m[1]] = (int) $m[2];
+            }
+
+            self::assertSame(2, $counts['alpha'] ?? null);
+            self::assertSame(1, $counts['beta'] ?? null);
+            self::assertSame(0, $counts['hidden'] ?? null);
+            self::assertSame(3, $counts['custom-id'] ?? null);
+        } finally {
+            foreach (array_reverse($createdLinks) as $link) {
+                if (is_link($link)) {
+                    @unlink($link) || @rmdir($link);
+                }
+            }
+        }
     }
 
     public function testThemesEndpointAdminSortModePinReorderAndReset(): void
@@ -262,19 +332,55 @@ final class AiSortingEndpointsTest extends TestCase
         self::assertSame(409, $manualStale['status']);
         self::assertSame('STALE_ORDER', $manualStale['json']['errorCode']);
 
-        // toggle_pin works on regular and system auto-theme and affects enabled_first
+        // toggle_pin works on regular and system auto-theme and keeps pinned first in every sort mode
         self::assertSame(404, $this->postJson('/api/ai/admin.php', ['action' => 'toggle_pin', 'themeId' => 'missing', 'pinned' => true])['status']);
+        $setMostAgain = $this->postJson('/api/ai/admin.php', [
+            'action' => 'set_sort_mode',
+            'sortMode' => 'most_used',
+            'configurationRevision' => $rev,
+        ]);
+        self::assertSame(200, $setMostAgain['status']);
         $pinAuto = $this->postJson('/api/ai/admin.php', ['action' => 'toggle_pin', 'themeId' => 'event-auto', 'pinned' => true]);
         self::assertSame(200, $pinAuto['status']);
         self::assertTrue($pinAuto['json']['pinned']);
-        $setEnabledFirst = $this->postJson('/api/ai/admin.php', [
-            'action' => 'set_sort_mode',
-            'sortMode' => 'enabled_first',
-            'configurationRevision' => $rev,
-        ]);
-        self::assertSame(200, $setEnabledFirst['status']);
-        self::assertSame(['event-auto', 'alpha', 'beta', 'hidden'], $setEnabledFirst['json']['orderedIds']);
+        self::assertSame(['event-auto', 'alpha', 'beta', 'hidden'], $pinAuto['json']['orderedIds']);
         self::assertSame(['event-auto', 'alpha', 'beta'], array_column($this->httpRequest('GET', '/api/ai/themes.php')['json']['themes'], 'id'));
+
+        // Blocker 2 & 3 regression: manual reorder after pinning a lower-ranked style works
+        // without 409 STALE_ORDER and returns effective orderedIds with pinned still first.
+        $rev = (string) $this->postJson('/api/ai/admin.php', [
+            'action' => 'set_sort_mode',
+            'sortMode' => 'manual',
+            'configurationRevision' => $this->currentConfigRevision(),
+        ])['json']['configurationRevision'];
+        // Unpin event-auto, pin alpha (which has highest sortOrder=20).
+        self::assertSame(200, $this->postJson('/api/ai/admin.php', ['action' => 'toggle_pin', 'themeId' => 'event-auto', 'pinned' => false])['status']);
+        $pinAlpha = $this->postJson('/api/ai/admin.php', ['action' => 'toggle_pin', 'themeId' => 'alpha', 'pinned' => true]);
+        self::assertSame(200, $pinAlpha['status']);
+        $visualOrder = array_values($pinAlpha['json']['orderedIds']);
+        self::assertSame('alpha', $visualOrder[0]);
+
+        // Reorder two unpinned themes using the visual (pinned-first) previousIds.
+        $swappedUnpinned = $visualOrder;
+        [$swappedUnpinned[1], $swappedUnpinned[2]] = [$swappedUnpinned[2], $swappedUnpinned[1]];
+        $reorderOk = $this->postJson('/api/ai/admin.php', [
+            'action' => 'reorder_themes',
+            'orderedIds' => $swappedUnpinned,
+            'previousIds' => $visualOrder,
+        ]);
+        self::assertSame(200, $reorderOk['status'], $reorderOk['raw']);
+        self::assertSame($swappedUnpinned, $reorderOk['json']['orderedIds']);
+
+        // Attempt to drag an unpinned theme above pinned alpha: effective orderedIds keep alpha first.
+        $crossed = $swappedUnpinned;
+        [$crossed[0], $crossed[1]] = [$crossed[1], $crossed[0]];
+        $reorderCross = $this->postJson('/api/ai/admin.php', [
+            'action' => 'reorder_themes',
+            'orderedIds' => $crossed,
+            'previousIds' => $swappedUnpinned,
+        ]);
+        self::assertSame(200, $reorderCross['status'], $reorderCross['raw']);
+        self::assertSame('alpha', $reorderCross['json']['orderedIds'][0]);
 
         // api/admin.php reset[remove_ai_usage] resets day/event counters while preserving themeUsage
         $usageStore = new AiJobStore($this->root . '/var/ai-jobs');
