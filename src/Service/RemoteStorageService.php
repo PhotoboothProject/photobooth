@@ -84,7 +84,7 @@ class RemoteStorageService
             'theme' => [
                 '--primary-color' => $config['colors']['primary'],
                 '--secondary-color' => $config['colors']['secondary'],
-                '--button-font-color' => $config['colors']['button_font'],
+                '--button-font-color' => $config['fonts']['button_font_color'] ?? '#ffffff',
                 '--font-color' => $config['colors']['font'],
             ]
         ];

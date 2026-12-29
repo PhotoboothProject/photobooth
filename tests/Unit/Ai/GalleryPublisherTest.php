@@ -10,9 +10,16 @@ use Photobooth\Ai\AiRuntime;
 use Photobooth\Ai\DryRunAdapter;
 use Photobooth\Ai\GalleryPublisher;
 use Photobooth\Collage;
+use Photobooth\Enum\FolderEnum;
 use Photobooth\Factory\CollageConfigFactory;
 use Photobooth\Service\ConfigurationService;
+use Photobooth\Service\ImageMetadataCacheService;
+use Photobooth\Service\LoggerService;
+use Photobooth\Service\RemoteStorageQueueService;
+use Photobooth\Service\RemoteStorageService;
+use Photobooth\Utility\PathUtility;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 final class GalleryPublisherTest extends TestCase
 {
@@ -113,6 +120,49 @@ final class GalleryPublisherTest extends TestCase
 
         $result = GalleryPublisher::assembleCollageFromBytes($rawImages, false);
         self::assertInstanceOf(\GdImage::class, $result);
+    }
+
+    public function testDoesNotQueueOriginalsWhenThumbnailSaveFails(): void
+    {
+        $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ai_thumb_fail_' . bin2hex(random_bytes(6));
+        $filesystem = new Filesystem();
+        $filesystem->mkdir([$directory . '/config', $directory . '/var/run']);
+        $savedRoot = PathUtility::$rootPathCache;
+        $savedServices = [];
+        foreach ([ConfigurationService::class, ImageMetadataCacheService::class, LoggerService::class, RemoteStorageService::class, RemoteStorageQueueService::class] as $service) {
+            $savedServices[$service] = $GLOBALS[$service] ?? null;
+            unset($GLOBALS[$service]);
+        }
+
+        try {
+            PathUtility::$rootPathCache = $directory . DIRECTORY_SEPARATOR;
+            $filesystem->mkdir([FolderEnum::TEMP->absolute(), FolderEnum::IMAGES->absolute()]);
+            $filesystem->dumpFile(FolderEnum::THUMBS->absolute(), 'not-a-directory');
+            $filesystem->dumpFile($directory . '/config/my.config.inc.php', '<?php return ' . var_export([
+                'database' => ['enabled' => false],
+                'ftp' => ['enabled' => true, 'create_webpage' => false],
+                'picture' => ['keep_original' => true],
+            ], true) . ';');
+
+            $remote = $this->createPartialMock(RemoteStorageService::class, ['getDestinationId', 'write']);
+            $remote->method('getDestinationId')->willReturn('fixture');
+            $remote->expects(self::never())->method('write');
+            $GLOBALS[RemoteStorageService::class] = $remote;
+
+            $image = imagecreatetruecolor(24, 16);
+            self::assertInstanceOf(\GdImage::class, $image);
+            self::assertSame('capture_ai_test.jpg', GalleryPublisher::publishGdImage($image, 'capture.jpg', ['slug' => 'test'], false));
+            self::assertNull(RemoteStorageQueueService::getInstance()->claimNext());
+        } finally {
+            foreach ($savedServices as $service => $instance) {
+                unset($GLOBALS[$service]);
+                if ($instance !== null) {
+                    $GLOBALS[$service] = $instance;
+                }
+            }
+            PathUtility::$rootPathCache = $savedRoot;
+            $filesystem->remove($directory);
+        }
     }
 
     public function testConfigStoreMatchesRuntimePaths(): void

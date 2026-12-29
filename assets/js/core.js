@@ -1806,20 +1806,27 @@ const photoBooth = (function () {
             pendingRemoteUpload = [...new Set([...(pendingRemoteUpload || []), ...files])];
             return;
         }
+        let shouldContinue = false;
         remoteUploadRequest = photoboothTools.ajaxWithCsrf({
             method: 'POST',
             url: environment.publicFolders.api + '/remoteStorageUpload.php',
             data: { files: files.join(',') },
             timeout: 60000
         });
-        remoteUploadRequest.always(() => {
-            remoteUploadRequest = null;
-            if (pendingRemoteUpload !== null) {
-                const files = pendingRemoteUpload;
-                pendingRemoteUpload = null;
-                api.triggerRemoteUpload(files);
-            }
-        });
+        remoteUploadRequest
+            .done((result) => {
+                shouldContinue = Boolean(
+                    result?.more && result?.drained > 0 && !result?.paused && !result?.running && !result?.skipped
+                );
+            })
+            .always(() => {
+                remoteUploadRequest = null;
+                if (pendingRemoteUpload !== null || shouldContinue) {
+                    const nextFiles = pendingRemoteUpload || [];
+                    pendingRemoteUpload = null;
+                    api.triggerRemoteUpload(nextFiles);
+                }
+            });
     };
 
     function pollRemoteUpload(file, element, setStatus) {

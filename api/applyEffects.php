@@ -214,7 +214,9 @@ try {
 
         if ($config['keying']['enabled'] || $vars['isChroma']) {
             $chroma_size = intval(substr($config['keying']['size'], 0, -2));
+            $wasImageModified = $imageHandler->imageModified;
             $chromaCopyResource = $imageHandler->resizeImage($imageResource, $chroma_size);
+            $imageHandler->imageModified = $wasImageModified;
             if ($chromaCopyResource instanceof \GdImage) {
                 $imageHandler->jpegQuality = $config['jpeg_quality']['chroma'];
                 if (!$imageHandler->saveJpeg($chromaCopyResource, $vars['keyingFile'])) {
@@ -238,7 +240,9 @@ try {
 
         // image scale, create thumbnail
         $thumb_size = intval(substr($config['picture']['thumb_size'], 0, -2));
+        $wasImageModified = $imageHandler->imageModified;
         $thumbResource = $imageHandler->resizeImage($imageResource, $thumb_size);
+        $imageHandler->imageModified = $wasImageModified;
         if ($thumbResource instanceof \GdImage) {
             $imageHandler->jpegQuality = $config['jpeg_quality']['thumb'];
             if (!$imageHandler->saveJpeg($thumbResource, $vars['thumbFile'])) {

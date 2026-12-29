@@ -102,6 +102,7 @@ final class RemoteStorageServiceTest extends TestCase
 
         self::assertArrayHasKey('gallery/config.inc.php', $written);
         self::assertStringContainsString("'sitename' => 'Photobooth'", $written['gallery/config.inc.php']);
+        self::assertStringContainsString("'--button-font-color' => '#222222'", $written['gallery/config.inc.php']);
         self::assertStringNotContainsString('Pwned', $written['gallery/config.inc.php']);
     }
 
@@ -382,8 +383,10 @@ final class RemoteStorageServiceTest extends TestCase
             'colors' => [
                 'primary' => '#000000',
                 'secondary' => '#111111',
-                'button_font' => '#222222',
                 'font' => '#333333',
+            ],
+            'fonts' => [
+                'button_font_color' => '#222222',
             ],
         ]);
         $GLOBALS[ConfigurationService::class] = $configService;
