@@ -31,7 +31,7 @@ use Throwable;
 
 class RemoteStorageService
 {
-    private const QUEUE_TIMEOUT_SECONDS = 8;
+    private const QUEUE_TIMEOUT_SECONDS = 30;
     private const MAX_PRIVATE_KEY_BYTES = 65536;
 
     protected array $config;
