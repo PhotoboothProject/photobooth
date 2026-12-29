@@ -1821,6 +1821,8 @@ const photoBooth = (function () {
         });
     };
 
+    let remoteUploadZeroDrains = 0;
+
     api.triggerRemoteUpload = function (files = []) {
         if (!config.ftp.enabled) {
             return;
@@ -1829,18 +1831,25 @@ const photoBooth = (function () {
             pendingRemoteUpload = [...new Set([...(pendingRemoteUpload || []), ...files])];
             return;
         }
+        const ajaxTimeoutMs = Math.max(60000, ((Number(config.ftp.timeout) || 30) + 30) * 1000);
         let shouldContinue = false;
         remoteUploadRequest = photoboothTools.ajaxWithCsrf({
             method: 'POST',
             url: environment.publicFolders.api + '/remoteStorageUpload.php',
             data: { files: files.join(',') },
-            timeout: 60000
+            timeout: ajaxTimeoutMs
         });
         remoteUploadRequest
             .done((result) => {
-                shouldContinue = Boolean(
-                    result?.more && result?.drained > 0 && !result?.paused && !result?.running && !result?.skipped
-                );
+                if (result?.more && !result?.paused && !result?.running && !result?.skipped) {
+                    remoteUploadZeroDrains = result?.drained > 0 ? 0 : remoteUploadZeroDrains + 1;
+                    shouldContinue = remoteUploadZeroDrains < 2;
+                } else {
+                    remoteUploadZeroDrains = 0;
+                }
+            })
+            .fail(() => {
+                remoteUploadZeroDrains = 0;
             })
             .always(() => {
                 remoteUploadRequest = null;

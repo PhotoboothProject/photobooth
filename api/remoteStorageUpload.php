@@ -67,6 +67,7 @@ try {
         $response['running'] = true;
     } else {
         ignore_user_abort(true);
+        @set_time_limit(max(60, (int) ($config['ftp']['timeout'] ?? 30) + 45));
         try {
             $retry = $queue->getConnectionRetry();
             $response['paused'] = $retry !== null && ($retry['retryAt'] === null || $retry['retryAt'] > time());
