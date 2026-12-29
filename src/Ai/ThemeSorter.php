@@ -66,17 +66,6 @@ final class ThemeSorter
         $mode = self::normalizeMode($sortMode);
 
         if ($mode === self::MODE_RANDOM) {
-            $shuffle = static function (array $group) use ($shuffler): array {
-                if ($shuffler !== null) {
-                    return $shuffler($group);
-                }
-                for ($i = count($group) - 1; $i > 0; $i--) {
-                    $j = random_int(0, $i);
-                    [$group[$i], $group[$j]] = [$group[$j], $group[$i]];
-                }
-
-                return $group;
-            };
             $pinned = [];
             $unpinned = [];
             foreach ($items as $item) {
@@ -87,7 +76,10 @@ final class ThemeSorter
                 }
             }
 
-            return array_merge($shuffle($pinned), $shuffle($unpinned));
+            return array_merge(
+                self::shuffleGroup($pinned, $shuffler),
+                self::shuffleGroup($unpinned, $shuffler),
+            );
         }
 
         usort($items, static function (array $a, array $b) use ($mode, $usageStats): int {
@@ -140,6 +132,27 @@ final class ThemeSorter
         return ($primaryB <=> $primaryA)
             ?: ($secondaryB <=> $secondaryA)
             ?: self::compareManualTieBreak($a, $b);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $group
+     * @param (callable(list<array<string, mixed>>): list<array<string, mixed>>)|null $shuffler
+     * @return list<array<string, mixed>>
+     */
+    private static function shuffleGroup(array $group, ?callable $shuffler): array
+    {
+        if (count($group) < 2) {
+            return $group;
+        }
+        if ($shuffler !== null) {
+            return $shuffler($group);
+        }
+        for ($i = count($group) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$group[$i], $group[$j]] = [$group[$j], $group[$i]];
+        }
+
+        return $group;
     }
 
     /**

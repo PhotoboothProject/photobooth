@@ -472,6 +472,9 @@
                 if (typeof data.configurationRevision === 'string' && data.configurationRevision !== '') {
                     root.dataset.configRevision = data.configurationRevision;
                 }
+                if (Array.isArray(data.orderedIds)) {
+                    applyServerRowOrder(data.orderedIds);
+                }
                 if (data.switchedFrom && data.switchedFrom !== 'manual') {
                     currentSortMode = 'manual';
                     if (sortModeSelect) {
@@ -591,6 +594,10 @@
                 updatePinButtonVisual(pinBtn, row, Boolean(data.pinned));
                 if (currentSortMode !== 'random' && Array.isArray(data.orderedIds)) {
                     applyServerRowOrder(data.orderedIds);
+                } else if (currentSortMode === 'random' && data.pinned) {
+                    tbody.prepend(row);
+                    updateMoveButtons();
+                    updateHiddenMoveInputs();
                 }
                 reorderStatus.textContent = root.dataset.msgSortSaved || root.dataset.msgReorderSaved || 'Saved.';
                 return;

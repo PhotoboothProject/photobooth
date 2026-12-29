@@ -130,6 +130,20 @@ final class ThemeSorterTest extends TestCase
 
         $random = ThemeSorter::sort($themes, ThemeSorter::MODE_RANDOM, $usage, [], static fn (array $items): array => array_reverse($items));
         self::assertSame(['pinned-a', 'pinned-b', 'alpha', 'zeta'], array_column($random, 'id'));
+
+        $calls = 0;
+        $singlePinned = [
+            ['id' => 'u1', 'name' => 'U1', 'sortOrder' => 10, 'enabled' => true, 'pinned' => false],
+            ['id' => 'u2', 'name' => 'U2', 'sortOrder' => 20, 'enabled' => true, 'pinned' => false],
+            ['id' => 'p1', 'name' => 'P1', 'sortOrder' => 30, 'enabled' => true, 'pinned' => true],
+        ];
+        $sortedSingle = ThemeSorter::sort($singlePinned, ThemeSorter::MODE_RANDOM, [], [], static function (array $items) use (&$calls): array {
+            $calls++;
+
+            return array_reverse($items);
+        });
+        self::assertSame(1, $calls);
+        self::assertSame(['p1', 'u2', 'u1'], array_column($sortedSingle, 'id'));
     }
 
     public function testBlankActiveThemeIdsAreNormalizedAsEmptyFilter(): void

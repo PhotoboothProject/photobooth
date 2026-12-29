@@ -201,22 +201,16 @@ final class AiSortingEndpointsTest extends TestCase
             PathUtility::$rootPathCache = $oldRoot;
         }
 
-        // Link admin templates and resources needed when rendering admin/ai/index.php from the temp root.
+        // Link admin templates needed when rendering admin/ai/index.php from the temp root.
         $repoRoot = dirname(__DIR__, 3);
         $createdLinks = [];
         try {
-            foreach (['admin', 'resources/css', 'resources/js', 'resources/fonts', 'resources/img'] as $rel) {
-                $dest = $this->root . '/' . $rel;
-                if (!file_exists($dest) && !is_link($dest)) {
-                    $parent = dirname($dest);
-                    if (!is_dir($parent)) {
-                        mkdir($parent, 0o775, true);
-                    }
-                    if (!@symlink($repoRoot . '/' . $rel, $dest)) {
-                        self::markTestSkipped('Could not create symlink for ' . $rel);
-                    }
-                    $createdLinks[] = $dest;
+            $dest = $this->root . '/admin';
+            if (!file_exists($dest) && !is_link($dest)) {
+                if (!@symlink($repoRoot . '/admin', $dest)) {
+                    self::markTestSkipped('Could not create symlink for admin');
                 }
+                $createdLinks[] = $dest;
             }
 
             $res = $this->httpRequest('GET', '/admin/ai/index.php');
@@ -351,6 +345,42 @@ final class AiSortingEndpointsTest extends TestCase
         self::assertTrue($pinAuto['json']['pinned']);
         self::assertSame(['event-auto', 'alpha', 'beta', 'hidden'], $pinAuto['json']['orderedIds']);
         self::assertSame(['event-auto', 'alpha', 'beta'], array_column($this->httpRequest('GET', '/api/ai/themes.php')['json']['themes'], 'id'));
+
+        // Blocker 2 & 3 regression: manual reorder after pinning a lower-ranked style works
+        // without 409 STALE_ORDER and returns effective orderedIds with pinned still first.
+        $rev = (string) $this->postJson('/api/ai/admin.php', [
+            'action' => 'set_sort_mode',
+            'sortMode' => 'manual',
+            'configurationRevision' => $this->currentConfigRevision(),
+        ])['json']['configurationRevision'];
+        // Unpin event-auto, pin alpha (which has highest sortOrder=20).
+        self::assertSame(200, $this->postJson('/api/ai/admin.php', ['action' => 'toggle_pin', 'themeId' => 'event-auto', 'pinned' => false])['status']);
+        $pinAlpha = $this->postJson('/api/ai/admin.php', ['action' => 'toggle_pin', 'themeId' => 'alpha', 'pinned' => true]);
+        self::assertSame(200, $pinAlpha['status']);
+        $visualOrder = array_values($pinAlpha['json']['orderedIds']);
+        self::assertSame('alpha', $visualOrder[0]);
+
+        // Reorder two unpinned themes using the visual (pinned-first) previousIds.
+        $swappedUnpinned = $visualOrder;
+        [$swappedUnpinned[1], $swappedUnpinned[2]] = [$swappedUnpinned[2], $swappedUnpinned[1]];
+        $reorderOk = $this->postJson('/api/ai/admin.php', [
+            'action' => 'reorder_themes',
+            'orderedIds' => $swappedUnpinned,
+            'previousIds' => $visualOrder,
+        ]);
+        self::assertSame(200, $reorderOk['status'], $reorderOk['raw']);
+        self::assertSame($swappedUnpinned, $reorderOk['json']['orderedIds']);
+
+        // Attempt to drag an unpinned theme above pinned alpha: effective orderedIds keep alpha first.
+        $crossed = $swappedUnpinned;
+        [$crossed[0], $crossed[1]] = [$crossed[1], $crossed[0]];
+        $reorderCross = $this->postJson('/api/ai/admin.php', [
+            'action' => 'reorder_themes',
+            'orderedIds' => $crossed,
+            'previousIds' => $swappedUnpinned,
+        ]);
+        self::assertSame(200, $reorderCross['status'], $reorderCross['raw']);
+        self::assertSame('alpha', $reorderCross['json']['orderedIds'][0]);
 
         // api/admin.php reset[remove_ai_usage] resets day/event counters while preserving themeUsage
         $usageStore = new AiJobStore($this->root . '/var/ai-jobs');

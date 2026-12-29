@@ -193,11 +193,11 @@
                 await waitIdle();
                 assert(p2Order() === 'alpha,gamma' && sortSelect.value === 'most_used' && phase2Status.textContent.includes('Config conflict'), 'CONFIG_CONFLICT on reorder must restore rows and sort select');
 
-                // 2d: reorder success in non-manual mode switches to manual without visual jump
+                // 2d: reorder success in non-manual mode switches to manual and applies effective orderedIds
                 p2Button('gamma', 'up').form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: p2Button('gamma', 'up') }));
-                phase2Respond({ ok: true, sortMode: 'manual', switchedFrom: 'most_used', configurationRevision: 'rev-3' });
+                phase2Respond({ ok: true, sortMode: 'manual', switchedFrom: 'most_used', configurationRevision: 'rev-3', orderedIds: ['alpha', 'gamma'] });
                 await waitIdle();
-                assert(sortSelect.value === 'manual' && p2Order() === 'gamma,alpha' && phase2Root.dataset.configRevision === 'rev-3' && phase2Status.textContent.includes('Switched to manual'), 'Successful non-manual reorder must switch sort select to manual without jumping');
+                assert(sortSelect.value === 'manual' && p2Order() === 'alpha,gamma' && phase2Root.dataset.configRevision === 'rev-3' && phase2Status.textContent.includes('Switched to manual'), 'Successful non-manual reorder must switch sort select to manual and apply server orderedIds');
 
                 // 2e: set_sort_mode CONFIG_CONFLICT reverts select
                 sortSelect.value = 'name';

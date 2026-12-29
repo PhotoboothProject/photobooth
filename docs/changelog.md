@@ -31,7 +31,7 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 ### AI styles
 
 - Set up optional AI styles for photos and collages and upload sample images to preview them. Enable a button in the gallery so guests can apply a style to a photo that Photobooth retained for processing (@reloxx13). [AI styles guide](faq/ai-themes.md)
-- Pin styles or choose a manual, alphabetical, usage-based, or random order; pinned styles always stay on top. Dragging or moving a style with the arrow buttons switches to manual order. The AI Style Manager now shows recorded per-style usage counts instead of scanning gallery filenames, and resets AI usage counters and style statistics separately (@reloxx13).
+- Pin styles or choose a manual, alphabetical, usage-based, or random order; pinned styles always stay on top (the `enabled_first` mode was removed; update existing configs storing `ai.sort_mode = 'enabled_first'` to one of the remaining modes or remove that key). Dragging or moving a style with the arrow buttons switches to manual order. The AI Style Manager now shows recorded per-style usage counts instead of scanning gallery filenames, and resets AI usage counters and style statistics separately (@reloxx13).
 
 ### Themes and admin interface
 
