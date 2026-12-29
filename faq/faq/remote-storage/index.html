@@ -230,6 +230,7 @@
 <li><strong>Retry all</strong> resumes pending work and requeues failed jobs for the active destination. It is disabled when there are no pending or failed jobs that can run.</li>
 <li>The retry icon reruns just that row, including a completed job that is still listed. The status shows <code>retry</code> immediately and then updates from the queue. Retrying a completed photo upload writes the photo and thumbnail again. Retrying an original uploads just the original.</li>
 <li>After a connection failure, Photobooth waits 30 seconds before trying again. The delay doubles after each connection failure up to <code>retry_max_delay_minutes</code>, which defaults to 15 and accepts 1 to 60. Kiosk tabs and new captures share the delay for that destination. A successful remote operation resets it.</li>
+<li><code>timeout</code> sets the FTP/SFTP connection and upload timeout in seconds (default 30, range 5 to 60). Increase it if uploads fail with timeout errors against slow or sleeping NAS drives.</li>
 <li><code>retry_automatic</code> is on by default. Turn it off to hold the queue after a connection failure until a manual retry. File errors have up to three attempts. Connection failures preserve those attempts.</li>
 </ul>
 <p>If a job is blocked after a destination change, restore the original protocol, host, port, username and path to run it. Photobooth remembers the original destination after a finished upload leaves the table so it can still route a later remote deletion there.</p>
