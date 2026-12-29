@@ -102,6 +102,7 @@ final class RemoteStorageServiceTest extends TestCase
 
         self::assertArrayHasKey('gallery/config.inc.php', $written);
         self::assertStringContainsString("'sitename' => 'Photobooth'", $written['gallery/config.inc.php']);
+        self::assertStringContainsString("'--button-font-color' => '#222222'", $written['gallery/config.inc.php']);
         self::assertStringNotContainsString('Pwned', $written['gallery/config.inc.php']);
     }
 
@@ -189,6 +190,32 @@ final class RemoteStorageServiceTest extends TestCase
 
         $this->expectException(UnableToDeleteFile::class);
         $service->delete('gallery/images/photo.jpg');
+    }
+
+    public function testFtpConfigurationDefaultsIncludeTimeoutAndAcceptValidRange(): void
+    {
+        $processor = new Processor();
+        $node = FtpConfiguration::getNode()->getNode(true);
+        $defaults = $processor->process($node, []);
+        self::assertSame(30, $defaults['timeout']);
+
+        $custom = $processor->process($node, [['timeout' => '45']]);
+        self::assertSame(45, $custom['timeout']);
+    }
+
+    public function testSftpAdapterUsesConfiguredQueueTimeout(): void
+    {
+        $service = new RemoteStorageService($this->ftpConfig([
+            'type' => RemoteStorageTypeEnum::SFTP,
+            'port' => 22,
+            'timeout' => 45,
+        ]), queueWorker: true);
+        $filesystem = (new ReflectionProperty(RemoteStorageService::class, 'filesystem'))->getValue($service);
+        $adapter = (new ReflectionProperty($filesystem, 'adapter'))->getValue($filesystem);
+        $provider = (new ReflectionProperty($adapter, 'connectionProvider'))->getValue($adapter);
+        $timeout = (new ReflectionProperty($provider, 'timeout'))->getValue($provider);
+
+        self::assertSame(45, $timeout);
     }
 
     public function testFtpConfigurationDefaultsIncludeEmptySshKeySettings(): void
@@ -382,8 +409,10 @@ final class RemoteStorageServiceTest extends TestCase
             'colors' => [
                 'primary' => '#000000',
                 'secondary' => '#111111',
-                'button_font' => '#222222',
                 'font' => '#333333',
+            ],
+            'fonts' => [
+                'button_font_color' => '#222222',
             ],
         ]);
         $GLOBALS[ConfigurationService::class] = $configService;

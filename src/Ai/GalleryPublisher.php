@@ -136,9 +136,9 @@ final class GalleryPublisher
             DatabaseManagerService::getInstance()->appendContentToDB($name);
         }
 
-        if (!empty($config['ftp']['enabled'])) {
+        if ($thumbSaved && !empty($config['ftp']['enabled'])) {
             try {
-                RemoteStorageQueueService::getInstance()->enqueue($thumbSaved ? [$name] : [], $originals);
+                RemoteStorageQueueService::getInstance()->enqueue([$name], $originals);
             } catch (\Throwable $e) {
                 // Keep the local AI result if remote storage queueing fails.
                 LoggerService::getInstance()->getLogger('main')->warning('AI remote storage queue failed.', [

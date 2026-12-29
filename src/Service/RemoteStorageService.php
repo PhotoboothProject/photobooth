@@ -31,7 +31,7 @@ use Throwable;
 
 class RemoteStorageService
 {
-    private const QUEUE_TIMEOUT_SECONDS = 8;
+    private const DEFAULT_QUEUE_TIMEOUT_SECONDS = 30;
     private const MAX_PRIVATE_KEY_BYTES = 65536;
 
     protected array $config;
@@ -84,7 +84,7 @@ class RemoteStorageService
             'theme' => [
                 '--primary-color' => $config['colors']['primary'],
                 '--secondary-color' => $config['colors']['secondary'],
-                '--button-font-color' => $config['colors']['button_font'],
+                '--button-font-color' => $config['fonts']['button_font_color'] ?? '#ffffff',
                 '--font-color' => $config['colors']['font'],
             ]
         ];
@@ -294,7 +294,7 @@ class RemoteStorageService
                 'username' => $config['username'],
                 'password' => $config['password'],
                 'port' => $config['port'],
-            ] + ($this->queueWorker ? ['timeout' => self::QUEUE_TIMEOUT_SECONDS] : []))
+            ] + ($this->queueWorker ? ['timeout' => $this->getQueueTimeout($config)] : []))
         );
     }
 
@@ -361,6 +361,11 @@ class RemoteStorageService
         return $contents;
     }
 
+    private function getQueueTimeout(array $config): int
+    {
+        return max(5, min(60, (int) ($config['timeout'] ?? self::DEFAULT_QUEUE_TIMEOUT_SECONDS)));
+    }
+
     protected function getAdapterForSftp(array $config): SftpAdapter
     {
         $privateKey = $this->resolvePrivateKey((string) ($config['private_key'] ?? ''));
@@ -374,7 +379,7 @@ class RemoteStorageService
             'privateKey' => $privateKey,
             'passphrase' => $effectivePassphrase,
             'port' => $config['port'],
-        ] + ($this->queueWorker ? ['timeout' => self::QUEUE_TIMEOUT_SECONDS, 'maxTries' => 0] : []);
+        ] + ($this->queueWorker ? ['timeout' => $this->getQueueTimeout($config), 'maxTries' => 0] : []);
 
         $provider = $privateKey === null
             ? SftpConnectionProvider::fromArray($options)
