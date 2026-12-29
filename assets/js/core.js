@@ -1379,7 +1379,14 @@ const photoBooth = (function () {
         }
     };
 
+    let renderToken = 0;
+
+    api.cancelRenderPic = function () {
+        renderToken += 1;
+    };
+
     api.renderPic = function (filename, files, options = {}) {
+        const currentRenderToken = ++renderToken;
         api.filename = filename;
 
         const aiBar = document.querySelector('[data-ai-theme-bar]');
@@ -1489,9 +1496,10 @@ const photoBooth = (function () {
             : environment.publicFolders.images + '/' + filename + '?filter=' + imgFilter + cacheQuery;
 
         const preloadImage = new Image();
-        preloadImage.onload = () => {
-            preloadImage.onload = null;
-            preloadImage.onerror = null;
+        const finishRender = () => {
+            if (currentRenderToken !== renderToken) {
+                return;
+            }
             startPage.removeClass('stage--active');
 
             resultPage.css({
@@ -1506,6 +1514,7 @@ const photoBooth = (function () {
 
             loader.removeClass('stage--active showBackgroundImage');
             loader.css('background-image', '');
+            options.onReady?.();
 
             if (config.qr.enabled && config.qr.result != 'hidden') {
                 if (document.getElementById('resultQR')) {
@@ -1581,7 +1590,21 @@ const photoBooth = (function () {
             }
         };
 
+        preloadImage.onload = () => {
+            preloadImage.onload = null;
+            preloadImage.onerror = null;
+            if (typeof preloadImage.decode === 'function') {
+                preloadImage.decode().then(finishRender, finishRender);
+            } else {
+                finishRender();
+            }
+        };
+
         preloadImage.onerror = () => {
+            if (currentRenderToken !== renderToken) {
+                return;
+            }
+            options.onError?.();
             api.errorPic({ error: 'Failed to load result image: ' + filename });
         };
         preloadImage.src = imageUrl;
@@ -1798,6 +1821,8 @@ const photoBooth = (function () {
         });
     };
 
+    let remoteUploadZeroDrains = 0;
+
     api.triggerRemoteUpload = function (files = []) {
         if (!config.ftp.enabled) {
             return;
@@ -1806,18 +1831,25 @@ const photoBooth = (function () {
             pendingRemoteUpload = [...new Set([...(pendingRemoteUpload || []), ...files])];
             return;
         }
+        const ajaxTimeoutMs = Math.max(60000, ((Number(config.ftp.timeout) || 30) + 30) * 1000);
         let shouldContinue = false;
         remoteUploadRequest = photoboothTools.ajaxWithCsrf({
             method: 'POST',
             url: environment.publicFolders.api + '/remoteStorageUpload.php',
             data: { files: files.join(',') },
-            timeout: 60000
+            timeout: ajaxTimeoutMs
         });
         remoteUploadRequest
             .done((result) => {
-                shouldContinue = Boolean(
-                    result?.more && result?.drained > 0 && !result?.paused && !result?.running && !result?.skipped
-                );
+                if (result?.more && !result?.paused && !result?.running && !result?.skipped) {
+                    remoteUploadZeroDrains = result?.drained > 0 ? 0 : remoteUploadZeroDrains + 1;
+                    shouldContinue = remoteUploadZeroDrains < 2;
+                } else {
+                    remoteUploadZeroDrains = 0;
+                }
+            })
+            .fail(() => {
+                remoteUploadZeroDrains = 0;
             })
             .always(() => {
                 remoteUploadRequest = null;

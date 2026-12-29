@@ -136,7 +136,12 @@ final class GalleryPublisher
             DatabaseManagerService::getInstance()->appendContentToDB($name);
         }
 
-        if ($thumbSaved && !empty($config['ftp']['enabled'])) {
+        if (!$thumbSaved) {
+            LoggerService::getInstance()->getLogger('main')->warning('AI gallery thumbnail failed to save; skipping remote storage queue.', [
+                'file' => $name,
+                'thumb' => $thumb,
+            ]);
+        } elseif (!empty($config['ftp']['enabled'])) {
             try {
                 RemoteStorageQueueService::getInstance()->enqueue([$name], $originals);
             } catch (\Throwable $e) {

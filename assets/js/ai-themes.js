@@ -110,8 +110,9 @@
     }
 
     let aiLoaderActive = false;
+    let awaitingAiRender = false;
 
-    function setProgressVisible(visible, restoreStage = true) {
+    function setProgressVisible(visible, restoreStage = true, clearContent = restoreStage) {
         const loader = document.querySelector('[data-stage="loader"]');
         if (!loader) {
             return;
@@ -153,16 +154,18 @@
             }
         } else if (aiLoaderActive) {
             aiLoaderActive = false;
+            if (clearContent) {
+                if (message) {
+                    message.textContent = '';
+                }
+                if (btnBar) {
+                    clearNode(btnBar);
+                }
+            }
             if (!restoreStage) {
                 return;
             }
             loader.classList.remove('stage--active');
-            if (message) {
-                message.textContent = '';
-            }
-            if (btnBar) {
-                clearNode(btnBar);
-            }
             if (stageEl && currentOriginal) {
                 stageEl.classList.add('stage--active');
                 if (typeof rotaryController !== 'undefined' && typeof rotaryController.focusSet === 'function') {
@@ -172,7 +175,7 @@
         }
     }
 
-    function setStatus(text, isError) {
+    function setStatus(text, isError, options = {}) {
         dismissLimitNotice();
         window.clearTimeout(statusTimeout);
         statusTimeout = null;
@@ -183,7 +186,9 @@
             statusEl.textContent = '';
             statusEl.classList.add('is-hidden');
             statusEl.classList.remove('ai-theme-status--error');
-            setProgressVisible(false);
+            if (!options.preserveLoader) {
+                setProgressVisible(false);
+            }
             return;
         }
         statusEl.textContent = text;
@@ -285,6 +290,8 @@
                 fromAi,
                 collageLayout: currentCollageLayout,
                 cacheKey: renderOptions.cacheKey,
+                onReady: renderOptions.onReady,
+                onError: renderOptions.onError,
                 onDeleted: fromAi ? () => handleDeletedResult(original, filename) : undefined
             });
         }
@@ -525,6 +532,12 @@
         const restoreStage = options.restoreStage !== false;
         const jobToCancel = activeJobId;
         activeJobId = null;
+        if (awaitingAiRender) {
+            awaitingAiRender = false;
+            if (typeof photoBooth !== 'undefined' && typeof photoBooth.cancelRenderPic === 'function') {
+                photoBooth.cancelRenderPic();
+            }
+        }
         setProgressVisible(false, restoreStage);
         activePollId += 1;
         updateKeepButton();
@@ -581,7 +594,10 @@
                     setProgressVisible(true);
                 }
 
-                if (status === 'completed' || status === 'fallback' || status === 'failed' || status === 'canceled') {
+                if (status === 'completed' || status === 'fallback') {
+                    return job;
+                }
+                if (status === 'failed' || status === 'canceled') {
                     setProgressVisible(false);
                     return job || { status: 'failed' };
                 }
@@ -598,6 +614,7 @@
     function finishWithOutput(originalFile, themeId, job) {
         const outputFile = job && job.outputFile ? String(job.outputFile) : '';
         if (!outputFile) {
+            setProgressVisible(false);
             setStatus(getLabel('error', ''), true);
             return;
         }
@@ -608,11 +625,26 @@
         getCacheForOriginal(originalFile).set(themeId, { filename: outputFile, cacheKey: job.jobId });
         activeThemeId = themeId;
         updateActiveCardHighlight();
-        renderResultPic(outputFile, { cacheKey: job.jobId });
+        const hasRenderPic = typeof photoBooth !== 'undefined' && typeof photoBooth.renderPic === 'function';
+        awaitingAiRender = hasRenderPic;
+        renderResultPic(outputFile, {
+            cacheKey: job.jobId,
+            onReady: () => {
+                awaitingAiRender = false;
+                setProgressVisible(false, false, true);
+            },
+            onError: () => {
+                awaitingAiRender = false;
+                setProgressVisible(false, false, false);
+            }
+        });
+        if (!hasRenderPic) {
+            setProgressVisible(false);
+        }
         if (job.status === 'fallback') {
             setStatus(getLabel('fallback', ''), false);
         } else {
-            setStatus('', false);
+            setStatus('', false, { preserveLoader: hasRenderPic });
         }
         updateKeepButton();
         if (job.status === 'completed') {
@@ -719,7 +751,6 @@
         }
 
         if (job.status === 'completed' || job.status === 'fallback') {
-            setProgressVisible(false);
             return finishWithOutput(originalFile, themeId, job);
         }
 
@@ -733,11 +764,12 @@
 
         const timedOutJobId = activeJobId;
         activeJobId = null;
-        setProgressVisible(false);
 
         if (finalJob.status === 'completed' || finalJob.status === 'fallback') {
             return finishWithOutput(originalFile, themeId, finalJob);
-        } else if (finalJob.status === 'canceled') {
+        }
+        setProgressVisible(false);
+        if (finalJob.status === 'canceled') {
             setStatus(getLabel('canceled', ''), false);
         } else if (finalJob.status === 'timeout') {
             cancelRemoteJob(timedOutJobId);
