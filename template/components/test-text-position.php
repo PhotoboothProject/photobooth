@@ -139,7 +139,6 @@ $configurationRevision = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
                 $aiTestThemes,
                 (string) ($config['ai']['sort_mode'] ?? \Photobooth\Ai\ThemeSorter::MODE_MANUAL),
                 \Photobooth\Ai\AiRuntime::themeUsage(),
-                $aiActive,
             );
         }
         ?>
