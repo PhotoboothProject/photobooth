@@ -145,6 +145,13 @@
     font-size: 1rem;
     padding: 0.5rem 1rem;
     text-align: center;
+
+    img.ui-symbol-image {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      vertical-align: -0.125em;
+    }
   }
 }
 

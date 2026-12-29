@@ -105,43 +105,43 @@ body {
   .adminIconSelection-itemDelete {
     @apply mt-1 w-full rounded-md border border-rose-300 bg-rose-50 px-2 py-1 text-[10px] font-semibold text-rose-700 transition hover:bg-rose-100;
   }
-}
 
-.ui-symbol-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1em;
-  height: 1em;
-  vertical-align: -0.125em;
-  flex-shrink: 0;
-  line-height: 1;
-}
+  .ui-symbol-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.125em;
+    flex-shrink: 0;
+    line-height: 1;
+  }
 
-iconify-icon.ui-symbol-iconify {
-  display: inline-block;
-  font-size: 1em;
-}
+  iconify-icon.ui-symbol-iconify {
+    display: inline-block;
+    font-size: 1em;
+  }
 
-.ui-symbol-image {
-  object-fit: contain;
-}
+  .ui-symbol-image {
+    object-fit: contain;
+  }
 
-.ui-symbol-lucide svg,
-svg.ui-symbol-lucide {
-  width: 1em;
-  height: 1em;
-  display: inline-block;
+  .ui-symbol-lucide svg,
+  svg.ui-symbol-lucide {
+    width: 1em;
+    height: 1em;
+    display: inline-block;
+  }
+
+  .ui-symbol-spin {
+    animation: ui-symbol-spin 1s linear infinite;
+  }
 }
 
 @keyframes ui-symbol-spin {
   to {
     transform: rotate(360deg);
   }
-}
-
-.ui-symbol-spin {
-  animation: ui-symbol-spin 1s linear infinite;
 }
 
 code {

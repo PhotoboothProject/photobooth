@@ -16,21 +16,20 @@ final class EventSymbolUtility
      * @var array<string, string>
      */
     private const LEGACY_FONT_AWESOME_ICONS = [
-        'fa-camera' => 'Camera',
-        'fa-camera-retro' => 'Camera Retro',
-        'fa-birthday-cake' => 'Birthday Cake',
-        'fa-gift' => 'Gift',
-        'fa-tree' => 'Tree',
-        'fa-snowflake' => 'Snowflake',
-        'fa-heart-o' => 'Heart (Outline)',
+        'fa-solid fa-camera' => 'Camera',
+        'fa-solid fa-camera-retro' => 'Camera Retro',
+        'fa-solid fa-cake-candles' => 'Birthday Cake',
+        'fa-solid fa-gift' => 'Gift',
+        'fa-solid fa-tree' => 'Tree',
+        'fa-solid fa-snowflake' => 'Snowflake',
         'fa-regular fa-heart' => 'Heart',
         'fa-solid fa-heart' => 'Heart (Filled)',
         'fa-solid fa-heart-pulse' => 'Heartbeat',
         'fa-brands fa-apple' => 'Apple',
-        'fa-anchor' => 'Anchor',
-        'fa-light fa-champagne-glasses' => 'Champagne Glasses',
-        'fa-gears' => 'Gears',
-        'fa-users' => 'People',
+        'fa-solid fa-anchor' => 'Anchor',
+        'fa-solid fa-champagne-glasses' => 'Champagne Glasses',
+        'fa-solid fa-gears' => 'Gears',
+        'fa-solid fa-users' => 'People',
         'fa-solid fa-sun' => 'Sun',
     ];
 
@@ -82,14 +81,16 @@ final class EventSymbolUtility
         }
 
         if (str_starts_with($lower, 'lucide:')) {
-            $value = substr($value, 7);
-            $lower = strtolower($value);
-        } elseif (str_starts_with($lower, 'fa:')) {
-            $value = substr($value, 3);
-            $lower = strtolower($value);
-        } elseif (str_starts_with($lower, 'iconify:')) {
-            $value = substr($value, 8);
-            $lower = strtolower($value);
+            $lucide = self::normalizeLucideName(substr($value, 7));
+            return $lucide !== '' ? $lucide : 'camera';
+        }
+        if (str_starts_with($lower, 'fa:')) {
+            $faClasses = self::sanitizeFontAwesomeClasses(substr($value, 3));
+            return $faClasses !== '' ? $faClasses : 'fa fa-camera';
+        }
+        if (str_starts_with($lower, 'iconify:')) {
+            $iconify = self::normalizeIconifyName(substr($value, 8));
+            return $iconify !== '' ? 'iconify:' . $iconify : 'iconify:mdi:camera';
         }
 
         if (self::isFontAwesomeSymbol($lower)) {
@@ -179,13 +180,17 @@ final class EventSymbolUtility
         if (!$loaded || !$dom->documentElement || strtolower($dom->documentElement->localName ?? '') !== 'svg') {
             return null;
         }
+        $rootNamespace = (string) ($dom->documentElement->namespaceURI ?? '');
+        if ($rootNamespace !== '' && $rootNamespace !== 'http://www.w3.org/2000/svg') {
+            return null;
+        }
 
         $allowedTags = [
-            'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon',
-            'defs', 'clippath', 'mask', 'title', 'desc', 'lineargradient', 'radialgradient', 'stop', 'use',
+            'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon',
+            'defs', 'clippath', 'mask', 'title', 'desc', 'lineargradient', 'radialgradient', 'stop',
         ];
         $allowedAttrs = [
-            'xmlns', 'viewbox', 'width', 'height', 'fill', 'fill-opacity', 'fill-rule', 'clip-rule',
+            'viewbox', 'width', 'height', 'fill', 'fill-opacity', 'fill-rule', 'clip-rule',
             'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
             'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'opacity', 'transform',
             'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'points',
@@ -236,11 +241,8 @@ final class EventSymbolUtility
             }
         };
 
-        $sanitizeNode($dom);
         $root = $dom->documentElement;
-        if (!$root instanceof \DOMElement) {
-            return null;
-        }
+        $sanitizeNode($root);
         if ($root->hasAttributes()) {
             $toRemove = [];
             foreach ($root->attributes as $attr) {
@@ -248,7 +250,8 @@ final class EventSymbolUtility
                 $attrVal = trim($attr->value);
                 if (
                     str_starts_with($attrName, 'on')
-                    || (!in_array($attrName, $allowedAttrs, true) && !str_starts_with($attrName, 'xmlns:'))
+                    || !in_array($attrName, $allowedAttrs, true)
+                    || (($attrName === 'href' || $attrName === 'xlink:href') && !str_starts_with($attrVal, '#'))
                     || preg_match('/javascript\s*:|data\s*:|vbscript\s*:|url\s*\(\s*[\'"]?\s*(?!#)/i', $attrVal) === 1
                 ) {
                     $toRemove[] = $attr->nodeName;
@@ -565,7 +568,7 @@ final class EventSymbolUtility
         $cachePath = PathUtility::getAbsolutePath('private/cache/event-icons/fa-icons.json');
         $metadataMtime = is_file($metadataPath) ? (int) filemtime($metadataPath) : 0;
         $categoriesMtime = is_file($categoriesPath) ? (int) filemtime($categoriesPath) : 0;
-        $cacheVersion = 2;
+        $cacheVersion = 3;
 
         if ($metadataMtime > 0 && is_file($cachePath)) {
             $cachedRaw = @file_get_contents($cachePath);
@@ -595,10 +598,18 @@ final class EventSymbolUtility
             'weather' => ['nature'],
             'camping' => ['nature'],
             'astronomy' => ['nature'],
+            'disaster' => ['nature'],
+            'energy' => ['nature', 'tools'],
+            'science' => ['tools'],
+            'science-fiction' => ['event'],
             'users-people' => ['people'],
             'hands' => ['people'],
             'communication' => ['people'],
             'social' => ['people'],
+            'humanitarian' => ['people'],
+            'medical-health' => ['people'],
+            'charity' => ['people', 'love'],
+            'gender' => ['people'],
             'time' => ['time'],
             'maps' => ['time'],
             'buildings' => ['time'],
@@ -606,6 +617,9 @@ final class EventSymbolUtility
             'travel-hotel' => ['time'],
             'automotive' => ['time'],
             'maritime' => ['time'],
+            'logistics' => ['time'],
+            'moving' => ['time'],
+            'household' => ['time'],
             'holidays' => ['event'],
             'halloween' => ['event'],
             'emoji' => ['event'],
@@ -613,6 +627,10 @@ final class EventSymbolUtility
             'gaming' => ['event'],
             'childhood' => ['event'],
             'shopping' => ['event'],
+            'clothing-fashion' => ['event'],
+            'marketing' => ['event'],
+            'religion' => ['event'],
+            'political' => ['event'],
             'arrows' => ['tools'],
             'design' => ['tools'],
             'editing' => ['tools'],
@@ -629,6 +647,14 @@ final class EventSymbolUtility
             'writing' => ['tools'],
             'alert' => ['tools'],
             'accessibility' => ['tools'],
+            'business' => ['tools'],
+            'money' => ['tools'],
+            'charts-diagrams' => ['tools'],
+            'education' => ['tools'],
+            'mathematics' => ['tools'],
+            'numbers' => ['tools'],
+            'alphabet' => ['tools'],
+            'punctuation-symbols' => ['tools'],
         ];
 
         $iconGroupsByName = [];

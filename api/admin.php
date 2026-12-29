@@ -56,7 +56,6 @@ if ($action === 'unlockPrint') {
     exit();
 }
 
-// Reset
 if ($action === 'event_symbol_upload') {
     $respondError = static function (int $statusCode, string $message): never {
         http_response_code($statusCode);
@@ -97,7 +96,10 @@ if ($action === 'event_symbol_upload') {
 
     $maxBytes = 8 * 1024 * 1024;
     $sizeBytes = @filesize($tmpName);
-    if ($sizeBytes === false || $sizeBytes <= 0 || $sizeBytes > $maxBytes) {
+    if ($sizeBytes === false || $sizeBytes <= 0) {
+        $respondError(400, $languageService->translate('event_symbol:api_file_empty_or_too_large'));
+    }
+    if ($sizeBytes > $maxBytes) {
         $respondError(413, $languageService->translate('event_symbol:api_file_empty_or_too_large'));
     }
 
@@ -166,7 +168,23 @@ if ($action === 'event_symbol_upload') {
 
     $targetAbsolutePath = $targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName;
     if ($sanitizedSvg !== null) {
-        if (@file_put_contents($targetAbsolutePath, $sanitizedSvg, LOCK_EX) === false) {
+        $saved = false;
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $handle = @fopen($targetAbsolutePath, 'xb');
+            if ($handle !== false) {
+                $written = @fwrite($handle, $sanitizedSvg);
+                fclose($handle);
+                if ($written !== false && $written === strlen($sanitizedSvg)) {
+                    $saved = true;
+                } else {
+                    @unlink($targetAbsolutePath);
+                }
+                break;
+            }
+            $fileName = $basename . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
+            $targetAbsolutePath = $targetDirAbsolute . DIRECTORY_SEPARATOR . $fileName;
+        }
+        if (!$saved) {
             $respondError(500, $languageService->translate('event_symbol:api_file_save_failed'));
         }
     } elseif (!move_uploaded_file($tmpName, $targetAbsolutePath)) {
@@ -247,6 +265,7 @@ if ($action === 'event_symbol_upload') {
         'catalog' => EventIconCatalogUtility::getCatalog(true),
     ]);
     exit();
+    // Reset
 } elseif ($action === 'reset') {
     $resetOptions = [
         'remove_media' => (bool) ($data['reset']['remove_media'] ?? false),

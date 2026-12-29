@@ -21,22 +21,30 @@ final class EventSymbolUtilityTest extends TestCase
         self::assertSame('image:private/images/event-symbols/test.svg', EventSymbolUtility::normalizeIcon('image:private/images/event-symbols/test.svg'));
         self::assertSame('camera', EventSymbolUtility::normalizeIcon('image:private/images/event-symbols/../../secret.svg'));
         self::assertSame('fa fa-camera', EventSymbolUtility::normalizeIcon('fa-solid'));
+        self::assertSame('fa fa-camera', EventSymbolUtility::normalizeIcon('fa:camera'));
+        self::assertSame('fa-camera', EventSymbolUtility::normalizeIcon('lucide:fa-camera'));
+        self::assertSame('iconify:mdi:camera', EventSymbolUtility::normalizeIcon('iconify:fa-camera'));
         self::assertSame('', EventSymbolUtility::sanitizeFontAwesomeClasses('fa-a"><img/src=x/onerror=alert(1)>'));
     }
 
     public function testSanitizeSvgStripsDangerousMarkupAndBlocksDtd(): void
     {
         self::assertNull(EventSymbolUtility::sanitizeSvg('<!DOCTYPE svg [<!ENTITY xxe "boom">]><svg></svg>'));
+        self::assertNull(EventSymbolUtility::sanitizeSvg('<svg xmlns="http://evil.example/not-svg"><path d="M0 0"/></svg>'));
 
         $dirty = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)" viewBox="0 0 24 24">'
             . '<script>alert(1)</script>'
             . '<foreignObject><body onload="alert(1)"></body></foreignObject>'
+            . '<use id="a" href="#a"/>'
+            . '<svg><path d="M1 1"/></svg>'
             . '<a href="javascript:alert(1)"><circle cx="12" cy="12" r="10"/></a>'
             . '<path d="M0 0h10v10H0z" onclick="alert(2)" fill="currentColor"/>'
             . '</svg>';
         $clean = EventSymbolUtility::sanitizeSvg($dirty);
         self::assertIsString($clean);
         self::assertStringNotContainsString('<script', $clean);
+        self::assertStringNotContainsString('<use', $clean);
+        self::assertSame(1, substr_count($clean, '<svg'));
         self::assertStringNotContainsString('onload', $clean);
         self::assertStringNotContainsString('onclick', $clean);
         self::assertStringNotContainsString('foreignObject', $clean);
@@ -121,6 +129,9 @@ final class EventSymbolUtilityTest extends TestCase
         $values = array_column($icons, 'value');
 
         self::assertGreaterThan(1000, count($icons));
+        self::assertSame(count($values), count(array_unique($values)));
+        self::assertNotContains('fa fa-heart-o', $values);
+        self::assertNotContains('fa fa-light fa-champagne-glasses', $values);
         self::assertContains('fa fa-solid fa-sun', $values);
         self::assertContains('fa fa-solid fa-house', $values);
         self::assertContains('fa fa-brands fa-telegram', $values);

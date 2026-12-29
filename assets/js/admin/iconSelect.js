@@ -636,11 +636,9 @@ function renderLucideIcons(root = document) {
         root: scope
     });
 
-    scope
-        .querySelectorAll('.adminIconSelection svg.lucide, .event-symbol-icon.lucide, .screensaver-event-icon.lucide')
-        .forEach((svg) => {
-            svg.setAttribute('stroke-width', '2.8');
-        });
+    scope.querySelectorAll('.event-symbol-icon.lucide, .screensaver-event-icon.lucide').forEach((svg) => {
+        svg.setAttribute('stroke-width', '2.8');
+    });
 }
 
 function escapeAttribute(value) {
@@ -989,6 +987,7 @@ function renderCategoryButtons(picker) {
         button.textContent = category.title;
         button.addEventListener('click', function () {
             picker._iconPickerState.activeCategory = category.id;
+            picker._iconPickerState.activeStyle = 'all';
             updateCategoryButtons(picker, category.id);
             renderStyleButtons(picker);
             renderIconGridForPicker(picker);
@@ -1394,15 +1393,24 @@ function openAdminIconSelect(element) {
     }
 
     initAdminIconSelection(picker);
+    const isFieldChanged = activeIconPicker !== picker;
     activeIconPicker = picker;
     lastIconPickerTrigger = element;
+    const searchInput = modal.querySelector('.adminIconSelection-search');
+    if (isFieldChanged && modal._iconPickerState) {
+        modal._iconPickerState.searchQuery = '';
+        modal._iconPickerState.activeStyle = 'all';
+        if (searchInput) {
+            searchInput.value = '';
+        }
+        renderStyleButtons(modal);
+    }
     setUploadStatus(modal, '', 'info');
     renderIconGridForPicker(modal);
     modal.setAttribute('data-icon-grid-rendered', '1');
     modal.classList.add('isOpen');
     refreshIconCatalogIfStale(modal);
 
-    const searchInput = modal.querySelector('.adminIconSelection-search');
     if (searchInput) {
         searchInput.focus();
     }

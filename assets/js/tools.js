@@ -153,37 +153,60 @@ const photoboothTools = (function () {
     };
 
     api.renderIcon = function (value, extraClasses = '', options = {}) {
-        let raw = String(value || '').trim();
-        if (!raw) {
+        const rawInput = String(value || '').trim();
+        if (!rawInput) {
             return '';
         }
         const spin = Boolean(options && options.spin);
         const extra = String(extraClasses || '').trim();
         const extraSuffix = extra ? ` ${extra}` : '';
         const spinClass = spin ? ' ui-symbol-spin' : '';
-        let lower = raw.toLowerCase();
+        const lowerInput = rawInput.toLowerCase();
 
-        if (lower.startsWith('lucide:')) {
-            raw = raw.slice(7).trim();
-            lower = raw.toLowerCase();
-        } else if (lower.startsWith('fa:')) {
-            raw = raw.slice(3).trim();
-            lower = raw.toLowerCase();
-        } else if (lower.startsWith('iconify:')) {
-            raw = raw.slice(8).trim();
-            lower = raw.toLowerCase();
+        const renderFa = (val) => {
+            let faClasses = sanitizeFaClasses(val);
+            if (!faClasses) {
+                faClasses = 'fa fa-camera';
+            }
+            if (spin && !/(^|\s)fa-spin(\s|$)/.test(faClasses)) {
+                faClasses += ' fa-spin';
+            }
+            return `<i class="${escapeIconAttr(`${faClasses}${extraSuffix}`)}" aria-hidden="true"></i>`;
+        };
+        const renderIconify = (val) => {
+            const iconifyName = normalizeIconifyIcon(val);
+            if (!iconifyName) {
+                return `<iconify-icon class="${escapeIconAttr(`ui-symbol-icon ui-symbol-iconify${extraSuffix}${spinClass}`)}" icon="mdi:camera" aria-hidden="true"></iconify-icon>`;
+            }
+            return `<iconify-icon class="${escapeIconAttr(`ui-symbol-icon ui-symbol-iconify${extraSuffix}${spinClass}`)}" icon="${escapeIconAttr(iconifyName)}" aria-hidden="true"></iconify-icon>`;
+        };
+        const renderLucide = (val) => {
+            const lucideName =
+                String(val || '')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9-]+/g, '-')
+                    .replace(/-+/g, '-')
+                    .replace(/^-|-$/g, '') || 'camera';
+            return `<i class="${escapeIconAttr(`ui-symbol-icon ui-symbol-lucide${extraSuffix}${spinClass}`)}" data-lucide="${escapeIconAttr(lucideName)}" aria-hidden="true"></i>`;
+        };
+
+        if (lowerInput.startsWith('lucide:')) {
+            return renderLucide(rawInput.slice(7).trim());
         }
-        if (!raw) {
-            return '';
+        if (lowerInput.startsWith('fa:')) {
+            return renderFa(rawInput.slice(3).trim());
+        }
+        if (lowerInput.startsWith('iconify:')) {
+            return renderIconify(rawInput.slice(8).trim());
         }
 
         if (
-            lower.startsWith(CUSTOM_ICON_PREFIX) ||
-            raw.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase().startsWith(CUSTOM_ICON_DIR)
+            lowerInput.startsWith(CUSTOM_ICON_PREFIX) ||
+            rawInput.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase().startsWith(CUSTOM_ICON_DIR)
         ) {
-            const normalizedImage = normalizeCustomIconImage(raw);
+            const normalizedImage = normalizeCustomIconImage(rawInput);
             if (!normalizedImage) {
-                return '';
+                return renderLucide('camera');
             }
             const relPath = normalizedImage.slice(CUSTOM_ICON_PREFIX.length);
             const base =
@@ -194,33 +217,15 @@ const photoboothTools = (function () {
             return `<img class="${escapeIconAttr(`ui-symbol-icon ui-symbol-image${extraSuffix}${spinClass}`)}" src="${escapeIconAttr(`${normalizedBase}${relPath}`)}" alt="" aria-hidden="true">`;
         }
 
-        if (api.isFontAwesomeIcon(raw)) {
-            let faClasses = sanitizeFaClasses(raw);
-            if (!faClasses) {
-                return '';
-            }
-            if (spin && !/(^|\s)fa-spin(\s|$)/.test(faClasses)) {
-                faClasses += ' fa-spin';
-            }
-            return `<i class="${escapeIconAttr(`${faClasses}${extraSuffix}`)}" aria-hidden="true"></i>`;
+        if (api.isFontAwesomeIcon(rawInput)) {
+            return renderFa(rawInput);
         }
 
-        if (lower.startsWith('iconify:') || /^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9][a-z0-9._-]*$/.test(lower)) {
-            const iconifyName = normalizeIconifyIcon(lower);
-            if (!iconifyName) {
-                return '';
-            }
-            return `<iconify-icon class="${escapeIconAttr(`ui-symbol-icon ui-symbol-iconify${extraSuffix}${spinClass}`)}" icon="${escapeIconAttr(iconifyName)}" aria-hidden="true"></iconify-icon>`;
+        if (/^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9][a-z0-9._-]*$/.test(lowerInput)) {
+            return renderIconify(lowerInput);
         }
 
-        const lucideName = lower
-            .replace(/[^a-z0-9-]+/g, '-')
-            .replace(/-+/g, '-')
-            .replace(/^-|-$/g, '');
-        if (!lucideName) {
-            return '';
-        }
-        return `<i class="${escapeIconAttr(`ui-symbol-icon ui-symbol-lucide${extraSuffix}${spinClass}`)}" data-lucide="${escapeIconAttr(lucideName)}" aria-hidden="true"></i>`;
+        return renderLucide(lowerInput);
     };
 
     api.renderLucideIcons = function (root = document) {
