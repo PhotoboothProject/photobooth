@@ -1,6 +1,6 @@
 # Photobooth
 
-![](resources/img/logo/banner.png)
+<img src="resources/img/logo/banner.png" alt="Photobooth banner" width="640">
 
 A self-hosted Photobooth web interface for Linux and Windows (often called a photo box).
 
@@ -12,15 +12,21 @@ The full changelog is available in [docs/changelog.md](docs/changelog.md) and at
 
 [![Chat on Telegram](https://img.shields.io/badge/Chat%20on-Telegram-blue.svg)](https://t.me/PhotoboothGroup)
 [![Translate on Crowdin](https://img.shields.io/badge/Translate%20on-Crowdin-green.svg)](https://crowdin.com/project/photobooth)
+[![Release](https://img.shields.io/github/v/release/PhotoboothProject/photobooth?include_prereleases)](https://github.com/PhotoboothProject/photobooth/releases)
+[![License](https://img.shields.io/github/license/PhotoboothProject/photobooth)](LICENSE)
+[![PHP](https://img.shields.io/badge/PHP-%3E%3D8.4.1-777BB4.svg)](composer.json)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D24.0.0-339933.svg)](package.json)
 
-Latest development checks:
 [![Lint](https://github.com/PhotoboothProject/photobooth/actions/workflows/linters.yaml/badge.svg)](https://github.com/PhotoboothProject/photobooth/actions/workflows/linters.yaml)
 [![gulp-sass](https://github.com/PhotoboothProject/photobooth/actions/workflows/gulp_sass.yml/badge.svg)](https://github.com/PhotoboothProject/photobooth/actions/workflows/gulp_sass.yml)
 [![Build](https://github.com/PhotoboothProject/photobooth/actions/workflows/build.yml/badge.svg)](https://github.com/PhotoboothProject/photobooth/actions/workflows/build.yml)
+[![Installer Tests](https://github.com/PhotoboothProject/photobooth/actions/workflows/installer.yaml/badge.svg)](https://github.com/PhotoboothProject/photobooth/actions/workflows/installer.yaml)
+[![Docker Tests](https://github.com/PhotoboothProject/photobooth/actions/workflows/docker.yaml/badge.svg)](https://github.com/PhotoboothProject/photobooth/actions/workflows/docker.yaml)
+[![Docs](https://github.com/PhotoboothProject/photobooth/actions/workflows/publish_docs.yml/badge.svg)](https://github.com/PhotoboothProject/photobooth/actions/workflows/publish_docs.yml)
 
 ## :camera: Screenshots
 
-![](https://raw.githubusercontent.com/PhotoboothProject/PhotoboothProject.github.io/master/resources/img/start.png)
+<img src="resources/img/screenshots/start.png" alt="Photobooth 5 start screen" width="800">
 
 ## :gear: Supported platforms and cameras
 
