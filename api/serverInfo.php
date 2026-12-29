@@ -159,8 +159,13 @@ function getRemoteStorageQueueHtml(bool $enabled): string
         . ' style="padding: 0.5rem 1.25rem; border-radius: 0.5rem; border: 0; font-weight: bold;'
         . ' color: #fff; background-color: var(--brand-1, #1B3FAA);">'
         . htmlspecialchars($language->translate('remotestoragequeue:retry')) . '</button>';
+    $html .= ' <button type="button" data-remote-queue-action="sync-missing"'
+        . ($enabled ? '' : ' disabled data-remote-queue-disabled')
+        . ' style="padding: 0.5rem 1.25rem; border-radius: 0.5rem; border: 0; font-weight: bold;'
+        . ' color: #fff; background-color: var(--brand-1, #1B3FAA);">'
+        . htmlspecialchars($language->translate('remotestoragequeue:sync_missing')) . '</button>';
     $html .= '<div data-remote-queue-status role="status" style="margin: 0.5rem 0;"';
-    foreach (['disabled', 'finished', 'paused', 'restart_failed', 'retrying', 'running'] as $message) {
+    foreach (['disabled', 'finished', 'paused', 'restart_failed', 'retrying', 'running', 'scanning', 'sync_failed', 'sync_none'] as $message) {
         $html .= ' data-' . str_replace('_', '-', $message) . '="'
             . htmlspecialchars($language->translate('remotestoragequeue:' . $message)) . '"';
     }

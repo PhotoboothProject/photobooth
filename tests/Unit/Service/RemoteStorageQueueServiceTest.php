@@ -518,6 +518,55 @@ final class RemoteStorageQueueServiceTest extends TestCase
         self::assertSame(RemoteStorageQueueService::STATUS_PENDING, $operations['original'] ?? null);
     }
 
+    public function testEnqueueMissingQueuesOnlyAbsentFilesAndRequeuesDoneFilesRemovedRemotely(): void
+    {
+        $queue = $this->open('event.test');
+        mkdir(FolderEnum::TEMP->absolute(), 0700, true);
+
+        // Present remotely (must NOT be queued)
+        file_put_contents(FolderEnum::IMAGES->absolute() . '/present.jpg', 'img1');
+        file_put_contents(FolderEnum::THUMBS->absolute() . '/present.jpg', 'th1');
+        file_put_contents(FolderEnum::TEMP->absolute() . '/present.jpg', 'orig1');
+
+        // Marked done earlier in queue, but removed from remote images/ (MUST be requeued)
+        file_put_contents(FolderEnum::IMAGES->absolute() . '/removed.jpg', 'img2');
+        file_put_contents(FolderEnum::THUMBS->absolute() . '/removed.jpg', 'th2');
+        $queue->enqueue(['removed.jpg']);
+        $claim = $queue->claimNext();
+        self::assertNotNull($claim);
+        self::assertTrue($queue->markDone($claim));
+
+        // Thumbnail missing remotely (MUST be queued)
+        file_put_contents(FolderEnum::IMAGES->absolute() . '/no_thumb.jpg', 'img3');
+        file_put_contents(FolderEnum::THUMBS->absolute() . '/no_thumb.jpg', 'th3');
+
+        // Rendered framed collage in tmp/ (MUST be skipped as original) + raw single shots (MUST be queued) + raw AI photo (MUST be queued)
+        file_put_contents(FolderEnum::TEMP->absolute() . '/collage.jpg', 'rendered-collage');
+        file_put_contents(FolderEnum::TEMP->absolute() . '/collage-0.jpg', 'raw-0');
+        file_put_contents(FolderEnum::TEMP->absolute() . '/collage-1.jpg', 'raw-1');
+        file_put_contents(FolderEnum::TEMP->absolute() . '/photo_ai_disco.jpg', 'ai-raw');
+
+        $remote = $this->createMock(RemoteStorageService::class);
+        $remote->method('getStorageFolder')->willReturn('photos/event');
+        $remote->method('listFileNames')->willReturnMap([
+            ['photos/event/images', ['present.jpg' => true, 'no_thumb.jpg' => true]],
+            ['photos/event/thumbs', ['present.jpg' => true, 'removed.jpg' => true]],
+            ['photos/event/originals', ['present.jpg' => true]],
+        ]);
+
+        $counts = $queue->enqueueMissing($remote, true);
+        self::assertSame(['uploads' => 2, 'originals' => 3], $counts);
+
+        $pending = array_values(array_filter(
+            $queue->getEntries(),
+            static fn (array $e): bool => $e['status'] === RemoteStorageQueueService::STATUS_PENDING
+        ));
+        $uploads = array_column(array_filter($pending, static fn (array $e): bool => $e['operation'] === 'upload'), 'file');
+        $originals = array_column(array_filter($pending, static fn (array $e): bool => $e['operation'] === 'original'), 'file');
+        self::assertEqualsCanonicalizing(['removed.jpg', 'no_thumb.jpg'], $uploads);
+        self::assertEqualsCanonicalizing(['collage-0.jpg', 'collage-1.jpg', 'photo_ai_disco.jpg'], $originals);
+    }
+
     /** @return list<string> */
     private function enqueuePhotos(RemoteStorageQueueService $queue, string ...$filenames): array
     {

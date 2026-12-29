@@ -206,6 +206,31 @@ class RemoteStorageService
         return false;
     }
 
+    /**
+     * Lists regular file basenames directly inside a remote directory.
+     * Returns an empty map when the directory does not exist yet.
+     *
+     * @return array<string, true>
+     */
+    public function listFileNames(string $directory): array
+    {
+        try {
+            if (!$this->filesystem->directoryExists($directory)) {
+                return [];
+            }
+            $files = [];
+            foreach ($this->filesystem->listContents($directory, false) as $item) {
+                if ($item->isFile()) {
+                    $files[basename($item->path())] = true;
+                }
+            }
+
+            return $files;
+        } catch (Throwable $exception) {
+            throw new RuntimeException('Unable to list remote directory ' . $directory . ': ' . self::describeException($exception), 0, $exception);
+        }
+    }
+
     public function fileExists(string $location): bool
     {
         return $this->filesystem->fileExists($location);

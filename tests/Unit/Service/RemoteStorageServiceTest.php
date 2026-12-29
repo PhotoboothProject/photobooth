@@ -192,6 +192,21 @@ final class RemoteStorageServiceTest extends TestCase
         $service->delete('gallery/images/photo.jpg');
     }
 
+    public function testListFileNamesReturnsBasenameMapAndEmptyForMissingDir(): void
+    {
+        $adapter = $this->createMock(FilesystemAdapter::class);
+        $adapter->method('directoryExists')->willReturnCallback(static fn (string $dir): bool => $dir === 'gallery/images');
+        $adapter->method('listContents')->with('gallery/images', false)->willReturn([
+            new \League\Flysystem\FileAttributes('gallery/images/a.jpg'),
+            new \League\Flysystem\DirectoryAttributes('gallery/images/sub'),
+            new \League\Flysystem\FileAttributes('gallery/images/b_ai_theme.jpg'),
+        ]);
+
+        $service = $this->makeService($this->ftpConfig(), $adapter);
+        self::assertSame(['a.jpg' => true, 'b_ai_theme.jpg' => true], $service->listFileNames('gallery/images'));
+        self::assertSame([], $service->listFileNames('gallery/missing'));
+    }
+
     public function testFtpConfigurationDefaultsIncludeTimeoutAndAcceptValidRange(): void
     {
         $processor = new Processor();

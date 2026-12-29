@@ -38,11 +38,108 @@ class RemoteStorageQueueService
     }
 
     /**
+     * Compares local images, thumbs, and retained originals against remote storage and queues missing files.
+     *
+     * @return array{uploads: int, originals: int}
+     */
+    public function enqueueMissing(RemoteStorageService $remoteStorage, bool $keepOriginal): array
+    {
+        $storageFolder = $remoteStorage->getStorageFolder();
+        $remoteImages = $remoteStorage->listFileNames($storageFolder . '/images');
+        $remoteThumbs = $remoteStorage->listFileNames($storageFolder . '/thumbs');
+        $remoteOriginals = $keepOriginal ? $remoteStorage->listFileNames($storageFolder . '/originals') : [];
+
+        $imagesDir = FolderEnum::IMAGES->absolute();
+        $thumbsDir = FolderEnum::THUMBS->absolute();
+        $missingUploads = [];
+        foreach ($this->listLocalMediaFiles($imagesDir) as $file) {
+            if (!is_file($thumbsDir . DIRECTORY_SEPARATOR . $file)) {
+                continue;
+            }
+            if (!isset($remoteImages[$file]) || !isset($remoteThumbs[$file])) {
+                $missingUploads[] = $file;
+            }
+        }
+
+        $missingOriginals = [];
+        if ($keepOriginal) {
+            $tempDir = FolderEnum::TEMP->absolute();
+            foreach ($this->listLocalMediaFiles($tempDir) as $file) {
+                $stem = pathinfo($file, PATHINFO_FILENAME);
+                $ext = pathinfo($file, PATHINFO_EXTENSION);
+                if (
+                    !str_contains($stem, '_ai_')
+                    && preg_match('/-[0-9]+$/', $stem) !== 1
+                    && (
+                        is_file($tempDir . DIRECTORY_SEPARATOR . $stem . '-0.' . $ext)
+                        || is_file($tempDir . DIRECTORY_SEPARATOR . $stem . '-0.jpg')
+                    )
+                ) {
+                    // Rendered collages in data/tmp/ include post-processing; only their raw single shots belong in originals/.
+                    continue;
+                }
+                if (!isset($remoteOriginals[$file])) {
+                    $missingOriginals[] = $file;
+                }
+            }
+        }
+
+        $this->markConnectionRestored();
+        if ($missingUploads === [] && $missingOriginals === []) {
+            return ['uploads' => 0, 'originals' => 0];
+        }
+
+        $queuedUploads = 0;
+        $queuedOriginals = 0;
+        $this->enqueueInternal($missingUploads, $missingOriginals, true, $queuedUploads, $queuedOriginals);
+
+        return ['uploads' => $queuedUploads, 'originals' => $queuedOriginals];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function listLocalMediaFiles(string $directory): array
+    {
+        if (!is_dir($directory) || !is_readable($directory)) {
+            return [];
+        }
+        $entries = @scandir($directory);
+        if (!is_array($entries)) {
+            return [];
+        }
+        $files = [];
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..' || !preg_match('/^[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/iD', $entry)) {
+                continue;
+            }
+            if (is_file($directory . DIRECTORY_SEPARATOR . $entry)) {
+                $files[] = $entry;
+            }
+        }
+
+        return $files;
+    }
+
+    /**
      * @param string[] $filenames
      * @param string[] $originals
      * @return list<string>
      */
     public function enqueue(array $filenames, array $originals = []): array
+    {
+        $uploadsCount = 0;
+        $originalsCount = 0;
+
+        return $this->enqueueInternal($filenames, $originals, false, $uploadsCount, $originalsCount);
+    }
+
+    /**
+     * @param string[] $filenames
+     * @param string[] $originals
+     * @return list<string>
+     */
+    private function enqueueInternal(array $filenames, array $originals, bool $requeueFinished, int &$uploadsCount, int &$originalsCount): array
     {
         if ($filenames === [] && $originals === []) {
             return [];
@@ -51,7 +148,7 @@ class RemoteStorageQueueService
         $thumbs = FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR;
         $temp = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR;
         $queued = [];
-        $this->modify(function (array &$data) use ($filenames, $originals, $images, $thumbs, $temp, &$queued): void {
+        $this->modify(function (array &$data) use ($filenames, $originals, $images, $thumbs, $temp, $requeueFinished, &$queued, &$uploadsCount, &$originalsCount): void {
             // Fingerprint inside the queue lock so a media reset cannot leave jobs for deleted photos.
             foreach (array_unique($filenames) as $file) {
                 $image = @hash_file('xxh3', $images . $file);
@@ -61,13 +158,15 @@ class RemoteStorageQueueService
                 }
 
                 $queued[] = $file;
-                $this->enqueueUpload($data['entries'], $file, 'upload', $image . '/' . $thumb);
+                if ($this->enqueueUpload($data['entries'], $file, 'upload', $image . '/' . $thumb, $requeueFinished)) {
+                    $uploadsCount++;
+                }
             }
 
             foreach (array_unique($originals) as $file) {
                 $revision = @hash_file('xxh3', $temp . $file);
-                if ($revision !== false) {
-                    $this->enqueueUpload($data['entries'], $file, 'original', $revision);
+                if ($revision !== false && $this->enqueueUpload($data['entries'], $file, 'original', $revision, $requeueFinished)) {
+                    $originalsCount++;
                 }
             }
 
@@ -80,7 +179,7 @@ class RemoteStorageQueueService
         return $queued;
     }
 
-    private function enqueueUpload(array &$entries, string $file, string $operation, string $revision): void
+    private function enqueueUpload(array &$entries, string $file, string $operation, string $revision, bool $requeueFinished = false): bool
     {
         $photoId = $this->destination . ':' . $file;
         $id = $operation === 'original' ? $this->destination . ':original:' . $file : $photoId;
@@ -92,12 +191,16 @@ class RemoteStorageQueueService
                 unset($entries[$photoId]);
             }
             $entries[$id] = $this->newEntry($id, $file, $operation, $this->destination, $revision, $remoteMayExist);
-            return;
+            return true;
         }
         if ($previous !== null && $previous['operation'] === $operation && $previous['revision'] === $revision) {
-            return;
+            if (!$requeueFinished || in_array($previous['status'], [self::STATUS_PENDING, self::STATUS_UPLOADING], true)) {
+                return false;
+            }
         }
         $entries[$id] = $this->newEntry($id, $file, $operation, $this->destination, $revision, $previous['remoteMayExist'] ?? false);
+
+        return true;
     }
 
     /** Remove local media and clear the queue without waiting for remote I/O. */
