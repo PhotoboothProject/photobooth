@@ -1,6 +1,6 @@
 # Photobooth
 
-![](resources/img/logo/banner.png)
+<img src="resources/img/logo/banner.png" alt="Photobooth banner" width="640">
 
 A self-hosted Photobooth web interface for Linux and Windows (often called a photo box).
 
@@ -26,7 +26,7 @@ The full changelog is available in [docs/changelog.md](docs/changelog.md) and at
 
 ## :camera: Screenshots
 
-![Photobooth 5 start screen](resources/img/screenshots/start.png)
+<img src="resources/img/screenshots/start.png" alt="Photobooth 5 start screen" width="800">
 
 ## :gear: Supported platforms and cameras
 
