@@ -109,9 +109,19 @@ echo '</div>';
 if ((isset($_SESSION['auth']) && $_SESSION['auth'] === true) || isset($_SESSION['rental'])) {
     echo '
         <script>
-            setTimeout(function() {
-                window.location = "' . PathUtility::getPublicPath('login/logout.php') . '";
-            }, 60000);
+            (function() {
+                const logoutUrl = "' . PathUtility::getPublicPath('login/logout.php') . '";
+                const scheduleLogout = function() {
+                    setTimeout(function() {
+                        if (document.querySelector("#menu-ftp-upload-btn[data-busy=\"true\"]")) {
+                            scheduleLogout();
+                            return;
+                        }
+                        window.location = logoutUrl;
+                    }, 60000);
+                };
+                scheduleLogout();
+            })();
         </script>
     ';
 } else {

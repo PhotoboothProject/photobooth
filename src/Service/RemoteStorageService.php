@@ -319,8 +319,13 @@ class RemoteStorageService
 
             $nlist = @ftp_nlist($connection, '.');
             if ($nlist === false) {
+                $rawlist = @ftp_rawlist($connection, '.');
+                if ($rawlist === []) {
+                    return [];
+                }
                 throw new RuntimeException('Unable to list FTP directory ' . $directory . '.');
             }
+            @ftp_raw($connection, 'TYPE I');
             $files = [];
             foreach ($nlist as $item) {
                 $name = basename($item);

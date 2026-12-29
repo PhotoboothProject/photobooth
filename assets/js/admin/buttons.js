@@ -993,9 +993,18 @@ $(function () {
         if (elem.data('busy')) {
             return false;
         }
-        elem.data('busy', true).prop('disabled', true).addClass('opacity-60 cursor-wait');
+        const setBusy = (busy) => {
+            elem.data('busy', busy).prop('disabled', busy).toggleClass('opacity-60 cursor-wait', busy);
+            if (busy) {
+                elem.attr('data-busy', 'true');
+            } else {
+                elem.removeAttr('data-busy');
+            }
+        };
+
+        setBusy(true);
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').html(photoboothTools.getTranslation('remotestoragequeue:scanning'));
+        $('.pageLoader').find('label').text(photoboothTools.getTranslation('remotestoragequeue:scanning'));
 
         const postApi = async (endpoint, fields, timeoutMs) => {
             const payload = { ...fields };
@@ -1036,7 +1045,7 @@ $(function () {
                 openToast(msg, 'isError', 5000);
             }
             $('.pageLoader').removeClass('isActive');
-            elem.data('busy', false).prop('disabled', false).removeClass('opacity-60 cursor-wait');
+            setBusy(false);
             return false;
         }
 
@@ -1044,7 +1053,7 @@ $(function () {
         if (totalToUpload === 0) {
             openToast(photoboothTools.getTranslation('remotestoragequeue:sync_none'), 'isSuccess', 3000);
             $('.pageLoader').removeClass('isActive');
-            elem.data('busy', false).prop('disabled', false).removeClass('opacity-60 cursor-wait');
+            setBusy(false);
             return false;
         }
 
@@ -1060,9 +1069,16 @@ $(function () {
             let result;
             let uploaded = 0;
             let zeroDrains = 0;
+            let lockRetries = 0;
             do {
                 result = await postApi('remoteStorageUpload.php', {}, ajaxTimeoutMs);
-                uploaded += Number(result?.drained) || 0;
+                if (result?.running && !result?.paused && !result?.skipped && lockRetries < 2) {
+                    lockRetries += 1;
+                    await new Promise((resolve) => window.setTimeout(resolve, 1500));
+                    continue;
+                }
+                lockRetries = 0;
+                uploaded += Number(result?.drainedFiles ?? result?.drained) || 0;
                 loaderLabel.text(formatUploadProgress('remotestoragequeue:uploading', uploaded, totalToUpload));
                 if (result?.more && !result?.paused && !result?.running && !result?.skipped) {
                     zeroDrains = result?.drained > 0 ? 0 : zeroDrains + 1;
@@ -1071,14 +1087,18 @@ $(function () {
                 }
             } while (zeroDrains < 2);
 
+            const remaining =
+                (Number(result?.pending) || 0) + (Number(result?.failed) || 0) + (Number(result?.blocked) || 0);
             if (result?.skipped) {
                 openToast(photoboothTools.getTranslation('remotestoragequeue:disabled'), 'isWarning', 4000);
             } else if (result?.paused) {
                 openToast(photoboothTools.getTranslation('remotestoragequeue:paused'), 'isWarning', 5000);
             } else if (result?.running) {
                 openToast(photoboothTools.getTranslation('remotestoragequeue:running'), 'isWarning', 4000);
+            } else if (uploaded === 0 && !result?.more && remaining === 0) {
+                openToast(photoboothTools.getTranslation('remotestoragequeue:sync_none'), 'isSuccess', 3000);
             } else {
-                const complete = !result?.more && uploaded >= totalToUpload;
+                const complete = !result?.more && remaining === 0;
                 openToast(
                     formatUploadProgress('remotestoragequeue:sync_finished', uploaded, totalToUpload),
                     complete ? 'isSuccess' : 'isWarning',
@@ -1092,7 +1112,7 @@ $(function () {
             }
         } finally {
             $('.pageLoader').removeClass('isActive');
-            elem.data('busy', false).prop('disabled', false).removeClass('opacity-60 cursor-wait');
+            setBusy(false);
         }
 
         return false;

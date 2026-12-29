@@ -75,7 +75,7 @@ if ($menuSessionActive) {
     if (Environment::isLinux() && function_exists('exec')) {
         echo getMenuBtn('cups-reset-btn', 'cups_reset_button', '', false, 'secondary');
     }
-    if ($canAdmin && !empty($config['ftp']['enabled'])) {
+    if ($canAdmin && (!$config['login']['enabled'] || (isset($_SESSION['auth']) && $_SESSION['auth'] === true)) && !empty($config['ftp']['enabled'])) {
         echo getMenuBtn('menu-ftp-upload-btn', 'menu_ftp_upload', 'fa fa-upload', false, 'secondary');
     }
     echo getMenuBtn('reboot-btn', 'reboot_button', '', false, 'secondary');
