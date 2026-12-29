@@ -82,24 +82,28 @@ class Go2rtcUtility
         }
 
         $token = bin2hex(random_bytes(8));
-        if (!self::writeToken($paths['lock'], $paths['token'], $token)) {
+        if (!self::writeToken($paths['lock'], $paths['token'], $paths['pid'], $token)) {
             return false;
         }
 
-        $script = 'api="$1"; put="$2"; del="$3"; ttl="$4"; file="$5"; lock="$6"; tok="$7"; '
+        $script = 'api="$1"; put="$2"; del="$3"; ttl="$4"; file="$5"; lock="$6"; pidf="$7"; tok="$8"; '
+            . '(flock -x 9; [ "$(cat "$file" 2>/dev/null)" = "$tok" ] && echo "$$" > "$pidf") 9>"$lock"; '
             . 'ready=0; i=0; '
             . 'while [ "$i" -lt 50 ]; do '
             . '[ "$(cat "$file" 2>/dev/null)" = "$tok" ] || exit 0; '
             . 'if curl -sf --max-time 1 "$api" >/dev/null 2>&1; then ready=1; break; fi; '
             . 'i=$((i + 1)); sleep 0.1; '
             . 'done; '
-            . '[ "$ready" -eq 1 ] || { (flock -x 9; [ "$(cat "$file" 2>/dev/null)" = "$tok" ] && rm -f "$file") 9>"$lock"; exit 0; }; '
+            . '[ "$ready" -eq 1 ] || { (flock -x 9; if [ "$(cat "$file" 2>/dev/null)" = "$tok" ]; then rm -f "$file" "$pidf"; fi) 9>"$lock"; exit 0; }; '
+            . '[ "$(cat "$file" 2>/dev/null)" = "$tok" ] || exit 0; '
             . 'curl -s --max-time 2 -X PUT "$put" >/dev/null 2>&1; '
-            . 'sleep "$ttl"; '
+            . 'sleep "$ttl" & sp=$!; '
+            . "trap 'kill \"\$sp\" 2>/dev/null; exit 0' TERM INT; "
+            . 'wait "$sp"; '
             . '(flock -x 9; '
             . 'if [ "$(cat "$file" 2>/dev/null)" = "$tok" ]; then '
             . 'curl -s --max-time 2 -X DELETE "$del" >/dev/null 2>&1; '
-            . 'rm -f "$file"; '
+            . 'rm -f "$file" "$pidf"; '
             . 'fi) 9>"$lock"';
 
         $cmd = 'nohup sh -c ' . escapeshellarg($script)
@@ -109,6 +113,7 @@ class Go2rtcUtility
             . ' ' . escapeshellarg((string) $timeoutSeconds)
             . ' ' . escapeshellarg($paths['token'])
             . ' ' . escapeshellarg($paths['lock'])
+            . ' ' . escapeshellarg($paths['pid'])
             . ' ' . escapeshellarg($token)
             . ' >/dev/null 2>&1 &';
 
@@ -138,6 +143,7 @@ class Go2rtcUtility
             $lockFh = @fopen($paths['lock'], 'c');
             if ($lockFh !== false) {
                 if (flock($lockFh, LOCK_EX)) {
+                    self::stopWorker($paths['pid']);
                     @unlink($paths['token']);
                     self::sendDelete($urls['delete']);
                     flock($lockFh, LOCK_UN);
@@ -193,7 +199,7 @@ class Go2rtcUtility
     }
 
     /**
-     * @return array{token: string, lock: string}|null
+     * @return array{token: string, lock: string, pid: string}|null
      */
     private static function statePaths(string $deleteUrl): ?array
     {
@@ -214,10 +220,11 @@ class Go2rtcUtility
         return [
             'token' => $dir . '/' . $key . '.token',
             'lock' => $dir . '/' . $key . '.lock',
+            'pid' => $dir . '/' . $key . '.pid',
         ];
     }
 
-    private static function writeToken(string $lockFile, string $tokenFile, string $token): bool
+    private static function writeToken(string $lockFile, string $tokenFile, string $pidFile, string $token): bool
     {
         $lockFh = @fopen($lockFile, 'c');
         if ($lockFh === false) {
@@ -229,6 +236,7 @@ class Go2rtcUtility
                 return false;
             }
 
+            self::stopWorker($pidFile);
             $ok = @file_put_contents($tokenFile, $token) !== false;
             flock($lockFh, LOCK_UN);
 
@@ -236,6 +244,18 @@ class Go2rtcUtility
         } finally {
             fclose($lockFh);
         }
+    }
+
+    private static function stopWorker(string $pidFile): void
+    {
+        if (!is_file($pidFile)) {
+            return;
+        }
+        $pid = (int) trim((string) @file_get_contents($pidFile));
+        if ($pid > 0 && function_exists('posix_kill')) {
+            @posix_kill($pid, SIGTERM);
+        }
+        @unlink($pidFile);
     }
 
     private static function hasRequiredTools(): bool
