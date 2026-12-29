@@ -13,7 +13,7 @@ namespace Photobooth\Utility;
  */
 final class EventIconCatalogUtility
 {
-    private const CACHE_VERSION = 3;
+    private const CACHE_VERSION = 4;
     private const CACHE_FILE = 'private/cache/event-icons/catalog.json';
     private const CACHE_TTL_SECONDS = 86400;
     private const HTTP_TIMEOUT_SECONDS = 12;
@@ -34,11 +34,20 @@ final class EventIconCatalogUtility
     private const LUCIDE_ALLOWED_CATEGORIES = [
         'account',
         'animals',
+        'arrows',
         'buildings',
+        'communication',
+        'connectivity',
+        'cursors',
+        'design',
+        'devices',
         'emoji',
+        'files',
         'finance',
         'food-beverage',
         'home',
+        'layout',
+        'mail',
         'medical',
         'multimedia',
         'nature',
@@ -53,91 +62,12 @@ final class EventIconCatalogUtility
         'social',
         'sports',
         'sustainability',
+        'text',
         'time',
         'tools',
         'transportation',
         'travel',
         'weather',
-    ];
-
-    /**
-     * Keywords to suppress obviously technical/navigation-heavy icons.
-     *
-     * @var string[]
-     */
-    private const BLOCKED_KEYWORDS = [
-        'arrow',
-        'chevron',
-        'wifi',
-        'wlan',
-        'bluetooth',
-        'signal',
-        'router',
-        'server',
-        'database',
-        'terminal',
-        'code',
-        'binary',
-        'cpu',
-        'laptop',
-        'monitor',
-        'webhook',
-        'antenna',
-        'satellite',
-        'radar',
-        'barcode',
-        'qr',
-    ];
-
-    /**
-     * Additional event-related matching terms for Lucide tags/names.
-     *
-     * @var string[]
-     */
-    private const EVENT_KEYWORDS = [
-        'camera',
-        'photo',
-        'video',
-        'party',
-        'balloon',
-        'cake',
-        'gift',
-        'heart',
-        'wedding',
-        'ring',
-        'bbq',
-        'grill',
-        'beer',
-        'wine',
-        'cocktail',
-        'sun',
-        'beach',
-        'flower',
-        'rose',
-        'tree',
-        'leaf',
-        'music',
-        'dance',
-        'ticket',
-        'sparkle',
-        'confetti',
-        'calendar',
-        'clock',
-        'location',
-        'travel',
-        'map',
-        'pin',
-        'smile',
-        'star',
-        'crown',
-        'fire',
-        'flame',
-        'snow',
-        'food',
-        'drink',
-        'settings',
-        'gear',
-        'cog',
     ];
 
     /**
@@ -168,11 +98,20 @@ final class EventIconCatalogUtility
     private const LUCIDE_CATEGORY_TO_GROUPS = [
         'account' => ['people'],
         'animals' => ['nature'],
+        'arrows' => ['tools'],
         'buildings' => ['time'],
+        'communication' => ['people'],
+        'connectivity' => ['tools'],
+        'cursors' => ['tools'],
+        'design' => ['tools'],
+        'devices' => ['tools'],
         'emoji' => ['event', 'people'],
+        'files' => ['tools'],
         'finance' => ['event'],
         'food-beverage' => ['food'],
         'home' => ['event'],
+        'layout' => ['tools'],
+        'mail' => ['people'],
         'medical' => ['event'],
         'multimedia' => ['photo', 'music'],
         'nature' => ['nature'],
@@ -187,6 +126,7 @@ final class EventIconCatalogUtility
         'social' => ['people', 'love'],
         'sports' => ['event'],
         'sustainability' => ['nature'],
+        'text' => ['tools'],
         'time' => ['time'],
         'tools' => ['tools'],
         'transportation' => ['time'],
@@ -399,13 +339,9 @@ final class EventIconCatalogUtility
                 }
             }
 
-            if (!self::isRelevantIcon($name, array_keys($iconCategories), $tags)) {
-                continue;
-            }
-
             $categoryIds = self::resolveUnifiedCategories($name, array_keys($iconCategories), $tags);
             if ($categoryIds === []) {
-                $categoryIds = ['event'];
+                $categoryIds = ['tools'];
             }
 
             $label = self::humanizeSlug($name);
@@ -455,10 +391,6 @@ final class EventIconCatalogUtility
 
                     $collectionInfo = $collections[$prefix];
                     if (($collectionInfo['palette'] ?? true) === true || !self::isAllowedIconifyCollection($collectionInfo)) {
-                        continue;
-                    }
-
-                    if (self::isBlockedIconName($name) || self::isBlockedIconName($fullName)) {
                         continue;
                     }
 
@@ -580,39 +512,6 @@ final class EventIconCatalogUtility
             'icons' => $icons,
             'collections' => $collections,
         ];
-    }
-
-    /**
-     * @param string[] $categories
-     * @param string[] $tags
-     */
-    private static function isRelevantIcon(string $name, array $categories, array $tags): bool
-    {
-        $haystack = strtolower($name . ' ' . implode(' ', $categories) . ' ' . implode(' ', $tags));
-
-        if (self::isBlockedIconName($haystack)) {
-            return false;
-        }
-
-        foreach (self::EVENT_KEYWORDS as $keyword) {
-            if (str_contains($haystack, $keyword)) {
-                return true;
-            }
-        }
-
-        return count($categories) > 0;
-    }
-
-    private static function isBlockedIconName(string $value): bool
-    {
-        $value = strtolower($value);
-        foreach (self::BLOCKED_KEYWORDS as $keyword) {
-            if (str_contains($value, $keyword)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static function humanizeSlug(string $value): string
