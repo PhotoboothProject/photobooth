@@ -348,9 +348,8 @@ class Collage
                         $c->textOnCollageLinespace = isset($collageJson['text_linespace']) ? $collageJson['text_linespace'] : $c->textOnCollageLinespace;
                     }
 
-                    // JSON layout can only disable or customize text if admin has enabled it.
-                    // Layouts under private/ may always override rotation or disable text;
-                    // other layouts require allow_selection to disable text and keep admin rotation.
+                    // private/ layouts may disable text or override rotation.
+                    // Other layouts keep admin rotation and need allow_selection to disable text.
                     if ($adminTextOnCollageEnabled === 'enabled') {
                         $allowJsonTextOverrides = $c->collageAllowSelection || $collageConfigIsPrivate;
                         if ($allowJsonTextOverrides && isset($collageJson['text_disabled']) && $collageJson['text_disabled'] === true) {

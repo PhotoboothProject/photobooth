@@ -238,19 +238,19 @@ final class CollageTest extends TestCase
                 return $c;
             };
 
-            // private/ layout with explicit rotation overrides admin rotation even without allow_selection
+            // private/ layout with explicit rotation overrides admin rotation without allow_selection.
             $privateRot = $makeCollage('private-rot', 15);
             self::assertInstanceOf(\GdImage::class, Collage::renderCollageTextPreview($baseConfig, $privateRot));
             self::assertTrue($privateRot->textZoneMode);
             self::assertSame(90, $privateRot->textZoneRotation);
 
-            // private/ layout without rotation preserves admin rotation instead of resetting to 0
+            // private/ layout without rotation keeps admin rotation.
             $privateNoRot = $makeCollage('private-no-rot', 45);
             self::assertInstanceOf(\GdImage::class, Collage::renderCollageTextPreview($baseConfig, $privateNoRot));
             self::assertTrue($privateNoRot->textZoneMode);
             self::assertSame(45, $privateNoRot->textZoneRotation);
 
-            // template/ layout without allow_selection keeps zone alignment but respects admin rotation
+            // template/ layout without allow_selection keeps zone alignment and admin rotation.
             $templateRot = $makeCollage('template-rot', 30);
             self::assertInstanceOf(\GdImage::class, Collage::renderCollageTextPreview($baseConfig, $templateRot));
             self::assertTrue($templateRot->textZoneMode);
