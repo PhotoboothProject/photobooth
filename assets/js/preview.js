@@ -63,27 +63,8 @@ const photoboothPreview = (function () {
         }
     }
 
-    function stopUrlStream() {
-        if (!url || !url.length) {
-            return;
-        }
-        url.find('img.preview--ipcam-stream').each(function () {
-            this.removeAttribute('src');
-            this.remove();
-        });
-        url.css('background-image', 'none');
-    }
-
     function showUrlStream(streamUrl) {
-        if (!url || !url.length) {
-            return;
-        }
-        stopUrlStream();
-        const img = document.createElement('img');
-        img.className = 'preview--ipcam-stream';
-        img.alt = '';
-        img.src = streamUrl;
-        url.append(img);
+        url.css('background-image', 'url("' + streamUrl + '")');
         url.show();
         url.addClass('streaming');
     }
@@ -352,7 +333,7 @@ const photoboothPreview = (function () {
         }
         url.removeClass('streaming');
         url.hide();
-        stopUrlStream();
+        url.css('background-image', 'none');
         video.hide();
         pictureFrame.hide();
         collageFrame.hide();
