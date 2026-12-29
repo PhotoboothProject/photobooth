@@ -78,13 +78,13 @@ if ($menuSessionActive) {
     if ($canAdmin && !empty($config['ftp']['enabled'])) {
         echo getMenuBtn('menu-ftp-upload-btn', 'menu_ftp_upload', 'fa fa-upload', false, 'secondary');
     }
-    if ($canAdmin) {
-        echo getMenuBtn(PathUtility::getPublicPath('admin/debug'), 'debugpanel', 'fa fa-bug', false, 'secondary');
-    }
     echo getMenuBtn('reboot-btn', 'reboot_button', '', false, 'secondary');
     echo getMenuBtn('shutdown-btn', 'shutdown_button', '', false, 'danger');
     echo '</div>';
     echo '<div class="' . $gridClass . ' border-t border-solid border-gray-200 pt-4">';
+    if ($canAdmin) {
+        echo getMenuBtn(PathUtility::getPublicPath('admin/debug'), 'debugpanel', 'fa fa-bug', false, 'secondary');
+    }
     echo '<div class="md:col-start-2">';
     echo getMenuBtn(PathUtility::getPublicPath('login/logout.php'), 'logout', $config['icons']['logout'], false, 'primary');
     echo '</div>';
