@@ -987,6 +987,137 @@ $(function () {
     bindMenuAction('#menu-unlock-print-btn', '/printDB.php', { action: 'unlockPrint' });
     bindMenuAction('#menu-reset-ai-btn', '/ai/resetUsage.php', {});
 
+    $('#menu-ftp-upload-btn').on('click', async function (ev) {
+        ev.preventDefault();
+        const elem = $(this);
+        if (elem.data('busy')) {
+            return false;
+        }
+        const setBusy = (busy) => {
+            elem.data('busy', busy).prop('disabled', busy).toggleClass('opacity-60 cursor-wait', busy);
+            if (busy) {
+                elem.attr('data-busy', 'true');
+            } else {
+                elem.removeAttr('data-busy');
+            }
+        };
+
+        setBusy(true);
+        $('.pageLoader').addClass('isActive');
+        $('.pageLoader').find('label').text(photoboothTools.getTranslation('remotestoragequeue:scanning'));
+
+        const postApi = async (endpoint, fields, timeoutMs) => {
+            const payload = { ...fields };
+            if (typeof csrf !== 'undefined') {
+                payload[csrf.key] = csrf.token;
+            }
+            const response = await $.ajax({
+                type: 'POST',
+                url: environment.publicFolders.api + '/' + endpoint,
+                dataType: 'json',
+                data: payload,
+                timeout: timeoutMs
+            });
+            return response;
+        };
+
+        const extractError = (jqXHR, fallbackKey) => {
+            if (jqXHR && photoboothTools.isCsrfErrorResponse(jqXHR)) {
+                photoboothTools.handleCsrfMismatch(environment.publicFolders.api + '/remoteStorageAdmin.php');
+                return null;
+            }
+            return (
+                (jqXHR && jqXHR.responseJSON && jqXHR.responseJSON.error) || photoboothTools.getTranslation(fallbackKey)
+            );
+        };
+
+        const ajaxTimeoutMs = Math.max(60000, ((Number(config.ftp?.timeout) || 30) + 30) * 1000);
+        let scan;
+        try {
+            scan = await postApi(
+                'remoteStorageAdmin.php',
+                { action: 'sync_missing' },
+                Math.max(60000, ajaxTimeoutMs * 3)
+            );
+        } catch (jqXHR) {
+            const msg = extractError(jqXHR, 'remotestoragequeue:sync_failed');
+            if (msg !== null) {
+                openToast(msg, 'isError', 5000);
+            }
+            $('.pageLoader').removeClass('isActive');
+            setBusy(false);
+            return false;
+        }
+
+        const totalToUpload = (Number(scan?.queued) || 0) + (Number(scan?.alreadyQueued) || 0);
+        if (totalToUpload === 0) {
+            openToast(photoboothTools.getTranslation('remotestoragequeue:sync_none'), 'isSuccess', 3000);
+            $('.pageLoader').removeClass('isActive');
+            setBusy(false);
+            return false;
+        }
+
+        const formatUploadProgress = (key, uploaded, total) =>
+            photoboothTools
+                .getTranslation(key)
+                .replace('%uploaded%', String(uploaded))
+                .replace('%total%', String(Math.max(total, uploaded)));
+
+        const loaderLabel = $('.pageLoader').find('label');
+        loaderLabel.text(formatUploadProgress('remotestoragequeue:uploading', 0, totalToUpload));
+        try {
+            let result;
+            let uploaded = 0;
+            let zeroDrains = 0;
+            let lockRetries = 0;
+            do {
+                result = await postApi('remoteStorageUpload.php', {}, ajaxTimeoutMs);
+                if (result?.running && !result?.paused && !result?.skipped && lockRetries < 2) {
+                    lockRetries += 1;
+                    await new Promise((resolve) => window.setTimeout(resolve, 1500));
+                    continue;
+                }
+                lockRetries = 0;
+                uploaded += Number(result?.drainedFiles ?? result?.drained) || 0;
+                loaderLabel.text(formatUploadProgress('remotestoragequeue:uploading', uploaded, totalToUpload));
+                if (result?.more && !result?.paused && !result?.running && !result?.skipped) {
+                    zeroDrains = result?.drained > 0 ? 0 : zeroDrains + 1;
+                } else {
+                    break;
+                }
+            } while (zeroDrains < 2);
+
+            const remaining =
+                (Number(result?.pending) || 0) + (Number(result?.failed) || 0) + (Number(result?.blocked) || 0);
+            if (result?.skipped) {
+                openToast(photoboothTools.getTranslation('remotestoragequeue:disabled'), 'isWarning', 4000);
+            } else if (result?.paused) {
+                openToast(photoboothTools.getTranslation('remotestoragequeue:paused'), 'isWarning', 5000);
+            } else if (result?.running) {
+                openToast(photoboothTools.getTranslation('remotestoragequeue:running'), 'isWarning', 4000);
+            } else if (uploaded === 0 && !result?.more && remaining === 0) {
+                openToast(photoboothTools.getTranslation('remotestoragequeue:sync_none'), 'isSuccess', 3000);
+            } else {
+                const complete = !result?.more && remaining === 0;
+                openToast(
+                    formatUploadProgress('remotestoragequeue:sync_finished', uploaded, totalToUpload),
+                    complete ? 'isSuccess' : 'isWarning',
+                    4000
+                );
+            }
+        } catch (jqXHR) {
+            const msg = extractError(jqXHR, 'remotestoragequeue:restart_failed');
+            if (msg !== null) {
+                openToast(msg, 'isError', 5000);
+            }
+        } finally {
+            $('.pageLoader').removeClass('isActive');
+            setBusy(false);
+        }
+
+        return false;
+    });
+
     $('#reboot-btn').on('click', function (ev) {
         ev.preventDefault();
         if (!window.confirm(photoboothTools.getTranslation('reboot_confirm'))) {

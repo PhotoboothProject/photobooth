@@ -192,6 +192,61 @@ final class RemoteStorageServiceTest extends TestCase
         $service->delete('gallery/images/photo.jpg');
     }
 
+    public function testListFileNamesReturnsBasenameMapAndEmptyForMissingDir(): void
+    {
+        $adapter = $this->createMock(FilesystemAdapter::class);
+        $adapter->method('directoryExists')->willReturnCallback(static fn (string $dir): bool => $dir === 'gallery/images');
+        $adapter->method('listContents')->with('gallery/images', false)->willReturn([
+            new \League\Flysystem\FileAttributes('gallery/images/a.jpg'),
+            new \League\Flysystem\DirectoryAttributes('gallery/images/sub'),
+            new \League\Flysystem\FileAttributes('gallery/images/b_ai_theme.jpg'),
+        ]);
+
+        $service = $this->makeService($this->ftpConfig(), $adapter);
+        self::assertSame(['a.jpg' => true, 'b_ai_theme.jpg' => true], $service->listFileNames('gallery/images'));
+        self::assertSame([], $service->listFileNames('gallery/missing'));
+    }
+
+    public function testListSftpFileNamesHandlesEntriesMissingDirAndPermissionError(): void
+    {
+        $sftp = $this->createMock(\phpseclib3\Net\SFTP::class);
+        $sftp->method('rawlist')->willReturnMap([
+            ['/gallery/images', false, [
+                '.' => ['type' => 2],
+                '..' => ['type' => 2],
+                'sub' => ['type' => 2],
+                'photo.jpg' => ['type' => 1],
+                'photo_ai_disco.jpg' => ['type' => 1],
+            ]],
+            ['/gallery/missing', false, false],
+            ['/gallery/denied', false, false],
+        ]);
+        $sftp->method('stat')->willReturnMap([
+            ['/gallery/missing', false],
+            ['/gallery/denied', false],
+        ]);
+        $sftp->method('getLastSFTPError')->willReturnOnConsecutiveCalls(
+            'SSH_FX_NO_SUCH_FILE: No such file',
+            'SSH_FX_PERMISSION_DENIED: Permission denied'
+        );
+
+        $provider = $this->createMock(\League\Flysystem\PhpseclibV3\ConnectionProvider::class);
+        $provider->method('provideConnection')->willReturn($sftp);
+        $adapter = new \League\Flysystem\PhpseclibV3\SftpAdapter($provider, '/');
+
+        $service = $this->makeService($this->ftpConfig([
+            'type' => RemoteStorageTypeEnum::SFTP,
+            'port' => 22,
+        ]), $adapter);
+
+        self::assertSame(['photo.jpg' => true, 'photo_ai_disco.jpg' => true], $service->listFileNames('gallery/images'));
+        self::assertSame([], $service->listFileNames('gallery/missing'));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('SSH_FX_PERMISSION_DENIED');
+        $service->listFileNames('gallery/denied');
+    }
+
     public function testFtpConfigurationDefaultsIncludeTimeoutAndAcceptValidRange(): void
     {
         $processor = new Processor();

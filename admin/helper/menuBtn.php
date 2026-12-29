@@ -15,7 +15,7 @@ function getMenuBtn(string $target, string $label, string $icon = '', bool $newT
         'danger' => ADMIN_DANGER_BUTTON_CLASSES,
         default => ADMIN_BUTTON_CLASSES,
     };
-    $isActionBtn = in_array($target, ['shutdown-btn', 'reboot-btn', 'cups-reset-btn', 'menu-unlock-print-btn', 'menu-reset-ai-btn'], true);
+    $isActionBtn = in_array($target, ['shutdown-btn', 'reboot-btn', 'cups-reset-btn', 'menu-unlock-print-btn', 'menu-reset-ai-btn', 'menu-ftp-upload-btn'], true);
     $alignClass = ($isActionBtn || !empty($icon)) ? ' !justify-start text-left' : ' text-center';
     $btnClass = $baseClass . ' w-full relative px-4 leading-tight' . $alignClass;
     $iconElement = empty($icon) ? '' : '<i class="w-5 shrink-0 text-center mr-3 ' . $icon . '"></i>';
@@ -27,6 +27,7 @@ function getMenuBtn(string $target, string $label, string $icon = '', bool $newT
             'cups-reset-btn' => 'fa fa-print',
             'menu-unlock-print-btn' => 'fa fa-unlock',
             'menu-reset-ai-btn' => 'fa fa-wand-magic-sparkles',
+            'menu-ftp-upload-btn' => 'fa fa-upload',
             default => 'fa fa-power-off',
         };
         $iconElement = '<i class="w-5 shrink-0 text-center mr-3 ' . $iconClass . '"></i>';

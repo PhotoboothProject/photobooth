@@ -6,6 +6,7 @@ require_once __DIR__ . '/../admin/admin_boot.php';
 
 use Photobooth\Service\LoggerService;
 use Photobooth\Service\RemoteStorageQueueService;
+use Photobooth\Service\RemoteStorageService;
 
 header('Content-Type: application/json');
 
@@ -59,6 +60,37 @@ if ($action === 'retry') {
     echo json_encode([
         'status' => 'success',
         'retried' => $count,
+        'hint' => 'trigger api/remoteStorageUpload.php to start uploading',
+    ]);
+    exit();
+}
+
+if ($action === 'sync_missing') {
+    if (!$config['ftp']['enabled']) {
+        http_response_code(409);
+        echo json_encode(['error' => 'Remote storage is disabled.']);
+        exit();
+    }
+    session_write_close();
+    @set_time_limit(max(60, (int) ($config['ftp']['timeout'] ?? 30) * 3 + 30));
+    try {
+        $remoteStorage = new RemoteStorageService(queueWorker: true);
+        $result = $queue->enqueueMissing($remoteStorage, (bool) $config['picture']['keep_original']);
+    } catch (\Throwable $error) {
+        $detail = RemoteStorageService::describeException($error);
+        $logger->error('Failed to scan remote storage for missing files', ['error' => $detail]);
+        http_response_code(502);
+        echo json_encode(['error' => $detail !== '' ? $detail : 'Unable to scan remote storage.']);
+        exit();
+    }
+    $total = $result['uploads'] + $result['originals'];
+    $logger->info('Missing remote storage files queued', $result);
+    echo json_encode([
+        'status' => 'success',
+        'queuedUploads' => $result['uploads'],
+        'queuedOriginals' => $result['originals'],
+        'queued' => $total,
+        'alreadyQueued' => $result['alreadyQueued'],
         'hint' => 'trigger api/remoteStorageUpload.php to start uploading',
     ]);
     exit();

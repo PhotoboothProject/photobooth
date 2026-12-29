@@ -60,7 +60,7 @@ try {
     }
     session_write_close();
 
-    $response = ['ok' => true, 'drained' => 0, 'running' => false, 'skipped' => false, 'paused' => false, 'more' => false];
+    $response = ['ok' => true, 'drained' => 0, 'drainedFiles' => 0, 'pending' => 0, 'failed' => 0, 'blocked' => 0, 'running' => false, 'skipped' => false, 'paused' => false, 'more' => false];
     if (!$config['ftp']['enabled']) {
         $response['skipped'] = true;
     } elseif (!$queue->acquireDrainLock()) {
@@ -179,12 +179,20 @@ try {
                         $retry = null;
                     }
                     $response['drained']++;
+                    if (in_array($entry['operation'], ['upload', 'original'], true)) {
+                        $response['drainedFiles']++;
+                    }
                 }
             }
         } finally {
             $queue->releaseDrainLock();
         }
     }
+
+    $counts = $queue->getCounts();
+    $response['pending'] = $counts[RemoteStorageQueueService::STATUS_PENDING];
+    $response['failed'] = $counts[RemoteStorageQueueService::STATUS_FAILED];
+    $response['blocked'] = $counts['blocked'];
 
     echo json_encode($response);
 } catch (Throwable $error) {
