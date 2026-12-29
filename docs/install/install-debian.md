@@ -85,7 +85,7 @@ sudo -u www-data -s
 rm -r html/*
 git clone https://github.com/PhotoboothProject/photobooth html
 cd /var/www/html
-# Optional: check out a specific release or pre-release tag (e.g. v5.0.0-beta1)
+# Optional: check out a specific release or pre-release tag
 # git fetch --tags && git checkout <tag>
 git submodule update --init
 npm install

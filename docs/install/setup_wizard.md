@@ -20,14 +20,14 @@ sudo bash install-photobooth.sh
 On Photobooth installation by default Apache is used for an easy and no-hassle setup.
 
 - Adjust your installation setup if needed: `1 Installation configuration`
-- To install a specific release or pre-release (e.g., `v5.0.0-beta1`), select `2 Select Release / Tag` in `Installation configuration` (choose from the latest GitHub releases or `Custom` for manual entry), or pass `--tag=<tag>` on the command line (overrides `--branch`).
+- To install a specific release or pre-release (see [GitHub Releases](https://github.com/PhotoboothProject/photobooth/releases)), select `2 Select Release / Tag` in `Installation configuration` (choose from the latest GitHub releases or `Custom` for manual entry), or pass `--tag=<tag>` on the command line (overrides `--branch`).
 - To install into a separate subfolder (e.g., `/var/www/html/photobooth-test`) without touching an existing `/var/www/html/photobooth` installation, pass `--subfolder=<name>`:
   ```bash
   sudo bash install-photobooth.sh --subfolder=photobooth-test
   ```
 - For an unattended release installation into a subfolder:
   ```bash
-  sudo bash install-photobooth.sh --silent --username="$USER" --tag=v5.0.0-beta1 --subfolder=photobooth-test
+  sudo bash install-photobooth.sh --silent --username="$USER" --tag=<tag> --subfolder=photobooth-test
   ```
 - To get to know all options you can simply run `sudo bash install-photobooth.sh --help`.
 

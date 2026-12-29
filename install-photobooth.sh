@@ -240,7 +240,7 @@ function show_help() {
     echo "Examples:"
     echo "  $0 --silent --branch=dev --php=8.3 --username=\"photobooth\" --update"
     echo "  $0 --branch=stable4 --skip-webserver"
-    echo "  $0 --tag=v5.0.0-beta1 --skip-webserver"
+    echo "  $0 --tag=<tag> --skip-webserver"
     echo ""
     echo "For more information, refer to the documentation at"
     echo "https://photoboothproject.github.io"
@@ -944,7 +944,7 @@ function set_branch() {
 function prompt_custom_release_tag() {
     local new_tag
     if new_tag=$(whiptail --title "Set Release / Tag" \
-        --inputbox "Enter the release tag you want to use (e.g., v5.0.0-beta1):" 10 60 "$RELEASE_TAG" 3>&1 1>&2 2>&3); then
+        --inputbox "Enter the release tag you want to use (e.g., vX.Y.Z):" 10 60 "$RELEASE_TAG" 3>&1 1>&2 2>&3); then
         if [[ -z "$new_tag" ]]; then
             RELEASE_TAG=""
             info "Release / Tag" "Release/tag cleared. Using branch $BRANCH."
