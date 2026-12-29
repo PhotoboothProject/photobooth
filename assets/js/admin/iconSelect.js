@@ -740,7 +740,7 @@ function buildIconButton(picker, entry) {
     button.setAttribute('title', `${entry.label} (${entry.value})`);
     button.innerHTML =
         renderEntryIcon(entry, 'adminIconSelection-iconWrap--grid') +
-        '<span class="block text-center leading-tight break-all">' +
+        '<span class="block text-center leading-tight break-words">' +
         entry.label +
         '</span>';
 
@@ -1141,7 +1141,6 @@ function initAdminIconSelection(picker) {
     }
 
     updateCategoryButtons(picker, activeCategory);
-    renderIconGridForPicker(picker);
     picker.setAttribute('data-icon-picker-init', '1');
 }
 
@@ -1159,6 +1158,10 @@ function openAdminIconSelect(element) {
     }
 
     initAdminIconSelection(picker);
+    if (picker.getAttribute('data-icon-grid-rendered') !== '1') {
+        renderIconGridForPicker(picker);
+        picker.setAttribute('data-icon-grid-rendered', '1');
+    }
     picker.classList.add('isOpen');
 
     const searchInput = picker.querySelector('.adminIconSelection-search');

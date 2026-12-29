@@ -951,7 +951,7 @@ final class EventIconCatalogUtility
             self::addCategoryIfValid($categoryMap, 'event');
         }
 
-        return array_values(array_map(static fn (string|int $categoryId): string => (string) $categoryId, array_keys($categoryMap)));
+        return array_map(static fn (string|int $categoryId): string => (string) $categoryId, array_keys($categoryMap));
     }
 
     /**
