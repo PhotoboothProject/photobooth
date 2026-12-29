@@ -2602,6 +2602,10 @@ function install_go2rtc() {
     local is_tar_gz=false
     if [[ "$OSTYPE" =~ linux ]]; then
         os="linux"
+        # Use unpacked tar.gz release assets for -photobooth builds to avoid UPX startup overhead.
+        if [[ "$GO2RTC_VERSION" == *-photobooth ]]; then
+            is_tar_gz=true
+        fi
     elif [[ "$OSTYPE" =~ darwin ]]; then
         if [[ "$GO2RTC_VERSION" == *-photobooth ]]; then
             os="darwin"
@@ -2617,11 +2621,23 @@ function install_go2rtc() {
 
     case "$arch" in
         x86_64|amd64) goarch="amd64" ;;
-        i386) goarch="i386" ;;
+        i386)
+            if [[ "$is_tar_gz" == true ]]; then
+                goarch="386"
+            else
+                goarch="i386"
+            fi
+            ;;
         armv7l|arm) goarch="arm" ;;
         armv6l) goarch="armv6" ;;
         aarch64|arm64) goarch="arm64" ;;
-        mips|mipsel) goarch="mipsel" ;;
+        mips|mipsel)
+            if [[ "$is_tar_gz" == true ]]; then
+                goarch="mipsle"
+            else
+                goarch="mipsel"
+            fi
+            ;;
         *)
             error "Unsupported go2rtc architecture: $arch"
             return 3
