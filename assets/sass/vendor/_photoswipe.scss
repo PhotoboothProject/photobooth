@@ -14,9 +14,13 @@
 .pswp__button--ai {
   color: var(--gallery-button-color);
   background: transparent !important;
-  font-size: 1.625em;
-  width: calc(2.375 * 1em);
-  height: calc(1.375 * 1em);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  line-height: 1;
+  width: 58px;
+  height: 36px;
 
   &:hover {
     opacity: 1;
@@ -31,15 +35,20 @@
     pointer-events: none;
   }
 
-  > i {
+  > i,
+  > iconify-icon,
+  > img,
+  > svg {
     position: relative;
     z-index: -1;
+    vertical-align: middle;
   }
 
   .center {
-    top: 40%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
   }
 }
 
