@@ -2029,6 +2029,17 @@ return [
             'range_step' => 250,
             'unit' => 'milliseconds',
         ],
+        'preview_go2rtc_preload_timeout' => [
+            'view' => 'expert',
+            'type' => 'range',
+            'placeholder' => $defaultConfig['preview']['go2rtc_preload_timeout'],
+            'name' => 'preview[go2rtc_preload_timeout]',
+            'value' => $config['preview']['go2rtc_preload_timeout'],
+            'range_min' => 0,
+            'range_max' => 600,
+            'range_step' => 30,
+            'unit' => 'seconds',
+        ],
         'preview_videoWidth' => [
             'type' => 'number',
             'name' => 'preview[videoWidth]',
