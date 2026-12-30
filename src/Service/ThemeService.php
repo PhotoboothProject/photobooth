@@ -205,6 +205,24 @@ class ThemeService
             }
         }
 
+        // Migrate legacy v4 font colors from the colors section to the fonts
+        // section (same mapping as ConfigurationService) so old themes keep
+        // their white font colors instead of falling back to black defaults.
+        $colors = is_array($theme['colors'] ?? null) ? $theme['colors'] : [];
+        $mappings = [
+            ['font', 'default_color'],
+            ['button_font', 'button_font_color'],
+            ['start_font', 'start_screen_title_color'],
+            ['start_font', 'event_text_color'],
+            ['countdown', 'countdown_text_color'],
+        ];
+        foreach ($mappings as [$colorKey, $fontKey]) {
+            if (!empty($colors[$colorKey]) && empty($theme['fonts'][$fontKey])) {
+                $theme['fonts'] = is_array($theme['fonts'] ?? null) ? $theme['fonts'] : [];
+                $theme['fonts'][$fontKey] = $colors[$colorKey];
+            }
+        }
+
         return $theme;
     }
 
