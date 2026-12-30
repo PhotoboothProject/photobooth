@@ -94,8 +94,8 @@ EXTRA_PACKAGES=(
 
 # go2rtc
 # Skip upstream 1.9.9+: exec handler rewrite breaks gphoto2 camera release (Device is busy, AlexxIT/go2rtc#2910)
-DEFAULT_GO2RTC_VERSION="1.11.3-photobooth"
-GO2RTC_VERSIONS=("1.11.3-photobooth" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
+DEFAULT_GO2RTC_VERSION="1.11.4-photobooth"
+GO2RTC_VERSIONS=("1.11.4-photobooth" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
 GO2RTC_UPDATE_ONLY=false
 GO2RTC_EXTRA_PACKAGES=(
     "ffmpeg"
@@ -2529,14 +2529,14 @@ function check_go2rtc_buggy_version() {
         return 0
     fi
 
-    warn "Detected buggy upstream go2rtc ${installed_version} (AlexxIT/go2rtc#2910). Switch to 1.11.3-photobooth or 1.9.8."
+    warn "Detected buggy upstream go2rtc ${installed_version} (AlexxIT/go2rtc#2910). Switch to 1.11.4-photobooth or 1.9.8."
 
     if [ "$SILENT" = true ]; then
         return 0
     fi
 
     if whiptail --title "Buggy go2rtc version detected" \
-        --yesno "Installed go2rtc version ${installed_version} has a known camera release bug (upstream 1.9.9+, AlexxIT/go2rtc#2910).\n\nRecommended: 1.11.3-photobooth (patched fork) or 1.9.8.\n\nDo you want to switch go2rtc version now?" \
+        --yesno "Installed go2rtc version ${installed_version} has a known camera release bug (upstream 1.9.9+, AlexxIT/go2rtc#2910).\n\nRecommended: 1.11.4-photobooth (patched fork) or 1.9.8.\n\nDo you want to switch go2rtc version now?" \
         14 72; then
         if ask_go2rtc_version; then
             if install_go2rtc "$LOCAL_ARCH" "$GO2RTC_VERSION" true; then
