@@ -41,6 +41,7 @@
   "click_element": "Clique",
   "close": "Fechar",
   "collage": "Colagem",
+  "collage_wait_message": "Rápido, uma nova pose!",
   "collage:collage_background": "Plano de fundo",
   "collage:collage_background_color": "Cor de fundo da colagem",
   "collage:collage_cntdwn_time": "Contagem regressiva da Colagem:",

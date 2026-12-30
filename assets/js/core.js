@@ -355,7 +355,9 @@ const photoBooth = (function () {
                         // stop second hit
                         if (remainingSeconds === stop && !config.preview.camTakesPic) {
                             photoboothTools.console.logDev('Preview: core: stopping preview at countdown.');
-                            photoboothPreview.stopPreview();
+                            photoboothPreview.stopPreview(
+                                config.preview.mode === PreviewMode.URL.valueOf() && stop > 0
+                            );
                         }
 
                         // after 1 is faded out, on second 0
@@ -677,6 +679,9 @@ const photoBooth = (function () {
             }
 
             await api.countdown.start(countdownTime);
+            if (config.preview.mode === PreviewMode.URL.valueOf()) {
+                photoboothPreview.stopVideo(false);
+            }
             await api.cheese.start();
 
             if (config.preview.camTakesPic && !photoboothPreview.stream && !config.dev.demo_images) {
@@ -809,7 +814,9 @@ const photoBooth = (function () {
                         }
 
                         if (config.collage.continuous) {
-                            loaderMessage.append($('<p>').text(photoboothTools.getTranslation('wait_message')));
+                            const messageKey =
+                                result.current + 1 < api.collageLimit ? 'collage_wait_message' : 'wait_message';
+                            loaderMessage.append($('<p>').text(photoboothTools.getTranslation(messageKey)));
                             setTimeout(() => {
                                 api.clearLoaderImage();
                                 imageUrl = '';
@@ -1021,6 +1028,7 @@ const photoBooth = (function () {
 
                 loaderMessage.empty();
                 loaderButtonBar.empty();
+                photoboothPreview.stopVideo(false);
                 previewVideo.hide();
                 videoSensor.hide();
                 previewFrameCollage.hide();

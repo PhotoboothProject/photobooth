@@ -47,6 +47,7 @@
   "click_element": "Klik",
   "close": "Sluiten",
   "collage": "Collage",
+  "collage_wait_message": "Snel een nieuwe pose!",
   "collage:collage_background": "Achtergrond",
   "collage:collage_background_color": "Kleur van collageachtergrond",
   "collage:collage_cntdwn_time": "Afteltimer voor collage:",

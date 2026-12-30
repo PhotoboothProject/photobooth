@@ -39,6 +39,7 @@
   "click_element": "Klikni",
   "close": "Zatvori",
   "collage": "Kolaž",
+  "collage_wait_message": "Brzo nova poza!",
   "collage:collage_background": "Pozadina",
   "collage:collage_background_color": "Boja pozadine stranice",
   "collage:collage_cntdwn_time": "Brojač za vrijeme do kolaža:",

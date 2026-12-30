@@ -188,6 +188,30 @@ sudo systemctl daemon-reload
 sudo systemctl restart go2rtc.service
 ```
 
+### Recommended timing settings for fast `gphoto2` preview and capture
+
+Tested on a Raspberry Pi 3B with a Canon EOS 650D and `go2rtc 1.11.4-photobooth`.
+
+#### Photobooth (Expert admin view)
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `preview.url_delay` | `0` ms | Photobooth waits up to 3 s for the first frame before starting the countdown. |
+| `preview.stop_time` | `1` s | Stops `go2rtc` right before the shutter fires and keeps the last frame frozen on screen until the countdown ends. Raise to `2` s if your camera releases USB slowly. |
+| `preview.go2rtc_preload_timeout` | `180` s | Next preview appears in ~0.23 s instead of ~1.94 s, then the camera turns off again. Needs `persist=false` (`1.11.2-photobooth` or newer). |
+| `picture.cntdwn_time` | `3`-`6` s | `3` s works for quick shots once the countdown waits for the stream. Use `5`-`6` s for groups. |
+| `picture.cheese_time` | `0` ms | No extra delay between countdown end and shutter release. |
+| `collage.cntdwn_time` | `3`-`4` s | Shorter wait between shots. |
+| `collage.continuous_time` | `3` s | Shows the last shot with the "Strike a new pose!" prompt. |
+| `commands.preview` | `sudo -n systemctl start go2rtc.service` | Starts `go2rtc` again, including from the Live Preview test page. |
+| `commands.preview_kill` | `sudo -n systemctl stop go2rtc.service` | Stops the camera in all browsers at `preview.stop_time` and on Live Preview test Stop. |
+| `commands.take_picture` | `capture --set-config output=Off --set-config capturetarget=0 --trigger-capture --wait-event-and-download=FILEADDED --filename=%s` | Skips saving to the camera SD card (`capturetarget=0`). Remove `capturetarget=0` if you want a backup on the card. |
+
+#### `go2rtc` and `systemd`
+
+- `/etc/go2rtc.yaml`: `exec:gphoto2 --capture-movie --stdout#killsignal=2#killtimeout=2s`
+- `/etc/systemd/system/go2rtc.service`: `KillMode=process`, `KillSignal=SIGINT`, `TimeoutStopSec=3s`
+
 ---
 
 ## Camera specific notes

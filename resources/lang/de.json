@@ -176,6 +176,7 @@
   "close": "Schließen",
   "collage": "Collage",
   "collage_select_min_two_layouts": "Wählen Sie mindestens zwei Layouts aus, um die Layoutauswahl zu ermöglichen.",
+  "collage_wait_message": "Schnell neue Pose!",
   "collage:collage_allow_selection": "Layout-Auswahl erlauben",
   "collage:collage_background": "Hintergrund",
   "collage:collage_background_color": "Hintergrundfarbe der Collage",

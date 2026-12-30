@@ -51,6 +51,7 @@
   "close": "Chiudi",
   "collage": "Collage",
   "collage_select_min_two_layouts": "Scegli almeno due layout per abilitare la selezione del layout.",
+  "collage_wait_message": "Veloce, una nuova posa!",
   "collage:collage_allow_selection": "Consenti selezione layout",
   "collage:collage_background": "Sfondo",
   "collage:collage_background_color": "Colore di sfondo collage",

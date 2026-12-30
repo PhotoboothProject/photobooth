@@ -50,6 +50,7 @@
   "close": "Bezárás",
   "collage": "Kollázs",
   "collage_select_min_two_layouts": "Válassz legalább két elrendezést az elrendezésválasztás engedélyezéséhez.",
+  "collage_wait_message": "Gyorsan egy új póz!",
   "collage:collage_allow_selection": "Elrendezésválasztás engedélyezése",
   "collage:collage_background": "Háttér",
   "collage:collage_background_color": "Kollázs háttér színe",
