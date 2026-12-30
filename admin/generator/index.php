@@ -21,17 +21,31 @@ $pageTitle = 'Collage generator - ' . ApplicationService::getInstance()->getTitl
 include PathUtility::getAbsolutePath('admin/components/head.admin.php');
 include PathUtility::getAbsolutePath('admin/helper/index.php');
 
-$collageConfigFilePath = PathUtility::getAbsolutePath(Collage::EDITOR_LAYOUT_FILE);
+// Inside a theme the generator edits the theme-local collage layout,
+// falling back to the global editor file when the theme has none yet.
+$editorTargetPath = PathUtility::getAbsolutePath(Collage::getEditorLayoutPath());
+$globalEditorPath = PathUtility::getAbsolutePath(Collage::EDITOR_LAYOUT_FILE);
+$collageConfigFilePath = is_file($editorTargetPath) ? $editorTargetPath : $globalEditorPath;
 $collageJson = '';
 $permitSubmit = true;
 $enableWriteMessage = '';
 $startPreloaded = false;
 if (file_exists($collageConfigFilePath)) {
     $collageJson = json_decode((string)file_get_contents($collageConfigFilePath), true);
-    if (!is_writable($collageConfigFilePath)) {
-        $permitSubmit = false;
-        $enableWriteMessage = $languageService->translate('collage:generator:please_enable_write');
+}
+// Writability is checked against the effective write target: the file
+// itself, or – when it does not exist yet – its nearest existing parent.
+$writeTarget = is_file($editorTargetPath) ? $editorTargetPath : null;
+if ($writeTarget === null) {
+    $dir = dirname($editorTargetPath);
+    while (!is_dir($dir) && $dir !== dirname($dir)) {
+        $dir = dirname($dir);
     }
+    $writeTarget = $dir;
+}
+if (!is_writable($writeTarget)) {
+    $permitSubmit = false;
+    $enableWriteMessage = $languageService->translate('collage:generator:please_enable_write');
 }
 
 $demoImages = ImageUtility::getDemoImages(8);
@@ -41,7 +55,14 @@ if (isset($_POST['new-configuration'])) {
     $newConfiguration = $_POST['new-configuration'];
     $newConfig = $config;
 
-    $fp = fopen($collageConfigFilePath, 'w');
+    // Save into the active theme's collage folder (created on first save),
+    // otherwise into the global editor layout file.
+    $editorTargetDir = dirname($editorTargetPath);
+    if (!is_dir($editorTargetDir) && !mkdir($editorTargetDir, 0775, true) && !is_dir($editorTargetDir)) {
+        $error = true;
+    }
+
+    $fp = $error ? false : fopen($editorTargetPath, 'w');
     if ($fp) {
         fwrite($fp, $newConfiguration);
         fclose($fp);

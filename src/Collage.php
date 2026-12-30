@@ -162,6 +162,45 @@ class Collage
     }
 
     /**
+     * Resolve the currently active theme name from the configuration.
+     * Used to look up theme-local collage layouts first.
+     */
+    public static function getCurrentThemeName(): string
+    {
+        try {
+            $config = \Photobooth\Service\ConfigurationService::getInstance()->getConfiguration();
+            $name = trim((string) ($config['theme']['current'] ?? ''));
+        } catch (\Throwable) {
+            $name = '';
+        }
+
+        if ($name === ''
+            || str_contains($name, '/')
+            || str_contains($name, '\\')
+            || str_contains($name, "\0")
+        ) {
+            return '';
+        }
+
+        return $name;
+    }
+
+    /**
+     * Project-relative path of the collage generator's layout file.
+     * Inside a theme the editor works on a theme-local copy, so saving
+     * there does not overwrite the global collage.
+     */
+    public static function getEditorLayoutPath(): string
+    {
+        $themeName = self::getCurrentThemeName();
+        if ($themeName !== '') {
+            return 'private/themes/' . $themeName . '/collage/' . basename(self::EDITOR_LAYOUT_FILE);
+        }
+
+        return self::EDITOR_LAYOUT_FILE;
+    }
+
+    /**
      * @param array<string, string> $stagedFiles
      * @return array{string, string}|null
      */
@@ -177,7 +216,8 @@ class Collage
         self::$drawDashedLine = str_starts_with($layoutName, '2x');
 
         $candidates = self::getCollageConfigCandidates($layoutId, $pictureOrientation);
-        $file = self::findLayoutFile($candidates['layouts'], true, $stagedFiles)
+        $file = self::findLayoutFile($candidates['theme'], false, $stagedFiles)
+            ?? self::findLayoutFile($candidates['layouts'], true, $stagedFiles)
             ?? self::findLayoutFile($candidates['legacy'], false, $stagedFiles);
         if ($file !== null) {
             self::$layoutPath = $file[0];
@@ -185,17 +225,24 @@ class Collage
         return $file;
     }
 
-    /** @return array{layouts: list<string>, legacy: list<string>} */
+    /** @return array{theme: list<string>, layouts: list<string>, legacy: list<string>} */
     public static function getCollageConfigCandidates(string $layoutId, string $orientation): array
     {
         $layoutId = self::normalizeLayoutId($layoutId);
         if ($layoutId === null) {
-            return ['layouts' => [], 'legacy' => []];
+            return ['theme' => [], 'layouts' => [], 'legacy' => []];
         }
 
         $file = str_ends_with($layoutId, '.json') ? $layoutId : $layoutId . '.json';
 
+        $themeName = self::getCurrentThemeName();
+        $themeCandidates = $themeName !== '' ? [
+            'private/themes/' . $themeName . '/collage/' . $orientation . '/' . $file,
+            'private/themes/' . $themeName . '/collage/' . $file,
+        ] : [];
+
         return [
+            'theme' => $themeCandidates,
             'layouts' => [
                 'private/collage/layouts/' . $orientation . '/' . $file,
                 'private/collage/layouts/' . $file,
@@ -227,7 +274,11 @@ class Collage
             return in_array(trim($layout), ['collage', 'collage.json'], true);
         }
         $editorPath = realpath(PathUtility::getAbsolutePath(self::EDITOR_LAYOUT_FILE));
-        return $editorPath !== false && realpath($path) === $editorPath;
+        if ($editorPath !== false && realpath($path) === $editorPath) {
+            return true;
+        }
+        $themeEditorPath = realpath(PathUtility::getAbsolutePath(self::getEditorLayoutPath()));
+        return $themeEditorPath !== false && realpath($path) === $themeEditorPath;
     }
 
     /**
