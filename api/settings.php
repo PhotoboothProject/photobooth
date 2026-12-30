@@ -58,6 +58,7 @@ if (!empty($config['wireless_share']['quickshare_video'])) {
 if (!empty($config['wireless_share']['airdrop_video'])) {
     $config['wireless_share']['airdrop_video'] = PathUtility::getPublicPath($config['wireless_share']['airdrop_video']);
 }
+unset($config['wireless_share']['daemon_url']);
 if (!empty($config['screensaver']['text_font'])) {
     $config['screensaver']['text_font'] = PathUtility::getPublicPath($config['screensaver']['text_font']);
 }

@@ -4,7 +4,6 @@
 
 require_once '../lib/boot.php';
 
-use InvalidArgumentException;
 use Photobooth\Service\WirelessShareService;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -48,15 +47,24 @@ $decoded = is_array($decoded) ? $decoded : [];
 
 [$upstreamMethod] = $route;
 if ($upstreamMethod === 'POST') {
-    if (!empty($_SESSION['csrf'])) {
-        $csrfKey = 'csrf';
-        $incomingCsrf = (string) ($decoded[$csrfKey]
-            ?? $_POST[$csrfKey]
-            ?? $_SERVER['HTTP_X_CSRF_TOKEN']
-            ?? $_GET[$csrfKey]
-            ?? '');
-        checkCsrfOrFail([$csrfKey => $incomingCsrf], $csrfKey);
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        http_response_code(405);
+        echo json_encode([
+            'ok'    => false,
+            'error' => 'Method not allowed',
+        ]);
+        exit();
     }
+
+    $csrfKey = 'csrf';
+    $incomingCsrf = (string) ($decoded[$csrfKey]
+        ?? $_POST[$csrfKey]
+        ?? $_SERVER['HTTP_X_CSRF_TOKEN']
+        ?? '');
+    checkCsrfOrFail([$csrfKey => $incomingCsrf], $csrfKey);
     unset($decoded['csrf']);
 }
 
@@ -76,5 +84,12 @@ try {
 }
 
 $result = WirelessShareService::proxyRequest($action, $payload, $wsConfig);
+$body = $result['body'];
+if ($body === '' || json_decode($body) === null && json_last_error() !== JSON_ERROR_NONE) {
+    http_response_code(502);
+    echo '{"ok":false,"error":"Invalid response from wireless share service."}';
+    exit();
+}
+
 http_response_code($result['status']);
-echo $result['body'];
+echo $body;

@@ -10,6 +10,8 @@ final class WirelessShareService
     public const DEFAULT_DAEMON_URL = 'http://127.0.0.1:8788';
     public const BLE_CACHE_DIR_NAME = 'photobooth-ws-cache';
     public const BLE_MAX_BYTES = 950000;
+    private const MAX_SOURCE_PIXELS = 50_000_000;
+    private const MAX_PROXY_RESPONSE_BYTES = 1_048_576;
 
     /** @var array<string, array{0: 'GET'|'POST', 1: string, 2: int}> */
     public const ROUTES = [
@@ -24,6 +26,17 @@ final class WirelessShareService
         'airdrop_scan'    => ['POST', '/api/airdrop/scan',    25],
         'airdrop_send'    => ['POST', '/api/airdrop/send',    10],
     ];
+
+    /** @var array<string, list<string>> */
+    private const ALLOWED_PAYLOAD_KEYS = [
+        'discovery_start' => ['force'],
+        'send'            => ['file', 'endpoint_id', 'to', 'name'],
+        'airdrop_send'    => ['file', 'endpoint_id', 'to', 'name'],
+        'mode'            => ['mode'],
+    ];
+
+    /** @var list<string> */
+    private const LOOPBACK_HOSTS = ['127.0.0.1', '::1', '[::1]', 'localhost'];
 
     /**
      * @return array{0: 'GET'|'POST', 1: string, 2: int}|null
@@ -53,9 +66,18 @@ final class WirelessShareService
             return self::DEFAULT_DAEMON_URL;
         }
 
+        $host = strtolower($parsed['host']);
+        if (!in_array($host, self::LOOPBACK_HOSTS, true)) {
+            return self::DEFAULT_DAEMON_URL;
+        }
+
         $baseUrl = $scheme . '://' . $parsed['host'];
         if (isset($parsed['port'])) {
-            $baseUrl .= ':' . (int) $parsed['port'];
+            $port = (int) $parsed['port'];
+            if ($port < 1) {
+                return self::DEFAULT_DAEMON_URL;
+            }
+            $baseUrl .= ':' . $port;
         }
         if (isset($parsed['path']) && $parsed['path'] !== '') {
             $baseUrl .= rtrim($parsed['path'], '/');
@@ -67,7 +89,13 @@ final class WirelessShareService
     public static function sanitizeFilename(string $file): ?string
     {
         $base = basename($file);
-        if ($base === '' || $base !== $file || preg_match('/^[A-Za-z0-9._-]+$/', $base) !== 1) {
+        if (
+            $base === ''
+            || $base === '.'
+            || $base === '..'
+            || $base !== $file
+            || preg_match('/^[A-Za-z0-9._-]+$/', $base) !== 1
+        ) {
             return null;
         }
 
@@ -82,14 +110,33 @@ final class WirelessShareService
         return $trimmed !== '' ? $trimmed : 'Photobooth';
     }
 
+    public static function getBleCacheDir(): string
+    {
+        return FolderEnum::VAR->absolute() . DIRECTORY_SEPARATOR . 'run' . DIRECTORY_SEPARATOR . self::BLE_CACHE_DIR_NAME;
+    }
+
     public static function compressImageForBle(string $sourcePath, string $destPath, int $maxBytes = self::BLE_MAX_BYTES): bool
     {
-        if (!is_file($sourcePath)) {
+        if (!is_file($sourcePath) || is_link($sourcePath) || is_link($destPath)) {
             return false;
         }
 
         $origSize = filesize($sourcePath);
         if ($origSize !== false && $origSize <= $maxBytes) {
+            return false;
+        }
+
+        $imageInfo = @getimagesize($sourcePath);
+        if ($imageInfo === false) {
+            return false;
+        }
+
+        $allowedTypes = [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP];
+        if (!in_array($imageInfo[2], $allowedTypes, true)) {
+            return false;
+        }
+
+        if ($imageInfo[0] < 1 || $imageInfo[1] < 1 || ($imageInfo[0] * $imageInfo[1]) > self::MAX_SOURCE_PIXELS) {
             return false;
         }
 
@@ -105,14 +152,21 @@ final class WirelessShareService
 
         $origW = imagesx($srcImg);
         $origH = imagesy($srcImg);
-        if ($origW <= 0 || $origH <= 0) {
-            imagedestroy($srcImg);
+        $maxSide = max(1, $origW, $origH);
+
+        $destDir = dirname($destPath);
+        if (!is_dir($destDir) && !@mkdir($destDir, 0700, true)) {
+            return false;
+        }
+
+        $tmpPath = @tempnam($destDir, 'ws-');
+        if ($tmpPath === false) {
             return false;
         }
 
         $written = false;
         foreach ([1600, 1280, 1024, 800] as $maxEdge) {
-            $scale = min(1.0, $maxEdge / max($origW, $origH));
+            $scale = min(1.0, $maxEdge / $maxSide);
             $targetW = max(1, (int) round($origW * $scale));
             $targetH = max(1, (int) round($origH * $scale));
 
@@ -126,19 +180,19 @@ final class WirelessShareService
             }
 
             foreach ([82, 72, 62, 52, 42] as $quality) {
-                if (@imagejpeg($workImg, $destPath, $quality)) {
-                    clearstatcache(true, $destPath);
-                    $newSize = filesize($destPath);
+                if (@imagejpeg($workImg, $tmpPath, $quality)) {
+                    clearstatcache(true, $tmpPath);
+                    $newSize = filesize($tmpPath);
                     if ($newSize !== false && $newSize <= $maxBytes) {
-                        @chmod($destPath, 0644);
-                        $written = true;
+                        @chmod($tmpPath, 0640);
+                        $written = @rename($tmpPath, $destPath);
                         break;
                     }
                 }
             }
 
             if ($workImg !== $srcImg) {
-                imagedestroy($workImg);
+                unset($workImg);
             }
 
             if ($written) {
@@ -146,7 +200,10 @@ final class WirelessShareService
             }
         }
 
-        imagedestroy($srcImg);
+        if (!$written && is_file($tmpPath)) {
+            @unlink($tmpPath);
+        }
+
         return $written;
     }
 
@@ -185,34 +242,46 @@ final class WirelessShareService
      */
     public static function preparePayload(string $action, array $decoded, array $wsConfig, array $query = []): array
     {
+        $isBleFallback = !empty($decoded['ble_fallback']);
+        unset($decoded['ble_fallback'], $decoded['use_ble_cache']);
+
+        $payload = [];
+        $allowedKeys = self::ALLOWED_PAYLOAD_KEYS[$action] ?? [];
+        foreach ($allowedKeys as $key) {
+            if (array_key_exists($key, $decoded)) {
+                $payload[$key] = $decoded[$key];
+            }
+        }
+
+        $base = null;
         if ($action === 'send' || $action === 'airdrop_send') {
-            $base = self::sanitizeFilename((string) ($decoded['file'] ?? ''));
+            $base = self::sanitizeFilename((string) ($payload['file'] ?? ''));
             if ($base === null) {
                 throw new InvalidArgumentException('Invalid filename');
             }
-            $decoded['file'] = $base;
+            $payload['file'] = $base;
         }
 
         $rawCompress = $wsConfig['ble_compress'] ?? 'off';
         $bleCompressMode = is_bool($rawCompress)
             ? ($rawCompress ? 'always' : 'off')
             : (string) $rawCompress;
-        $isBleFallback = !empty($decoded['ble_fallback']);
-        unset($decoded['ble_fallback']);
 
         $shouldCompress = $bleCompressMode === 'always' || ($bleCompressMode === 'on_demand' && $isBleFallback);
 
-        if ($action === 'send' && $shouldCompress) {
+        if ($action === 'send' && $base !== null && $shouldCompress) {
             $sourcePath = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $base;
-            if (is_file($sourcePath)) {
-                $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . self::BLE_CACHE_DIR_NAME;
+            if (is_file($sourcePath) && !is_link($sourcePath)) {
+                $cacheDir = self::getBleCacheDir();
                 if (!is_dir($cacheDir)) {
-                    @mkdir($cacheDir, 0755, true);
-                    @chmod($cacheDir, 0755);
+                    @mkdir($cacheDir, 0700, true);
+                    @chmod($cacheDir, 0700);
                 }
-                $cachePath = $cacheDir . DIRECTORY_SEPARATOR . $base;
-                if (self::compressImageForBle($sourcePath, $cachePath)) {
-                    $decoded['use_ble_cache'] = true;
+                if (is_dir($cacheDir) && !is_link($cacheDir)) {
+                    $cachePath = $cacheDir . DIRECTORY_SEPARATOR . $base;
+                    if (self::compressImageForBle($sourcePath, $cachePath)) {
+                        $payload['use_ble_cache'] = true;
+                    }
                 }
             }
         }
@@ -221,18 +290,18 @@ final class WirelessShareService
         $preferBle = array_key_exists('prefer_ble', $wsConfig) ? (bool) $wsConfig['prefer_ble'] : true;
 
         if ($action === 'discovery_start') {
-            if (!empty($query['force'])) {
-                $decoded['force'] = true;
+            if (!empty($query['force']) || !empty($payload['force'])) {
+                $payload['force'] = true;
             }
-            $decoded['device_name'] = $deviceName;
+            $payload['device_name'] = $deviceName;
         }
 
         if ($action === 'airdrop_scan' || $action === 'airdrop_send') {
-            $decoded['device_name'] = $deviceName;
-            $decoded['prefer_ble'] = $preferBle;
+            $payload['device_name'] = $deviceName;
+            $payload['prefer_ble'] = $preferBle;
         }
 
-        return $decoded;
+        return $payload;
     }
 
     /**
@@ -266,23 +335,26 @@ final class WirelessShareService
                 'header'           => $headers,
                 'content'          => $forwardBody,
                 'timeout'          => $timeoutSecs,
+                'follow_location'  => 0,
                 'ignore_errors'    => true,
                 'protocol_version' => 1.1,
             ],
         ]);
 
         $daemonBase = self::getDaemonBaseUrl($wsConfig);
-        $response = @file_get_contents($daemonBase . $upstreamPath, false, $context);
+        $response = @file_get_contents($daemonBase . $upstreamPath, false, $context, 0, self::MAX_PROXY_RESPONSE_BYTES + 1);
 
         if ($response === false) {
-            $errBody = json_encode([
-                'ok'    => false,
-                'error' => 'Wireless share service is not running at ' . $daemonBase,
-            ]);
-
             return [
                 'status' => 503,
-                'body'   => $errBody !== false ? $errBody : '{"ok":false,"error":"Service unavailable"}',
+                'body'   => '{"ok":false,"error":"Wireless share service is not running."}',
+            ];
+        }
+
+        if (strlen($response) > self::MAX_PROXY_RESPONSE_BYTES) {
+            return [
+                'status' => 502,
+                'body'   => '{"ok":false,"error":"Wireless share response exceeded size limit."}',
             ];
         }
 

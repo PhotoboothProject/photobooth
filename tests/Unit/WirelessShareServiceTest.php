@@ -56,26 +56,53 @@ final class WirelessShareServiceTest extends TestCase
             'http://127.0.0.1:8788',
             WirelessShareService::getDaemonBaseUrl(['daemon_url' => 'file:///etc/passwd'])
         );
+        $this->assertSame(
+            'http://127.0.0.1:8788',
+            WirelessShareService::getDaemonBaseUrl(['daemon_url' => 'http://169.254.169.254/latest/meta-data/'])
+        );
+        $this->assertSame(
+            'http://127.0.0.1:8788',
+            WirelessShareService::getDaemonBaseUrl(['daemon_url' => 'http://127.0.0.1:0'])
+        );
+        $this->assertSame(
+            'http://127.0.0.1:8788',
+            WirelessShareService::getDaemonBaseUrl(['daemon_url' => 'http://127.0.0.1:70000'])
+        );
+        $this->assertSame(
+            'http://localhost:8788',
+            WirelessShareService::getDaemonBaseUrl(['daemon_url' => 'http://user:pass@localhost:8788?foo=bar#baz'])
+        );
     }
 
     public function testSanitizeFilename(): void
     {
         $this->assertSame('20261208_141059.jpg', WirelessShareService::sanitizeFilename('20261208_141059.jpg'));
         $this->assertNull(WirelessShareService::sanitizeFilename(''));
+        $this->assertNull(WirelessShareService::sanitizeFilename('.'));
+        $this->assertNull(WirelessShareService::sanitizeFilename('..'));
         $this->assertNull(WirelessShareService::sanitizeFilename('../secret.jpg'));
         $this->assertNull(WirelessShareService::sanitizeFilename('sub/20261208.jpg'));
+        $this->assertNull(WirelessShareService::sanitizeFilename('sub\\20261208.jpg'));
+        $this->assertNull(WirelessShareService::sanitizeFilename("photo.jpg\0.png"));
         $this->assertNull(WirelessShareService::sanitizeFilename('bad name.jpg'));
     }
 
     public function testCheckAccess(): void
     {
+        $this->assertNotNull(WirelessShareService::checkAccess('state', []));
         $this->assertNotNull(WirelessShareService::checkAccess('state', ['enabled' => false]));
         $this->assertNull(WirelessShareService::checkAccess('state', ['enabled' => true]));
         $this->assertNotNull(
             WirelessShareService::checkAccess('discovery_start', ['enabled' => true, 'quickshare_enabled' => false])
         );
         $this->assertNotNull(
+            WirelessShareService::checkAccess('send', ['enabled' => true, 'quickshare_enabled' => false])
+        );
+        $this->assertNotNull(
             WirelessShareService::checkAccess('airdrop_scan', ['enabled' => true, 'airdrop_enabled' => false])
+        );
+        $this->assertNotNull(
+            WirelessShareService::checkAccess('airdrop_send', ['enabled' => true, 'airdrop_enabled' => false])
         );
         $this->assertNull(
             WirelessShareService::checkAccess('airdrop_send', ['enabled' => true, 'airdrop_enabled' => true])
@@ -87,11 +114,26 @@ final class WirelessShareServiceTest extends TestCase
         $wsConfig = [
             'device_name' => "  Event Booth\n ",
             'prefer_ble' => false,
+            'ble_compress' => 'off',
         ];
 
         $discPayload = WirelessShareService::preparePayload('discovery_start', [], $wsConfig, ['force' => '1']);
         $this->assertTrue($discPayload['force']);
         $this->assertSame('Event Booth', $discPayload['device_name']);
+
+        $discBodyForce = WirelessShareService::preparePayload('discovery_start', ['force' => true, 'evil' => 'x'], $wsConfig);
+        $this->assertTrue($discBodyForce['force']);
+        $this->assertArrayNotHasKey('evil', $discBodyForce);
+
+        $spoofed = WirelessShareService::preparePayload(
+            'send',
+            ['file' => 'photo_1.jpg', 'use_ble_cache' => true, 'ble_fallback' => true, 'extra' => 1],
+            $wsConfig
+        );
+        $this->assertSame('photo_1.jpg', $spoofed['file']);
+        $this->assertArrayNotHasKey('use_ble_cache', $spoofed);
+        $this->assertArrayNotHasKey('ble_fallback', $spoofed);
+        $this->assertArrayNotHasKey('extra', $spoofed);
 
         $adPayload = WirelessShareService::preparePayload(
             'airdrop_send',
@@ -106,6 +148,14 @@ final class WirelessShareServiceTest extends TestCase
         WirelessShareService::preparePayload('send', ['file' => '../evil.jpg'], $wsConfig);
     }
 
+    public function testProxyRequestDoesNotLeakDaemonUrlOnFailure(): void
+    {
+        $result = WirelessShareService::proxyRequest('health', [], ['daemon_url' => 'http://127.0.0.1:1']);
+        $this->assertSame(503, $result['status']);
+        $this->assertStringNotContainsString('127.0.0.1', $result['body']);
+        $this->assertStringNotContainsString('http://', $result['body']);
+    }
+
     public function testCompressImageForBleSkipsSmallFilesAndShrinksLargeOnes(): void
     {
         $tmpDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ws-test-' . bin2hex(random_bytes(4));
@@ -115,6 +165,12 @@ final class WirelessShareServiceTest extends TestCase
         file_put_contents($smallSrc, 'small-data');
         $this->assertFalse(WirelessShareService::compressImageForBle($smallSrc, $smallDst, 1024));
         $this->assertFileDoesNotExist($smallDst);
+
+        $corruptSrc = $tmpDir . DIRECTORY_SEPARATOR . 'corrupt.jpg';
+        $corruptDst = $tmpDir . DIRECTORY_SEPARATOR . 'corrupt_out.jpg';
+        file_put_contents($corruptSrc, str_repeat('not-an-image', 200));
+        $this->assertFalse(WirelessShareService::compressImageForBle($corruptSrc, $corruptDst, 100));
+        $this->assertFileDoesNotExist($corruptDst);
 
         if (function_exists('imagecreatetruecolor')) {
             $largeSrc = $tmpDir . DIRECTORY_SEPARATOR . 'large.png';
