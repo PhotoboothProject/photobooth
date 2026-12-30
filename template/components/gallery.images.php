@@ -65,24 +65,11 @@ if (empty($imagelist)) {
                     $thumbPath = $filename_photo;
                     $imageinfoThumb = $imageinfo;
                 }
-                // Calculate PSWP dimensions to max 800x600 while keeping aspect ratio
-                $maxPswpWidth  = $config['gallery']['picture_width'];
-                $maxPswpHeight = $config['gallery']['picture_height'];
-                $aspectRatio   = $imageinfo['width'] / $imageinfo['height'];
-                if ($imageinfo['width'] > $maxPswpWidth || $imageinfo['height'] > $maxPswpHeight) {
-                    if ($aspectRatio >= 1) {
-                        // Landscape or square
-                        $pswpWidth  = $maxPswpWidth;
-                        $pswpHeight = (int)($maxPswpWidth / $aspectRatio);
-                    } else {
-                        // Portrait
-                        $pswpHeight = $maxPswpHeight;
-                        $pswpWidth  = (int)($maxPswpHeight * $aspectRatio);
-                    }
-                } else {
-                    $pswpWidth  = $imageinfo['width'];
-                    $pswpHeight = $imageinfo['height'];
-                }
+                // Use the image's natural dimensions (like v4) so PhotoSwipe
+                // fits it to the viewport in fullscreen instead of capping
+                // it to the gallery thumbnail size.
+                $pswpWidth  = $imageinfo['width'];
+                $pswpHeight = $imageinfo['height'];
                 echo '<a href="' . PathUtility::getPublicPath($filename_photo) . '" class="gallery-list-item rotaryfocus" data-size="' . $imageinfo['width'] . 'x' . $imageinfo['height'] . '"';
                 echo ' data-pswp-width="' . $pswpWidth . '" data-pswp-height="' . $pswpHeight . '"';
                 echo ' data-med="' . PathUtility::getPublicPath($thumbPath) . '" data-med-size="' . $imageinfoThumb['width'] . 'x' . $imageinfoThumb['height'] . '">';

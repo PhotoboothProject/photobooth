@@ -1714,33 +1714,12 @@ const photoBooth = (function () {
                 onComplete?.(null);
                 return;
             }
-            let bigSizeW = image.width;
-            let bigSizeH = image.height;
+            // Use the image's natural dimensions (like v4) so PhotoSwipe
+            // fits it to the viewport in fullscreen instead of capping it
+            // to the gallery thumbnail size.
+            const bigSizeW = image.width;
+            const bigSizeH = image.height;
             const bigSize = bigSizeW + 'x' + bigSizeH;
-            const maxSizeW = config.gallery.picture_width || 800;
-            const maxSizeH = config.gallery.picture_height || 600;
-
-            // Calculate PSWP dimensions to max 800x600 while keeping aspect ratio
-            let aspectRatio = bigSizeW / bigSizeH;
-            if (aspectRatio >= 1) {
-                // Landscape or square
-                if (bigSizeW > maxSizeW) {
-                    bigSizeW = maxSizeW;
-                    bigSizeH = Math.round(bigSizeW / aspectRatio);
-                } else if (bigSizeH > maxSizeH) {
-                    bigSizeH = maxSizeH;
-                    bigSizeW = Math.round(bigSizeH * aspectRatio);
-                }
-            } else {
-                // Portrait
-                if (bigSizeH > maxSizeH) {
-                    bigSizeH = maxSizeH;
-                    bigSizeW = Math.round(bigSizeH * aspectRatio);
-                } else if (bigSizeW > maxSizeW) {
-                    bigSizeW = maxSizeW;
-                    bigSizeH = Math.round(bigSizeW / aspectRatio);
-                }
-            }
 
             const linkElement = $('<a>').html(thumbnail);
 
