@@ -84,6 +84,10 @@ const photoBooth = (function () {
     let timeOut,
         chromaFile = '',
         currentCollageFile = '',
+        collagePhotos = [],
+        collageLayoutCache = {},
+        collageAssemblyEl = null,
+        collageAssemblyToken = 0,
         imgFilter = config.filters.defaults,
         isProcessingEffects = false,
         command,
@@ -530,9 +534,213 @@ const photoBooth = (function () {
         }
     };
 
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    const parseCollageLayoutSvg = (svgEl) => {
+        if (!svgEl) {
+            return null;
+        }
+        const viewBox = svgEl.getAttribute('viewBox') || '0 0 180 120';
+        const slots = [];
+        svgEl.querySelectorAll('rect').forEach((rect) => {
+            if (rect.getAttribute('fill') === 'none') {
+                return;
+            }
+            const nextEl = rect.nextElementSibling;
+            const parsedNum =
+                nextEl && nextEl.tagName.toLowerCase() === 'text' ? parseInt(nextEl.textContent, 10) : NaN;
+            slots.push({
+                x: parseFloat(rect.getAttribute('x')) || 0,
+                y: parseFloat(rect.getAttribute('y')) || 0,
+                w: parseFloat(rect.getAttribute('width')) || 0,
+                h: parseFloat(rect.getAttribute('height')) || 0,
+                num: Number.isFinite(parsedNum) && parsedNum > 0 ? parsedNum : slots.length + 1
+            });
+        });
+        if (!slots.length) {
+            return null;
+        }
+        const cuts = Array.from(svgEl.querySelectorAll('line')).map((line) => ({
+            x1: line.getAttribute('x1') || '0',
+            y1: line.getAttribute('y1') || '0',
+            x2: line.getAttribute('x2') || '0',
+            y2: line.getAttribute('y2') || '0'
+        }));
+        return { viewBox, slots, cuts };
+    };
+
+    const getCollageLayoutGeometry = async (layoutId) => {
+        const key = String(layoutId || '').replace(/\.json$/i, '');
+        if (!key) {
+            return null;
+        }
+        if (Object.prototype.hasOwnProperty.call(collageLayoutCache, key)) {
+            return collageLayoutCache[key];
+        }
+
+        const selectorOption = document.querySelector(
+            `.collageSelector__option[data-layout="${CSS.escape(layoutId)}"] svg, .collageSelector__option[data-layout="${CSS.escape(key)}"] svg`
+        );
+        if (selectorOption) {
+            const parsed = parseCollageLayoutSvg(selectorOption);
+            if (parsed) {
+                collageLayoutCache[key] = parsed;
+                return parsed;
+            }
+        }
+
+        try {
+            const orientation = config.collage.orientation || 'landscape';
+            const layouts = await $.getJSON(
+                environment.publicFolders.api + '/getCollageLayouts.php?orientation=' + encodeURIComponent(orientation)
+            );
+            if (Array.isArray(layouts)) {
+                const parser = new DOMParser();
+                layouts.forEach((entry) => {
+                    if (!entry || !entry.id || !entry.preview) {
+                        return;
+                    }
+                    const doc = parser.parseFromString(entry.preview, 'image/svg+xml');
+                    const parsed = parseCollageLayoutSvg(doc.querySelector('svg'));
+                    if (parsed) {
+                        collageLayoutCache[String(entry.id).replace(/\.json$/i, '')] = parsed;
+                    }
+                });
+            }
+        } catch (error) {
+            photoboothTools.console.logDev('collageAssembly: failed to fetch layouts:', error);
+        }
+
+        return collageLayoutCache[key] || null;
+    };
+
+    const renderCollageAssembly = async (layoutId, photos, justTakenIndex, token) => {
+        const geometry = await getCollageLayoutGeometry(layoutId);
+        if (token !== collageAssemblyToken) {
+            return true;
+        }
+        if (!geometry) {
+            return false;
+        }
+
+        const animate = config.collage.preview_animation !== false;
+        const flipClass = config.picture.flip || '';
+        const vbParts = geometry.viewBox.split(/\s+/).map(Number);
+        const vbWidth = vbParts[2] || 180;
+        const vbHeight = vbParts[3] || 120;
+
+        const svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('viewBox', geometry.viewBox);
+        svg.setAttribute('class', 'collage-assembly__svg' + (animate ? '' : ' collage-assembly__svg--static'));
+        svg.setAttribute('aria-hidden', 'true');
+
+        const defs = document.createElementNS(SVG_NS, 'defs');
+        svg.appendChild(defs);
+
+        geometry.slots.forEach((slot, idx) => {
+            const photoIndex = slot.num - 1;
+            const photoSrc = photos[photoIndex];
+            const isNew = photoIndex === justTakenIndex;
+
+            const group = document.createElementNS(SVG_NS, 'g');
+            if (photoSrc) {
+                group.setAttribute(
+                    'class',
+                    'collage-assembly__slot' + (isNew && animate ? ' collage-assembly__slot--new' : '')
+                );
+                const clipId = `collage-slot-clip-${token}-${idx}`;
+                const clipPath = document.createElementNS(SVG_NS, 'clipPath');
+                clipPath.setAttribute('id', clipId);
+                const clipRect = document.createElementNS(SVG_NS, 'rect');
+                clipRect.setAttribute('x', slot.x);
+                clipRect.setAttribute('y', slot.y);
+                clipRect.setAttribute('width', slot.w);
+                clipRect.setAttribute('height', slot.h);
+                clipRect.setAttribute('rx', '2');
+                clipPath.appendChild(clipRect);
+                defs.appendChild(clipPath);
+
+                const img = document.createElementNS(SVG_NS, 'image');
+                img.setAttribute('href', photoSrc);
+                img.setAttribute('x', slot.x);
+                img.setAttribute('y', slot.y);
+                img.setAttribute('width', slot.w);
+                img.setAttribute('height', slot.h);
+                img.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+                img.setAttribute('clip-path', `url(#${clipId})`);
+                img.setAttribute('class', `collage-assembly__photo ${flipClass}`.trim());
+                group.appendChild(img);
+
+                const border = document.createElementNS(SVG_NS, 'rect');
+                border.setAttribute('x', slot.x);
+                border.setAttribute('y', slot.y);
+                border.setAttribute('width', slot.w);
+                border.setAttribute('height', slot.h);
+                border.setAttribute('rx', '2');
+                border.setAttribute('class', 'collage-assembly__slot-border');
+                group.appendChild(border);
+            } else {
+                group.setAttribute('class', 'collage-assembly__slot collage-assembly__slot--empty');
+                const rect = document.createElementNS(SVG_NS, 'rect');
+                rect.setAttribute('x', slot.x);
+                rect.setAttribute('y', slot.y);
+                rect.setAttribute('width', slot.w);
+                rect.setAttribute('height', slot.h);
+                rect.setAttribute('rx', '2');
+                rect.setAttribute('class', 'collage-assembly__placeholder');
+                group.appendChild(rect);
+
+                const label = document.createElementNS(SVG_NS, 'text');
+                label.setAttribute('x', slot.x + slot.w / 2);
+                label.setAttribute('y', slot.y + slot.h / 2 + 1);
+                label.setAttribute('text-anchor', 'middle');
+                label.setAttribute('dominant-baseline', 'middle');
+                label.setAttribute('class', 'collage-assembly__label');
+                label.textContent = String(slot.num);
+                group.appendChild(label);
+            }
+            svg.appendChild(group);
+        });
+
+        geometry.cuts.forEach((cut) => {
+            const line = document.createElementNS(SVG_NS, 'line');
+            line.setAttribute('x1', cut.x1);
+            line.setAttribute('y1', cut.y1);
+            line.setAttribute('x2', cut.x2);
+            line.setAttribute('y2', cut.y2);
+            line.setAttribute('class', 'collage-assembly__cut');
+            svg.appendChild(line);
+        });
+
+        const frame = document.createElementNS(SVG_NS, 'rect');
+        frame.setAttribute('x', '0');
+        frame.setAttribute('y', '0');
+        frame.setAttribute('width', String(vbWidth));
+        frame.setAttribute('height', String(vbHeight));
+        frame.setAttribute('rx', '2');
+        frame.setAttribute('class', 'collage-assembly__frame');
+        svg.appendChild(frame);
+
+        if (collageAssemblyEl) {
+            collageAssemblyEl.remove();
+        }
+        const container = document.createElement('div');
+        container.className = 'collage-assembly';
+        container.appendChild(svg);
+        loader.find('.stage-inner').append(container);
+        collageAssemblyEl = container;
+        loaderImage.hide();
+        return true;
+    };
+
     api.clearLoaderImage = () => {
+        collageAssemblyToken++;
         loaderImage.css({ display: 'none', 'background-image': '' });
         loaderImage.removeAttr('data-img');
+        if (collageAssemblyEl) {
+            collageAssemblyEl.remove();
+            collageAssemblyEl = null;
+        }
     };
 
     api.shellCommand = function (cmd, file = '') {
@@ -786,6 +994,9 @@ const photoBooth = (function () {
                     } else if (result.success === PhotoStyle.COLLAGE) {
                         currentCollageFile = result.file;
                         api.nextCollageNumber = result.current + 1;
+                        if (result.current === 0) {
+                            collagePhotos = [];
+                        }
 
                         loaderButtonBar.empty();
                         loaderMessage.empty();
@@ -795,13 +1006,24 @@ const photoBooth = (function () {
                         let imageUrl = environment.publicFolders.tmp + '/' + result.collage_file;
                         const preloadImage = new Image();
                         const picdate = Date.now().toString();
+                        const photoUrl = `${imageUrl}?filter=${imgFilter}&v=${picdate}`;
+                        const assemblyToken = ++collageAssemblyToken;
+                        collagePhotos[result.current] = photoUrl;
                         preloadImage.onload = () => {
-                            loaderImage.attr('data-img', picdate);
-                            loaderImage.css('background-image', `url(${imageUrl}?filter=${imgFilter}&v=${picdate})`);
+                            if (assemblyToken !== collageAssemblyToken) {
+                                return;
+                            }
+                            renderCollageAssembly(api.collageLayout, collagePhotos, result.current, assemblyToken).then(
+                                (rendered) => {
+                                    if (!rendered && assemblyToken === collageAssemblyToken) {
+                                        loaderImage.attr('data-img', picdate);
+                                        loaderImage.css('background-image', `url(${photoUrl})`);
+                                        loaderImage.show();
+                                    }
+                                }
+                            );
                         };
-                        preloadImage.src = imageUrl;
-
-                        loaderImage.show();
+                        preloadImage.src = photoUrl;
 
                         photoboothTools.console.logDev(
                             'Taken collage photo number: ' + (result.current + 1) + ' / ' + api.collageLimit
@@ -825,6 +1047,7 @@ const photoBooth = (function () {
                                 } else {
                                     currentCollageFile = '';
                                     api.nextCollageNumber = 0;
+                                    collagePhotos = [];
                                     api.processPic(result);
                                 }
                             }, continuousCollageTime);
@@ -871,6 +1094,7 @@ const photoBooth = (function () {
                                     imageUrl = '';
                                     currentCollageFile = '';
                                     api.nextCollageNumber = 0;
+                                    collagePhotos = [];
                                     api.processPic(result);
                                 });
                                 remoteBuzzerClient.collageWaitForProcessing();
@@ -893,6 +1117,7 @@ const photoBooth = (function () {
                                 imageUrl = '';
                                 api.deleteImage(result.collage_file, () => {
                                     setTimeout(function () {
+                                        collagePhotos.splice(result.current);
                                         api.nextCollageNumber = result.current;
                                         api.thrill(PhotoStyle.COLLAGE);
                                     }, notificationTimeout);
@@ -916,11 +1141,13 @@ const photoBooth = (function () {
                             photoboothTools.renderLucideIcons(loaderButtonBar[0]);
                         }
                     } else if (result.success === PhotoStyle.CHROMA) {
+                        collagePhotos = [];
                         chromaFile = result.file;
                         api.processPic(result);
                     } else {
                         currentCollageFile = '';
                         api.nextCollageNumber = 0;
+                        collagePhotos = [];
 
                         api.processPic(result);
                     }

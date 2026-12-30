@@ -211,6 +211,7 @@
     font-size: 3rem;
     text-align: center;
     width: calc(100% - 4rem);
+    z-index: 2;
 
     &--error {
       color: var(--error-color);
@@ -415,4 +416,105 @@ svg.ui-symbol-lucide {
 body,
 .stage {
   padding-top: env(safe-area-inset-top, 0);
+}
+
+/* Progressive picture-by-picture collage assembly on the loader stage */
+.collage-assembly {
+  position: absolute;
+  inset: 2rem 2rem 7rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 0;
+  rotate: var(--preview-rotation);
+
+  &__svg {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+    padding: 0.5rem;
+    box-sizing: border-box;
+  }
+
+  &__placeholder {
+    fill: var(--primary-color, #4A90E2);
+    fill-opacity: 0.16;
+    stroke: var(--primary-color, #4A90E2);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+  }
+
+  &__label {
+    fill: var(--primary-color, #4A90E2);
+    font-size: 26px;
+    font-weight: bold;
+    font-family: Arial, sans-serif;
+  }
+
+  &__photo {
+    transform-box: fill-box;
+    transform-origin: center;
+
+    &.flip-horizontal {
+      scale: -1 1;
+    }
+    &.flip-vertical {
+      scale: 1 -1;
+    }
+    &.flip-both {
+      scale: -1 -1;
+    }
+  }
+
+  &__slot-border {
+    fill: none;
+    stroke: #FFFFFF;
+    stroke-width: 2;
+  }
+
+  &__cut {
+    stroke: #FF0000;
+    stroke-width: 1.5;
+    stroke-dasharray: 5 5;
+    opacity: 0.7;
+  }
+
+  &__frame {
+    fill: none;
+    stroke: #666666;
+    stroke-width: 1;
+  }
+
+  &__slot--new {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: collage-assembly-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  &__svg--static &__slot--new {
+    animation: none;
+  }
+}
+
+@keyframes collage-assembly-in {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collage-assembly__slot--new {
+    animation: none;
+  }
 }
