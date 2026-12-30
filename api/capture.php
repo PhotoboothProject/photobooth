@@ -8,6 +8,7 @@ use Photobooth\Enum\FolderEnum;
 use Photobooth\Image;
 use Photobooth\PhotoboothCapture;
 use Photobooth\Service\LoggerService;
+use Photobooth\Utility\Go2rtcUtility;
 
 header('Content-Type: application/json');
 
@@ -100,6 +101,9 @@ try {
             $captureHandler->captureCmd = $config['commands']['take_picture'];
         }
         $captureHandler->captureWithCmd();
+        if ($captureHandler->captureReturnValue === 0 && ($config['preview']['mode'] ?? '') === 'url' && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0) {
+            Go2rtcUtility::schedulePreload((string) ($config['preview']['url'] ?? ''), (int) $config['preview']['go2rtc_preload_timeout']);
+        }
     }
     // send image to frontend
     echo json_encode($captureHandler->returnData());

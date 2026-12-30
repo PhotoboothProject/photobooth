@@ -56,6 +56,17 @@ final class PreviewConfiguration
                         })
                         ->end()
                     ->end()
+                ->integerNode('go2rtc_preload_timeout')
+                    ->defaultValue(0)
+                    ->min(0)
+                    ->max(600)
+                    ->beforeNormalization()
+                        ->ifString()
+                        ->then(function (string $value): int {
+                            return intval($value);
+                        })
+                        ->end()
+                    ->end()
                 ->integerNode('videoWidth')
                     ->defaultValue(1280)
                     ->beforeNormalization()
