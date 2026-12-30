@@ -355,7 +355,9 @@ const photoBooth = (function () {
                         // stop second hit
                         if (remainingSeconds === stop && !config.preview.camTakesPic) {
                             photoboothTools.console.logDev('Preview: core: stopping preview at countdown.');
-                            photoboothPreview.stopPreview();
+                            photoboothPreview.stopPreview(
+                                config.preview.mode === PreviewMode.URL.valueOf() && stop > 0
+                            );
                         }
 
                         // after 1 is faded out, on second 0
@@ -677,6 +679,9 @@ const photoBooth = (function () {
             }
 
             await api.countdown.start(countdownTime);
+            if (config.preview.mode === PreviewMode.URL.valueOf()) {
+                photoboothPreview.stopVideo(false);
+            }
             await api.cheese.start();
 
             if (config.preview.camTakesPic && !photoboothPreview.stream && !config.dev.demo_images) {

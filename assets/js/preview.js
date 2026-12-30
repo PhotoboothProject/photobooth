@@ -87,19 +87,47 @@ const photoboothPreview = (function () {
         resolveUrlPreviewReady();
     }
 
-    function stopUrlStream() {
+    function stopUrlStream(keepFrame = false) {
         if (urlReadyPoll !== null) {
             clearInterval(urlReadyPoll);
             urlReadyPoll = null;
         }
         if (!url || !url.length) {
-            return;
+            return false;
+        }
+        let keptFrame = false;
+        if (keepFrame) {
+            const img = url.find('img.preview--ipcam-stream').get(0);
+            if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.className = 'preview--ipcam-freeze';
+                    canvas.width = img.naturalWidth;
+                    canvas.height = img.naturalHeight;
+                    canvas.style.cssText = 'display:block;width:100%;height:100%;object-fit:inherit;';
+                    const ctx = canvas.getContext('2d');
+                    if (ctx) {
+                        ctx.drawImage(img, 0, 0);
+                        url.find('canvas.preview--ipcam-freeze').remove();
+                        url.append(canvas);
+                        keptFrame = true;
+                    }
+                } catch {
+                    keptFrame = false;
+                }
+            }
+        }
+        if (!keptFrame) {
+            url.find('canvas.preview--ipcam-freeze').remove();
         }
         url.find('img.preview--ipcam-stream').each(function () {
             this.removeAttribute('src');
             this.remove();
         });
-        url.css('background-image', 'none');
+        if (!keptFrame) {
+            url.css('background-image', 'none');
+        }
+        return keptFrame;
     }
 
     function showUrlStream(streamUrl, token = urlPreviewToken) {
@@ -395,29 +423,31 @@ const photoboothPreview = (function () {
         }
     };
 
-    api.stopPreview = function () {
+    api.stopPreview = function (keepFrame = false) {
+        if (config.preview.mode === PreviewMode.DEVICE.valueOf() || config.preview.mode === PreviewMode.URL.valueOf()) {
+            api.stopVideo(keepFrame);
+        }
         if (config.commands.preview_kill) {
             api.runCmd('stop');
         }
-        if (config.preview.mode === PreviewMode.DEVICE.valueOf() || config.preview.mode === PreviewMode.URL.valueOf()) {
-            api.stopVideo();
-        }
     };
 
-    api.stopVideo = function () {
+    api.stopVideo = function (keepFrame = false) {
         clearPendingUrlPreview();
-        loader.css('--stage-background', 'var(--background-countdown-color)');
         if (api.stream) {
             const tracks = api.stream.getTracks();
             tracks.forEach((track) => track.stop());
             api.stream = null;
         }
-        url.removeClass('streaming');
-        url.hide();
-        stopUrlStream();
+        const keptFrame = stopUrlStream(keepFrame);
+        if (!keptFrame) {
+            loader.css('--stage-background', 'var(--background-countdown-color)');
+            url.removeClass('streaming');
+            url.hide();
+            pictureFrame.hide();
+            collageFrame.hide();
+        }
         video.hide();
-        pictureFrame.hide();
-        collageFrame.hide();
     };
 
     api.setElements = () => {
