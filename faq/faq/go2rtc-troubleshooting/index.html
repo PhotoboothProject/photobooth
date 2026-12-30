@@ -140,6 +140,14 @@
         <ul>
     <li class="toctree-l3"><a class="reference internal" href="#faster-preview-to-photo-switch-gphoto2-with-1114-photobooth">Faster preview-to-photo switch (gphoto2 with 1.11.4-photobooth)</a>
     </li>
+    <li class="toctree-l3"><a class="reference internal" href="#recommended-timing-settings-for-fast-gphoto2-preview-and-capture">Recommended timing settings for fast gphoto2 preview and capture</a>
+        <ul>
+    <li class="toctree-l4"><a class="reference internal" href="#photobooth-expert-admin-view">Photobooth (Expert admin view)</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#go2rtc-and-systemd">go2rtc and systemd</a>
+    </li>
+        </ul>
+    </li>
         </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#camera-specific-notes">Camera specific notes</a>
@@ -346,6 +354,75 @@ sudo systemctl start go2rtc
 <pre><code class="language-bash">sudo systemctl daemon-reload
 sudo systemctl restart go2rtc.service
 </code></pre>
+<h3 id="recommended-timing-settings-for-fast-gphoto2-preview-and-capture">Recommended timing settings for fast <code>gphoto2</code> preview and capture</h3>
+<p>Tested on a Raspberry Pi 3B with a Canon EOS 650D and <code>go2rtc 1.11.4-photobooth</code>.</p>
+<h4 id="photobooth-expert-admin-view">Photobooth (Expert admin view)</h4>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>preview.url_delay</code></td>
+<td><code>0</code> ms</td>
+<td>Photobooth waits up to 3 s for the first frame before starting the countdown.</td>
+</tr>
+<tr>
+<td><code>preview.stop_time</code></td>
+<td><code>1</code> s</td>
+<td>Stops <code>go2rtc</code> right before the shutter fires and keeps the last frame frozen on screen until the countdown ends. Raise to <code>2</code> s if your camera releases USB slowly.</td>
+</tr>
+<tr>
+<td><code>preview.go2rtc_preload_timeout</code></td>
+<td><code>180</code> s</td>
+<td>Next preview appears in ~0.23 s instead of ~1.94 s, then the camera turns off again. Needs <code>persist=false</code> (<code>1.11.2-photobooth</code> or newer).</td>
+</tr>
+<tr>
+<td><code>picture.cntdwn_time</code></td>
+<td><code>3</code>-<code>6</code> s</td>
+<td><code>3</code> s works for quick shots once the countdown waits for the stream. Use <code>5</code>-<code>6</code> s for groups.</td>
+</tr>
+<tr>
+<td><code>picture.cheese_time</code></td>
+<td><code>0</code> ms</td>
+<td>No extra delay between countdown end and shutter release.</td>
+</tr>
+<tr>
+<td><code>collage.cntdwn_time</code></td>
+<td><code>3</code>-<code>4</code> s</td>
+<td>Shorter wait between shots.</td>
+</tr>
+<tr>
+<td><code>collage.continuous_time</code></td>
+<td><code>3</code> s</td>
+<td>Shows the last shot with the "Strike a new pose!" prompt.</td>
+</tr>
+<tr>
+<td><code>commands.preview</code></td>
+<td><code>sudo -n systemctl start go2rtc.service</code></td>
+<td>Starts <code>go2rtc</code> again, including from the Live Preview test page.</td>
+</tr>
+<tr>
+<td><code>commands.preview_kill</code></td>
+<td><code>sudo -n systemctl stop go2rtc.service</code></td>
+<td>Stops the camera in all browsers at <code>preview.stop_time</code> and on Live Preview test Stop.</td>
+</tr>
+<tr>
+<td><code>commands.take_picture</code></td>
+<td><code>capture --set-config output=Off --set-config capturetarget=0 --trigger-capture --wait-event-and-download=FILEADDED --filename=%s</code></td>
+<td>Skips saving to the camera SD card (<code>capturetarget=0</code>). Remove <code>capturetarget=0</code> if you want a backup on the card.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="go2rtc-and-systemd"><code>go2rtc</code> and <code>systemd</code></h4>
+<ul>
+<li><code>/etc/go2rtc.yaml</code>: <code>exec:gphoto2 --capture-movie --stdout#killsignal=2#killtimeout=2s</code></li>
+<li><code>/etc/systemd/system/go2rtc.service</code>: <code>KillMode=process</code>, <code>KillSignal=SIGINT</code>, <code>TimeoutStopSec=3s</code></li>
+</ul>
 <hr />
 <h2 id="camera-specific-notes">Camera specific notes</h2>
 <p>While setting up go2rtc using the Photobooth Setup Wizard we're creating a default configuration which covers a wide range of devices. It might be, that your camera does not work out of the box with the default configuration and requires some extra work to be used on Photobooth. You're always welcome to contribute camera specific notes not listed below.</p>
