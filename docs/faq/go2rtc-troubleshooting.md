@@ -79,13 +79,13 @@ go2rtc -version
 
 (Alternatively open [http://localhost:1984/api](http://localhost:1984/api) and check the `version` field.)
 
-If you are running upstream `1.9.9` or newer (without the `-photobooth` suffix), switch to `1.11.2-photobooth` (fork build [`reloxx13/go2rtc v1.11.2-photobooth`](https://github.com/reloxx13/go2rtc/releases/tag/v1.11.2-photobooth), includes [AlexxIT/go2rtc#2911](https://github.com/AlexxIT/go2rtc/pull/2911), [#2912](https://github.com/AlexxIT/go2rtc/pull/2912), [#2810](https://github.com/AlexxIT/go2rtc/pull/2810), [#2917](https://github.com/AlexxIT/go2rtc/pull/2917), [#2926](https://github.com/AlexxIT/go2rtc/pull/2926), [#2928](https://github.com/AlexxIT/go2rtc/pull/2928), [#2594](https://github.com/AlexxIT/go2rtc/pull/2594), [#2884](https://github.com/AlexxIT/go2rtc/pull/2884), [#2769](https://github.com/AlexxIT/go2rtc/pull/2769), and [#2771](https://github.com/AlexxIT/go2rtc/pull/2771)) or downgrade to upstream version `1.9.8` as a workaround:
+If you are running upstream `1.9.9` or newer (without the `-photobooth` suffix), switch to `1.11.3-photobooth` (fork build [`reloxx13/go2rtc v1.11.3-photobooth`](https://github.com/reloxx13/go2rtc/releases/tag/v1.11.3-photobooth), includes [AlexxIT/go2rtc#2964](https://github.com/AlexxIT/go2rtc/pull/2964), [#2911](https://github.com/AlexxIT/go2rtc/pull/2911), [#2912](https://github.com/AlexxIT/go2rtc/pull/2912), [#2810](https://github.com/AlexxIT/go2rtc/pull/2810), [#2917](https://github.com/AlexxIT/go2rtc/pull/2917), [#2926](https://github.com/AlexxIT/go2rtc/pull/2926), [#2928](https://github.com/AlexxIT/go2rtc/pull/2928), [#2594](https://github.com/AlexxIT/go2rtc/pull/2594), [#2884](https://github.com/AlexxIT/go2rtc/pull/2884), [#2769](https://github.com/AlexxIT/go2rtc/pull/2769), and [#2771](https://github.com/AlexxIT/go2rtc/pull/2771)) or downgrade to upstream version `1.9.8` as a workaround:
 
 ```text
 sudo bash install-photobooth.sh
 choose 4 go2rtc
 choose 5 update or downgrade go2rtc only
-choose 1.11.2-photobooth (or 1.9.8)
+choose 1.11.3-photobooth (or 1.9.8)
 ```
 
 #### Delay capture
@@ -172,16 +172,16 @@ sudo systemctl start go2rtc
 
 The full configuration documentation can be found [here](https://github.com/AlexxIT/go2rtc?tab=readme-ov-file#configuration) inside the go2rtc GitHub repository.
 
-### Faster preview-to-photo switch (`gphoto2` with `1.11.2-photobooth`)
+### Faster preview-to-photo switch (`gphoto2` with `1.11.3-photobooth`)
 
-On Linux, `1.11.2-photobooth` skips the remaining `#killtimeout` wait after `gphoto2` exits when no live process-group descendants remain (while still sending a final group `SIGKILL` before reaping). With a direct `exec:gphoto2` command, `#killtimeout=500ms` already exits quickly and keeps a `SIGKILL` fallback if `gphoto2` hangs.
+On Linux, `1.11.3-photobooth` skips the remaining `#killtimeout` wait after `gphoto2` exits when no live process-group descendants remain (while still sending a final group `SIGKILL` before reaping) and keeps draining `stdout` during soft-signal `Close()` so `gphoto2` can finish resetting the camera (e.g. Canon Live View `output=Off`) without hitting `SIGPIPE`. Give `#killtimeout` enough headroom for `gphoto2`'s graceful `SIGINT` exit (which can take ~0.6-0.9 s on DSLR bodies; avoid `500ms`):
 
 ```yaml
 streams:
-  photobooth: exec:gphoto2 --capture-movie --stdout#killsignal=2#killtimeout=500ms
+  photobooth: exec:gphoto2 --capture-movie --stdout#killsignal=2#killtimeout=2s
 ```
 
-If you wrap `gphoto2` in a shell script or want `systemd` alone to handle hangs, you can set `#killtimeout=-1` and lower `TimeoutStopSec` in `/etc/systemd/system/go2rtc.service` (for example from `5s` to `2s`), then reload and restart:
+If you wrap `gphoto2` in a shell script or want `systemd` alone to handle hangs, you can set `#killtimeout=-1` and lower `TimeoutStopSec` in `/etc/systemd/system/go2rtc.service` (for example from `5s` to `3s`), then reload and restart:
 
 ```bash
 sudo systemctl daemon-reload
