@@ -88,6 +88,10 @@ const photoboothPreview = (function () {
     }
 
     function stopUrlStream() {
+        if (urlReadyPoll !== null) {
+            clearInterval(urlReadyPoll);
+            urlReadyPoll = null;
+        }
         if (!url || !url.length) {
             return;
         }
@@ -141,13 +145,15 @@ const photoboothPreview = (function () {
         return null;
     }
 
-    function startUrlPreview(maxRetry = 3, retry = 0, token = null) {
+    function startUrlPreview(maxRetry = 3, retry = 0, token = null, trackReady = false) {
         if (token === null) {
             clearPendingUrlPreview();
             token = urlPreviewToken;
-            urlReadyPromise = new Promise((resolve) => {
-                urlReadyResolve = resolve;
-            });
+            if (trackReady) {
+                urlReadyPromise = new Promise((resolve) => {
+                    urlReadyResolve = resolve;
+                });
+            }
         }
         const delay = retry === 0 ? config.preview.url_delay : 500;
         const streamUrl = getPreviewUrlWithCacheBusting();
@@ -187,7 +193,7 @@ const photoboothPreview = (function () {
                         photoboothTools.console.logDev(
                             'Preview: go2rtc API not ready yet, retrying (' + (retry + 1) + ' / ' + maxRetry + ').'
                         );
-                        startUrlPreview(maxRetry, retry + 1, token);
+                        startUrlPreview(maxRetry, retry + 1, token, trackReady);
                     } else {
                         photoboothTools.console.log('ERROR: Preview: go2rtc API unavailable after retries: ', error);
                         showUrlStream(streamUrl, token);
@@ -203,7 +209,8 @@ const photoboothPreview = (function () {
         if (urlReadyTimer !== null) {
             clearTimeout(urlReadyTimer);
         }
-        urlReadyTimer = setTimeout(resolveUrlPreviewReady, timeoutMs);
+        const delayMs = Math.max(parseInt(config.preview.url_delay, 10) || 0, 0);
+        urlReadyTimer = setTimeout(resolveUrlPreviewReady, delayMs + timeoutMs);
         return urlReadyPromise;
     };
 
@@ -329,7 +336,7 @@ const photoboothPreview = (function () {
             });
     };
 
-    api.startVideo = function (mode, retry = 0, maxGetMediaRetry = 3) {
+    api.startVideo = function (mode, retry = 0, maxGetMediaRetry = 3, trackUrlReady = false) {
         retryGetMedia = maxGetMediaRetry;
         photoboothTools.console.log('Preview: startVideo mode: ' + mode);
         if (config.preview.mode !== PreviewMode.URL.valueOf()) {
@@ -370,7 +377,7 @@ const photoboothPreview = (function () {
                     api.getAndDisplayMedia(CameraDisplayMode.COUNTDOWN);
                 } else if (config.preview.mode === PreviewMode.URL.valueOf()) {
                     photoboothTools.console.logDev('Preview: Preview at countdown from URL.');
-                    startUrlPreview(Math.max(maxGetMediaRetry, 3));
+                    startUrlPreview(Math.max(maxGetMediaRetry, 3), 0, null, trackUrlReady);
                 }
                 break;
             case CameraDisplayMode.TEST:

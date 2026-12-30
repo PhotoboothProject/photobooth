@@ -620,7 +620,12 @@ const photoBooth = (function () {
             if (config.commands.preview_kill && maxGetMediaRetry > 0) {
                 maxGetMediaRetry = Math.max(countdownTime - parseInt(config.preview.stop_time, 10), 0);
             }
-            photoboothPreview.startVideo(CameraDisplayMode.COUNTDOWN, retry, maxGetMediaRetry);
+            photoboothPreview.startVideo(
+                CameraDisplayMode.COUNTDOWN,
+                retry,
+                maxGetMediaRetry,
+                api.photoStyle !== PhotoStyle.VIDEO
+            );
 
             if (
                 config.preview.mode !== PreviewMode.NONE.valueOf() &&
