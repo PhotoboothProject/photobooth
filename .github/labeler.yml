@@ -6,15 +6,17 @@ javascript:
   - changed-files:
       - any-glob-to-any-file:
           - "assets/js/**"
-          - "**/*.js"
-          - "**/*.cjs"
-          - "**/*.mjs"
+          - "tests/js/**"
+          - "scripts/**/*.js"
+          - "*.js"
+          - "*.cjs"
+          - "*.mjs"
 
 documentation:
   - changed-files:
       - any-glob-to-any-file:
           - "docs/**"
-          - "*.md"
+          - "**/*.md"
 
 actions:
   - changed-files:

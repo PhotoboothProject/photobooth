@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
   pull-requests: write
 
 jobs:
@@ -42,15 +43,30 @@ jobs:
             const current = new Set((pr.labels || []).map((l) => l.name));
             const toAdd = [];
 
-            if (pr.draft && !current.has('wip')) {
-              toAdd.push('wip');
-            } else if (!pr.draft && current.has('wip')) {
-              await github.rest.issues.removeLabel({
-                owner,
-                repo,
-                issue_number,
-                name: 'wip',
-              });
+            const lifecycleActions = new Set([
+              'opened',
+              'reopened',
+              'converted_to_draft',
+              'ready_for_review',
+            ]);
+
+            if (lifecycleActions.has(context.payload.action)) {
+              if (pr.draft && !current.has('wip')) {
+                toAdd.push('wip');
+              } else if (!pr.draft && current.has('wip')) {
+                try {
+                  await github.rest.issues.removeLabel({
+                    owner,
+                    repo,
+                    issue_number,
+                    name: 'wip',
+                  });
+                } catch (err) {
+                  if (err.status !== 404) {
+                    throw err;
+                  }
+                }
+              }
             }
 
             const title = (pr.title || '').trim();
