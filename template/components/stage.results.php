@@ -82,11 +82,20 @@ if ($config['ui']['result_buttons']) {
         && (($config['wireless_share']['quickshare_enabled'] ?? true) || ($config['wireless_share']['airdrop_enabled'] ?? true))
     ) {
         $wsBtnLabel = trim((string) ($config['wireless_share']['button_label'] ?? ''));
-        echo ComponentUtility::renderButton(
-            $wsBtnLabel !== '' ? $wsBtnLabel : 'wireless_share_btn',
-            $config['icons']['wireless_share'],
-            'wirelesssharebtn'
-        );
+        if ($wsBtnLabel !== '') {
+            echo '
+                <button class="button wirelesssharebtn rotaryfocus" type="button" data-command="wirelesssharebtn">
+                    <span class="button--icon">
+                        ' . \Photobooth\Utility\EventSymbolUtility::renderHtml($config['icons']['wireless_share']) . '
+                    </span>
+                    <span class="button--label">
+                        ' . htmlspecialchars($wsBtnLabel) . '
+                    </span>
+                </button>
+            ';
+        } else {
+            echo ComponentUtility::renderButton('wireless_share_btn', $config['icons']['wireless_share'], 'wirelesssharebtn');
+        }
     }
     if ($config['gallery']['enabled']) {
         echo ComponentUtility::renderButton('gallery', $config['icons']['gallery'], 'gallerybtn');

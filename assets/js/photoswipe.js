@@ -146,6 +146,9 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         gallery.on('close', function () {
             aiJobActive = false;
             window.photoboothAi?.cancelGallery?.();
+            if (typeof photoboothWirelessShare !== 'undefined') {
+                photoboothWirelessShare.close();
+            }
             photoboothTools.modal.close();
             if (ssRunning) {
                 setSlideshowState(ssButtonClass, false);
@@ -432,16 +435,28 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     typeof config.wireless_share.button_label === 'string' &&
                     config.wireless_share.button_label.trim() !== ''
                         ? config.wireless_share.button_label.trim()
-                        : 'wireless_share';
+                        : photoboothTools.getTranslation('wireless_share_btn') || 'Share';
                 gallery.pswp.ui.registerElement({
                     name: 'wirelessshare',
                     ariaLabel: wsLabel,
                     order: orderNumber.shift(),
                     isButton: true,
-                    html: '<i class="' + config.icons.wireless_share + '"></i>',
+                    html: photoboothTools.renderIcon(config.icons.wireless_share, 'center'),
+
+                    onInit: (el, pswp) => {
+                        const toggleForSlide = () => {
+                            const filename = slideFilename(pswp);
+                            el.style.display = !filename || photoboothTools.isVideoFile(filename) ? 'none' : '';
+                        };
+                        pswp.on('change', toggleForSlide);
+                        toggleForSlide();
+                    },
 
                     onClick: (event, el, pswp) => {
-                        const image = pswp.currSlide.data.src.split('\\').pop().split('/').pop();
+                        const image = slideFilename(pswp);
+                        if (!image || photoboothTools.isVideoFile(image)) {
+                            return;
+                        }
                         if (typeof photoboothWirelessShare !== 'undefined') {
                             photoboothWirelessShare.open(image);
                         }

@@ -12,8 +12,8 @@ const photoboothWirelessShare = (function () {
         androidSub: 'Quick Share',
         iphoneTitle: 'iPhone',
         iphoneSub: 'AirDrop',
-        androidHint: 'Open <b>Quick Share</b> on your phone and set visibility to <b>Everyone</b>.',
-        iphoneHint: 'On iPhone, open <b>Settings -> General -> AirDrop</b> and choose <b>Everyone for 10 Minutes</b>.',
+        androidHint: 'Open Quick Share on your phone and set visibility to Everyone.',
+        iphoneHint: 'On iPhone, open Settings -> General -> AirDrop and choose Everyone for 10 Minutes.',
         scanning: 'Searching for nearby phones...',
         idle: 'Scan paused',
         showGuide: 'Guide',
@@ -21,10 +21,8 @@ const photoboothWirelessShare = (function () {
         guideCaption: 'Video guide',
         back: 'Back',
         rescan: 'Rescan',
-        noAndroid:
-            'No Android phones found yet.<br>Open <strong>Quick Share</strong> on your phone and set it to <strong>Everyone</strong>.',
-        noIphone:
-            'No iPhones found yet.<br>Tap <strong>Rescan</strong> while AirDrop is set to <strong>Everyone</strong>.',
+        noAndroid: 'No Android phones found yet.\nOpen Quick Share on your phone and set it to Everyone.',
+        noIphone: 'No iPhones found yet.\nTap Rescan while AirDrop is set to Everyone.',
         send: 'Send',
         connecting: 'Connecting...',
         waitingAccept: 'Tap Accept on your phone',
@@ -68,8 +66,6 @@ const photoboothWirelessShare = (function () {
         const enabled = boolSetting(raw, 'enabled', false) && (quickshareEnabled || airdropEnabled);
         return {
             enabled: enabled,
-            fromResult: boolSetting(raw, 'from_result', true),
-            fromGallery: boolSetting(raw, 'from_gallery', true),
             quickshareEnabled: quickshareEnabled,
             airdropEnabled: airdropEnabled,
             showGuideVideo: boolSetting(raw, 'show_guide_video', true),
@@ -79,7 +75,6 @@ const photoboothWirelessShare = (function () {
                     : raw.ble_compress === false
                       ? 'off'
                       : strSetting(raw, 'ble_compress', 'off'),
-            buttonLabel: strSetting(raw, 'button_label', ''),
             quickshareVideo: strSetting(raw, 'quickshare_video', 'private/videos/wireless-share/quickshare.mp4'),
             airdropVideo: strSetting(raw, 'airdrop_video', 'private/videos/wireless-share/airdrop.mp4'),
             texts: {
@@ -127,11 +122,8 @@ const photoboothWirelessShare = (function () {
         return fallback;
     }
 
-    function formatCustomHtml(customStr, defaultHtml) {
-        if (!customStr) {
-            return defaultHtml;
-        }
-        return escHtml(customStr).replace(/\r?\n/g, '<br>');
+    function formatSafeMultiline(str) {
+        return escHtml(str).replace(/\r?\n/g, '<br>');
     }
 
     function buildTextTable() {
@@ -197,10 +189,10 @@ const photoboothWirelessShare = (function () {
         if (ct.finishedText) {
             table.finished = ct.finishedText;
         }
-        table.androidHint = formatCustomHtml(ct.androidHint, table.androidHint);
-        table.iphoneHint = formatCustomHtml(ct.iphoneHint, table.iphoneHint);
-        table.noAndroid = formatCustomHtml(ct.noAndroidText, table.noAndroid);
-        table.noIphone = formatCustomHtml(ct.noIphoneText, table.noIphone);
+        table.androidHint = formatSafeMultiline(ct.androidHint || table.androidHint);
+        table.iphoneHint = formatSafeMultiline(ct.iphoneHint || table.iphoneHint);
+        table.noAndroid = formatSafeMultiline(ct.noAndroidText || table.noAndroid);
+        table.noIphone = formatSafeMultiline(ct.noIphoneText || table.noIphone);
 
         return table;
     }
@@ -225,7 +217,11 @@ const photoboothWirelessShare = (function () {
         airdropScanPending: false,
         showGuide: true,
         videoFailed: {},
-        bleFallbackAttemptedGen: -1
+        pollSeq: 0,
+        pollAbort: null,
+        activeTriggerEl: null,
+        lastUserSendFile: '',
+        bleFallbackSentForFile: ''
     };
 
     function logDev(msg, err) {
@@ -268,8 +264,11 @@ const photoboothWirelessShare = (function () {
         if (!rawPath) {
             return '';
         }
-        if (/^(https?:)?\/\//i.test(rawPath) || rawPath.charAt(0) === '/') {
+        if (/^https?:\/\//i.test(rawPath) || (rawPath.charAt(0) === '/' && rawPath.charAt(1) !== '/')) {
             return rawPath;
+        }
+        if (rawPath.indexOf('//') === 0) {
+            return '';
         }
         return getBasePrefix() + rawPath.replace(/^\.?\//, '');
     }
@@ -313,13 +312,16 @@ const photoboothWirelessShare = (function () {
         return null;
     }
 
-    async function callApi(action, method, payload, extraQuery) {
+    async function callApi(action, method, payload, extraQuery, signal) {
         const headers = { Accept: 'application/json' };
         const init = {
             method: method || 'GET',
             credentials: 'same-origin',
             headers: headers
         };
+        if (signal) {
+            init.signal = signal;
+        }
         if ((method || 'GET').toUpperCase() === 'POST') {
             const bodyObj = Object.assign({}, payload || {});
             const tokenObj = await ensureCsrfToken();
@@ -377,7 +379,7 @@ const photoboothWirelessShare = (function () {
         backdrop.className = 'modal rotarygroup';
         backdrop.dataset.type = 'wireless-share';
         backdrop.innerHTML =
-            '<div class="modal-inner ws-modal-inner" role="dialog" aria-modal="true">' +
+            '<div class="modal-inner ws-modal-inner" role="dialog" aria-modal="true" aria-labelledby="ws-modal-title" tabindex="-1">' +
             '<div class="modal-body ws-modal-body">' +
             '<div class="ws-header">' +
             '<img class="ws-thumb" id="ws-thumb" alt="">' +
@@ -438,9 +440,13 @@ const photoboothWirelessShare = (function () {
         T = buildTextTable();
 
         uiState.open = true;
+        uiState.activeTriggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         uiState.filename = filename;
         uiState.platform = singlePlatform;
-        uiState.showGuide = wsSettings.showGuideVideo && window.innerWidth >= 560;
+        uiState.showGuide = wsSettings.showGuideVideo && window.innerWidth >= 600;
+        uiState.videoFailed = {};
+        uiState.lastUserSendFile = '';
+        uiState.bleFallbackSentForFile = '';
         uiState.lastRenderKey = '';
         uiState.pollError = '';
         uiState.actionError = '';
@@ -471,16 +477,26 @@ const photoboothWirelessShare = (function () {
         } else {
             renderModal();
         }
+        const dialog = backdrop.querySelector('.ws-modal-inner');
+        if (dialog && typeof dialog.focus === 'function') {
+            dialog.focus();
+        }
         startPolling();
     }
 
     function closeModal() {
         uiState.open = false;
+        uiState.pollSeq += 1;
         stopPolling();
         syncGuideVideo(false);
         const backdrop = document.getElementById('ws-modal-backdrop');
         if (backdrop) {
             backdrop.style.display = 'none';
+        }
+        const trigger = uiState.activeTriggerEl;
+        uiState.activeTriggerEl = null;
+        if (trigger && document.body.contains(trigger) && typeof trigger.focus === 'function') {
+            trigger.focus();
         }
         const tr = uiState.daemonState && uiState.daemonState.transfer;
         if (!tr || !tr.active) {
@@ -531,13 +547,29 @@ const photoboothWirelessShare = (function () {
     function startPolling() {
         stopPolling();
         pollOnce();
-        uiState.pollTimer = window.setInterval(pollOnce, 500);
+    }
+
+    function scheduleNextPoll(seq) {
+        if (!uiState.open || seq !== uiState.pollSeq) {
+            return;
+        }
+        if (uiState.pollTimer !== null) {
+            window.clearTimeout(uiState.pollTimer);
+        }
+        uiState.pollTimer = window.setTimeout(() => {
+            uiState.pollTimer = null;
+            pollOnce();
+        }, 500);
     }
 
     function stopPolling() {
         if (uiState.pollTimer !== null) {
-            window.clearInterval(uiState.pollTimer);
+            window.clearTimeout(uiState.pollTimer);
             uiState.pollTimer = null;
+        }
+        if (uiState.pollAbort) {
+            uiState.pollAbort.abort();
+            uiState.pollAbort = null;
         }
     }
 
@@ -545,8 +577,17 @@ const photoboothWirelessShare = (function () {
         if (!uiState.open) {
             return;
         }
+        if (uiState.pollAbort) {
+            uiState.pollAbort.abort();
+        }
+        const seq = ++uiState.pollSeq;
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        uiState.pollAbort = controller;
         try {
-            const st = await callApi('state', 'GET');
+            const st = await callApi('state', 'GET', null, '', controller ? controller.signal : undefined);
+            if (!uiState.open || seq !== uiState.pollSeq) {
+                return;
+            }
             uiState.daemonState = st;
             uiState.pollError = '';
             if (st.transfer && st.transfer.active) {
@@ -560,49 +601,68 @@ const photoboothWirelessShare = (function () {
                     uiState.lastAutoStartAt = now;
                     callApi('discovery_start', 'POST', {})
                         .then(() => {
-                            uiState.actionError = '';
+                            if (uiState.open && seq === uiState.pollSeq) {
+                                uiState.actionError = '';
+                            }
                         })
                         .catch((err) => {
-                            uiState.actionError = err.message || T.serviceOffline;
-                            renderModal();
+                            if (uiState.open && seq === uiState.pollSeq) {
+                                uiState.actionError = err.message || T.serviceOffline;
+                                renderModal();
+                            }
                         });
                 }
             }
             if (
                 uiState.platform === 'android' &&
                 wsSettings.bleCompress === 'on_demand' &&
+                uiState.lastUserSendFile === uiState.filename &&
+                uiState.bleFallbackSentForFile !== uiState.filename &&
                 st.transfer &&
                 st.transfer.file === uiState.filename &&
                 st.transfer.protocol === 'quickshare' &&
                 !st.transfer.active &&
-                (st.transfer.status === 'cancelled' || st.transfer.status === 'error') &&
+                st.transfer.status === 'error' &&
                 Number(st.transfer.ack_bytes || 0) === 0 &&
-                Number(st.transfer.total_bytes || 0) > 1048576 &&
-                st.transfer.generation !== uiState.bleFallbackAttemptedGen &&
+                Number(st.transfer.total_bytes || 0) > 950000 &&
                 st.transfer.target_id
             ) {
-                uiState.bleFallbackAttemptedGen = st.transfer.generation;
+                uiState.bleFallbackSentForFile = uiState.filename;
                 uiState.clearedGen = st.transfer.generation;
                 callApi('send', 'POST', {
                     file: uiState.filename,
                     endpoint_id: st.transfer.target_id,
                     ble_fallback: true
                 }).catch((err) => {
-                    uiState.actionError = err.message || 'Send failed';
-                    renderModal();
+                    if (uiState.open && seq === uiState.pollSeq) {
+                        uiState.actionError = err.message || 'Send failed';
+                        renderModal();
+                    }
                 });
             }
             renderModal();
         } catch (err) {
+            if (err && err.name === 'AbortError') {
+                return;
+            }
+            if (!uiState.open || seq !== uiState.pollSeq) {
+                return;
+            }
             uiState.pollError = err.message || T.serviceOffline;
             renderModal();
+        } finally {
+            if (uiState.pollAbort === controller) {
+                uiState.pollAbort = null;
+            }
+            scheduleNextPoll(seq);
         }
     }
 
     async function sendToDevice(proto, targetId, targetName) {
         uiState.actionError = '';
         uiState.clearedGen = -1;
-        uiState.bleFallbackAttemptedGen = -1;
+        uiState.lastUserSendFile = uiState.filename;
+        uiState.bleFallbackSentForFile = '';
         try {
             if (proto === 'airdrop') {
                 await callApi('airdrop_send', 'POST', {
@@ -1160,6 +1220,18 @@ const photoboothWirelessShare = (function () {
             html += renderIphoneList(ds);
         }
 
+        const activeEl = document.activeElement;
+        let focusSelector = '';
+        if (activeEl && backdrop.contains(activeEl)) {
+            if (activeEl.id) {
+                focusSelector = '#' + activeEl.id;
+            } else if (activeEl.getAttribute('data-ws-pick-platform')) {
+                focusSelector = '[data-ws-pick-platform="' + activeEl.getAttribute('data-ws-pick-platform') + '"]';
+            } else if (activeEl.getAttribute('data-ws-target-id')) {
+                focusSelector = '[data-ws-target-id="' + activeEl.getAttribute('data-ws-target-id') + '"]';
+            }
+        }
+
         if (body) {
             body.innerHTML = html;
             bindBodyEvents(body);
@@ -1168,16 +1240,57 @@ const photoboothWirelessShare = (function () {
             buttonbar.innerHTML = renderButtonBar(ds, tr, showTransfer);
             bindFooterEvents(buttonbar);
         }
-    }
-
-    document.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Escape' && uiState.open) {
-            const tr = uiState.daemonState && uiState.daemonState.transfer;
-            if (!tr || !tr.active) {
-                closeModal();
+        if (focusSelector) {
+            const restored = backdrop.querySelector(focusSelector);
+            if (restored && typeof restored.focus === 'function') {
+                restored.focus();
             }
         }
-    });
+    }
+
+    document.addEventListener(
+        'keydown',
+        (ev) => {
+            if (!uiState.open) {
+                return;
+            }
+            if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const tr = uiState.daemonState && uiState.daemonState.transfer;
+                if (!tr || !tr.active) {
+                    closeModal();
+                }
+                return;
+            }
+            if (ev.key === 'Tab') {
+                const dialog = document.querySelector('#ws-modal-backdrop .ws-modal-inner');
+                if (!dialog) {
+                    return;
+                }
+                const focusables = Array.from(
+                    dialog.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
+                );
+                if (focusables.length === 0) {
+                    return;
+                }
+                const first = focusables[0];
+                const last = focusables[focusables.length - 1];
+                if (ev.shiftKey && document.activeElement === first) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    last.focus();
+                } else if (!ev.shiftKey && document.activeElement === last) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    first.focus();
+                } else {
+                    ev.stopPropagation();
+                }
+            }
+        },
+        { capture: true }
+    );
 
     return {
         open: openModal,
