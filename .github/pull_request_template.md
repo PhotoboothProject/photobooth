@@ -32,7 +32,7 @@
 #### Is there anything you'd like reviewers to focus on?
 
 
-#### AI used to create this Pull Request?
+#### AI used to create this pull request?
 <!--
 If AI was used to create this pull request, describe what it changed or helped with.
 -->

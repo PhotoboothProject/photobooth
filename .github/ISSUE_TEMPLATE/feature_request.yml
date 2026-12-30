@@ -41,13 +41,13 @@ body:
     id: problem-description
     attributes:
       label: Problem description
-      description: 'A clear and concise description of the problem. Example: "I''m frustrated when [...]."'
+      description: 'What problem does this solve? Example: "I''m frustrated when [...]."'
 
   - type: textarea
     id: description
     attributes:
       label: Describe the solution you'd like
-      placeholder: A clear and concise description of what you want to happen.
+      placeholder: What should change?
     validations:
       required: true
 
