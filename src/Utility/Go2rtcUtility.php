@@ -258,7 +258,7 @@ class Go2rtcUtility
         }
         $pid = (int) trim((string) @file_get_contents($pidFile));
         if ($pid > 0 && function_exists('posix_kill')) {
-            @posix_kill($pid, SIGTERM);
+            @posix_kill($pid, \defined('SIGTERM') ? \SIGTERM : 15);
         }
         @unlink($pidFile);
     }
