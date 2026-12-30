@@ -352,8 +352,32 @@ function initRemoteBuzzerFromDOM() {
             $('.focused').removeClass('focused');
         };
 
+        function moveDialogFocus(dialog, direction) {
+            const buttons = dialog.find('.rotaryfocus:visible:enabled');
+            const current = buttons.index(document.activeElement);
+            let next = current + direction;
+            if (next < 0) {
+                next = buttons.length - 1;
+            } else if (next >= buttons.length) {
+                next = 0;
+            }
+            dialog.find('.focused').removeClass('focused');
+            buttons.eq(next).addClass('focused').focus();
+        }
+
         api.focusNext = function () {
-            if (this.rotationInactive() || !this.enabled()) {
+            if (!this.enabled()) {
+                return;
+            }
+            if (typeof photoBooth !== 'undefined' && $('#gallery').hasClass('gallery--open')) {
+                photoBooth.resetGalleryCloseTimeout?.();
+            }
+            const dialog = $('dialog[open]').last();
+            if (dialog.length) {
+                moveDialogFocus(dialog, 1);
+                return;
+            }
+            if (this.rotationInactive()) {
                 return;
             }
 
@@ -398,7 +422,18 @@ function initRemoteBuzzerFromDOM() {
         };
 
         api.focusPrev = function () {
-            if (this.rotationInactive() || !this.enabled()) {
+            if (!this.enabled()) {
+                return;
+            }
+            if (typeof photoBooth !== 'undefined' && $('#gallery').hasClass('gallery--open')) {
+                photoBooth.resetGalleryCloseTimeout?.();
+            }
+            const dialog = $('dialog[open]').last();
+            if (dialog.length) {
+                moveDialogFocus(dialog, -1);
+                return;
+            }
+            if (this.rotationInactive()) {
                 return;
             }
 
@@ -443,6 +478,19 @@ function initRemoteBuzzerFromDOM() {
 
         api.click = function () {
             if (this.enabled()) {
+                if (typeof photoBooth !== 'undefined' && $('#gallery').hasClass('gallery--open')) {
+                    photoBooth.resetGalleryCloseTimeout?.();
+                }
+                const dialog = $('dialog[open]').last();
+                if (dialog.length) {
+                    const active = document.activeElement;
+                    if (dialog.find('.rotaryfocus:visible:enabled').is(active)) {
+                        active.click();
+                    } else {
+                        moveDialogFocus(dialog, 1);
+                    }
+                    return;
+                }
                 // click modal if open
                 if (photoboothTools.modal.element !== null) {
                     photoboothTools.modal.close();

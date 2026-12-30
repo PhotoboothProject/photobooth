@@ -82,23 +82,35 @@ def get_v4l2_devices() -> List[str]:
     """
     devices = []
 
-    try:
-        output = subprocess.run(
-            "v4l2-ctl --list-devices",
-            capture_output=True,
-            shell=True,
-            check=False,
-            text=True,
+    output = subprocess.run(
+        "v4l2-ctl --list-devices",
+        capture_output=True,
+        shell=True,
+        check=False,
+        text=True,
+    )
+    if output.returncode != 0:
+        log.error(
+            "v4l2-ctl --list-devices failed (exit %s): stdout=%r stderr=%r",
+            output.returncode,
+            output.stdout.strip(),
+            output.stderr.strip(),
         )
-        for dev in re.findall(
-            r"platform:v4l2loopback-\d\d\d\):\n\s*([^\n]+)",
-            output.stdout,
-            re.M,
-        ):
-            devices.append(dev)
+        return devices
 
-    except subprocess.CalledProcessError as e:
-        log.error(e)
+    for dev in re.findall(
+        r"platform:v4l2loopback-\d\d\d\):\n\s*([^\n]+)",
+        output.stdout,
+        re.M,
+    ):
+        devices.append(dev)
+
+    if not devices:
+        log.debug(
+            "v4l2-ctl --list-devices found no v4l2loopback devices: stdout=%r stderr=%r",
+            output.stdout.strip(),
+            output.stderr.strip(),
+        )
 
     return devices
 

@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals remoteBuzzerClient csrf */
+/* globals remoteBuzzerClient csrf virtualKeyboard */
 const photoboothTools = (function () {
     // vars
     const notificationTimeout = config.ui.notification_timeout * 1000,
@@ -25,6 +25,250 @@ const photoboothTools = (function () {
         }
 
         return text.toLowerCase().includes(api.getCsrfErrorMessage().toLowerCase());
+    };
+
+    const CUSTOM_ICON_PREFIX = 'image:';
+    const CUSTOM_ICON_DIR = 'private/images/event-symbols/';
+    const CUSTOM_ICON_EXTS = ['svg', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif'];
+    const FA_STYLE_CLASSES = ['fa-solid', 'fa-regular', 'fa-brands', 'fa-light', 'fa-thin', 'fa-sharp', 'fa-classic'];
+    const LEGACY_ICON_TO_LUCIDE = {
+        'fa-camera': 'camera',
+        'fa-camera-retro': 'camera',
+        'fa-birthday-cake': 'cake',
+        'fa-gift': 'gift',
+        'fa-tree': 'tree-pine',
+        'fa-snowflake': 'snowflake',
+        'fa-heart-o': 'heart',
+        'fa-regular fa-heart': 'heart',
+        'fa-solid fa-heart': 'heart',
+        'fa-solid fa-heart-pulse': 'heart-pulse',
+        'fa-brands fa-apple': 'apple',
+        'fa-anchor': 'anchor',
+        'fa-light fa-champagne-glasses': 'party-popper',
+        'fa-champagne-glasses': 'party-popper',
+        'fa-gears': 'cog',
+        'fa-cogs': 'cog',
+        'fa-users': 'users'
+    };
+
+    function escapeIconAttr(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    api.escapeIconAttr = escapeIconAttr;
+
+    function normalizeCustomIconImage(value) {
+        let raw = String(value || '').trim();
+        if (!raw) {
+            return '';
+        }
+        if (raw.toLowerCase().startsWith(CUSTOM_ICON_PREFIX)) {
+            raw = raw.slice(CUSTOM_ICON_PREFIX.length);
+        }
+        raw = raw
+            .replace(/\\/g, '/')
+            .replace(/^\/+/, '')
+            .replace(/\/{2,}/g, '/');
+        if (!raw || raw.includes('..') || raw.includes('\0') || !/^[A-Za-z0-9._/-]+$/.test(raw)) {
+            return '';
+        }
+        if (!raw.toLowerCase().startsWith(CUSTOM_ICON_DIR)) {
+            return '';
+        }
+        const ext = raw.split('.').pop()?.toLowerCase() || '';
+        if (!CUSTOM_ICON_EXTS.includes(ext)) {
+            return '';
+        }
+        return CUSTOM_ICON_PREFIX + raw;
+    }
+
+    function sanitizeFaClasses(value) {
+        const raw = String(value || '')
+            .trim()
+            .toLowerCase()
+            .replace(/^fa:/, '');
+        if (!raw) {
+            return '';
+        }
+        const unique = {};
+        const classes = [];
+        let hasIconClass = false;
+        raw.split(/\s+/).forEach((token) => {
+            if (!token || !/^fa(?:-[a-z0-9-]+)?$/.test(token) || unique[token]) {
+                return;
+            }
+            unique[token] = true;
+            if (token.startsWith('fa-') && !FA_STYLE_CLASSES.includes(token)) {
+                hasIconClass = true;
+            }
+            classes.push(token);
+        });
+        if (!hasIconClass) {
+            return '';
+        }
+        if (!classes.includes('fa')) {
+            classes.unshift('fa');
+        }
+        return classes.join(' ');
+    }
+
+    function normalizeIconifyIcon(value) {
+        let raw = String(value || '')
+            .trim()
+            .toLowerCase();
+        if (raw.startsWith('iconify:')) {
+            raw = raw.slice(8);
+        }
+        const idx = raw.indexOf(':');
+        if (idx === -1) {
+            return '';
+        }
+        const prefix = raw
+            .slice(0, idx)
+            .replace(/[^a-z0-9-]+/g, '')
+            .replace(/-+/g, '-')
+            .replace(/^-|-$/g, '');
+        const icon = raw
+            .slice(idx + 1)
+            .replace(/[^a-z0-9._-]+/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^[-._]+|[-._]+$/g, '');
+        return prefix && icon ? `${prefix}:${icon}` : '';
+    }
+
+    api.normalizeCustomIconImage = normalizeCustomIconImage;
+    api.sanitizeFaClasses = sanitizeFaClasses;
+    api.normalizeIconifyIcon = normalizeIconifyIcon;
+
+    api.getCachedIconifySvg = function (iconifyName, classes) {
+        const normalizedName = normalizeIconifyIcon(iconifyName);
+        const cachedMap =
+            typeof config !== 'undefined' && config && config._iconifySvgs && typeof config._iconifySvgs === 'object'
+                ? config._iconifySvgs
+                : null;
+        const cachedSvg = cachedMap && normalizedName ? cachedMap[`iconify:${normalizedName}`] : null;
+        if (typeof cachedSvg !== 'string' || !cachedSvg.startsWith('<svg')) {
+            return null;
+        }
+        const cls = escapeIconAttr(String(classes || '').trim());
+        return cachedSvg.replace(/^<svg\b([^>]*)>/i, (_, attrs) => {
+            const cleaned = attrs.replace(/\sclass="[^"]*"/i, '');
+            return `<svg class="${cls}"${cleaned}>`;
+        });
+    };
+
+    api.isFontAwesomeIcon = function (value) {
+        const raw = String(value || '')
+            .trim()
+            .toLowerCase();
+        if (!raw || raw.startsWith(CUSTOM_ICON_PREFIX) || raw.startsWith('iconify:')) {
+            return false;
+        }
+        if (raw.replace(/\\/g, '/').replace(/^\/+/, '').startsWith(CUSTOM_ICON_DIR)) {
+            return false;
+        }
+        return Boolean(LEGACY_ICON_TO_LUCIDE[raw]) || /(^|\s)fa($|\s)|fa-[a-z0-9-]+/.test(raw);
+    };
+
+    api.renderIcon = function (value, extraClasses = '', options = {}) {
+        const rawInput = String(value || '').trim();
+        if (!rawInput) {
+            return '';
+        }
+        const spin = Boolean(options && options.spin);
+        const extra = String(extraClasses || '').trim();
+        const extraSuffix = extra ? ` ${extra}` : '';
+        const spinClass = spin ? ' ui-symbol-spin' : '';
+        const lowerInput = rawInput.toLowerCase();
+
+        const renderFa = (val) => {
+            let faClasses = sanitizeFaClasses(val);
+            if (!faClasses) {
+                faClasses = 'fa fa-camera';
+            }
+            if (spin && !/(^|\s)fa-spin(\s|$)/.test(faClasses)) {
+                faClasses += ' fa-spin';
+            }
+            return `<i class="${escapeIconAttr(`${faClasses}${extraSuffix}`)}" aria-hidden="true"></i>`;
+        };
+        const renderIconify = (val) => {
+            const iconifyName = normalizeIconifyIcon(val) || 'mdi:camera';
+            const cls = `ui-symbol-icon ui-symbol-iconify${extraSuffix}${spinClass}`;
+            const cachedSvg = api.getCachedIconifySvg(iconifyName, cls);
+            if (cachedSvg !== null) {
+                return cachedSvg;
+            }
+            return `<iconify-icon class="${escapeIconAttr(cls)}" icon="${escapeIconAttr(iconifyName)}" aria-hidden="true"></iconify-icon>`;
+        };
+        const renderLucide = (val) => {
+            const lucideName =
+                String(val || '')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9-]+/g, '-')
+                    .replace(/-+/g, '-')
+                    .replace(/^-|-$/g, '') || 'camera';
+            return `<i class="${escapeIconAttr(`ui-symbol-icon ui-symbol-lucide${extraSuffix}${spinClass}`)}" data-lucide="${escapeIconAttr(lucideName)}" aria-hidden="true"></i>`;
+        };
+
+        if (lowerInput.startsWith('lucide:')) {
+            const lucideTarget = rawInput.slice(7).trim();
+            return api.isFontAwesomeIcon(lucideTarget) ? renderFa(lucideTarget) : renderLucide(lucideTarget);
+        }
+        if (lowerInput.startsWith('fa:')) {
+            return renderFa(rawInput.slice(3).trim());
+        }
+        if (lowerInput.startsWith('iconify:')) {
+            return renderIconify(rawInput.slice(8).trim());
+        }
+
+        if (
+            lowerInput.startsWith(CUSTOM_ICON_PREFIX) ||
+            rawInput.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase().startsWith(CUSTOM_ICON_DIR)
+        ) {
+            const normalizedImage = normalizeCustomIconImage(rawInput);
+            if (!normalizedImage) {
+                return renderLucide('camera');
+            }
+            const relPath = normalizedImage.slice(CUSTOM_ICON_PREFIX.length);
+            const base =
+                typeof environment !== 'undefined' && environment && typeof environment.baseUrl === 'string'
+                    ? environment.baseUrl
+                    : '/';
+            const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+            return `<img class="${escapeIconAttr(`ui-symbol-icon ui-symbol-image${extraSuffix}${spinClass}`)}" src="${escapeIconAttr(`${normalizedBase}${relPath}`)}" alt="" aria-hidden="true">`;
+        }
+
+        if (api.isFontAwesomeIcon(rawInput)) {
+            return renderFa(rawInput);
+        }
+
+        if (/^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9][a-z0-9._-]*$/.test(lowerInput)) {
+            return renderIconify(lowerInput);
+        }
+
+        return renderLucide(lowerInput);
+    };
+
+    api.renderLucideIcons = function (root = document) {
+        if (!window.lucide || !window.lucide.createIcons || !window.lucide.icons) {
+            return;
+        }
+        const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+        if (!scope.querySelector('[data-lucide]')) {
+            return;
+        }
+        window.lucide.createIcons({
+            icons: window.lucide.icons,
+            root: scope
+        });
+        scope.querySelectorAll('.event-symbol-icon.lucide').forEach((svg) => {
+            svg.setAttribute('stroke-width', '2.8');
+        });
     };
 
     api.extractErrorMessage = function (payload) {
@@ -315,14 +559,62 @@ const photoboothTools = (function () {
                 document.body.append(element);
                 api.overlay.element = element;
             }
+            api.overlay.element.classList.remove('overlay--interactive');
             api.overlay.element.innerHTML = message;
             api.overlay.element.dataset.type = type;
         },
         showWaiting: (message) => {
             api.overlay.show(
-                '<div><i class="' + config.icons.spinner + '"></i></div><div>' + message + '</div>',
+                '<div>' +
+                    api.renderIcon(config.icons?.spinner || 'fa fa-spinner fa-spin', '', { spin: true }) +
+                    '</div><div>' +
+                    message +
+                    '</div>',
                 'progress'
             );
+            api.renderLucideIcons(api.overlay.element);
+        },
+        showInteractiveWaiting: (message, cancelLabel, onCancel) => {
+            if (api.overlay.element === null) {
+                const element = document.createElement('div');
+                element.classList.add('overlay');
+                document.body.append(element);
+                api.overlay.element = element;
+            }
+            const el = api.overlay.element;
+            el.dataset.type = 'progress';
+            el.classList.add('overlay--interactive');
+
+            let messageEl = el.querySelector('[data-overlay-message]');
+            let cancelBtn = el.querySelector('[data-overlay-cancel]');
+            if (!messageEl || !cancelBtn) {
+                el.textContent = '';
+
+                const iconWrap = document.createElement('div');
+                iconWrap.innerHTML = api.renderIcon(config.icons?.spinner || 'fa fa-spinner fa-spin', '', {
+                    spin: true
+                });
+                api.renderLucideIcons(iconWrap);
+
+                messageEl = document.createElement('div');
+                messageEl.setAttribute('data-overlay-message', '');
+
+                cancelBtn = document.createElement('button');
+                cancelBtn.type = 'button';
+                cancelBtn.className = 'button rotaryfocus';
+                cancelBtn.setAttribute('data-overlay-cancel', '');
+                cancelBtn.addEventListener('click', () => {
+                    if (typeof el._onCancel === 'function') {
+                        el._onCancel();
+                    }
+                });
+
+                el.append(iconWrap, messageEl, cancelBtn);
+            }
+
+            messageEl.textContent = message;
+            cancelBtn.textContent = cancelLabel || api.getTranslation('cancel');
+            el._onCancel = onCancel;
         },
         showSuccess: (message) => {
             api.overlay.show(message, 'success');
@@ -512,6 +804,109 @@ const photoboothTools = (function () {
         });
     };
 
+    api.askPrintUnlockPin = (notice) => {
+        return new Promise((resolve) => {
+            const dialog = document.createElement('dialog');
+            dialog.classList.add('dialog', 'rotarygroup', 'print-pin-dialog');
+            dialog.setAttribute('aria-labelledby', 'print-unlock-pin-label');
+
+            const form = document.createElement('form');
+            form.method = 'dialog';
+            form.autocomplete = 'off';
+            const field = document.createElement('div');
+            field.className = 'dialog-message';
+            const label = document.createElement('label');
+            label.id = 'print-unlock-pin-label';
+            label.htmlFor = 'print-unlock-pin';
+            label.textContent = api.getTranslation('print_unlock_pin_prompt');
+            const input = document.createElement('input');
+            input.id = label.htmlFor;
+            input.className = 'form-input';
+            input.type = 'password';
+            input.inputMode = 'numeric';
+            input.autocomplete = 'off';
+            input.setAttribute('data-1p-ignore', '');
+            input.pattern = '[0-9]{4}';
+            input.maxLength = 4;
+            input.required = true;
+            input.autofocus = true;
+
+            const keypad = document.createElement('div');
+            keypad.id = 'print-unlock-keypad';
+            const indicators = document.createElement('div');
+            indicators.className = 'print-pin-indicators';
+            indicators.setAttribute('aria-hidden', 'true');
+            for (let i = 0; i < input.maxLength; i++) {
+                indicators.append(document.createElement('span'));
+            }
+            const updateIndicators = () => {
+                Array.from(indicators.children).forEach((indicator, i) => {
+                    indicator.classList.toggle('filled', i < input.value.length);
+                    indicator.classList.toggle('active', i === input.value.length);
+                });
+            };
+            input.addEventListener('input', updateIndicators);
+            keypad.addEventListener('click', updateIndicators);
+            updateIndicators();
+            keypad.append(indicators);
+            field.append(label, input, keypad);
+            if (notice) {
+                const costNotice = document.createElement('p');
+                costNotice.id = 'print-unlock-cost-notice';
+                costNotice.textContent = notice;
+                field.append(costNotice);
+                dialog.setAttribute('aria-describedby', costNotice.id);
+            }
+
+            const buttonbar = document.createElement('div');
+            buttonbar.className = 'dialog-buttonbar';
+            const unlock = api.button.create('reset_lock', 'fa fa-check', 'default', 'dialog-');
+            unlock.value = 'unlock';
+            const cancel = api.button.create('cancel', 'fa fa-times', 'default', 'dialog-');
+            cancel.formNoValidate = true;
+            buttonbar.append(unlock, cancel);
+            form.append(field, buttonbar);
+            dialog.append(form);
+
+            const viewport = window.visualViewport;
+            const keyboard = navigator.virtualKeyboard;
+            const startHeight = viewport?.height;
+            const startWidth = viewport?.width;
+            const startScale = viewport?.scale;
+            const listeners = new AbortController();
+            const updateKeypad = () => {
+                const viewportShrank =
+                    navigator.maxTouchPoints > 0 &&
+                    viewport &&
+                    viewport.width === startWidth &&
+                    viewport.scale === startScale &&
+                    startHeight - viewport.height >= 100;
+                const nativeKeyboardVisible = keyboard?.boundingRect.height > 0 || viewportShrank;
+                keypad.hidden = nativeKeyboardVisible;
+                dialog.classList.toggle('print-pin-dialog--keypad', !keypad.hidden);
+            };
+            viewport?.addEventListener('resize', updateKeypad, { signal: listeners.signal });
+            keyboard?.addEventListener('geometrychange', updateKeypad, { signal: listeners.signal });
+            dialog.addEventListener('close', () => {
+                listeners.abort();
+                const pin = dialog.returnValue === 'unlock' ? input.value : null;
+                dialog.remove();
+                resolve(pin);
+            });
+            document.body.append(dialog);
+            virtualKeyboard.initialize('numeric', '#print-unlock-pin', '#print-unlock-keypad');
+            keypad.querySelectorAll('button').forEach((button) => button.classList.add('rotaryfocus'));
+            const backspace = keypad.querySelector('.backspace');
+            const chevron = document.createElement('i');
+            chevron.className = 'fa fa-chevron-left';
+            chevron.setAttribute('aria-hidden', 'true');
+            backspace.replaceChildren(chevron);
+            backspace.setAttribute('aria-label', api.getTranslation('delete'));
+            dialog.showModal();
+            updateKeypad();
+        });
+    };
+
     api.reloadPage = function () {
         const url = new URL(window.location.href);
         url.searchParams.set('refresh', '1');
@@ -570,6 +965,73 @@ const photoboothTools = (function () {
         }, to);
     };
 
+    let galleryPrintCountRevision = 0;
+    let pendingGalleryPrintCountRevision = null;
+
+    function renderGalleryPrintCount(counter, count, locked) {
+        counter.find('.gallery-print-count-value').text(count ?? '—');
+        counter
+            .add('.pswp__button--print')
+            .toggleClass('error', locked === true)
+            .toggleClass('warning', locked === null);
+    }
+
+    api.refreshGalleryPrintCount = function () {
+        const counter = $('#gallery-print-count');
+        if (!counter.length || pendingGalleryPrintCountRevision === galleryPrintCountRevision) {
+            return;
+        }
+
+        const revision = ++galleryPrintCountRevision;
+        pendingGalleryPrintCountRevision = revision;
+        $.ajax({
+            method: 'GET',
+            url: environment.publicFolders.api + '/printDB.php',
+            cache: false,
+            data: api.addCsrfToPayload({ action: 'getPrintCount' }),
+            success: (data) => {
+                if (revision === galleryPrintCountRevision) {
+                    renderGalleryPrintCount(counter, data.count, data.locked);
+                }
+            },
+            error: () => {
+                if (revision === galleryPrintCountRevision) {
+                    renderGalleryPrintCount(counter, null, null);
+                }
+            },
+            complete: () => {
+                if (pendingGalleryPrintCountRevision === revision) {
+                    pendingGalleryPrintCountRevision = null;
+                }
+            }
+        });
+    };
+
+    api.refreshGalleryAiCount = function () {
+        const counter = $('#gallery-ai-count');
+        if (!counter.length) {
+            return;
+        }
+        $.ajax({
+            method: 'GET',
+            url: environment.publicFolders.api + '/ai/themes.php',
+            cache: false,
+            success: (data) => {
+                const usage = data && data.usage;
+                if (!usage || typeof usage.maxJobsPerEvent !== 'number' || usage.maxJobsPerEvent <= 0) {
+                    return;
+                }
+                counter.find('.gallery-ai-count-value').text(String(usage.eventCount ?? '–'));
+                counter
+                    .toggleClass('error', usage.limitReached === true)
+                    .toggleClass('warning', usage.eventCount === null);
+            },
+            error: () => {
+                counter.addClass('warning').removeClass('error');
+            }
+        });
+    };
+
     api.printImage = function (imageSrc, copies, cb) {
         if (api.isVideoFile(imageSrc)) {
             api.console.log('ERROR: An error occurred: attempt to print non printable file.');
@@ -593,6 +1055,13 @@ const photoboothTools = (function () {
                 },
                 success: (data) => {
                     api.console.log('Picture processed: ', data);
+
+                    const counter = $('#gallery-print-count');
+                    const locked = data.status === 'locking' || data.locked === true;
+                    if (counter.length && (data.status === 'ok' || locked)) {
+                        galleryPrintCountRevision++;
+                        renderGalleryPrintCount(counter, data.count, locked);
+                    }
 
                     if (data.status == 'locking') {
                         api.overlay.showWarning(
@@ -629,6 +1098,30 @@ const photoboothTools = (function () {
         }
     };
 
+    // Enter and Escape can close a dialog before their keyup reaches the page shortcuts.
+    const keysPressedInDialog = new Set();
+    document.addEventListener(
+        'keydown',
+        (event) => {
+            const key = event.code || event.key;
+            if (document.querySelector('dialog[open]')) {
+                keysPressedInDialog.add(key);
+            } else if (!event.repeat) {
+                keysPressedInDialog.delete(key);
+            }
+        },
+        true
+    );
+    document.addEventListener(
+        'keyup',
+        (event) => {
+            if (keysPressedInDialog.delete(event.code || event.key) || document.querySelector('dialog[open]')) {
+                event.stopImmediatePropagation();
+            }
+        },
+        true
+    );
+
     $(document).on('keyup', function (ev) {
         if (config.reload.key && parseInt(config.reload.key, 10) === ev.keyCode) {
             api.reloadPage();
@@ -640,6 +1133,7 @@ const photoboothTools = (function () {
 
 // Init on domready
 $(function () {
+    photoboothTools.renderLucideIcons(document);
     photoboothTools.initialize().then(() => {
         photoboothTools.console.log('PhotoboothTools: initialized');
         photoboothTools.console.log('Loglevel: ' + config.dev.loglevel);

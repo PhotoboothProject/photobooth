@@ -16,7 +16,7 @@ final class CommandsConfiguration
                 'take_collage'  => '',
                 'take_video'    => '',
                 'take_custom'   => '',
-                'print'         => 'rundll32 C:\WINDOWS\system32\shimgvw.dll,ImageView_PrintTo %s Printer_Name',
+                'print'         => 'rundll32 C:\WINDOWS\system32\shimgvw.dll,ImageView_PrintTo %s {printer}',
                 'exiftool'      => '',
                 'nodebin'       => '',
                 'reboot'        => '',

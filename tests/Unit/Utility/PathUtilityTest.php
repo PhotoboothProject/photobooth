@@ -57,6 +57,8 @@ final class PathUtilityTest extends TestCase
     public static function providerGetPublicPath(): array
     {
         $rootPath = realpath(__DIR__ . '/../../../');
+        $normalizedRoot = PathUtility::fixFilePath((string) $rootPath);
+        $repeatedSuffix = '/data/images' . (str_starts_with($normalizedRoot, '/') ? '' : '/') . $normalizedRoot . '/photo.jpg';
 
         return [
             ['https://example.com', 'https://example.com'],
@@ -65,6 +67,7 @@ final class PathUtilityTest extends TestCase
             ['data/images/20231001_094317.jpg', '/data/images/20231001_094317.jpg'],
             [$rootPath . '/data/images/20231001_094317.jpg', '/data/images/20231001_094317.jpg'],
             [$rootPath . '/resources/css/framework.css', '/resources/css/framework.css'],
+            [$rootPath . $repeatedSuffix, $repeatedSuffix],
         ];
     }
 
@@ -118,6 +121,29 @@ final class PathUtilityTest extends TestCase
             ['//var//www//html//', '/var/www/html/'],
             ['/var/www//html/', '/var/www/html/'],
             ['C:\\xampp\\htdocs\\photobooth\\data\\tmp', 'C:/xampp/htdocs/photobooth/data/tmp'],
+        ];
+    }
+
+    #[DataProvider('providerToProjectRelative')]
+    public function testToProjectRelative(string $path, string $expected): void
+    {
+        $this->assertSame($expected, PathUtility::toProjectRelative($path));
+    }
+
+    public static function providerToProjectRelative(): array
+    {
+        $rootPath = (string) realpath(__DIR__ . '/../../../');
+        $normalizedRoot = PathUtility::fixFilePath($rootPath);
+        $repeatedRelative = 'data/images' . (str_starts_with($normalizedRoot, '/') ? '' : '/') . $normalizedRoot . '/photo.jpg';
+
+        return [
+            ['https://example.com/photo.jpg', 'https://example.com/photo.jpg'],
+            ['http://example.com/photo.jpg', 'http://example.com/photo.jpg'],
+            ['data\\images\\photo.jpg', 'data/images/photo.jpg'],
+            [$rootPath . '/data/images/photo.jpg', 'data/images/photo.jpg'],
+            [str_replace('/', '\\', $rootPath . '/data/images/photo.jpg'), 'data/images/photo.jpg'],
+            [$rootPath . '/' . $repeatedRelative, $repeatedRelative],
+            ['/outside/project/photo.jpg', '/outside/project/photo.jpg'],
         ];
     }
 }

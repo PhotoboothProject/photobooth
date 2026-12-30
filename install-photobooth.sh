@@ -15,6 +15,7 @@ SKIP_PYTHON=false
 PHOTOBOOTH_FOUND=false
 INSTALLFOLDERPATH=""
 PHOTOBOOTH_SUBFOLDER=""
+CUSTOM_SUBFOLDER=""
 
 # Webbrowser
 WEBBROWSER="unknown"
@@ -22,7 +23,9 @@ WEBBROWSER="unknown"
 # GitHub
 GIT_INSTALLED=false
 BRANCH="dev"
-REMOTE_BRANCH_API="https://api.github.com/repos/PhotoboothProject/photobooth/branches/${BRANCH}"
+RELEASE_TAG=""
+REMOTE_BRANCH_API="https://api.github.com/repos/PhotoboothProject/photobooth/branches"
+REMOTE_RELEASES_API="https://api.github.com/repos/PhotoboothProject/photobooth/releases?per_page=20"
 REMOTE_BRANCH_SHA=""
 
 # OS environment
@@ -41,8 +44,8 @@ DEBIAN=(
 )
 
 # Node.js
-NODEJS_MAJOR="20"
-NODEJS_MINOR="15"
+NODEJS_MAJOR="24"
+NODEJS_MINOR="0"
 
 # Packages
 COMMON_PACKAGES=(
@@ -54,19 +57,29 @@ COMMON_PACKAGES=(
     "udisks2"
 )
 
-APACHE_PACKAGES=(
-    "apache2"
-    "libapache2-mod-php${PHP_VERSION}"
-)
+function refresh_php_packages() {
+    APACHE_PACKAGES=(
+        "apache2"
+        "libapache2-mod-php${PHP_VERSION}"
+    )
 
-PHP_PACKAGES=(
-    "php${PHP_VERSION}"
-    "php${PHP_VERSION}-cli"
-    "php${PHP_VERSION}-gd"
-    "php${PHP_VERSION}-xml"
-    "php${PHP_VERSION}-zip"
-    "php${PHP_VERSION}-mbstring"
-)
+    PHP_PACKAGES=(
+        "php${PHP_VERSION}"
+        "php${PHP_VERSION}-cli"
+        "php${PHP_VERSION}-curl"
+        "php${PHP_VERSION}-gd"
+        "php${PHP_VERSION}-xml"
+        "php${PHP_VERSION}-zip"
+        "php${PHP_VERSION}-mbstring"
+    )
+
+    REMBG_PACKAGES=(
+        "python3"
+        "python3-pip"
+        "python3-venv"
+        "php${PHP_VERSION}-curl"
+    )
+}
 
 EXTRA_PACKAGES=(
     "git"
@@ -75,15 +88,14 @@ EXTRA_PACKAGES=(
     "gcc"
     "g++"
     "make"
-    "apt-transport-https"
     "lsb-release"
     "ca-certificates"
-    "software-properties-common"
 )
 
 # go2rtc
-DEFAULT_GO2RTC_VERSION="1.9.13"
-GO2RTC_VERSIONS=("1.9.13" "1.9.12" "1.9.11" "1.9.10" "1.9.9" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
+# Skip upstream 1.9.9+: exec handler rewrite breaks gphoto2 camera release (Device is busy, AlexxIT/go2rtc#2910)
+DEFAULT_GO2RTC_VERSION="1.11.4-photobooth"
+GO2RTC_VERSIONS=("1.11.4-photobooth" "1.9.8" "1.9.7" "1.9.6" "1.9.4" "1.9.2")
 GO2RTC_UPDATE_ONLY=false
 GO2RTC_EXTRA_PACKAGES=(
     "ffmpeg"
@@ -102,12 +114,7 @@ GPHOTO2_WEBCAM_EXTRA_PACKAGES=(
 )
 
 # rembg
-REMBG_PACKAGES=(
-    "python3"
-    "python3-pip"
-    "python3-venv"
-    "php${PHP_VERSION}-curl"
-)
+refresh_php_packages
 
 REMBG_PIP_PACKAGES=(
     "rembg[cpu,cli]"
@@ -117,12 +124,21 @@ REMBG_PIP_PACKAGES=(
     "aiohttp"
 )
 
-# ==================================================
-# Logging / helper functions
-# ==================================================
+# Logging and helpers
 
 function log() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $*" >>"$LOGFILE"
+}
+
+function log_command_output() {
+    local label="$1"
+    local output="$2"
+    local line=""
+    [[ -n "$output" ]] || return 0
+    log "${label}:"
+    while IFS= read -r line; do
+        log "  $line"
+    done <<<"$output"
 }
 
 function confirm() {
@@ -142,13 +158,12 @@ function confirm() {
 function info() {
     local title=$1
     local message=$2
-    local height=${3:-10}
-    local width=${4:-60}
+    local rendered_message="${message//\\n/$'\n'}"
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1: $2" >>"$LOGFILE"
     if [ "$SILENT" = true ]; then
-        echo "$title: $message"
-    else
-        whiptail --title "$title" --infobox "$message" "$height" "$width"  < /dev/tty > /dev/tty 2>&1
+        printf '%s: %s\n' "$title" "$rendered_message"
+    elif ! { printf '%s: %s\n' "$title" "$rendered_message" > /dev/tty; } 2>/dev/null; then
+        printf '%s: %s\n' "$title" "$rendered_message"
     fi
     sleep 1
 }
@@ -188,12 +203,8 @@ function print_logo() {
           @@%%%%%%%%%%%%%%%%%%%%%@
 "
 
-    if [ "$SILENT" = true ]; then
+    if [ "$SILENT" = true ] || ! { printf '%s\n' "$logo" > /dev/tty; } 2>/dev/null; then
         echo "$logo"
-    else
-        local height=22
-        local width=50
-        whiptail --title "Welcome!" --infobox "$logo" "$height" "$width"
     fi
     sleep 2
 }
@@ -204,11 +215,13 @@ function show_help() {
     echo "Adjust your setup for Photobooth. Available options:"
     echo ""
     echo "  --branch=<branch>           Specify the Git branch to use for installation or updates."
+    echo "  --tag=<tag>                 Specify a Git release/tag to install or update to (overrides --branch)."
     echo "  --php=<version>             Set the PHP version for the setup (e.g., --php=8.3)."
     echo "  --silent                    Run the Photobooth Setup Wizard in silent mode"
     echo "                              for automated installation or updates."
     echo "  --username=\"<username>\"     Required if --silent is used."
     echo "                              Provide a username for installation or updates."
+    echo "  --subfolder=<name>          Install or update in /var/www/html/<name> instead of the default path."
     echo "  --raspberry                 Skip automatic Raspberry Pi detection and enable Raspberry Pi specific configuration."
     echo "  --wayland                   Skip automatic Wayland detection and enable Wayland configuration."
     echo "  --update                    Requires --silent to update Photobooth if installed already."
@@ -225,6 +238,7 @@ function show_help() {
     echo "Examples:"
     echo "  $0 --silent --branch=dev --php=8.3 --username=\"photobooth\" --update"
     echo "  $0 --branch=stable4 --skip-webserver"
+    echo "  $0 --tag=<tag> --skip-webserver"
     echo ""
     echo "For more information, refer to the documentation at"
     echo "https://photoboothproject.github.io"
@@ -233,6 +247,13 @@ function show_help() {
 
 function photobooth_installed() {
     local search_paths=("/var/www/html/photobooth" "/var/www/html")
+    if [[ -n "$CUSTOM_SUBFOLDER" ]]; then
+        if [[ -L "/var/www/html/${CUSTOM_SUBFOLDER}" ]]; then
+            error "Target subfolder '/var/www/html/${CUSTOM_SUBFOLDER}' is a symlink; refusing to modify it."
+            return 1
+        fi
+        search_paths=("/var/www/html/${CUSTOM_SUBFOLDER}")
+    fi
 
     for full_path in "${search_paths[@]}"; do
         if [[ -d "$full_path" && -f "$full_path/lib/configsetup.inc.php" ]]; then
@@ -283,32 +304,37 @@ function is_wayland_env() {
 }
 
 function install_system_icon() {
-    local icon_dir="/usr/share/icons/hicolor/scalable/apps"
+    local icon_root="/usr/share/icons/hicolor"
+    local icon_dir="$icon_root/scalable/apps"
     local icon_file="$icon_dir/photobooth.svg"
     local icon_url="https://github.com/PhotoboothProject/photobooth/raw/refs/heads/dev/resources/img/favicon.svg"
     local local_file=""
 
-    # Return if icon already exists
-    if [[ -f "$icon_file" ]]; then
+    if [[ ! -s "$icon_file" ]] && check_installfolderpath; then
+        local_file="$INSTALLFOLDERPATH/resources/img/favicon.svg"
+        if [[ ! -s "$local_file" && -s "$INSTALLFOLDERPATH/resources/img/favicon-96x96.png" ]]; then
+            local_file="$INSTALLFOLDERPATH/resources/img/favicon-96x96.png"
+            icon_dir="$icon_root/96x96/apps"
+            icon_file="$icon_dir/photobooth.png"
+        fi
+    fi
+
+    if [[ -s "$icon_file" ]]; then
         info "System Icon" "Photobooth icon exists already."
         return 0
     fi
 
-    mkdir -p "$icon_dir"
-
-    # Only set local_file if INSTALLFOLDERPATH is valid
-    if check_installfolderpath; then
-        local_file="$INSTALLFOLDERPATH/resources/img/favicon.svg"
-    fi
+    mkdir -p "$icon_dir" || return 1
 
     # Prefer local file over download
-    if [[ -n "$local_file" && -f "$local_file" ]]; then
-        cp "$local_file" "$icon_file"
+    if [[ -s "$local_file" ]]; then
+        cp "$local_file" "$icon_file" || return 1
         info "System Icon" "Copied Photobooth icon."
     elif command -v wget >/dev/null 2>&1; then
-        if wget -qO "$icon_file" "$icon_url"; then
+        if wget -qO "$icon_file" "$icon_url" && [[ -s "$icon_file" ]]; then
             info "System Icon" "Downloaded Photobooth icon."
         else
+            rm -f "$icon_file"
             error "Failed to download icon!"
             return 1
         fi
@@ -329,6 +355,7 @@ function install_system_icon() {
 
 function install_package() {
     local package=$1
+    local cmd_output=""
 
     if dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "ok installed"; then
         info "Package installation" "${package} is already installed."
@@ -337,35 +364,32 @@ function install_package() {
         info "[Package]" "Installing missing package: ${package}"
 
         # Handle PHP versioned packages with fallback
-        if [[ "$package" =~ ^php[0-9]+\.[0-9]+- ]] || [[ "$package" =~ ^libapache2-mod-php[0-9]+\.[0-9]+$ ]]; then
+        if [[ "$package" =~ ^php[0-9]+\.[0-9]+(-|$) ]] || [[ "$package" =~ ^libapache2-mod-php[0-9]+\.[0-9]+$ ]]; then
             local pkg_generic
             pkg_generic=$(echo "$package" | sed -E "s/[0-9]+\.[0-9]+-/-/; s/[0-9]+\.[0-9]+$//")
 
-            if apt-get -qq install -y "$package" >/dev/null 2>&1; then
+            if cmd_output=$(apt-get -qq install -y "$package" 2>&1); then
                 info "Package installation" "Successfully installed ${package}."
                 return 0
             else
+                log_command_output "apt-get install ${package} output" "$cmd_output"
                 warn "Package ${package} not available, falling back to ${pkg_generic}..."
-                if apt-get -qq install -y "$pkg_generic" >/dev/null 2>&1; then
+                if cmd_output=$(apt-get -qq install -y "$pkg_generic" 2>&1); then
                     info "Package installation" "Successfully installed ${pkg_generic}."
                     return 0
                 else
+                    log_command_output "apt-get install ${pkg_generic} output" "$cmd_output"
                     error "Failed to install ${package} and fallback ${pkg_generic}."
                     return 1
                 fi
             fi
         else
             # Regular package install
-            if apt-get -qq install -y "$package" >/dev/null 2>&1; then
+            if cmd_output=$(apt-get -qq install -y "$package" 2>&1); then
                 info "Package installation" "Successfully installed ${package}."
                 return 0
             else
-                # Special case: ignore failure on software-properties-common, unavailable on Debian Trixie
-                if [[ "$package" == "software-properties-common" ]]; then
-                    warn "Ignoring failed install of ${package}."
-                    return 0
-                fi
-
+                log_command_output "apt-get install ${package} output" "$cmd_output"
                 warn "Failed to install ${package}."
                 return 1
             fi
@@ -437,13 +461,16 @@ function add_source_list() {
 }
 
 function ensure_add_apt_repository() {
+    local cmd_output=""
     if ! command -v add-apt-repository >/dev/null 2>&1; then
         info "Setup" "add-apt-repository not found. Installing software-properties-common..."
-        if ! apt-get update -y >/dev/null 2>&1; then
+        if ! cmd_output=$(apt-get update -y 2>&1); then
+            log_command_output "apt-get update output" "$cmd_output"
             error "Failed to update package lists (needed for software-properties-common)."
             return 1
         fi
-        if ! apt-get install -y --no-install-recommends software-properties-common >/dev/null 2>&1; then
+        if ! cmd_output=$(apt-get install -y --no-install-recommends software-properties-common 2>&1); then
+            log_command_output "apt-get install software-properties-common output" "$cmd_output"
             error "Failed to install software-properties-common."
             return 1
         fi
@@ -454,16 +481,17 @@ function ensure_add_apt_repository() {
 
 function add_apt_repository_once() {
     local repo="$1"
+    local allow_failure="${2:-false}"
     local clean_repo="${repo#ppa:}"
+    local cmd_output=""
 
-    # Sanity check
     if [[ -z "$repo" ]]; then
         error "No repository provided to add_apt_repository_once"
         return 1
     fi
 
-    # Check if repository already exists
-    if grep -q "$clean_repo" /etc/apt/sources.list /etc/apt/sources.list.d/*.list 2>/dev/null; then
+    # Check if repository already exists (classic .list and deb822 .sources)
+    if grep -q "$clean_repo" /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null; then
         info "Add apt repository" "Repository '$repo' is already added."
         return 0
     fi
@@ -472,25 +500,26 @@ function add_apt_repository_once() {
         return 0
     fi
 
-    # Ensure add-apt-repository is available
     if ! ensure_add_apt_repository; then
         return 1
     fi
 
-    # Add repository
     info "Add apt repository" "Adding repository: $repo"
-    if add-apt-repository -y "$repo" >/dev/null 2>&1; then
+    if cmd_output=$(add-apt-repository -y "$repo" 2>&1); then
         info "Add apt repository" "Successfully added repository: $repo"
         return 0
     else
-        error "Failed to add repository: $repo"
+        log_command_output "add-apt-repository ${repo} output" "$cmd_output"
+        if [[ "$allow_failure" == true ]]; then
+            warn "Failed to add repository: $repo"
+        else
+            error "Failed to add repository: $repo"
+        fi
         return 1
     fi
 }
 
-# ==================================================
 # Environment detection
-# ==================================================
 
 # Photobooth Setup Wizard update
 function self_update() {
@@ -616,7 +645,6 @@ function detect_single_home_user() {
 
 function check_username() {
     while true; do
-        # Try auto-detect first
         if [ -z "$USERNAME" ]; then
             local detected_user
             detected_user=$(detect_single_home_user)
@@ -642,7 +670,6 @@ function check_username() {
             fi
         fi
 
-        # Validate username
         if [ -n "$USERNAME" ]; then
             if id "$USERNAME" &>/dev/null; then
                 break
@@ -672,9 +699,7 @@ function check_webserver() {
     local installed_but_not_running=false
 
     for server in "${servers[@]}"; do
-        # Check if package is installed
         if dpkg-query -W -f='${Status}' "$server" 2>/dev/null | grep -q "ok installed"; then
-            # Check if systemctl exists and service is active
             if [[ "$HAS_SYSTEMD" == true ]] && systemctl is-active --quiet "$server"; then
                 info "Webserver Check" "$server is installed and running."
                 case $server in
@@ -699,6 +724,7 @@ function check_webserver() {
 }
 
 function prepare_php_environment() {
+    local ppa_failed=false
     if detected_os=$(detect_os_codename) && [[ $detected_os ]]; then
         OS_CODENAME="$detected_os"
         info "OS Detection" "Detected distribution codename: $OS_CODENAME"
@@ -710,9 +736,35 @@ function prepare_php_environment() {
     # Add PHP repository based on OS
     if [[ "${DEBIAN[*]}" =~ $OS_CODENAME ]]; then
         info "PHP preparation" "Adding Sury PHP repository for Debian."
-        wget -qO /etc/apt/trusted.gpg.d/php.gpg https://packages.sury.org/php/apt.gpg >/dev/null 2>&1
-        echo "deb https://packages.sury.org/php/ $OS_CODENAME main" \
-            | tee /etc/apt/sources.list.d/php.list >/dev/null 2>&1
+        local php_gpg_tmp
+        if ! php_gpg_tmp="$(mktemp)"; then
+            error "Failed to create temporary file for Sury PHP GPG key."
+            return 1
+        fi
+        if ! wget -qO "$php_gpg_tmp" https://packages.sury.org/php/apt.gpg >/dev/null 2>&1 || [[ ! -s "$php_gpg_tmp" ]]; then
+            rm -f "$php_gpg_tmp"
+            error "Failed to download Sury PHP GPG key."
+            return 1
+        fi
+        if command -v gpg >/dev/null 2>&1 && ! gpg --batch --show-keys "$php_gpg_tmp" >/dev/null 2>&1; then
+            rm -f "$php_gpg_tmp"
+            error "Downloaded Sury PHP GPG key is invalid."
+            return 1
+        fi
+        if ! chown root:root "$php_gpg_tmp" || ! chmod 0644 "$php_gpg_tmp"; then
+            rm -f "$php_gpg_tmp"
+            error "Failed to set permissions on Sury PHP GPG key."
+            return 1
+        fi
+        if ! mv "$php_gpg_tmp" /etc/apt/trusted.gpg.d/php.gpg; then
+            rm -f "$php_gpg_tmp"
+            error "Failed to install Sury PHP GPG key."
+            return 1
+        fi
+        if ! echo "deb https://packages.sury.org/php/ $OS_CODENAME main" | tee /etc/apt/sources.list.d/php.list >/dev/null 2>&1; then
+            error "Failed to write Sury PHP repository list."
+            return 1
+        fi
     elif [[ "$OS_CODENAME" == "mantic" ]]; then
         info "PHP preparation" "No source lists available for 'mantic'."
     else
@@ -727,25 +779,67 @@ function prepare_php_environment() {
         fi
 
         info "PHP preparation" "Adding Ondrej PHP PPA."
-        if ! add_apt_repository_once "ppa:ondrej/php"; then
-            error "Failed to add Ondrej PHP PPA."
-            return 1
+        if ! add_apt_repository_once "ppa:ondrej/php" true; then
+            warn "Could not add Ondrej PHP PPA for '$OS_CODENAME'. Checking distribution PHP packages..."
+            ppa_failed=true
         fi
     fi
 
-    if apt-get -qq update 2>&1 | grep -q "does not have a Release file"; then
-        info "PPA ondrej/php is not valid for $OS_CODENAME, removing..."
-        add-apt-repository --remove ppa:ondrej/php
-        rm -f /etc/apt/sources.list.d/ondrej-ubuntu-php*.list
+    local update_output=""
+    local update_rc=0
+    local remove_output=""
+    if update_output=$(apt-get -qq update 2>&1); then
+        update_rc=0
+    else
+        update_rc=$?
     fi
 
-    if ! apt-get -qq update >/dev/null 2>&1; then
+    if [[ "$update_output" == *"ondrej/php"* && "$update_output" == *"does not have a Release file"* ]]; then
+        info "PHP preparation" "PPA ondrej/php is not valid for $OS_CODENAME, removing..."
+        if ! remove_output=$(add-apt-repository -y --remove ppa:ondrej/php 2>&1); then
+            log_command_output "add-apt-repository --remove ppa:ondrej/php output" "$remove_output"
+        fi
+        rm -f /etc/apt/sources.list.d/ondrej-ubuntu-php*.list /etc/apt/sources.list.d/ondrej-ubuntu-php*.sources
+        if update_output=$(apt-get -qq update 2>&1); then
+            update_rc=0
+        else
+            update_rc=$?
+        fi
+    fi
+
+    if (( update_rc != 0 )); then
+        log_command_output "apt-get update output" "$update_output"
         error "Update after adding repositories failed."
+        return 1
+    fi
+
+    if [[ "${ppa_failed:-false}" == true ]] \
+        && ! apt-cache show "php${PHP_VERSION}" >/dev/null 2>&1 \
+        && ! apt-cache show php >/dev/null 2>&1; then
+        error "Failed to add Ondrej PHP PPA and no distribution PHP package is available."
         return 1
     fi
 
     info "PHP preparation" "PHP preparation completed successfully."
     return 0
+}
+
+function detect_installed_php_version() {
+    if [[ -x "/usr/bin/php${PHP_VERSION}" ]]; then
+        echo "$PHP_VERSION"
+        return 0
+    fi
+
+    if command -v php >/dev/null 2>&1; then
+        local detected_version
+        detected_version="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;' 2>/dev/null || true)"
+        if [[ -n "$detected_version" && -x "/usr/bin/php${detected_version}" ]]; then
+            echo "$detected_version"
+            return 0
+        fi
+    fi
+
+    return 1
 }
 
 function set_php_version_cli() {
@@ -767,7 +861,10 @@ function set_php_version_cli() {
     priority=$(echo "$version" | tr -d '.')
 
     update-alternatives --install /usr/bin/php php "$php_bin" "$priority" >/dev/null 2>&1 || warn "Failed to install PHP via update-alternatives."
-    update-alternatives --set php "$php_bin" >/dev/null 2>&1 || error "Failed to set default PHP CLI version."
+    if ! update-alternatives --set php "$php_bin" >/dev/null 2>&1; then
+        error "Failed to set default PHP CLI version."
+        return 1
+    fi
 
     info "PHP CLI" "CLI php now points to: $(php -v | head -n1)"
     return 0
@@ -787,7 +884,6 @@ function set_php_version_apache() {
         confirm "Apache Webserver" "Apache is now configured to use PHP ${version} "
         if [[ "$HAS_SYSTEMD" == true ]]; then
             if systemctl is-active --quiet apache2; then
-                # Restart if already running
                 if ! systemctl restart apache2 &>/dev/null; then
                     confirm "Apache Webserver" "Failed to restart Apache Webserver. Please reboot to apply."
                 fi
@@ -800,26 +896,126 @@ function set_php_version_apache() {
     fi
 }
 
-# ==================================================
 # Change defaults for install / update
-# ==================================================
+
+function is_valid_release_tag() {
+    local tag="$1"
+    [[ -n "$tag" && "$tag" =~ ^[A-Za-z0-9._-]+$ && "$tag" != -* && "$tag" != *..* ]]
+}
+
+function uses_legacy_node() {
+    if [[ -n "$RELEASE_TAG" ]]; then
+        [[ "$RELEASE_TAG" == v4.* || "$RELEASE_TAG" == 4.* ]]
+    else
+        [[ "$BRANCH" == "stable4" ]]
+    fi
+}
 
 function set_branch() {
     local new_branch
     if new_branch=$(whiptail --title "Set Git Branch" \
         --inputbox "Enter the branch you want to use (e.g., dev):" 10 50 "$BRANCH" 3>&1 1>&2 2>&3); then
-        BRANCH="$new_branch"
-        info "Git Branch" "Branch set to $BRANCH"
+        if [[ -z "$new_branch" ]]; then
+            confirm "Invalid Branch" "Branch name cannot be empty."
+        else
+            BRANCH="$new_branch"
+            RELEASE_TAG=""
+            info "Git Branch" "Branch set to $BRANCH (release/tag cleared)"
+        fi
     else
         info "Git Branch" "No changes made to branch."
+    fi
+}
+
+function prompt_custom_release_tag() {
+    local new_tag
+    if new_tag=$(whiptail --title "Set Release / Tag" \
+        --inputbox "Enter the release tag you want to use (e.g., vX.Y.Z):" 10 60 "$RELEASE_TAG" 3>&1 1>&2 2>&3); then
+        if [[ -z "$new_tag" ]]; then
+            RELEASE_TAG=""
+            info "Release / Tag" "Release/tag cleared. Using branch $BRANCH."
+        elif is_valid_release_tag "$new_tag"; then
+            RELEASE_TAG="$new_tag"
+            info "Release / Tag" "Release tag set to $RELEASE_TAG"
+        else
+            confirm "Invalid Tag" "Invalid release tag '$new_tag'. Use letters, digits, '.', '_' or '-'."
+        fi
+    else
+        info "Release / Tag" "No changes made to release/tag."
+    fi
+}
+
+function fetch_github_releases() {
+    local json_data
+    if ! json_data=$(curl -fsSL "$REMOTE_RELEASES_API" 2>/dev/null) || [[ -z "$json_data" ]]; then
+        return 1
+    fi
+
+    if command -v jq >/dev/null 2>&1; then
+        printf '%s' "$json_data" | jq -r '.[] | select(.draft | not) | select(.tag_name != null and .tag_name != "") | "\(.tag_name)\t\(.prerelease)"' 2>/dev/null
+        return $?
+    fi
+
+    if command -v python3 >/dev/null 2>&1; then
+        printf '%s' "$json_data" | python3 -c 'import json, sys
+for r in json.load(sys.stdin):
+    if not r.get("draft") and r.get("tag_name"):
+        print(r["tag_name"] + "\t" + str(bool(r.get("prerelease", False))).lower())' 2>/dev/null
+        return $?
+    fi
+
+    return 2
+}
+
+function set_release_tag() {
+    local releases_raw tag prerelease desc choice
+    local menu_options=("None" "Use branch ($BRANCH)")
+
+    if releases_raw=$(fetch_github_releases) && [[ -n "$releases_raw" ]]; then
+        while IFS=$'\t' read -r tag prerelease; do
+            [[ -z "$tag" ]] && continue
+            is_valid_release_tag "$tag" || continue
+            desc="$tag"
+            if [[ "$prerelease" == "true" ]]; then
+                desc="$tag (pre-release)"
+            fi
+            menu_options+=("$tag" "$desc")
+        done <<< "$releases_raw"
+    else
+        info "Release / Tag" "Could not load GitHub releases automatically; falling back to manual input."
+        prompt_custom_release_tag
+        return 0
+    fi
+
+    menu_options+=("Custom" "Enter a release tag manually")
+
+    if choice=$(whiptail --title "Select Release / Tag" \
+        --menu "Choose a release (pre-releases included) or keep using a branch:" 20 70 10 \
+        "${menu_options[@]}" 3>&1 1>&2 2>&3); then
+        case "$choice" in
+            None)
+                RELEASE_TAG=""
+                info "Release / Tag" "Release/tag cleared. Using branch $BRANCH."
+                ;;
+            Custom)
+                prompt_custom_release_tag
+                ;;
+            *)
+                RELEASE_TAG="$choice"
+                info "Release / Tag" "Release tag set to $RELEASE_TAG"
+                ;;
+        esac
+    else
+        info "Release / Tag" "No changes made to release/tag."
     fi
 }
 
 function set_php_version() {
     local new_php_version
     if new_php_version=$(whiptail --title "Set PHP Version" \
-        --inputbox "Enter the PHP version you want to use (e.g., 8.3):" 10 50 "$PHP_VERSION" 3>&1 1>&2 2>&3); then
+        --inputbox "Enter the PHP version you want to use (e.g., 8.4, 8.6):" 10 50 "$PHP_VERSION" 3>&1 1>&2 2>&3); then
         PHP_VERSION="$new_php_version"
+        refresh_php_packages
         info "PHP Version" "PHP version set to $PHP_VERSION"
     else
         info "PHP Version" "No changes made to PHP version."
@@ -866,9 +1062,6 @@ function toggle_skip_python() {
     fi
 }
 
-# ==================================================
-#
-# ==================================================
 function detect_browser() {
     local browser=""
 
@@ -946,7 +1139,6 @@ function browser_shortcut() {
         return 1
     fi
 
-    # Ensure parent directory exists
     mkdir -p "$(dirname "$shortcut")" || {
         confirm "Browser Shortcut" "Error: Could not create $(dirname "$shortcut")"
         return 1
@@ -1033,9 +1225,7 @@ function browser_autostart() {
     return 0
 }
 
-# ==================================================
 # Permissions
-# ==================================================
 
 function set_private_acl() {
     if ! check_installfolderpath; then
@@ -1044,13 +1234,11 @@ function set_private_acl() {
 
     local folder="$INSTALLFOLDERPATH/private"
 
-    # Ensure folder exists
     if [ ! -d "$folder" ]; then
         warn "Folder $folder does not exist."
         return 1
     fi
 
-    # Set default ACLs for new files/folders
     setfacl -d -m u::rwx "$folder" >/dev/null 2>&1 || \
         warn "Failed to set default ACL for owner on $folder"
     setfacl -d -m g::rwx "$folder" >/dev/null 2>&1 || \
@@ -1058,7 +1246,6 @@ function set_private_acl() {
     setfacl -d -m o::r   "$folder" >/dev/null 2>&1 || \
         warn "Failed to set default ACL for others on $folder"
 
-    # Apply ACLs recursively to existing files/folders
     setfacl -R -m u::rwx "$folder" >/dev/null 2>&1 || \
         warn "Failed to apply ACL for owner recursively on $folder"
     setfacl -R -m g::rwx "$folder" >/dev/null 2>&1 || \
@@ -1077,10 +1264,8 @@ function general_permissions() {
         return 1
     fi
 
-    # Change ownership of the installation folder
     chown -R www-data:www-data "$INSTALLFOLDERPATH"/ >/dev/null 2>&1 || warn "Failed to set ownership for $INSTALLFOLDERPATH"
 
-    # Set permissions on private folder
     chmod 2775 "$INSTALLFOLDERPATH/private" >/dev/null 2>&1 || warn "Failed to set permissions and setgid bit on $INSTALLFOLDERPATH/private"
 
     if set_private_acl; then
@@ -1089,7 +1274,6 @@ function general_permissions() {
         warn "Failed to apply ACLs"
     fi
 
-    # Add `www-data` to necessary groups
     gpasswd -a www-data plugdev >/dev/null 2>&1 || warn "Failed to add www-data to plugdev group"
     gpasswd -a www-data video >/dev/null 2>&1 || warn "Failed to add www-data to video group"
     if [ -n "$USERNAME" ]; then
@@ -1098,19 +1282,20 @@ function general_permissions() {
         warn "No username defined! Can not add user to www-data group!"
     fi
 
-    # Fix permissions on cache folder
     info "Permissions" "Fixing permissions on cache folder."
     mkdir -p "/var/www/.cache" >/dev/null 2>&1 || warn "Failed to create /var/www/.cache directory"
     chown -R www-data:www-data "/var/www/.cache" >/dev/null 2>&1 || warn "Failed to set ownership for /var/www/.cache"
 
-    # Fix permissions on npm folder
     info "Permissions" "Fixing permissions on npm folder."
     mkdir -p "/var/www/.npm" >/dev/null 2>&1 || warn "Failed to create /var/www/.npm directory"
     chown -R www-data:www-data "/var/www/.npm" >/dev/null 2>&1 || warn "Failed to set ownership for /var/www/.npm"
 
-    # Disable camera automount
     info "Permissions" "Disabling camera automount."
-    chmod -x /usr/lib/gvfs/gvfs-gphoto2-volume-monitor >/dev/null 2>&1 || warn "Failed to disable camera automount"
+    if [[ -f /usr/lib/gvfs/gvfs-gphoto2-volume-monitor ]]; then
+        chmod -x /usr/lib/gvfs/gvfs-gphoto2-volume-monitor >/dev/null 2>&1 || warn "Failed to disable camera automount"
+    else
+        info "Permissions" "gvfs-gphoto2-volume-monitor not found, skipping."
+    fi
 
     # Allow www-data to mount/unmount USB drives (required for sync-to-drive and move2usb)
     info "Permissions" "Setting up USB mount permissions for www-data."
@@ -1129,14 +1314,12 @@ function gpio_permission() {
     local boot_config
     info "Remote Buzzer GPIO Configuration" "Removing deprecated GPIO settings and configuration"
 
-    # Determine the correct boot configuration file
     if [ -f '/boot/firmware/config.txt' ]; then
         boot_config="/boot/firmware/config.txt"
     else
         boot_config="/boot/config.txt"
     fi
 
-    # Add the www-data user to the GPIO group
     usermod -a -G gpio www-data >/dev/null 2>&1 || warn "Failed to add www-data to gpio group"
 
     sed -i '/# Photobooth/,/# Photobooth End/d' "$boot_config" >/dev/null 2>&1 || warn "Failed to remove old Photobooth GPIO configuration"
@@ -1150,7 +1333,7 @@ function gpio_permission() {
 
     # Update artifacts in the user configuration for the new implementation
     if [ -f "$INSTALLFOLDERPATH/config/my.config.inc.php" ]; then
-        sed -i '/remotebuzzer/{n;n;s/enabled/usebuttons/}' "$INSTALLFOLDERPATH/config/my.config.inc.php" >/dev/null 2>&1 || warn "Failed to update remotebuzzer configuration in my.config.inc.php"
+        sed -i "/'remotebuzzer'[[:space:]]*=>/,/^[[:space:]]*[])]/s/'enabled'[[:space:]]*=>/'usebuttons' =>/" "$INSTALLFOLDERPATH/config/my.config.inc.php" >/dev/null 2>&1 || warn "Failed to update remotebuzzer configuration in my.config.inc.php"
     fi
 
     info "Remote Buzzer GPIO Configuration" "Setup complete. Reboot your Raspberry Pi to apply the changes."
@@ -1166,7 +1349,6 @@ function remove_gpio_permission() {
     local boot_config
     info "Remote Buzzer GPIO Feature" "Removing GPIO access for www-data user."
 
-    # Determine the correct boot configuration file
     if [ -f "/boot/firmware/config.txt" ]; then
         boot_config="/boot/firmware/config.txt"
     elif [ -f "/boot/config.txt" ]; then
@@ -1176,7 +1358,6 @@ function remove_gpio_permission() {
         return 1
     fi
 
-    # Check if www-data is part of the gpio group
     if groups www-data | grep -q "\bgpio\b"; then
         if gpasswd -d www-data gpio >/dev/null 2>&1; then
             info "Remote Buzzer GPIO Feature" "Successfully removed www-data user from the gpio group."
@@ -1202,7 +1383,6 @@ function remove_gpio_permission() {
 }
 
 function setup_printer_groups() {
-    # Add www-data to lp group
     if gpasswd -a www-data lp >/dev/null 2>&1; then
         info "Printer Group Setup" "Added www-data to lp group."
     else
@@ -1210,7 +1390,6 @@ function setup_printer_groups() {
         return 1
     fi
 
-    # Add www-data to lpadmin group
     if gpasswd -a www-data lpadmin >/dev/null 2>&1; then
         info "Printer Group Setup" "Added www-data to lpadmin group."
     else
@@ -1218,11 +1397,87 @@ function setup_printer_groups() {
         return 2
     fi
 
+    # Install root-owned wrappers for CUPS queue enable and read-only error log access
+    local cups_enable_wrapper="/usr/local/sbin/photobooth-cupsenable"
+    local cups_enable_tmp
+    cups_enable_tmp="$(mktemp)"
+    cat >"$cups_enable_tmp" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+if [[ $# -ne 1 ]] || [[ ! "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
+    echo "Invalid printer name" >&2
+    exit 2
+fi
+exec /usr/sbin/cupsenable "$1"
+EOF
+    chown root:root "$cups_enable_tmp"
+    chmod 0755 "$cups_enable_tmp"
+    if ! mv "$cups_enable_tmp" "$cups_enable_wrapper"; then
+        rm -f "$cups_enable_tmp"
+        warn "Failed to install CUPS enable wrapper."
+        return 3
+    fi
+
+    local cups_log_wrapper="/usr/local/sbin/photobooth-cups-log"
+    local cups_log_tmp
+    cups_log_tmp="$(mktemp)"
+    cat >"$cups_log_tmp" <<'EOF'
+#!/bin/sh
+set -eu
+log_file="/var/log/cups/error_log"
+if [ ! -f "$log_file" ]; then
+    exit 0
+fi
+exec tail -c 65536 "$log_file"
+EOF
+    chown root:root "$cups_log_tmp"
+    chmod 0755 "$cups_log_tmp"
+    if ! mv "$cups_log_tmp" "$cups_log_wrapper"; then
+        rm -f "$cups_log_tmp"
+        warn "Failed to install CUPS log wrapper."
+        return 3
+    fi
+
+    # Allow www-data to invoke both fixed wrapper paths via sudo without password
+    local cups_sudoers_file="/etc/sudoers.d/photobooth-cups"
+    local cups_sudoers_tmp
+    local visudo_output
+    if ! command -v visudo >/dev/null 2>&1; then
+        warn "visudo not found; skipping CUPS sudoers rule."
+        return 3
+    fi
+    if ! cups_sudoers_tmp="$(mktemp)"; then
+        warn "Failed to create temporary CUPS sudoers file."
+        return 3
+    fi
+    if ! cat >"$cups_sudoers_tmp" <<'EOF' || [[ ! -s "$cups_sudoers_tmp" ]]; then
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-cupsenable
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-cups-log ""
+EOF
+        rm -f "$cups_sudoers_tmp"
+        warn "Failed to write temporary CUPS sudoers file."
+        return 3
+    fi
+    if ! chown root:root "$cups_sudoers_tmp" || ! chmod 0440 "$cups_sudoers_tmp"; then
+        rm -f "$cups_sudoers_tmp"
+        warn "Failed to set permissions on temporary CUPS sudoers file."
+        return 3
+    fi
+    if ! visudo_output="$(visudo -cf "$cups_sudoers_tmp" 2>&1)"; then
+        rm -f "$cups_sudoers_tmp"
+        warn "Invalid CUPS sudoers rule ($visudo_output); skipping."
+        return 3
+    fi
+    if ! mv "$cups_sudoers_tmp" "$cups_sudoers_file"; then
+        rm -f "$cups_sudoers_tmp"
+        warn "Failed to install CUPS sudoers rule."
+        return 3
+    fi
+
     return 0
 }
 
 function remove_printer_groups() {
-    # Remove www-data from lp group
     if groups www-data | grep -q "\blp\b"; then
         if gpasswd -d www-data lp >/dev/null 2>&1; then
             info "Printer Group Removal" "Removed www-data from lp group."
@@ -1234,7 +1489,6 @@ function remove_printer_groups() {
         info "Printer Group Removal" "www-data is not a member of lp group. No action needed."
     fi
 
-    # Remove www-data from lpadmin group
     if groups www-data | grep -q "\blpadmin\b"; then
         if gpasswd -d www-data lpadmin >/dev/null 2>&1; then
             info "Printer Group Removal" "Removed www-data from lpadmin group."
@@ -1246,51 +1500,213 @@ function remove_printer_groups() {
         info "www-data is not a member of lpadmin group. No action needed."
     fi
 
+    rm -f /etc/sudoers.d/photobooth-cups /etc/sudoers.d/022_www-data-cups >/dev/null 2>&1 || warn "Failed to remove CUPS sudoers rule."
+    rm -f /usr/local/sbin/photobooth-cupsenable /usr/local/sbin/photobooth-cups-log >/dev/null 2>&1 || warn "Failed to remove CUPS wrappers."
+
     return 0
 }
 
 function install_wwwdata_sudoers() {
     local sudoers_file="/etc/sudoers.d/020_www-data-shutdown"
+    local sudoers_tmp
+    local visudo_output
 
-    cat >"$sudoers_file" <<'EOF'
+    if ! command -v visudo >/dev/null 2>&1; then
+        error "visudo not found; cannot validate sudoers rule for $sudoers_file."
+        return 1
+    fi
+
+    if ! sudoers_tmp="$(mktemp)"; then
+        error "Failed to create temporary sudoers file for $sudoers_file."
+        return 1
+    fi
+
+    if ! cat >"$sudoers_tmp" <<'EOF' || [[ ! -s "$sudoers_tmp" ]]; then
 # Photobooth buttons for www-data to shutdown or reboot the system
 www-data ALL=(ALL) NOPASSWD: /sbin/shutdown
 www-data ALL=(ALL) NOPASSWD: /sbin/reboot
 EOF
-
-    chmod 440 "$sudoers_file"
-
-    # Validate syntax (safe check, optional but recommended)
-    if visudo -cf "$sudoers_file" >/dev/null 2>&1; then
-        info "Setup" "Installed sudoers rule for www-data at $sudoers_file"
-        return 0
-    else
-        error "Invalid sudoers file created at $sudoers_file. Please check manually."
+        rm -f "$sudoers_tmp"
+        error "Failed to write temporary sudoers file for $sudoers_file."
         return 1
     fi
+
+    if ! chown root:root "$sudoers_tmp" || ! chmod 0440 "$sudoers_tmp"; then
+        rm -f "$sudoers_tmp"
+        error "Failed to set permissions on temporary sudoers file for $sudoers_file."
+        return 1
+    fi
+
+    if ! visudo_output="$(visudo -cf "$sudoers_tmp" 2>&1)"; then
+        rm -f "$sudoers_tmp"
+        error "Invalid sudoers file created for $sudoers_file: $visudo_output"
+        return 1
+    fi
+
+    if ! mv "$sudoers_tmp" "$sudoers_file"; then
+        rm -f "$sudoers_tmp"
+        error "Failed to install sudoers rule at $sudoers_file."
+        return 1
+    fi
+
+    info "Setup" "Installed sudoers rule for www-data at $sudoers_file"
+    return 0
 }
 
 function install_usb_sudoers() {
+    local wrapper_file="/usr/local/sbin/photobooth-usb-mount"
     local sudoers_file="/etc/sudoers.d/021_www-data-usb-sync"
-    # Portable paths: some distros use /bin vs /usr/bin for mount/umount/mkdir.
-    cat >"$sudoers_file" <<'EOF'
-# Photobooth USB Sync — passwordless mount/umount/mkdir for www-data (sync-to-drive.js, move2usb).
+    local wrapper_tmp
+    local sudoers_tmp
+    local visudo_output
+
+    sudoers_tmp="$(mktemp)"
+    cat >"$sudoers_tmp" <<'EOF'
+# Photobooth USB Sync - passwordless mount/umount wrapper for www-data (sync-to-drive.js, remotebuzzer-server.js move2usb).
 # Use together with Polkit rules for udisksctl; this covers sudo fallbacks in the Node scripts.
-Cmnd_Alias PHOTOBOOTH_USB_SYNC = /bin/mount /dev/* /media/*, /usr/bin/mount /dev/* /media/*, /bin/mount -o * /dev/* /media/*, /usr/bin/mount -o * /dev/* /media/*, /bin/umount /dev/*, /usr/bin/umount /dev/*, /bin/mkdir -p /media/*, /usr/bin/mkdir -p /media/*
-www-data ALL=(root) NOPASSWD: PHOTOBOOTH_USB_SYNC
+www-data ALL=(root) NOPASSWD: /usr/local/sbin/photobooth-usb-mount *
 EOF
-
-    chmod 440 "$sudoers_file"
-
-    if visudo -cf "$sudoers_file" >/dev/null 2>&1; then
-        info "Setup" "Installed USB sudoers rule for www-data at $sudoers_file"
-        rm -f /etc/sudoers.d/020_www-data-usb 2>/dev/null || true
-        return 0
-    else
-        error "Invalid sudoers file created at $sudoers_file. Please check manually."
-        rm -f "$sudoers_file"
+    if ! chown root:root "$sudoers_tmp" || ! chmod 0440 "$sudoers_tmp"; then
+        rm -f "$sudoers_tmp"
+        error "Failed to set permissions on temporary USB sudoers file."
         return 1
     fi
+
+    if ! visudo_output="$(visudo -cf "$sudoers_tmp" 2>&1)"; then
+        error "Invalid sudoers file created for $sudoers_file: $visudo_output"
+        rm -f "$sudoers_tmp"
+        return 1
+    fi
+
+    wrapper_tmp="$(mktemp)"
+    cat >"$wrapper_tmp" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    echo "Usage: $0 {mount <dev> <label>|umount <dev>}" >&2
+    exit 2
+}
+
+is_usb_device() {
+    local dev="$1"
+    lsblk -no SUBSYSTEMS "$dev" 2>/dev/null | grep -Eq '(^|:)usb(:|$)'
+}
+
+resolve_device() {
+    local raw_dev="$1"
+    if [[ ! "$raw_dev" =~ ^/dev/[A-Za-z0-9._-]+$ ]]; then
+        echo "Invalid device path: $raw_dev" >&2
+        exit 2
+    fi
+    local real_dev
+    real_dev="$(readlink -f -- "$raw_dev")"
+    if [[ ! "$real_dev" =~ ^/dev/[A-Za-z0-9._-]+$ ]]; then
+        echo "Invalid resolved device path: $real_dev" >&2
+        exit 2
+    fi
+    echo "$real_dev"
+}
+
+validate_label() {
+    local label="$1"
+    if [[ -z "$label" ]] || [[ "$label" == "." ]] || [[ "$label" == ".." ]] || [[ "$label" == *"/"* ]]; then
+        echo "Invalid mount label: $label" >&2
+        exit 2
+    fi
+    if [[ ! "$label" =~ ^[A-Za-z0-9._-]([A-Za-z0-9._\ -]*[A-Za-z0-9._-])?$ ]]; then
+        echo "Invalid characters in mount label: $label" >&2
+        exit 2
+    fi
+}
+
+if [[ $# -lt 2 ]]; then
+    usage
+fi
+
+action="$1"
+dev="$(resolve_device "$2")"
+
+case "$action" in
+    mount)
+        if [[ $# -ne 3 ]]; then
+            usage
+        fi
+        if [[ ! -b "$dev" ]]; then
+            echo "Not a block device: $dev" >&2
+            exit 2
+        fi
+        if ! is_usb_device "$dev"; then
+            echo "Refusing to mount non-USB device: $dev" >&2
+            exit 2
+        fi
+        label="$3"
+        validate_label "$label"
+        mountpoint="/media/$label"
+        if [[ -L "$mountpoint" ]]; then
+            echo "Mountpoint must not be a symlink: $mountpoint" >&2
+            exit 2
+        fi
+        if mountpoint -q -- "$mountpoint"; then
+            echo "Mountpoint already mounted: $mountpoint" >&2
+            exit 2
+        fi
+        mkdir -p -- "$mountpoint"
+        fstype="$(lsblk -n -o FSTYPE "$dev" 2>/dev/null | head -n1 | tr -d '[:space:]' || true)"
+        if [[ "$fstype" == "vfat" || "$fstype" == "exfat" ]]; then
+            uid="${SUDO_UID:-$(id -u www-data)}"
+            gid="${SUDO_GID:-$(id -g www-data)}"
+            if [[ ! "$uid" =~ ^[0-9]+$ ]] || [[ ! "$gid" =~ ^[0-9]+$ ]]; then
+                echo "Invalid uid/gid" >&2
+                exit 2
+            fi
+            exec mount -o "nosuid,nodev,umask=0000,uid=${uid},gid=${gid}" -- "$dev" "$mountpoint"
+        else
+            exec mount -o "nosuid,nodev" -- "$dev" "$mountpoint"
+        fi
+        ;;
+    umount)
+        if [[ $# -ne 2 ]]; then
+            usage
+        fi
+        if [[ -b "$dev" ]]; then
+            if ! is_usb_device "$dev"; then
+                echo "Refusing to unmount non-USB device: $dev" >&2
+                exit 2
+            fi
+        else
+            target="$(findmnt -n -o TARGET --source "$dev" 2>/dev/null | head -n1 || true)"
+            if [[ -z "$target" || "$target" != /media/* ]]; then
+                echo "Refusing to unmount unknown or non-/media target for: $dev" >&2
+                exit 2
+            fi
+        fi
+        exec umount -- "$dev"
+        ;;
+    *)
+        usage
+        ;;
+esac
+EOF
+    if ! chown root:root "$wrapper_tmp" || ! chmod 0755 "$wrapper_tmp"; then
+        rm -f "$wrapper_tmp" "$sudoers_tmp"
+        error "Failed to set permissions on USB mount wrapper."
+        return 1
+    fi
+    if ! mv "$wrapper_tmp" "$wrapper_file"; then
+        rm -f "$wrapper_tmp" "$sudoers_tmp"
+        error "Failed to install USB mount wrapper at $wrapper_file."
+        return 1
+    fi
+    if ! mv "$sudoers_tmp" "$sudoers_file"; then
+        rm -f "$sudoers_tmp" "$wrapper_file"
+        error "Failed to move USB sudoers rule to $sudoers_file."
+        return 1
+    fi
+
+    info "Setup" "Installed USB sudoers rule for www-data at $sudoers_file"
+    rm -f /etc/sudoers.d/020_www-data-usb 2>/dev/null || true
+    return 0
 }
 
 function create_polkit_usb_rule() {
@@ -1331,6 +1747,7 @@ function remove_polkit_usb_rule() {
     local LEGACY_RULES_FILE="/etc/polkit-1/rules.d/50-photobooth-udisks.rules"
     local SUDOERS_FILE_LEGACY="/etc/sudoers.d/020_www-data-usb"
     local SUDOERS_FILE="/etc/sudoers.d/021_www-data-usb-sync"
+    local WRAPPER_FILE="/usr/local/sbin/photobooth-usb-mount"
     local REMOVED=false
 
     [[ -f "$PKLA_FILE" ]] && rm -f "$PKLA_FILE" && REMOVED=true
@@ -1338,6 +1755,7 @@ function remove_polkit_usb_rule() {
     [[ -f "$LEGACY_RULES_FILE" ]] && rm -f "$LEGACY_RULES_FILE" && REMOVED=true
     [[ -f "$SUDOERS_FILE_LEGACY" ]] && rm -f "$SUDOERS_FILE_LEGACY" && REMOVED=true
     [[ -f "$SUDOERS_FILE" ]] && rm -f "$SUDOERS_FILE" && REMOVED=true
+    [[ -f "$WRAPPER_FILE" ]] && rm -f "$WRAPPER_FILE" && REMOVED=true
 
     $REMOVED && return 0 || return 1
 }
@@ -1411,7 +1829,7 @@ function disable_automount() {
 
 function set_usb_sync() {
     if whiptail --title "USB Sync" \
-        --yesno "Setup USB Sync policy?\n\nInstalls Polkit rules for udisksctl and sudoers for mount/umount/mkdir as www-data.\nAlso tries to disable desktop auto-mount to avoid permission conflicts.\nUSB Sync is enabled in the Admin panel." \
+        --yesno "Setup USB Sync policy?\n\nInstalls Polkit rules for udisksctl and a sudoers wrapper for mount/umount as www-data.\nAlso tries to disable desktop auto-mount to avoid permission conflicts.\nUSB Sync is enabled in the Admin panel." \
         12 60; then
 
         create_polkit_usb_rule || warn "Polkit USB rule could not be created; udisksctl may still need manual policy."
@@ -1431,9 +1849,7 @@ function set_usb_sync() {
     fi
 }
 
-# ==================================================
 # UI
-# ==================================================
 function hide_mouse() {
     if is_wayland_env; then
         if [ -f "/usr/share/icons/PiXflat/cursors/left_ptr" ]; then
@@ -1513,20 +1929,15 @@ function restore_mouse() {
 }
 
 
-# ==================================================
-#
-# ==================================================
 function apache_webserver() {
     info "Webserver" "Installing Apache Webserver and dependencies..."
 
-    # Install required packages
     if ! install_packages "${APACHE_PACKAGES[@]}"; then
         error "Failed to install required apache2 packages. Aborting Apache Webserver installation."
         return 1
     fi
 
     if [[ "$HAS_SYSTEMD" == true ]] && ! systemctl is-active --quiet "apache2"; then
-        # Enable and start apache2 service
         if ! systemctl enable --now apache2 &>/dev/null; then
             warn "Failed to enable and start Apache Webserver."
             return 2
@@ -1538,88 +1949,280 @@ function apache_webserver() {
     return 0
 }
 
+function configure_nodejs_version() {
+    if uses_legacy_node; then
+        NODEJS_MAJOR="20"
+        NODEJS_MINOR="15"
+    else
+        NODEJS_MAJOR="24"
+        NODEJS_MINOR="0"
+    fi
+}
+
 function check_nodejs() {
-    NODE_VERSION=$(node -v 2>/dev/null || echo "0")
-    IFS=. read -r -a VER <<<"${NODE_VERSION##*v}"
-    major=${VER[0]}
-    minor=${VER[1]}
+    local node_version major minor target_label
+    local -a ver
+    configure_nodejs_version
+    target_label="${RELEASE_TAG:-$BRANCH}"
+    node_version=$(node -v 2>/dev/null || echo "0")
+    IFS=. read -r -a ver <<<"${node_version#v}"
+    major=${ver[0]:-}
+    minor=${ver[1]:-0}
 
-    info "Node.js" "Node.js on Photobooth is only supported on v$NODEJS_MAJOR.$NODEJS_MINOR!"
-    info "Node.js" "Found Node.js $NODE_VERSION."
+    if uses_legacy_node; then
+        info "Node.js" "Legacy target '${target_label}' requires Node.js v$NODEJS_MAJOR.x (>= v$NODEJS_MAJOR.$NODEJS_MINOR)."
+    else
+        info "Node.js" "Node.js on Photobooth requires v$NODEJS_MAJOR.$NODEJS_MINOR or newer."
+    fi
+    info "Node.js" "Found Node.js $node_version."
 
-    if [[ -z "$NODE_VERSION" || "$NODE_VERSION" == "0" ]]; then
+    if [[ -z "$node_version" || "$node_version" == "0" ]]; then
         info "Node.js" "Node.js is not installed."
         return 2
     fi
 
-    # Check major and minor version compatibility
-    if [[ -n "$major" ]] && [[ "$major" -ge "$NODEJS_MAJOR" ]]; then
-        if [[ "$major" -ge "21" ]]; then
-            warn "Node.js downgrade suggested."
-            return 3
-        elif [[ "$major" -eq "$NODEJS_MAJOR" && "$minor" -lt "$NODEJS_MINOR" ]]; then
-            warn "Node.js update required."
-            return 1
-        else
-            info "Node.js" "Node.js $NODE_VERSION matches our requirements."
-            return 0
-        fi
+    minor="${minor%%[-+]*}"
+    if [[ ! "$major" =~ ^[0-9]+$ || ! "$minor" =~ ^[0-9]+$ ]]; then
+        warn "Could not parse Node.js version '$node_version'."
+        return 1
+    fi
+
+    # Legacy 4.x targets (stable4 / v4.*) depend on native onoff/epoll@4.0.2 and require Node.js 20.x.
+    if uses_legacy_node && (( 10#$major > 10#$NODEJS_MAJOR )); then
+        warn "Legacy target '${target_label}' requires Node.js v$NODEJS_MAJOR.x; switching from $node_version."
+        return 3
+    fi
+
+    # Accept the target LTS release and newer major versions without downgrading
+    if (( 10#$major > 10#$NODEJS_MAJOR )) || (( 10#$major == 10#$NODEJS_MAJOR && 10#$minor >= 10#$NODEJS_MINOR )); then
+        info "Node.js" "Node.js $node_version matches our requirements."
+        return 0
     else
-        warn "Node.js version too low."
+        warn "Node.js version too low. Update required."
         return 1
     fi
 }
 
 function update_nodejs() {
-    info "Node.js update" "Removing old Node.js packages if installed."
-    apt-get -qq purge -y nodejs nodejs-doc libnode72 npm >/dev/null 2>&1
-    apt-get -qq autoremove --purge -y >/dev/null 2>&1
-    rm -f /usr/bin/node /usr/local/bin/node
+    local nodesource_gpg="/etc/apt/keyrings/nodesource.gpg"
+    local nodesource_list="/etc/apt/sources.list.d/nodesource.list"
+    local nodesource_pin="/etc/apt/preferences.d/nodesource"
+    local nodesource_key_tmp=""
+    local nodesource_gpg_tmp=""
+    local nodesource_list_tmp=""
+    local nodesource_pin_tmp=""
+    local nodesource_gpg_bak=""
+    local nodesource_list_bak=""
+    local nodesource_pin_bak=""
+    local pkg=""
+    local bin=""
+    local installed_node_ver=""
+    local installed_major=""
+    local installed_minor=""
+    local cmd_output=""
+    local nodesource_update_failed=false
+    local -a installed_ver_parts=()
+    local -a pkgs_to_purge=()
 
-    info "Node.js" "Installing Node.js v$NODEJS_MAJOR.$NODEJS_MINOR."
-    apt-get -qq install -y ca-certificates curl gnupg >/dev/null 2>&1
-    mkdir -p /etc/apt/keyrings
-    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg >/dev/null 2>&1
-    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
-    apt-get -qq update >/dev/null 2>&1
-    if ! apt-get -qq install -y nodejs >/dev/null 2>&1; then
-        error "Failed to install Node.js."
+    info "Node.js" "Configuring NodeSource repository for Node.js ${NODEJS_MAJOR}.x."
+    if ! cmd_output=$(apt-get -qq install -y ca-certificates curl gnupg 2>&1); then
+        log_command_output "apt-get install NodeSource prerequisites output" "$cmd_output"
+        error "Failed to install prerequisites for NodeSource repository."
+        return 1
+    fi
+    if ! install -d -m 0755 /etc/apt/keyrings /etc/apt/preferences.d; then
+        error "Failed to create APT keyring/preferences directories."
+        return 1
+    fi
+    if ! nodesource_key_tmp="$(mktemp)" \
+        || ! nodesource_gpg_tmp="$(mktemp)" \
+        || ! nodesource_list_tmp="$(mktemp)" \
+        || ! nodesource_pin_tmp="$(mktemp)"; then
+        rm -f "${nodesource_key_tmp:-}" "${nodesource_gpg_tmp:-}" "${nodesource_list_tmp:-}" "${nodesource_pin_tmp:-}"
+        error "Failed to create temporary files for NodeSource repository setup."
+        return 1
+    fi
+    if ! curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$nodesource_key_tmp" >/dev/null 2>&1 \
+        || [[ ! -s "$nodesource_key_tmp" ]] \
+        || ! gpg --batch --yes --dearmor -o "$nodesource_gpg_tmp" "$nodesource_key_tmp" >/dev/null 2>&1 \
+        || ! gpg --batch --show-keys "$nodesource_gpg_tmp" >/dev/null 2>&1 \
+        || ! chown root:root "$nodesource_gpg_tmp" \
+        || ! chmod 0644 "$nodesource_gpg_tmp"; then
+        rm -f "$nodesource_key_tmp" "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
+        error "Failed to download or verify NodeSource GPG key."
+        return 1
+    fi
+    rm -f "$nodesource_key_tmp"
+
+    if ! printf 'deb [signed-by=%s] https://deb.nodesource.com/node_%s.x nodistro main\n' "$nodesource_gpg" "$NODEJS_MAJOR" > "$nodesource_list_tmp" \
+        || ! chown root:root "$nodesource_list_tmp" \
+        || ! chmod 0644 "$nodesource_list_tmp"; then
+        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
+        error "Failed to prepare NodeSource repository list."
         return 1
     fi
 
-    info "Node.js" "Node.js updated successfully."
-    return 0
-}
+    # Pin NodeSource nodejs above distro packages (e.g. Ubuntu 26.04 ships 22.x while stable4 needs 20.x).
+    if ! printf 'Package: nodejs\nPin: origin deb.nodesource.com\nPin-Priority: 1001\n' > "$nodesource_pin_tmp" \
+        || ! chown root:root "$nodesource_pin_tmp" \
+        || ! chmod 0644 "$nodesource_pin_tmp"; then
+        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
+        error "Failed to prepare NodeSource APT pin file."
+        return 1
+    fi
 
-function proof_npm() {
-    npm_version=$(npm -v 2>/dev/null)
-    npm_major=$(echo "$npm_version" | cut -d. -f1)
-    npm_minor=$(echo "$npm_version" | cut -d. -f2)
-
-    info "npm" "Found npm version: $npm_version"
-
-    if [[ "$npm_major" -gt 10 ]] || [[ "$npm_major" -eq 10 && "$npm_minor" -ge 6 ]]; then
-        info "npm" "npm version matches our requirements."
-    else
-        warn "npm version $npm_version does not meet the requirements. Attempting to update..."
-        apt-get -qq --only-upgrade install npm >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm with apt-get."
-        npm install npm@10.7.0 -g >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm globally using npm."
-
-        hash -r
-        npm_version_updated=$(npm -v 2>/dev/null)
-        npm_major_updated=$(echo "$npm_version_updated" | cut -d. -f1)
-        npm_minor_updated=$(echo "$npm_version_updated" | cut -d. -f2)
-
-        if [[ "$npm_major_updated" -gt 10 ]] || [[ "$npm_major_updated" -eq 10 && "$npm_minor_updated" -ge 6 ]]; then
-            info "npm" "npm version updated successfully to $npm_version_updated."
-        else
-            warn "Failed to meet npm version requirements even after attempting updates."
-            confirm "npm Update Error" "npm version requirements were not met. Installation may fail."
+    if [[ -f "$nodesource_gpg" ]]; then
+        if ! nodesource_gpg_bak="$(mktemp)" || ! cp -p "$nodesource_gpg" "$nodesource_gpg_bak"; then
+            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp" "${nodesource_gpg_bak:-}"
+            error "Failed to back up existing NodeSource GPG key."
+            return 1
+        fi
+    fi
+    if [[ -f "$nodesource_list" ]]; then
+        if ! nodesource_list_bak="$(mktemp)" || ! cp -p "$nodesource_list" "$nodesource_list_bak"; then
+            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp" "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}"
+            error "Failed to back up existing NodeSource repository list."
+            return 1
+        fi
+    fi
+    if [[ -f "$nodesource_pin" ]]; then
+        if ! nodesource_pin_bak="$(mktemp)" || ! cp -p "$nodesource_pin" "$nodesource_pin_bak"; then
+            rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp" "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}" "${nodesource_pin_bak:-}"
+            error "Failed to back up existing NodeSource APT pin file."
             return 1
         fi
     fi
 
+    if mv "$nodesource_gpg_tmp" "$nodesource_gpg" \
+        && mv "$nodesource_list_tmp" "$nodesource_list" \
+        && mv "$nodesource_pin_tmp" "$nodesource_pin"; then
+        if ! cmd_output=$(apt-get -qq update 2>&1); then
+            log_command_output "apt-get update (NodeSource) output" "$cmd_output"
+            nodesource_update_failed=true
+        fi
+    else
+        nodesource_update_failed=true
+    fi
+
+    if [[ "$nodesource_update_failed" == true ]]; then
+        rm -f "$nodesource_gpg_tmp" "$nodesource_list_tmp" "$nodesource_pin_tmp"
+        if [[ -n "$nodesource_gpg_bak" && -f "$nodesource_gpg_bak" ]]; then
+            mv "$nodesource_gpg_bak" "$nodesource_gpg" || rm -f "$nodesource_gpg_bak"
+        else
+            rm -f "$nodesource_gpg"
+        fi
+        if [[ -n "$nodesource_list_bak" && -f "$nodesource_list_bak" ]]; then
+            mv "$nodesource_list_bak" "$nodesource_list" || rm -f "$nodesource_list_bak"
+        else
+            rm -f "$nodesource_list"
+        fi
+        if [[ -n "$nodesource_pin_bak" && -f "$nodesource_pin_bak" ]]; then
+            mv "$nodesource_pin_bak" "$nodesource_pin" || rm -f "$nodesource_pin_bak"
+        else
+            rm -f "$nodesource_pin"
+        fi
+        error "Failed to configure NodeSource repository or run apt-get update."
+        return 1
+    fi
+    rm -f "${nodesource_gpg_bak:-}" "${nodesource_list_bak:-}" "${nodesource_pin_bak:-}"
+
+    info "Node.js update" "Removing old Node.js packages if installed."
+    while IFS= read -r pkg; do
+        [[ -n "$pkg" ]] && pkgs_to_purge+=("$pkg")
+    done < <(dpkg-query -W -f='${Status} ${Package}\n' nodejs nodejs-doc npm 'libnode[0-9]*' libnode-dev 2>/dev/null | awk '$1 != "hold" && $3 != "not-installed" {print $4}' | sort -u)
+    if [[ "${#pkgs_to_purge[@]}" -gt 0 ]]; then
+        if ! cmd_output=$(apt-get -qq purge -y "${pkgs_to_purge[@]}" 2>&1); then
+            log_command_output "apt-get purge Node.js output" "$cmd_output"
+            error "Failed to purge old Node.js packages: ${pkgs_to_purge[*]}."
+            return 1
+        fi
+        if ! cmd_output=$(apt-get -qq autoremove --purge -y 2>&1); then
+            log_command_output "apt-get autoremove Node.js output" "$cmd_output"
+            warn "apt-get autoremove reported an error after purging old Node.js packages."
+        fi
+    fi
+    for bin in node npm npx; do
+        if [[ -e "/usr/local/bin/$bin" || -L "/usr/local/bin/$bin" ]] && ! dpkg -S "/usr/local/bin/$bin" >/dev/null 2>&1; then
+            rm -f "/usr/local/bin/$bin"
+        fi
+    done
+
+    info "Node.js" "Installing Node.js v${NODEJS_MAJOR}.x."
+    if ! cmd_output=$(apt-get -qq install -y nodejs 2>&1); then
+        log_command_output "apt-get install nodejs output" "$cmd_output"
+        error "Failed to install Node.js."
+        return 1
+    fi
+
+    hash -r
+    installed_node_ver="$(/usr/bin/node -v 2>/dev/null || node -v 2>/dev/null || echo "")"
+    IFS=. read -r -a installed_ver_parts <<<"${installed_node_ver#v}"
+    installed_major="${installed_ver_parts[0]:-}"
+    installed_minor="${installed_ver_parts[1]:-0}"
+    installed_minor="${installed_minor%%[-+]*}"
+    if [[ ! "$installed_major" =~ ^[0-9]+$ || ! "$installed_minor" =~ ^[0-9]+$ ]] \
+        || { uses_legacy_node && (( 10#$installed_major != 10#$NODEJS_MAJOR || 10#$installed_minor < 10#$NODEJS_MINOR )); } \
+        || { ! uses_legacy_node && (( 10#$installed_major < 10#$NODEJS_MAJOR || (10#$installed_major == 10#$NODEJS_MAJOR && 10#$installed_minor < 10#$NODEJS_MINOR) )); }; then
+        error "Installed Node.js version '${installed_node_ver:-unknown}' does not match required v${NODEJS_MAJOR}.${NODEJS_MINOR}."
+        return 1
+    fi
+
+    info "Node.js" "Node.js updated successfully to $installed_node_ver."
     return 0
+}
+
+function proof_npm() {
+    local min_major=9
+    local min_minor=6
+    local min_patch=5
+    local attempt npm_version npm_core npm_major npm_minor npm_patch is_prerelease
+
+    for attempt in 1 2; do
+        npm_version=$(npm -v 2>/dev/null)
+        npm_core="${npm_version%%+*}"
+        is_prerelease=false
+        if [[ "$npm_core" == *-* ]]; then
+            is_prerelease=true
+            npm_core="${npm_core%%-*}"
+        fi
+        IFS=. read -r npm_major npm_minor npm_patch _ <<<"$npm_core"
+        npm_patch="${npm_patch:-0}"
+
+        if [[ "$attempt" -eq 1 ]]; then
+            info "npm" "Found npm version: ${npm_version:-not found}"
+        fi
+
+        if [[ "$npm_major" =~ ^[0-9]+$ && "$npm_minor" =~ ^[0-9]+$ && "$npm_patch" =~ ^[0-9]+$ ]] \
+            && { (( 10#$npm_major > min_major )) \
+                || (( 10#$npm_major == min_major && 10#$npm_minor > min_minor )) \
+                || (( 10#$npm_major == min_major && 10#$npm_minor == min_minor && 10#$npm_patch > min_patch )) \
+                || { (( 10#$npm_major == min_major && 10#$npm_minor == min_minor && 10#$npm_patch == min_patch )) && [[ "$is_prerelease" == false ]]; }; }; then
+            if [[ "$attempt" -eq 1 ]]; then
+                info "npm" "npm version matches our requirements."
+            else
+                info "npm" "npm version updated successfully to $npm_version."
+            fi
+            return 0
+        fi
+
+        if [[ "$attempt" -eq 1 ]]; then
+            local fallback_npm_spec="npm@11"
+            if uses_legacy_node; then
+                fallback_npm_spec="npm@10"
+            fi
+            warn "npm version '${npm_version:-unknown}' does not meet the requirements (>= ${min_major}.${min_minor}.${min_patch}). Attempting to update..."
+            # NodeSource nodejs bundles npm; upgrading the distro npm package would conflict with it.
+            if ! dpkg-query -W -f='${Version}\n' nodejs 2>/dev/null | grep -q 'nodesource'; then
+                apt-get -qq --only-upgrade install npm >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm with apt-get."
+            fi
+            npm install "${fallback_npm_spec}" -g >/dev/null 2>&1 || warn "[WARN] Failed to upgrade npm globally to ${fallback_npm_spec}."
+            hash -r
+        fi
+    done
+
+    warn "Failed to meet npm version requirements even after attempting updates."
+    confirm "npm Update Error" "npm version requirements were not met. Installation may fail."
+    return 1
 }
 
 function check_npm() {
@@ -1640,7 +2243,7 @@ function check_npm() {
     fi
 
     if ! proof_npm; then
-        confirm "npm Update Error" "npm version requirements were not met. Installation may fail."
+        return 1
     fi
 
     return 0
@@ -1664,18 +2267,12 @@ function check_python() {
     fi
 
     if [ "$PYTHON_MAJOR_VERSION" -eq 3 ] && [ "$PYTHON_MINOR_VERSION" -ge 12 ]; then
-        info "Python" "Python version is 3.12 or newer. Attempting to install python3-distutils..."
+        info "Python" "Python version is 3.12 or newer. Installing python3-setuptools (python3-distutils was removed)..."
 
-        # Attempt to install python3-distutils silently
-        if apt-get -qq install python3-distutils -y >/dev/null 2>&1; then
-            info "Python" "python3-distutils installed successfully."
+        if apt-get -qq install python3-setuptools -y >/dev/null 2>&1; then
+            info "Python" "python3-setuptools installed successfully."
         else
-            warn "Failed to install python3-distutils. Attempting to install python3-setuptools..."
-            if apt-get -qq install python3-setuptools -y >/dev/null 2>&1; then
-                info "Python" "python3-setuptools installed successfully."
-            else
-                warn "Installation of python3-distutils and python3-setuptools failed. Photobooth installation might continue, but could encounter issues."
-            fi
+            warn "Installation of python3-setuptools failed. Photobooth installation might continue, but could encounter issues."
         fi
     else
         info "Python" "Python version is older than 3.12. No need to install distutils separately."
@@ -1684,9 +2281,7 @@ function check_python() {
     return 0
 }
 
-# ==================================================
 # Printer setup
-# ==================================================
 function restart_cups() {
     if /etc/init.d/cups restart >/dev/null 2>&1; then
         info "CUPS Service" "Restarted CUPS service successfully."
@@ -1763,9 +2358,6 @@ function cups_disable_remote_admin() {
     fi
 }
 
-# ==================================================
-#
-# ==================================================
 function update_php_ini() {
     local php_ini=$1
     local bu_date
@@ -1800,14 +2392,12 @@ function update_php_ini() {
 
     local php_ini_bak=$php_ini$bu_date.bak
 
-    # Backup the original file
     if ! cp "$php_ini" "$php_ini_bak"; then
         error "Failed to create a backup of '$php_ini'."
         return 3
     fi
     info "PHP INI Update" "Backup of PHP INI created at '$php_ini_bak'."
 
-    # Update upload_max_filesize
     if sed -i 's/^upload_max_filesize =.*/upload_max_filesize = 64M/' "$php_ini"; then
         info "PHP INI Update" "Updated upload_max_filesize to 64M in '$php_ini'."
     else
@@ -1815,7 +2405,6 @@ function update_php_ini() {
         return 4
     fi
 
-    # Update post_max_size
     if sed -i 's/^post_max_size =.*/post_max_size = 64M/' "$php_ini"; then
         info "PHP INI Update" "Updated post_max_size to 64M in '$php_ini'."
     else
@@ -1836,9 +2425,7 @@ function update_php_ini() {
     return 0
 }
 
-# ==================================================
 # Preview
-# ==================================================
 function setup_go2rtc_gphoto2() {
     GO2RTC_YAML_STREAM="photobooth: exec:gphoto2 --capture-movie --stdout#killsignal=2"
     GO2RTC_CAPTURE_CMD="gphoto2"
@@ -1892,12 +2479,84 @@ function ask_go2rtc_version() {
     done
 }
 
+function detect_go2rtc_version() {
+    local bin="" output="" go2rtc_ver=""
+
+    if [[ -x /usr/local/bin/go2rtc ]]; then
+        bin="/usr/local/bin/go2rtc"
+    elif [[ -x /usr/bin/go2rtc ]]; then
+        bin="/usr/bin/go2rtc"
+    elif command -v go2rtc >/dev/null 2>&1; then
+        bin="go2rtc"
+    else
+        return 1
+    fi
+
+    output=$("$bin" -version 2>&1 || true)
+    go2rtc_ver=$(printf '%s\n' "$output" | grep -oP '(?:version=|go2rtc version )v?\K[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9._-]+)?' | head -n 1 || true)
+    if [[ -z "$go2rtc_ver" ]]; then
+        return 1
+    fi
+
+    printf '%s\n' "$go2rtc_ver"
+    return 0
+}
+
+function is_buggy_go2rtc_version() {
+    local version="$1" core major minor patch
+
+    if [[ -z "$version" || "$version" == *-photobooth ]]; then
+        return 1
+    fi
+
+    core="${version#v}"
+    core="${core%%[-+]*}"
+    IFS=. read -r major minor patch _ <<< "$core"
+    if [[ ! "$major" =~ ^[0-9]+$ || ! "$minor" =~ ^[0-9]+$ || ! "$patch" =~ ^[0-9]+$ ]]; then
+        return 1
+    fi
+
+    (( 10#$major > 1 || (10#$major == 1 && (10#$minor > 9 || (10#$minor == 9 && 10#$patch >= 9))) ))
+}
+
+function check_go2rtc_buggy_version() {
+    local installed_version
+    if ! installed_version=$(detect_go2rtc_version); then
+        return 0
+    fi
+
+    if ! is_buggy_go2rtc_version "$installed_version"; then
+        return 0
+    fi
+
+    warn "Detected buggy upstream go2rtc ${installed_version} (AlexxIT/go2rtc#2910). Switch to 1.11.4-photobooth or 1.9.8."
+
+    if [ "$SILENT" = true ]; then
+        return 0
+    fi
+
+    if whiptail --title "Buggy go2rtc version detected" \
+        --yesno "Installed go2rtc version ${installed_version} has a known camera release bug (upstream 1.9.9+, AlexxIT/go2rtc#2910).\n\nRecommended: 1.11.4-photobooth (patched fork) or 1.9.8.\n\nDo you want to switch go2rtc version now?" \
+        14 72; then
+        if ask_go2rtc_version; then
+            if install_go2rtc "$LOCAL_ARCH" "$GO2RTC_VERSION" true; then
+                confirm "go2rtc" "go2rtc switched to ${GO2RTC_VERSION}."
+            else
+                confirm "go2rtc" "Failed to switch go2rtc version. Check logs or see FAQ: go2rtc Troubleshooting."
+            fi
+        else
+            confirm "go2rtc" "No version selected. See FAQ: go2rtc Troubleshooting to switch later."
+        fi
+    else
+        confirm "go2rtc" "Keeping go2rtc ${installed_version}. You can switch later via '4 go2rtc -> 5 update or downgrade go2rtc only' (see FAQ: go2rtc Troubleshooting)."
+    fi
+}
+
 function install_go2rtc() {
     local arch="${1:-}"
     local go2rtc_version="${2:-$DEFAULT_GO2RTC_VERSION}"
     local go2rtc_update_only="${3:-false}"
 
-    # If no arch passed, auto-detect
     if [ -z "$arch" ]; then
         arch="$(uname -m)"
     fi
@@ -1910,7 +2569,6 @@ function install_go2rtc() {
     local installed_version
     local is_zip=false
 
-    # Stop service if possible
     if [[ "$HAS_SYSTEMD" == true ]] && [[ -f /etc/systemd/system/go2rtc.service ]] && systemctl is-active --quiet go2rtc.service; then
         if ! systemctl stop go2rtc.service &>/dev/null; then
             error "Failed to stop go2rtc service."
@@ -1918,14 +2576,21 @@ function install_go2rtc() {
         fi
     fi
 
-    # Check if go2rtc is already installed
-    if command -v go2rtc &>/dev/null; then
-        installed_version=$(go2rtc -version 2>&1 | grep -oP 'version=\K[0-9]+\.[0-9]+\.[0-9]+' || go2rtc -version 2>&1 | grep -oP 'go2rtc version \K[0-9]+\.[0-9]+\.[0-9]+')
-        if [[ $installed_version == "$go2rtc_version" ]]; then
+    if [[ -x /usr/local/bin/go2rtc || -x /usr/bin/go2rtc ]] || command -v go2rtc &>/dev/null; then
+        installed_version=$(detect_go2rtc_version || true)
+        if [[ -n "$installed_version" && "$installed_version" == "$go2rtc_version" ]]; then
+            if [[ -f /etc/sudoers.d/020_www-data-systemctl ]]; then
+                chown root:root /etc/sudoers.d/020_www-data-systemctl >/dev/null 2>&1 || warn "Failed to set owner on /etc/sudoers.d/020_www-data-systemctl."
+                chmod 0440 /etc/sudoers.d/020_www-data-systemctl >/dev/null 2>&1 || warn "Failed to set permissions on /etc/sudoers.d/020_www-data-systemctl."
+            fi
             info "Install go2rtc" "go2rtc version ${go2rtc_version} already installed."
             return 0
         fi
-        info "Install go2rtc" "Found go2rtc version: $installed_version. Updating to version: $go2rtc_version"
+        if [[ -n "$installed_version" ]]; then
+            info "Install go2rtc" "Found go2rtc version: $installed_version. Updating to version: $go2rtc_version"
+        else
+            warn "Install go2rtc" "Found go2rtc binary, but could not detect its version. Reinstalling version: $go2rtc_version"
+        fi
     else
         if [[ "$go2rtc_update_only" == true ]]; then
             error "go2rtc not installed. Cannot update!"
@@ -1934,12 +2599,21 @@ function install_go2rtc() {
         info "Install go2rtc" "Installing go2rtc version: $go2rtc_version"
     fi
 
-    # Detect OS
+    local is_tar_gz=false
     if [[ "$OSTYPE" =~ linux ]]; then
         os="linux"
+        # Use unpacked tar.gz release assets for -photobooth builds to avoid UPX startup overhead.
+        if [[ "$go2rtc_version" == *-photobooth ]]; then
+            is_tar_gz=true
+        fi
     elif [[ "$OSTYPE" =~ darwin ]]; then
-        os="mac"
-        is_zip=true
+        if [[ "$go2rtc_version" == *-photobooth ]]; then
+            os="darwin"
+            is_tar_gz=true
+        else
+            os="mac"
+            is_zip=true
+        fi
     else
         error "Unsupported OS for go2rtc: $OSTYPE"
         return 2
@@ -1947,30 +2621,48 @@ function install_go2rtc() {
 
     case "$arch" in
         x86_64|amd64) goarch="amd64" ;;
-        i386) goarch="i386" ;;
+        i386)
+            if [[ "$is_tar_gz" == true ]]; then
+                goarch="386"
+            else
+                goarch="i386"
+            fi
+            ;;
         armv7l|arm) goarch="arm" ;;
         armv6l) goarch="armv6" ;;
         aarch64|arm64) goarch="arm64" ;;
-        mips|mipsel) goarch="mipsel" ;;
+        mips|mipsel)
+            if [[ "$is_tar_gz" == true ]]; then
+                goarch="mipsle"
+            else
+                goarch="mipsel"
+            fi
+            ;;
         *)
             error "Unsupported go2rtc architecture: $arch"
             return 3
             ;;
     esac
 
-    # Download and install go2rtc
     extension=""
     if [[ "$is_zip" == true ]]; then
         extension=".zip"
+    elif [[ "$is_tar_gz" == true ]]; then
+        extension=".tar.gz"
     fi
     file="go2rtc_${os}_${goarch}${extension}"
+
+    go2rtc_repo="AlexxIT/go2rtc"
+    if [[ "$go2rtc_version" == *-photobooth ]]; then
+        go2rtc_repo="reloxx13/go2rtc"
+    fi
 
     install_bin=true
 
     if [[ "$install_bin" == true ]]; then
         mkdir -p /usr/local/bin
         if [[ "$is_zip" == true ]]; then
-            if ! wget -qO /tmp/go2rtc.zip "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+            if ! wget -qO /tmp/go2rtc.zip "https://github.com/${go2rtc_repo}/releases/download/v${go2rtc_version}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc zip file."
                 return 4
             fi
@@ -1979,8 +2671,19 @@ function install_go2rtc() {
                 return 4
             fi
             rm /tmp/go2rtc.zip
+        elif [[ "$is_tar_gz" == true ]]; then
+            if ! wget -qO /tmp/go2rtc.tar.gz "https://github.com/${go2rtc_repo}/releases/download/v${go2rtc_version}/${file}" &>/dev/null; then
+                error "Failed to download go2rtc tar.gz archive."
+                return 4
+            fi
+            if ! tar -xzOf /tmp/go2rtc.tar.gz > /usr/local/bin/go2rtc; then
+                error "Failed to extract go2rtc binary."
+                rm -f /tmp/go2rtc.tar.gz
+                return 4
+            fi
+            rm -f /tmp/go2rtc.tar.gz
         else
-            if ! wget -qO /usr/local/bin/go2rtc "https://github.com/AlexxIT/go2rtc/releases/download/v${GO2RTC_VERSION}/${file}" &>/dev/null; then
+            if ! wget -qO /usr/local/bin/go2rtc "https://github.com/${go2rtc_repo}/releases/download/v${go2rtc_version}/${file}" &>/dev/null; then
                 error "Failed to download go2rtc binary."
                 return 4
             fi
@@ -1989,7 +2692,6 @@ function install_go2rtc() {
         info "Install go2rtc" "go2rtc binary installed successfully."
     fi
 
-    # Service handling
     if [[ -f /etc/systemd/system/go2rtc.service ]]; then
         if [[ "$HAS_SYSTEMD" == true ]]; then
             if ! systemctl start go2rtc.service &>/dev/null; then
@@ -2009,12 +2711,47 @@ function install_go2rtc() {
         fi
     fi
 
-    if [[ ! -f /etc/sudoers.d/020_www-data-systemctl ]]; then
-        info "Install go2rtc" "Creating /etc/sudoers.d/020_www-data-systemctl"
-        cat >/etc/sudoers.d/020_www-data-systemctl <<EOF
+    local go2rtc_sudoers_file="/etc/sudoers.d/020_www-data-systemctl"
+    if [[ -f "$go2rtc_sudoers_file" ]]; then
+        if ! chown root:root "$go2rtc_sudoers_file" || ! chmod 0440 "$go2rtc_sudoers_file"; then
+            error "Failed to repair permissions on $go2rtc_sudoers_file."
+            return 6
+        fi
+    else
+        info "Install go2rtc" "Creating $go2rtc_sudoers_file"
+        if ! command -v visudo >/dev/null 2>&1; then
+            error "visudo not found; cannot validate sudoers rule for $go2rtc_sudoers_file."
+            return 6
+        fi
+        local go2rtc_sudoers_tmp
+        local visudo_output
+        if ! go2rtc_sudoers_tmp="$(mktemp)"; then
+            error "Failed to create temporary sudoers file for $go2rtc_sudoers_file."
+            return 6
+        fi
+        if ! cat >"$go2rtc_sudoers_tmp" <<'EOF' || [[ ! -s "$go2rtc_sudoers_tmp" ]]; then
 # Control streaming software
 www-data ALL=(ALL) NOPASSWD: /usr/bin/systemctl start go2rtc.service, /usr/bin/systemctl stop go2rtc.service
 EOF
+            rm -f "$go2rtc_sudoers_tmp"
+            error "Failed to write temporary sudoers file for $go2rtc_sudoers_file."
+            return 6
+        fi
+        if ! chown root:root "$go2rtc_sudoers_tmp" || ! chmod 0440 "$go2rtc_sudoers_tmp"; then
+            rm -f "$go2rtc_sudoers_tmp"
+            error "Failed to set permissions on temporary sudoers file for $go2rtc_sudoers_file."
+            return 6
+        fi
+        if ! visudo_output="$(visudo -cf "$go2rtc_sudoers_tmp" 2>&1)"; then
+            rm -f "$go2rtc_sudoers_tmp"
+            error "Invalid sudoers file created for $go2rtc_sudoers_file: $visudo_output"
+            return 6
+        fi
+        if ! mv "$go2rtc_sudoers_tmp" "$go2rtc_sudoers_file"; then
+            rm -f "$go2rtc_sudoers_tmp"
+            error "Failed to install sudoers rule at $go2rtc_sudoers_file."
+            return 6
+        fi
     fi
 
     info "Install go2rtc" "go2rtc installation complete!"
@@ -2024,7 +2761,6 @@ EOF
 function uninstall_go2rtc() {
     info "go2rtc" "Uninstalling the camera streaming service..."
 
-    # Stop and remove the service if it exists
     if [[ -f /etc/systemd/system/go2rtc.service ]]; then
         if [[ "$HAS_SYSTEMD" == true ]]; then
             if systemctl is-active --quiet go2rtc.service; then
@@ -2040,11 +2776,9 @@ function uninstall_go2rtc() {
             fi
         fi
 
-        # Remove the service file itself
         rm -f /etc/systemd/system/go2rtc.service || error "Failed to remove /etc/systemd/system/go2rtc.service"
     fi
 
-    # Remove related files
     rm -f /etc/go2rtc.yaml || error "Failed to remove /etc/go2rtc.yaml"
     rm -f /usr/local/bin/go2rtc || error "Failed to remove /usr/local/bin/go2rtc"
     rm -f /usr/local/bin/capture || error "Failed to remove /usr/local/bin/capture"
@@ -2058,7 +2792,6 @@ function go2rtc_config() {
     local codec_format="$2"
     local create_capture_wrapper=true create_go2rtc_cfg=true
 
-    # Validate arguments
     if [[ -z "$backend" ]]; then
         error "go2rtc config" "No backend specified (gphoto2, rpicam, libcamera, fswebcam)."
         return 1
@@ -2067,7 +2800,6 @@ function go2rtc_config() {
         codec_format=""
     fi
 
-    # Initialize GO2RTC_* vars via setup function
     case "$backend" in
         gphoto2)
             setup_go2rtc_gphoto2
@@ -2087,7 +2819,6 @@ function go2rtc_config() {
             ;;
     esac
 
-    # Handle configuration
     if [[ -f "/etc/go2rtc.yaml" ]]; then
         if [[ "$SILENT" == true ]]; then
             create_go2rtc_cfg=true
@@ -2111,7 +2842,6 @@ log:
 EOF
     fi
 
-    # Create or validate systemd service
     if [[ ! -f /etc/systemd/system/go2rtc.service ]]; then
         info "go2rtc service" "Creating go2rtc systemd service."
         cat >/etc/systemd/system/go2rtc.service <<EOF
@@ -2139,7 +2869,6 @@ EOF
         fi
     fi
 
-    # Handle capture script
     if [[ -f "/usr/local/bin/capture" ]]; then
         if [[ "$SILENT" == true ]]; then
             create_capture_wrapper=true
@@ -2177,7 +2906,7 @@ if systemctl cat go2rtc.service >/dev/null; then
 fi
 [[ -n "\$HAS_GO2RTC" ]] && sudo systemctl stop go2rtc.service
 $GO2RTC_CAPTURE_CMD \$args
-[[ -n "\$HAS_GO2RTC" ]] && sudo systemctl start go2rtc.service
+[[ -n "\$HAS_GO2RTC" ]] && nohup sudo systemctl start go2rtc.service >/dev/null 2>&1 &
 
 EOF
         chmod +x /usr/local/bin/capture
@@ -2235,8 +2964,8 @@ After=network.target
 [Service]
 Type=simple
 Restart=on-failure
-ExecStart=/usr/bin/python3 $INSTALLFOLDERPATH/api/cameracontrol.py --forceRecreateCam
-ExecStop=/usr/bin/python3 $INSTALLFOLDERPATH/api/cameracontrol.py --exit
+ExecStart=/usr/bin/python3 "$INSTALLFOLDERPATH/api/cameracontrol.py" --forceRecreateCam
+ExecStop=/usr/bin/python3 "$INSTALLFOLDERPATH/api/cameracontrol.py" --exit
 
 [Install]
 WantedBy=multi-user.target
@@ -2409,9 +3138,7 @@ function remove_gphoto_webcam() {
     return $error_count
 }
 
-# ==================================================
 # Rembg
-# ==================================================
 function rembg_install() {
     local script_dir="/var/www/rembg"
     local venv_dir="$script_dir/rembg_venv"
@@ -2429,10 +3156,10 @@ function rembg_install() {
         return 2
     fi
 
-    rm -rf "$venv_dir"
+    rm -rf "${venv_dir:?}"
 
     info "Rembg" "Creating virtual environment..."
-    sudo -u www-data bash -lc "python3 -m venv '$venv_dir'" || return 3
+    sudo -u www-data bash -lc 'python3 -m venv "$1"' _ "$venv_dir" || return 3
 
     local venv_py="$venv_dir/bin/python"
 
@@ -2488,7 +3215,7 @@ EOF
 }
 
 function rembg_remove() {
-    local script_dir="$INSTALLFOLDERPATH/rembg"
+    local script_dir="/var/www/rembg"
 
     if [[ "$HAS_SYSTEMD" == true ]]; then
         if systemctl is-active --quiet rembg.service 2>/dev/null; then
@@ -2507,15 +3234,16 @@ function rembg_remove() {
     fi
 
     rm -f /etc/systemd/system/rembg.service
-    rm -rf "$script_dir"
+    rm -rf "${script_dir:?}"
+    if [[ -n "$INSTALLFOLDERPATH" && -d "$INSTALLFOLDERPATH/rembg" ]]; then
+        rm -rf "${INSTALLFOLDERPATH:?}/rembg"
+    fi
 
     confirm "Rembg Removal" "Rembg and its service were removed."
     return 0
 }
 
-# ==================================================
 # Installation / update functions
-# ==================================================
 
 function check_git_install() {
     if photobooth_installed; then
@@ -2542,9 +3270,23 @@ function check_git_install() {
 
 function check_remote_sha() {
     local json_data
-    local commit_sha
+    local commit_sha=""
 
-    json_data=$(curl -s "$REMOTE_BRANCH_API")
+    if [[ -n "$RELEASE_TAG" ]]; then
+        local ls_output peeled_sha direct_sha
+        ls_output=$(git ls-remote --tags https://github.com/PhotoboothProject/photobooth.git "refs/tags/${RELEASE_TAG}" "refs/tags/${RELEASE_TAG}^{}" 2>/dev/null)
+        peeled_sha=$(printf '%s\n' "$ls_output" | awk -v ref="refs/tags/${RELEASE_TAG}^{}" '$2 == ref { print $1; exit }')
+        direct_sha=$(printf '%s\n' "$ls_output" | awk -v ref="refs/tags/${RELEASE_TAG}" '$2 == ref { print $1; exit }')
+        commit_sha="${peeled_sha:-$direct_sha}"
+        if [[ -z "$commit_sha" ]]; then
+            info "Error" "Failed to retrieve remote tag data for ${RELEASE_TAG}."
+            return 1
+        fi
+        REMOTE_BRANCH_SHA="$commit_sha"
+        return 0
+    fi
+
+    json_data=$(curl -fsSL "${REMOTE_BRANCH_API}/${BRANCH}" 2>/dev/null)
     if [[ -z "$json_data" ]]; then
         info "Error" "Failed to retrieve remote branch data."
         return 1
@@ -2566,36 +3308,35 @@ function check_photobooth_version() {
         local git_hash=""
         local update_available=""
 
-        # Attempt to navigate to the installation folder
         if cd "$INSTALLFOLDERPATH" >/dev/null 2>&1; then
 
-            # Extract version from package.json if it exists
             if [ -f "package.json" ]; then
                 version=$(grep -oP '(?<="version": ")[^"]*' package.json 2>/dev/null || echo "Unknown")
             else
                 confirm "Warning" "package.json not found. Unable to retrieve the version."
             fi
 
-            # If installed via Git, append the Git hash
             if [ "$GIT_INSTALLED" = true ]; then
                 git_hash=$(sudo -u www-data git log --pretty=format:'%h' -n 1 2>/dev/null)
                 if [ -n "$git_hash" ]; then
                     version="$version (Git: $git_hash)"
 
-                    # Check for remote updates
+                    local target_label="branch ${BRANCH}"
+                    if [[ -n "$RELEASE_TAG" ]]; then
+                        target_label="release tag ${RELEASE_TAG}"
+                    fi
                     if check_remote_sha; then
                         if [[ "$REMOTE_BRANCH_SHA" == "$git_hash"* ]]; then
-                            update_available="No updates available compared with the selected branch ${BRANCH}."
+                            update_available="No updates available compared with the selected ${target_label}."
                         else
-                            update_available="Update available on the selected branch ${BRANCH}."
+                            update_available="Update available on the selected ${target_label}."
                         fi
                     else
-                        update_available="Unable to fetch latest changes for the selected branch ${BRANCH}."
+                        update_available="Unable to fetch latest changes for the selected ${target_label}."
                     fi
                 fi
             fi
 
-            # Display Photobooth version information
             confirm "Photobooth Version" "Photobooth detected.\nVersion: $version\n$update_available"
         else
             confirm "Error" "Failed to access the installation folder: $INSTALLFOLDERPATH."
@@ -2653,25 +3394,37 @@ function start_git_install() {
 
     cd "$INSTALLFOLDERPATH" || { error "Failed to navigate to $INSTALLFOLDERPATH"; return 1; }
 
-    # Add Git remote (if applicable)
     add_git_remote >/dev/null 2>&1
 
-    # Configure Git settings and fetch the specified branch
     info "GitHub installation" "Installing/Updating Photobooth via git."
     sudo -u www-data git config core.fileMode false >/dev/null 2>&1
-    sudo -u www-data git fetch photoboothproject "$BRANCH" >/dev/null 2>&1
-    if ! sudo -u www-data git checkout photoboothproject/"$BRANCH" >/dev/null 2>&1; then
-        error "Failed to fetch or checkout the branch: $BRANCH."
-        return 2
+    if [[ -n "$RELEASE_TAG" ]]; then
+        if ! is_valid_release_tag "$RELEASE_TAG"; then
+            error "Invalid release tag: $RELEASE_TAG."
+            return 2
+        fi
+        info "GitHub installation" "Checking out release tag: $RELEASE_TAG"
+        if ! sudo -u www-data git fetch photoboothproject --force "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+            error "Failed to fetch the release tag: $RELEASE_TAG."
+            return 2
+        fi
+        if ! sudo -u www-data git checkout --detach "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+            error "Failed to checkout the release tag: $RELEASE_TAG."
+            return 2
+        fi
+    else
+        sudo -u www-data git fetch photoboothproject "$BRANCH" >/dev/null 2>&1
+        if ! sudo -u www-data git checkout photoboothproject/"$BRANCH" >/dev/null 2>&1; then
+            error "Failed to fetch or checkout the branch: $BRANCH."
+            return 2
+        fi
     fi
 
-    # Update Git submodules
     if ! sudo -u www-data git submodule update --init >/dev/null 2>&1; then
         error "Failed to update Git submodules."
         return 2
     fi
 
-    # Handle local changes, if any
     if [ -f "0001-backup-changes.patch" ]; then
         info "GitHub installation" "Attempting to reapply local changes..."
         if sudo -u www-data git am --whitespace=nowarn "0001-backup-changes.patch" >/dev/null 2>&1; then
@@ -2685,14 +3438,11 @@ function start_git_install() {
         sudo -u www-data mv "0001-backup-changes.patch" "$INSTALLFOLDERPATH/private/$(date +%Y%m%d%H%M%S)-backup-changes.patch" >/dev/null 2>&1
     fi
 
-    # Notify about npm installation and build
     info "GitHub installation" "Preparing for npm installation and build. This may take up to 15 minutes."
 
-    # Create necessary directories and set permissions
     mkdir -p /var/www/.npm /var/www/.cache >/dev/null 2>&1
     chown www-data:www-data /var/www/.npm /var/www/.cache >/dev/null 2>&1
 
-    # Run npm installation and build
     if ! sudo -u www-data npm install >/dev/null 2>&1; then
         error "npm installation failed."
         return 3
@@ -2738,19 +3488,16 @@ function fix_git_modules() {
         fi
     done
 
-    # Reset submodules
     if ! sudo -u www-data git submodule foreach --recursive git reset --hard >/dev/null 2>&1; then
         error "Failed to reset submodules."
         return 2
     fi
 
-    # Deinitialize submodules
     if ! sudo -u www-data git submodule deinit -f . >/dev/null 2>&1; then
         error "Failed to deinitialize submodules."
         return 3
     fi
 
-    # Initialize and update submodules
     if ! sudo -u www-data git submodule update --init --recursive >/dev/null 2>&1; then
         error "Failed to update submodules."
         return 4
@@ -2769,7 +3516,6 @@ function commit_git_changes() {
         return 1
     fi
 
-    # Change ownership of the installation folder
     chown -R www-data:www-data "$INSTALLFOLDERPATH"/ >/dev/null 2>&1 || warn "Failed to set ownership for $INSTALLFOLDERPATH"
 
     cd "$INSTALLFOLDERPATH" || {
@@ -2777,7 +3523,6 @@ function commit_git_changes() {
         return 1
     }
 
-    # Fix Git submodules before proceeding
     fix_git_modules
     case $? in
         0)
@@ -2805,13 +3550,11 @@ function commit_git_changes() {
             ;;
     esac
 
-    # Ensure Git user.name is set
     if [ -z "$(sudo -u www-data git config user.name)" ]; then
         warn "Git user.name not set! Setting it to 'Photobooth'."
         sudo -u www-data git config user.name "Photobooth" >/dev/null 2>&1
     fi
 
-    # Ensure Git user.email is set
     if [ -z "$(sudo -u www-data git config user.email)" ]; then
         warn "Git user.email not set! Setting it to 'Photobooth@localhost'."
         sudo -u www-data git config user.email "Photobooth@localhost" >/dev/null 2>&1
@@ -2820,13 +3563,11 @@ function commit_git_changes() {
     info "Photobooth GitHub Update" "Git user.name: $(sudo -u www-data git config user.name)"
     info "Photobooth GitHub Update" "Git user.email: $(sudo -u www-data git config user.email)"
 
-    # Check for uncommitted changes
     if [ "$(sudo -u www-data git status --porcelain)" = "" ]; then
         info "Photobooth GitHub Update" "No uncommitted changes detected."
     else
         backupbranch="backup-$(date +%Y%m%d%H%M%S)"
         if [ "$SILENT" = false ]; then
-            # Ask user whether to proceed with committing changes
             if ! whiptail --title "Uncommitted Changes Detected" \
                 --yesno "Uncommitted changes detected. Do you want to commit and keep them in a backup branch?\n\nNOTE: Changes will be kept in a local branch named '$backupbranch'." \
                 12 60; then
@@ -2836,7 +3577,6 @@ function commit_git_changes() {
         fi
         info "Photobooth GitHub Update" "Commiting changes and backing them up."
 
-        # Commit changes
         sudo -u www-data git add --all >/dev/null 2>&1
         if ! sudo -u www-data git commit -a -m "backup changes" >/dev/null 2>&1; then
             error "Failed to commit changes."
@@ -2876,7 +3616,13 @@ function install_or_update_photobooth() {
 
     if [ "$update" = true ]; then
         check_photobooth_version
+        check_go2rtc_buggy_version
         info "Photobooth installation" "Trying to update your Photobooth.\nUpdating requirements first if needed..."
+    elif [[ -n "$CUSTOM_SUBFOLDER" ]]; then
+        INSTALLFOLDER="$CUSTOM_SUBFOLDER"
+        INSTALLFOLDERPATH="/var/www/html/$INSTALLFOLDER"
+        PHOTOBOOTH_SUBFOLDER="/$INSTALLFOLDER"
+        info "Photobooth Installation" "Installing in custom subfolder $INSTALLFOLDERPATH."
     else
         if [ "$SILENT" = false ]; then
             if whiptail --title "Photobooth Installation" \
@@ -2925,8 +3671,23 @@ function install_or_update_photobooth() {
             confirm "PHP Package installation" "Installation process stopped due to an error."
             return 1
         fi
+        local effective_php_version
+        if ! effective_php_version="$(detect_installed_php_version)"; then
+            confirm "PHP CLI" "Failed to detect installed PHP version."
+            return 1
+        fi
+        if [[ "$effective_php_version" != "$PHP_VERSION" ]]; then
+            info "PHP Version" "Requested PHP ${PHP_VERSION} not available; using installed PHP ${effective_php_version}."
+            PHP_VERSION="$effective_php_version"
+            refresh_php_packages
+            if ! install_packages "${PHP_PACKAGES[@]}"; then
+                confirm "PHP Package installation" "Installation process stopped due to an error."
+                return 1
+            fi
+        fi
         if ! set_php_version_cli "$PHP_VERSION"; then
-            confirm "PHP CLI" "Failed to setup PHP CLI. Ignoring..."
+            confirm "PHP CLI" "Failed to setup PHP CLI for ${PHP_VERSION}."
+            return 1
         fi
     fi
 
@@ -2988,7 +3749,8 @@ function install_or_update_photobooth() {
                     ;;
             esac
             if ! set_php_version_apache "$PHP_VERSION"; then
-                confirm "Apache Webserver" "Failed to setup PHP for $PHP_VERSION. Ignoring..."
+                confirm "Apache Webserver" "Failed to setup PHP ${PHP_VERSION} for Apache."
+                return 1
             fi
         fi
     fi
@@ -3010,9 +3772,8 @@ function install_or_update_photobooth() {
                 info "Photobooth installation" "Node.js is ready for use."
                 ;;
             1|3)
-                # For both update or downgrade required cases, update Node.js
                 if ! update_nodejs; then
-                    confirm "Node.js" "Failed to update/downgrade Node.js. Further actions are halted."
+                    confirm "Node.js" "Failed to install required Node.js v${NODEJS_MAJOR}.x. Further actions are halted."
                     exit_code=1
                 fi
                 ;;
@@ -3109,8 +3870,10 @@ function install_or_update_photobooth() {
         fi
     fi
 
+    local git_install_rc=0
     start_git_install
-    case $? in
+    git_install_rc=$?
+    case $git_install_rc in
         0)
             info "Photobooth installation" "Photobooth installation completed successfully."
             ;;
@@ -3119,7 +3882,7 @@ function install_or_update_photobooth() {
             return 1
             ;;
         2)
-            confirm "Git Error" "Git operations failed. Verify repository access and branch details."
+            confirm "Git Error" "Git operations failed. Verify repository access and branch or tag details."
             return 1
             ;;
         3)
@@ -3127,7 +3890,7 @@ function install_or_update_photobooth() {
             return 1
             ;;
         *)
-            confirm "Unexpected Error" "An unexpected error occurred. Exit code: $RESULT"
+            confirm "Unexpected Error" "An unexpected error occurred. Exit code: $git_install_rc"
             return 1
             ;;
     esac
@@ -3170,9 +3933,7 @@ function install_or_update_photobooth() {
     return 0
 }
 
-# ==================================================
 # Menu
-# ==================================================
 function configure_mouse() {
     while true; do
         if ! CHOICE=$(whiptail --title "Mouse Configuration" \
@@ -3329,6 +4090,9 @@ function printer_setup() {
                     2)
                         confirm "Printer Setup" "Failed to add www-data to lpadmin group."
                         ;;
+                    3)
+                        confirm "Printer Setup" "Failed to install CUPS sudoers rule."
+                        ;;
                    *)
                         confirm "Printer Setup" "An unknown error occurred during group setup."
                         ;;
@@ -3352,7 +4116,6 @@ function printer_setup() {
                 esac
                 ;;
             *)
-                # Handle invalid input
                 confirm "Error" "Invalid option. Please try again."
                 ;;
         esac
@@ -3392,7 +4155,6 @@ function manage_permissions() {
         case $CHOICE in
             1)
                 if [ -f "$SUDOERS_FILE" ]; then
-                    # Remove permissions if the file exists
                     info "Reboot/shutdown" "Removing reboot/shutdown permissions..."
                     if rm -f "$SUDOERS_FILE"; then
                         confirm "Reboot/shutdown" "Reboot/shutdown permissions have been removed successfully."
@@ -3453,7 +4215,6 @@ function manage_permissions() {
                 confirm "GPIO permissions" "GPIO permission removed. Please reboot your device to take effect."
                 ;;
             *)
-                # Handle invalid input
                 confirm "Error" "Invalid option. Please try again."
                 ;;
         esac
@@ -3481,15 +4242,12 @@ function configure_shortcuts() {
 
     detect_browser
 
-    # Ensure either $desktop_shortcut or $autostart_shortcut exists
     if [ -z "$desktop_shortcut" ] && [ ! -f "$autostart_shortcut" ]; then
-        # Check if the browser is unknown
         if [ "$WEBBROWSER" = "unknown" ]; then
             confirm "Photobooth Configuration" "No browser detected. Browser configuration cannot proceed."
             return
         fi
 
-        # Check if Photobooth is not found
         if [ "$PHOTOBOOTH_FOUND" = false ]; then
             confirm "Photobooth Configuration" "No Photobooth installation detected. Browser configuration cannot proceed."
             return
@@ -3635,7 +4393,6 @@ function go2rtc_setup() {
             test_cmd=''
         fi
 
-        # Attempt to install go2rtc and handle errors
         if ! ask_go2rtc_version; then
             confirm "go2rtc" "No version selected. Setup aborted."
             GO2RTC_UPDATE_ONLY=false
@@ -3665,6 +4422,9 @@ function go2rtc_setup() {
                 ;;
             5)
                 confirm "go2rtc installation" "Failed to start go2rtc service."
+                ;;
+            6)
+                confirm "go2rtc installation" "Failed to install or validate go2rtc sudoers rule."
                 ;;
             *)
                 confirm "go2rtc installation" "An unknown error occurred during installation."
@@ -3822,15 +4582,16 @@ function show_install_configuration() {
     while true; do
         MENU_OPTIONS=(
             "1" "Set Git Branch (current: $BRANCH)" \
-            "2" "Set PHP Version (current: $PHP_VERSION)" \
-            "3" "Skip Webserver setup (current: $SKIP_WEBSERVER)" \
-            "4" "Skip PHP setup (current: $SKIP_PHP)" \
-            "5" "Skip Node.js and npm setup (current: $SKIP_NODE)" \
-            "6" "Skip Python3 setup (current: $SKIP_PYTHON)" \
+            "2" "Select Release / Tag (current: ${RELEASE_TAG:-none})" \
+            "3" "Set PHP Version (current: $PHP_VERSION)" \
+            "4" "Skip Webserver setup (current: $SKIP_WEBSERVER)" \
+            "5" "Skip PHP setup (current: $SKIP_PHP)" \
+            "6" "Skip Node.js and npm setup (current: $SKIP_NODE)" \
+            "7" "Skip Python3 setup (current: $SKIP_PYTHON)" \
         )
 
         if ! CHOICE=$(whiptail --title "Installation configuration" \
-            --menu "Choose an option to configure:" 20 60 10 \
+            --menu "Choose an option to configure:" 20 70 10 \
             --ok-button Select --cancel-button Back \
             "${MENU_OPTIONS[@]}" 3>&1 1>&2 2>&3); then
             break
@@ -3841,18 +4602,21 @@ function show_install_configuration() {
                 set_branch
                 ;;
             2)
-                set_php_version
+                set_release_tag
                 ;;
             3)
-                toggle_skip_webserver
+                set_php_version
                 ;;
             4)
-                toggle_skip_php
+                toggle_skip_webserver
                 ;;
             5)
-                toggle_skip_node
+                toggle_skip_php
                 ;;
             6)
+                toggle_skip_node
+                ;;
+            7)
                 toggle_skip_python
                 ;;
             *)
@@ -3898,9 +4662,7 @@ function misc_menu() {
     done
 }
 
-# ==================================================
 # Rembg Setup Menu
-# ==================================================
 function rembg_setup_menu() {
     while true; do
         local choice
@@ -4019,9 +4781,7 @@ function start_page() {
     done
 }
 
-# ==================================================
 # Argument parsing
-# ==================================================
 
 if [ "$UID" != 0 ]; then
     error "Only root is allowed to execute the Photobooth Setup Wizard.\n\nForgot sudo?"
@@ -4030,7 +4790,6 @@ fi
 
 log "############ Photobooth Setup Wizard started"
 
-# Parse args
 for arg in "$@"; do
     case $arg in
         --help)
@@ -4042,9 +4801,23 @@ for arg in "$@"; do
             ;;
         --branch=*)
             BRANCH="${arg#*=}"
+            RELEASE_TAG=""
+            ;;
+        --tag)
+            error "Option --tag requires '=' syntax: --tag=<tag>."
+            exit 1
+            ;;
+        --tag=*)
+            RELEASE_TAG="${arg#*=}"
+            if ! is_valid_release_tag "$RELEASE_TAG"; then
+                error "Invalid --tag value '$RELEASE_TAG'. Use letters, digits, '.', '_' or '-'."
+                exit 1
+            fi
+            info "Setup" "Release tag set to $RELEASE_TAG"
             ;;
         --php=*)
             PHP_VERSION="${arg#*=}"
+            refresh_php_packages
             info "Setup" "PHP set to v$PHP_VERSION"
             ;;
         --raspberry)
@@ -4053,6 +4826,26 @@ for arg in "$@"; do
             ;;
         --username=*)
             USERNAME="${arg#*=}"
+            ;;
+        --subfolder)
+            error "Option --subfolder requires '=' syntax: --subfolder=<name>."
+            exit 1
+            ;;
+        --subfolder=*)
+            CUSTOM_SUBFOLDER="${arg#*=}"
+            if [[ ! "$CUSTOM_SUBFOLDER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+                error "Invalid --subfolder value '$CUSTOM_SUBFOLDER'. Use a single folder name with letters, digits, '.', '_' or '-'."
+                exit 1
+            fi
+            if [[ "$CUSTOM_SUBFOLDER" == "html" ]]; then
+                error "Invalid --subfolder value 'html'. Omit --subfolder to install directly in /var/www/html."
+                exit 1
+            fi
+            if [[ -L "/var/www/html/${CUSTOM_SUBFOLDER}" ]]; then
+                error "Target subfolder '/var/www/html/${CUSTOM_SUBFOLDER}' is a symlink; refusing to continue."
+                exit 1
+            fi
+            info "Setup" "Target subfolder set to /var/www/html/$CUSTOM_SUBFOLDER"
             ;;
         --update)
             UPDATE=true
@@ -4139,7 +4932,7 @@ if [ "$SILENT" = true ]; then
     install_system_icon || warn "Failed to install Photobooth system icon"
     exit
 else
-    # Non-silent mode → whiptail only
+    # Non-silent mode: whiptail only
     # Preserve terminal for interactive menus
     exec 3>&1 4>&2
 fi

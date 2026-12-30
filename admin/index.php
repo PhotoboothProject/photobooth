@@ -3,9 +3,8 @@
 require_once __DIR__ . '/admin_boot.php';
 
 use Photobooth\Service\ApplicationService;
+use Photobooth\Utility\AdminInput;
 use Photobooth\Utility\PathUtility;
-
-$configsetup = require PathUtility::getAbsolutePath('lib/configsetup.inc.php');
 
 $appName = ApplicationService::getInstance()->getTitle();
 $appVersion = ApplicationService::getInstance()->getVersion();
@@ -14,6 +13,13 @@ $page = 'Adminpanel';
 $pageTitle = $page . ' - ' . $appName . ' (' . $appVersion . ')';
 include PathUtility::getAbsolutePath('admin/components/head.admin.php');
 include PathUtility::getAbsolutePath('admin/helper/index.php');
+
+$showConfigLoader = true;
+require_once PathUtility::getAbsolutePath('admin/components/loader.admin.php');
+$configsetup = require PathUtility::getAbsolutePath('lib/configsetup.inc.php');
+if (($config['login']['enabled'] ?? false) && ($_SESSION['auth'] ?? false) !== true && empty($_SESSION['rental'])) {
+    unset($configsetup['power']);
+}
 
 ?>
 
@@ -36,5 +42,6 @@ include PathUtility::getAbsolutePath('admin/components/sidebar.php');
 
 <?php
 
+echo AdminInput::renderSharedIconPickerAssets();
 include PathUtility::getAbsolutePath('admin/components/footer.scripts.php');
 include PathUtility::getAbsolutePath('admin/components/footer.admin.php');

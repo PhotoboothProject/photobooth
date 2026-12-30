@@ -9,14 +9,13 @@ use Photobooth\FileDelete;
 use Photobooth\Service\DatabaseManagerService;
 use Photobooth\Service\ImageMetadataCacheService;
 use Photobooth\Service\LoggerService;
-use Photobooth\Service\RemoteStorageService;
+use Photobooth\Service\RemoteStorageQueueService;
 
 header('Content-Type: application/json');
+checkCsrfOrFail($_POST);
 
 $logger = LoggerService::getInstance()->getLogger('main');
 $logger->debug(basename($_SERVER['PHP_SELF']));
-
-$remoteStorage = RemoteStorageService::getInstance();
 
 try {
     if (empty($_POST['file'])) {
@@ -35,8 +34,9 @@ try {
 
 $fileBaseName = pathinfo($file, PATHINFO_FILENAME);
 $filesToDelete = [$file];
+$imagesDir = FolderEnum::IMAGES->absolute();
 $paths = [
-    FolderEnum::IMAGES->absolute(),
+    $imagesDir,
     FolderEnum::THUMBS->absolute(),
     FolderEnum::KEYING->absolute(),
 ];
@@ -52,6 +52,18 @@ foreach ($paths as $path) {
             $filesToDelete[] = basename($matchedFile);
         }
     }
+    if ($path === FolderEnum::TEMP->absolute() && preg_match('/^(.+)_ai_([a-z0-9-]+)$/', $fileBaseName, $aiMatch) === 1) {
+        $pattern = '/^' . preg_quote($aiMatch[1], '/') . '-\d+_ai_' . preg_quote($aiMatch[2], '/') . '\.jpg$/';
+        $aiMatches = glob($path . DIRECTORY_SEPARATOR . $aiMatch[1] . '-*_ai_' . $aiMatch[2] . '.jpg');
+        if ($aiMatches !== false) {
+            foreach ($aiMatches as $matchedFile) {
+                $base = basename($matchedFile);
+                if (preg_match($pattern, $base) === 1) {
+                    $filesToDelete[] = $base;
+                }
+            }
+        }
+    }
 }
 
 $filesToDelete = array_values(array_unique($filesToDelete));
@@ -60,6 +72,7 @@ $logData = [
     'success' => true,
     'file' => $file,
     'files' => [],
+    'deletedImages' => [],
 ];
 
 // Remove cached metadata for this file and its thumb, if present
@@ -71,19 +84,24 @@ foreach ($filesToDelete as $fileName) {
     $delete->deleteFiles();
     $singleLogData = $delete->getLogData();
     $logData['files'][$fileName] = $singleLogData;
+    if (!is_file($imagesDir . DIRECTORY_SEPARATOR . $fileName)) {
+        $logData['deletedImages'][] = $fileName;
+    }
     if (!$singleLogData['success']) {
         $logData['success'] = false;
+        continue;
     }
 
     if ($config['database']['enabled']) {
         $database = DatabaseManagerService::getInstance();
         $database->deleteContentFromDB($fileName);
     }
+}
 
-    if ($config['ftp']['enabled'] && $config['ftp']['delete']) {
-        $remoteStorage->delete($remoteStorage->getStorageFolder() . '/images/' . $fileName);
-        $remoteStorage->delete($remoteStorage->getStorageFolder() . '/thumbs/' . $fileName);
-    }
+try {
+    RemoteStorageQueueService::getInstance()->delete($logData['deletedImages'], $config['ftp']['enabled'] && $config['ftp']['delete']);
+} catch (\Throwable $e) {
+    $logger->error('Failed to update remote storage queue after local deletion', ['error' => $e->getMessage()]);
 }
 
 if (!$logData['success'] || $config['dev']['loglevel'] > 1) {

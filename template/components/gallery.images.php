@@ -24,7 +24,7 @@ if (empty($imagelist)) {
                 }
                 $dateObject = DateTime::createFromFormat('Ymd_His', substr($name, 0, strlen($name) - 4));
                 if ($dateObject) {
-                    $date = '<i class="' . $config['icons']['date'] . '"></i> ' . $dateObject->format($config['gallery']['date_format']);
+                    $date = \Photobooth\Utility\EventSymbolUtility::renderHtml($config['icons']['date']) . ' ' . $dateObject->format($config['gallery']['date_format']);
                 }
             }
 

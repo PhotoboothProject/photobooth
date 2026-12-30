@@ -28,5 +28,7 @@ fi
 
 [[ -n "$HAS_GO2RTC" ]] && sudo systemctl stop go2rtc.service
 sleep 0.5
-gphoto2 $args
-[[ -n "$HAS_GO2RTC" ]] && sudo systemctl start go2rtc.service
+timeout 10s gphoto2 $args
+capture_status=$?
+[[ -n "$HAS_GO2RTC" ]] && nohup sudo systemctl start go2rtc.service >/dev/null 2>&1 &
+exit "$capture_status"

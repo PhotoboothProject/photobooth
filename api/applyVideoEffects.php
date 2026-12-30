@@ -199,7 +199,7 @@ try {
 
         if ($returnValue != 0) {
             // Handle the exception
-            if (is_array($imageHandler->errorLog) && !empty($imageHandler->errorLog)) {
+            if (!empty($imageHandler->errorLog)) {
                 $logger->error('Error: ', $imageHandler->errorLog);
             }
             $data = [
@@ -254,7 +254,7 @@ $data = [
     'images' => $images,
 ];
 if ($config['dev']['loglevel'] > 1) {
-    if (is_array($imageHandler->errorLog) && !empty($imageHandler->errorLog)) {
+    if (!empty($imageHandler->errorLog)) {
         $logger->error('Error: ', $imageHandler->errorLog);
     }
 }

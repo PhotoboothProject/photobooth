@@ -12,10 +12,11 @@ $logger->debug(basename($_SERVER['PHP_SELF']));
 
 try {
     $applicationService = ApplicationService::getInstance();
+    $latestRelease = $applicationService->getLatestRelease();
     $data = [
-        'updateAvailable' => $applicationService->checkUpdate(),
+        'updateAvailable' => $applicationService->checkUpdate($latestRelease),
         'currentVersion' => $applicationService->getVersion(),
-        'availableVersion' => $applicationService->getLatestRelease(),
+        'availableVersion' => $latestRelease,
     ];
     $logger->info('Info', $data);
 } catch (\Exception $e) {

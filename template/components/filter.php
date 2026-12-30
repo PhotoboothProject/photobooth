@@ -13,7 +13,7 @@ $languageService = LanguageService::getInstance();
         data-command="sidenav-close"
         title="<?=$languageService->translate('close')?>"
         >
-        <i class="<?php echo $config['icons']['close']; ?>"></i>
+        <?=\Photobooth\Utility\EventSymbolUtility::renderHtml($config['icons']['close'])?>
     </button>
     <div class="sidenav-list">
         <?php foreach (ImageFilterEnum::cases() as $filter): ?>

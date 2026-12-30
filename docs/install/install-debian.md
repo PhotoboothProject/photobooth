@@ -6,7 +6,7 @@ If you encounter any issues or want more freedom to configure your Pi, Computer 
 
 # Manually install Photobooth on Raspberry Pi OS (previously called Raspbian) and on Debian / Debian based distributions:
 
-The steps below were tested on "Raspberry Pi OS with desktop" based on Debian Buster, but should work for Debian and all Debian based distributions. Photobooth can also be used on any other PC/Laptop running a supported OS.
+The steps below target "Raspberry Pi OS with desktop" based on Debian Bookworm / Trixie, and work on Debian and Debian based distributions. Photobooth can also be used on any other PC/Laptop running a supported OS.
 
 ## Update your system
 
@@ -19,13 +19,13 @@ sudo apt dist-upgrade
 
 Photobooth requires:
 
-- **Node.js ≥ 20.15.0**
-- **npm ≥ 10.7.0**
+- **Node.js ≥ 24.0.0**
+- **npm ≥ 9.6.5**
 
 Install Node.js and npm from the official NodeSource repository:
 
 ```
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs
 ```
 Verify
@@ -85,13 +85,17 @@ sudo -u www-data -s
 rm -r html/*
 git clone https://github.com/PhotoboothProject/photobooth html
 cd /var/www/html
+# Optional: check out a specific release or pre-release tag
+# git fetch --tags && git checkout <tag>
 git submodule update --init
 npm install
 npm run build
 exit
 ```
 
-**Please note:** depending on your hardware `npm install` and `npm run build` takes up to 15min! Node.js is needed in v20 or later!
+To install side-by-side in a subfolder (e.g. `/var/www/html/photobooth-test`), clone into that subfolder instead of removing `html/*`.
+
+**Please note:** depending on your hardware `npm install` and `npm run build` takes up to 15min! Node.js is needed in v24 or later!
 
 Next we have to give our webserver user access to the USB device:
 

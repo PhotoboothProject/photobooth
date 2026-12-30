@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>AI theme sorting and background refresh check</title>
+    <style>
+        .is-hidden {
+            display: none;
+        }
+    </style>
+    <section class="stage--result stage--active" data-img="photo-1.jpg" data-style="photo">
+        <button type="button" data-ai-open-picker>AI themes</button>
+        <button type="button" data-ai-keep-original class="is-hidden">Keep original</button>
+    </section>
+    <div data-ai-theme-bar data-label-empty="No themes" data-label-error="AI failed.">
+        <p data-ai-status class="is-hidden"></p>
+    </div>
+    <div data-ai-theme-picker class="is-hidden">
+        <div data-ai-sidenav-list></div>
+    </div>
+    <section data-stage="loader">
+        <p class="stage-message"></p>
+        <div class="buttonbar"></div>
+    </section>
+    <pre id="result">Running…</pre>
+    <script>
+        const themeResponses = [
+            [{ id: 'beta', name: 'Beta' }, { id: 'alpha', name: 'Alpha' }],
+            [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }],
+            [{ id: 'gamma', name: 'Gamma' }, { id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }]
+        ];
+        let themeCalls = 0;
+        let transformCalls = 0;
+        let pendingThemesResolve = null;
+        let holdNextThemesFetch = false;
+
+        window.fetch = async (url) => {
+            if (url.endsWith('/csrf.php')) {
+                return Response.json({ token: 'fixture' });
+            }
+            if (url.endsWith('/ai/themes.php')) {
+                const idx = Math.min(themeCalls, themeResponses.length - 1);
+                themeCalls++;
+                const payload = { ok: true, sortMode: 'most_used', themes: themeResponses[idx] };
+                if (holdNextThemesFetch) {
+                    holdNextThemesFetch = false;
+                    return new Promise((resolve) => {
+                        pendingThemesResolve = () => resolve(Response.json(payload));
+                    });
+                }
+                return Response.json(payload);
+            }
+            if (url.endsWith('/ai/transform.php')) {
+                transformCalls++;
+                return Response.json({
+                    ok: true,
+                    job: { jobId: 'job-' + transformCalls, status: 'completed', outputFile: 'ai-out-1.jpg' }
+                });
+            }
+            throw new Error('Unexpected fetch: ' + url);
+        };
+    </script>
+    <script src="../../assets/js/ai-themes.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const result = document.getElementById('result');
+            const stage = document.querySelector('.stage--result');
+            const openBtn = document.querySelector('[data-ai-open-picker]');
+            const picker = document.querySelector('[data-ai-theme-picker]');
+            const list = document.querySelector('[data-ai-sidenav-list]');
+            const cardOrder = () => Array.from(list.querySelectorAll('[data-theme-id]'), (el) => el.dataset.themeId).join(',');
+            const assert = (cond, msg) => {
+                if (!cond) {
+                    throw new Error(msg);
+                }
+            };
+            const waitFor = async (condition, reason) => {
+                const deadline = performance.now() + 3000;
+                while (!condition()) {
+                    if (performance.now() > deadline) {
+                        throw new Error(reason);
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 15));
+                }
+            };
+
+            try {
+                // 1. Initial render matches exact server order and triggers only one themes fetch
+                await waitFor(() => list.querySelectorAll('[data-theme-id]').length === 2, 'Initial themes did not render');
+                assert(cardOrder() === 'beta,alpha', 'Initial card order must match server order');
+                assert(themeCalls === 1, 'Init must only fetch themes once (got ' + themeCalls + ')');
+
+                // 2. Synchronous open + click works without await (regression contract)
+                openBtn.click();
+                assert(!picker.classList.contains('is-hidden'), 'Picker must open synchronously when cache is populated');
+                list.querySelector('[data-theme-id="beta"]').click();
+                assert(picker.classList.contains('is-hidden'), 'Selecting a theme closes the picker');
+
+                // 3. Completed job triggers background refresh and updates closed picker order
+                await waitFor(() => transformCalls === 1 && themeCalls === 2, 'Completed job must trigger background theme refresh');
+                await waitFor(() => cardOrder() === 'alpha,beta', 'Closed picker must re-render with refreshed order');
+
+                // 4. New original image triggers refresh; while picker is open, cards must not shift until close
+                holdNextThemesFetch = true;
+                stage.setAttribute('data-img', 'photo-2.jpg');
+                await waitFor(() => themeCalls === 3 && pendingThemesResolve !== null, 'New original image must trigger theme refresh');
+                openBtn.click();
+                assert(!picker.classList.contains('is-hidden'), 'Picker should be open before refresh resolves');
+                pendingThemesResolve();
+                await new Promise((resolve) => setTimeout(resolve, 50));
+                assert(cardOrder() === 'alpha,beta', 'Open picker must defer re-render so cards do not shift under user');
+
+                // Closing the picker applies the deferred render
+                openBtn.click();
+                assert(picker.classList.contains('is-hidden'), 'Second toggle click must close picker');
+                assert(cardOrder() === 'gamma,alpha,beta', 'Closing picker must apply deferred refreshed order');
+
+                result.textContent = 'PASS';
+            } catch (error) {
+                result.textContent = 'FAIL: ' + error.message;
+                throw error;
+            }
+        });
+    </script>
+</html>

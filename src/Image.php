@@ -3,6 +3,7 @@
 namespace Photobooth;
 
 use GdImage;
+use Photobooth\Enum\ImageFilterEnum;
 use Photobooth\Service\ImageMetadataCacheService;
 use Photobooth\Utility\FontUtility;
 use Photobooth\Utility\ImageUtility;
@@ -11,6 +12,9 @@ use Photobooth\Utility\QrCodeUtility;
 
 class Image
 {
+    public const PHOTO_TEXT_SCALED_FIELDS = ['font_size', 'linespace', 'locationx', 'locationy'];
+    public const PRINT_GUIDE_VERTICAL_BLEED = 33 / 1248;
+
     /**
      * The new filename for the image.
      */
@@ -138,7 +142,7 @@ class Image
     public string $textZoneValign = 'middle';
 
     /**
-     * Rotation angle for zone text (currently only 0 supported)
+     * Rotation angle for zone text
      */
     public int $textZoneRotation = 0;
 
@@ -362,40 +366,38 @@ class Image
      * Parses a hex color string and returns its RGBA components.
      *
      * @param string $hexColor The hex color string to parse.
-     * @return array An array containing the red, green, blue, and alpha components.
-     * @throws \Exception If the color string is invalid or parsing fails.
+     * @return array{int<0, 255>, int<0, 255>, int<0, 255>, int<0, 255>}
      */
     public static function getColorComponents(string $hexColor): array
     {
-        try {
-            if (strlen($hexColor) < 3) {
-                throw new \Exception('Invalid color: too short.');
-            }
-
-            if (strlen($hexColor) > 9) {
-                throw new \Exception('Invalid color: too long.');
-            }
-
-            if ($hexColor[0] !== '#') {
-                throw new \Exception('Color HEX must start with "#".');
-            }
-
-            while (strlen($hexColor) < 9) {
-                $hexColor .= '0';
-            }
-
-            $colorComponents = sscanf($hexColor, '#%02x%02x%02x%02x');
-
-            if ($colorComponents !== null) {
-                list($r, $g, $b, $a) = $colorComponents;
-                return [$r, $g, $b, $a];
-            } else {
-                throw new \Exception('Color parsing failed: sscanf returned null.');
-            }
-        } catch (\Exception $e) {
-
+        if (strlen($hexColor) < 3 || strlen($hexColor) > 9 || $hexColor[0] !== '#') {
             return [0, 0, 0, 0];
         }
+
+        $hexDigits = substr($hexColor, 1);
+        if (!ctype_xdigit($hexDigits)) {
+            // Keep malformed stored colors on the legacy black fallback.
+            return [0, 0, 0, 0];
+        }
+
+        $hexDigits = str_pad($hexDigits, 8, '0');
+        return [
+            self::parseColorComponent(substr($hexDigits, 0, 2)),
+            self::parseColorComponent(substr($hexDigits, 2, 2)),
+            self::parseColorComponent(substr($hexDigits, 4, 2)),
+            self::parseColorComponent(substr($hexDigits, 6, 2)),
+        ];
+    }
+
+    /** @return int<0, 255> */
+    private static function parseColorComponent(string $hex): int
+    {
+        $component = hexdec($hex);
+        if (!is_int($component) || $component < 0 || $component > 255) {
+            throw new \Exception('Invalid color component.');
+        }
+
+        return $component;
     }
 
     /**
@@ -404,19 +406,7 @@ class Image
     public function createFromImage(string $image): GdImage|false
     {
         try {
-            if (str_contains($image, '/api/randomImg.php')) {
-                $query = [];
-                parse_str(parse_url($image)['query'] ?? '', $query);
-                $dirParam = $query['dir'] ?? null;
-                if ($dirParam === null) {
-                    throw new \Exception('Missing "dir" parameter for random image path.');
-                }
-                $path = is_array($dirParam) ? $dirParam[0] ?? '' : $dirParam;
-                if ($path === '') {
-                    throw new \Exception('Invalid "dir" parameter for random image path.');
-                }
-                $image = ImageUtility::getRandomImageFromPath($path);
-            }
+            $image = self::resolveRandomImagePath($image);
 
             if (!file_exists($image)) {
                 $image = PathUtility::resolveFilePath($image);
@@ -524,12 +514,13 @@ class Image
                 } else {
                     $colorComponents = self::getColorComponents($bgColor);
                     [$bg_r, $bg_g, $bg_b, $bg_a] = $colorComponents;
+                    if ($bg_a > 127) {
+                        throw new \ValueError('Background alpha must be between 0 and 127.');
+                    }
                     // color background as defined
                     $background = imagecolorallocatealpha($new, $bg_r, $bg_g, $bg_b, $bg_a);
                 }
-                if (!imagefill($new, 0, 0, (int)$background)) {
-                    throw new \Exception('Cannot fill image.');
-                }
+                imagefill($new, 0, 0, (int)$background);
 
                 // rotate the image
                 $image = imagerotate($image, $degrees, (int)$background);
@@ -551,9 +542,7 @@ class Image
                 $y = intval(($old_height - $new_height) / 2);
 
                 // copy rotated image to new image with old dimensions
-                if (!imagecopy($new, $image, $x, $y, 0, 0, $new_width, $new_height)) {
-                    throw new \Exception('Cannot copy rotated image to new image.');
-                }
+                imagecopy($new, $image, $x, $y, 0, 0, $new_width, $new_height);
             }
             $this->imageModified = true;
             return $new;
@@ -632,7 +621,10 @@ class Image
                 $newWidth = intval(ceil($scale * $old_width));
                 $newHeight = intval(ceil($scale * $old_height));
             }
-            $new = imagecreatetruecolor((int)$newWidth, (int)$newHeight);
+            if ($newWidth <= 0 || $newHeight <= 0) {
+                throw new \Exception('Invalid image maximum dimensions.');
+            }
+            $new = imagecreatetruecolor($newWidth, $newHeight);
             if (!$new) {
                 throw new \Exception('Cannot create new image.');
             }
@@ -641,13 +633,9 @@ class Image
             imagesavealpha($new, true);
 
             if ($keepAspectRatio) {
-                if (!imagecopyresized($new, $image, 0, 0, 0, 0, $newWidth, $newHeight, $old_width, $old_height)) {
-                    throw new \Exception('Cannot resize image.');
-                }
+                imagecopyresized($new, $image, 0, 0, 0, 0, $newWidth, $newHeight, $old_width, $old_height);
             } else {
-                if (!imagecopyresampled($new, $image, 0, 0, 0, 0, $newWidth, $newHeight, $old_width, $old_height)) {
-                    throw new \Exception('Cannot resize image.');
-                }
+                imagecopyresampled($new, $image, 0, 0, 0, 0, $newWidth, $newHeight, $old_width, $old_height);
             }
 
             $this->imageModified = true;
@@ -680,17 +668,14 @@ class Image
             $old_width = intval(imagesx($source_file));
             $old_height = intval(imagesy($source_file));
 
-            if ($maxWidth <= 0 || $maxHeight <= 0) {
+            if ($maxWidth < 1 || $maxHeight < 1) {
                 throw new \Exception('Invalid image maximum dimensions.');
             }
 
             $new_width = intval(($old_height * $maxWidth) / $maxHeight);
             $new_height = intval(($old_width * $maxHeight) / $maxWidth);
 
-            settype($maxWidth, 'integer');
-            settype($maxHeight, 'integer');
-
-            $new = imagecreatetruecolor(intval($maxWidth), intval($maxHeight));
+            $new = imagecreatetruecolor($maxWidth, $maxHeight);
             if (!$new) {
                 throw new \Exception('Cannot create new image.');
             }
@@ -700,15 +685,11 @@ class Image
                 // Cut point by height
                 $h_point = intval(($old_height - $new_height) / 2);
                 // Copy image
-                if (!imagecopyresampled($new, $source_file, 0, 0, 0, $h_point, $maxWidth, $maxHeight, $old_width, $new_height)) {
-                    throw new \Exception('Cannot resize and crop image by height.');
-                }
+                imagecopyresampled($new, $source_file, 0, 0, 0, $h_point, $maxWidth, $maxHeight, $old_width, $new_height);
             } else {
                 // Cut point by width
                 $w_point = intval(($old_width - $new_width) / 2);
-                if (!imagecopyresampled($new, $source_file, 0, 0, $w_point, 0, $maxWidth, $maxHeight, $new_width, $old_height)) {
-                    throw new \Exception('Cannot resize and crop image by width.');
-                }
+                imagecopyresampled($new, $source_file, 0, 0, $w_point, 0, $maxWidth, $maxHeight, $new_width, $old_height);
             }
 
             $this->imageModified = true;
@@ -738,27 +719,30 @@ class Image
     {
         try {
             if ($this->frameExtend) {
-                $new_width = intval(imagesx($sourceResource) / (1 - 0.01 * ($this->frameExtendLeft + $this->frameExtendRight)));
-                $new_height = intval(imagesy($sourceResource) / (1 - 0.01 * ($this->frameExtendTop + $this->frameExtendBottom)));
+                [$new_width, $new_height] = self::getExtendedFrameDimensions(
+                    imagesx($sourceResource),
+                    imagesy($sourceResource),
+                    $this->frameExtendLeft + $this->frameExtendRight,
+                    $this->frameExtendTop + $this->frameExtendBottom
+                );
 
+                if ($new_width <= 0 || $new_height <= 0) {
+                    throw new \Exception('Invalid extended frame dimensions.');
+                }
                 $img = imagecreatetruecolor($new_width, $new_height);
-                if (!$img instanceof \GdImage) {
+                if ($img === false) {
                     throw new \Exception('Cannot create new image.');
                 }
                 $white = intval(imagecolorallocate($img, 255, 255, 255));
 
                 // We fill in the new white image
-                if (!imagefill($img, 0, 0, $white)) {
-                    throw new \Exception('Cannot fill image.');
-                }
+                imagefill($img, 0, 0, $white);
 
                 $image_pos_x = intval(imagesx($img) * 0.01 * $this->frameExtendLeft);
                 $image_pos_y = intval(imagesy($img) * 0.01 * $this->frameExtendTop);
 
                 // We copy the image to which we want to apply the frame in our new image.
-                if (!imagecopy($img, $sourceResource, $image_pos_x, $image_pos_y, 0, 0, imagesx($sourceResource), imagesy($sourceResource))) {
-                    throw new \Exception('Error copying image to new frame.');
-                }
+                imagecopy($img, $sourceResource, $image_pos_x, $image_pos_y, 0, 0, imagesx($sourceResource), imagesy($sourceResource));
             } else {
                 $img = $sourceResource;
             }
@@ -787,9 +771,7 @@ class Image
                 $dst_y = intval(($pic_height - $frame_height) / 2);
             }
 
-            if (!imagecopy($img, $frame, $dst_x, $dst_y, 0, 0, $frame_width, $frame_height)) {
-                throw new \Exception('Error applying frame to image.');
-            }
+            imagecopy($img, $frame, $dst_x, $dst_y, 0, 0, $frame_width, $frame_height);
 
             $this->imageModified = true;
             // Return resource with text applied
@@ -798,9 +780,7 @@ class Image
             $this->addErrorData($e->getMessage());
 
             // Clear cache
-            if ($img instanceof GdImage) {
-                unset($img);
-            }
+            unset($img);
 
             // Re-throw exception on loglevel > 1
             if ($this->debugLevel > 1) {
@@ -812,15 +792,229 @@ class Image
         }
     }
 
+    /** @return array{int, int} */
+    public static function getExtendedFrameDimensions(int $width, int $height, int $horizontalPercent, int $verticalPercent): array
+    {
+        return [(int) ($width / (1 - 0.01 * $horizontalPercent)), (int) ($height / (1 - 0.01 * $verticalPercent))];
+    }
+
+    /** @return array{GdImage, ?int} */
+    public function resizeForPhotoEffects(GdImage $image, ?ImageFilterEnum $filter, bool $removeBackground, int $processSize): array
+    {
+        if ($filter === ImageFilterEnum::PLAIN && !$removeBackground) {
+            return [$image, null];
+        }
+
+        $originalWidth = imagesx($image);
+        if ($processSize > 0 && max($originalWidth, imagesy($image)) > $processSize) {
+            $resized = $this->resizeImage($image, $processSize);
+            if ($resized instanceof GdImage) {
+                $image = $resized;
+            }
+        }
+
+        return [$image, $originalWidth];
+    }
+
+    public static function resolveRandomImagePath(string $image): string
+    {
+        if (!str_contains($image, '/api/randomImg.php')) {
+            return $image;
+        }
+        $query = [];
+        parse_str(parse_url($image)['query'] ?? '', $query);
+        $dir = $query['dir'] ?? null;
+        if ($dir === null) {
+            throw new \RuntimeException('Missing "dir" parameter for random image path.');
+        }
+        $path = is_array($dir) ? $dir[0] ?? '' : $dir;
+        if (!is_string($path) || $path === '') {
+            throw new \RuntimeException('Invalid "dir" parameter for random image path.');
+        }
+        return ImageUtility::getRandomImageFromPath($path);
+    }
+
+    public static function scalePhotoTextSettings(array $text, float $scale, ?GdImage $image = null): array
+    {
+        $position = $text['relative_position'] ?? [];
+        $scaleFont = $image !== null && ($position['scale_with_image'] ?? false)
+            ? min(imagesx($image) / $position['width'], imagesy($image) / $position['height'])
+            : $scale;
+        foreach (self::PHOTO_TEXT_SCALED_FIELDS as $key) {
+            $factor = $key === 'font_size' || $key === 'linespace' ? $scaleFont : $scale;
+            $text[$key] = (int) round($text[$key] * $factor);
+        }
+        if ($position['scale_with_image'] ?? false) {
+            $text['font_size'] = max(1, $text['font_size']);
+        }
+
+        if ($image !== null) {
+            if (isset($position['x'])) {
+                $text['locationx'] = (int) round($position['x'] * (imagesx($image) / $position['width']));
+            }
+            if (isset($position['y'])) {
+                $text['locationy'] = (int) round($position['y'] * (imagesy($image) / $position['height']));
+            }
+        }
+
+        return $text;
+    }
+
+    public function setPhotoTextOptions(array $text): void
+    {
+        $this->fontSize = $text['font_size'];
+        $this->textLineSpacing = $text['linespace'];
+        $this->fontLocationX = $text['locationx'];
+        $this->fontLocationY = $text['locationy'];
+        $this->fontRotation = $text['rotation'];
+        $this->fontColor = $text['font_color'];
+        $this->fontPath = $text['font'];
+        $this->textLine1 = $text['line1'];
+        $this->textLine2 = $text['line2'];
+        $this->textLine3 = $text['line3'];
+    }
+
+    public function applyPhotoText(GdImage $image, array $text, float $scale = 1.0): GdImage
+    {
+        $this->setPhotoTextOptions(self::scalePhotoTextSettings($text, $scale, $image));
+        $this->placePhotoText($image, $text['relative_position'] ?? []);
+        return $this->applyText($image);
+    }
+
+    /** @return array{offset_x: float, offset_y: float, span_x: int, span_y: int} */
+    public function getPhotoTextGeometry(?array $bounds = null): array
+    {
+        if ($bounds === null) {
+            $probe = imagecreatetruecolor(1, 1);
+            $bounds = [];
+            $wasModified = $this->imageModified;
+            try {
+                if ($probe !== false) {
+                    $this->applyText($probe, $bounds);
+                }
+            } finally {
+                $this->imageModified = $wasModified;
+            }
+        }
+        if (!isset($bounds[0], $bounds[1], $bounds[2], $bounds[3])) {
+            return ['offset_x' => 0.0, 'offset_y' => 0.0, 'span_x' => 0, 'span_y' => 0];
+        }
+        [$left, $top, $right, $bottom] = $bounds;
+        return [
+            'offset_x' => ($left + $right) / 2 - $this->fontLocationX,
+            'offset_y' => ($top + $bottom) / 2 - $this->fontLocationY,
+            'span_x' => $right - $left,
+            'span_y' => $bottom - $top,
+        ];
+    }
+
+    public function placePhotoText(GdImage $image, array $position): void
+    {
+        $hasX = isset($position['x'], $position['offset_x']);
+        $hasY = isset($position['y'], $position['offset_y']);
+        if (!$hasX && !$hasY) {
+            return;
+        }
+
+        $geometry = $this->getPhotoTextGeometry();
+        if ($hasX) {
+            $this->fontLocationX = self::projectPhotoTextAxis($position, $geometry, 'x', 'width', imagesx($image));
+        }
+        if ($hasY) {
+            $this->fontLocationY = self::projectPhotoTextAxis($position, $geometry, 'y', 'height', imagesy($image));
+        }
+    }
+
+    private static function projectPhotoTextAxis(array $position, array $geometry, string $axis, string $dimension, int $size): int
+    {
+        $center = (float) $position[$axis] + (float) $position['offset_' . $axis];
+        $previousSize = $position[$dimension];
+        $span = $geometry['span_' . $axis];
+        $previousSpan = $position['span_' . $axis] ?? null;
+        if ($previousSpan !== null && $previousSpan < $previousSize && $span <= $size
+            && $center >= $previousSpan / 2 && $center <= $previousSize - $previousSpan / 2
+        ) {
+            // Project the leading edge over the available space so visible text stays inside the image.
+            $fraction = ($center - $previousSpan / 2) / ($previousSize - $previousSpan);
+            $center = $fraction * ($size - $span) + $span / 2;
+        } else {
+            $center *= $size / $previousSize;
+        }
+        return (int) round($center - $geometry['offset_' . $axis]);
+    }
+
+    public static function createTextLayer(GdImage $image): GdImage
+    {
+        return self::createTextLayerForSize(imagesx($image), imagesy($image));
+    }
+
+    private static function createTextLayerForSize(int $width, int $height): GdImage
+    {
+        if ($width <= 0 || $height <= 0) {
+            throw new \RuntimeException('Text layer dimensions must be positive.');
+        }
+        $layer = imagecreatetruecolor($width, $height);
+        if ($layer === false) {
+            throw new \RuntimeException('Failed to create text layer.');
+        }
+
+        imagealphablending($layer, false);
+        $transparent = imagecolorallocatealpha($layer, 0, 0, 0, 127);
+        imagefill($layer, 0, 0, (int) $transparent);
+        imagesavealpha($layer, true);
+        imagealphablending($layer, true);
+
+        return $layer;
+    }
+
+    public function renderTextLayer(GdImage $image, string $center = '', int $repeatX = 0, int $repeatY = 0, int $positionLimit = 65535, ?array &$renderedBounds = null): GdImage
+    {
+        return $this->renderTextLayerForSize(imagesx($image), imagesy($image), $center, $repeatX, $repeatY, $positionLimit, $renderedBounds);
+    }
+
+    public function renderTextLayerForSize(int $width, int $height, string $center = '', int $repeatX = 0, int $repeatY = 0, int $positionLimit = 65535, ?array &$renderedBounds = null): GdImage
+    {
+        $layer = self::createTextLayerForSize($width, $height);
+        if ($center === '') {
+            return $this->applyText($layer, $renderedBounds);
+        }
+
+        $bounds = [];
+        $this->applyText($layer, $bounds);
+        if (empty($bounds)) {
+            return $layer;
+        }
+
+        [$left, $top, $right, $bottom] = $bounds;
+        $centerX = $this->textZoneMode ? $this->textZoneX : $this->fontLocationX;
+        $centerY = $this->textZoneMode ? $this->textZoneY : $this->fontLocationY;
+        if ($center !== 'y') {
+            $x = (int) round($centerX + ($width - $left - $right - $repeatX) / 2);
+            $this->fontLocationX = $this->textZoneX = max(-$positionLimit, min($positionLimit, $x));
+        }
+        if ($center !== 'x') {
+            $margin = (int) ceil($height * self::PRINT_GUIDE_VERTICAL_BLEED) + 1;
+            $offset = match ($center) {
+                'top' => $margin - $top - min(0, $repeatY),
+                'bottom' => $height - $margin - $bottom - max(0, $repeatY),
+                default => ($height - $top - $bottom - $repeatY) / 2,
+            };
+            $y = (int) round($centerY + $offset);
+            $this->fontLocationY = $this->textZoneY = max(-$positionLimit, min($positionLimit, $y));
+        }
+
+        unset($layer);
+        return $this->applyText(self::createTextLayerForSize($width, $height), $renderedBounds);
+    }
+
     /**
-     * Apply text to the source image resource
+     * Apply text and optionally collect its bounds before clipping to the image.
      */
-    public function applyText(GdImage $sourceResource): GdImage
+    public function applyText(GdImage $sourceResource, ?array &$bounds = null): GdImage
     {
         try {
             $fontPath = PathUtility::getAbsolutePath($this->fontPath);
-            $tempFontPath = $_SERVER['DOCUMENT_ROOT'] . '/tempfont.ttf';
-            $isTempFont = false;
+            $tempFontPath = null;
 
             // Convert hex color string to RGB values
             $colorComponents = self::getColorComponents($this->fontColor);
@@ -830,14 +1024,16 @@ class Image
             $color = intval(imagecolorallocate($sourceResource, $r, $g, $b));
 
             if (PathUtility::isUrl($this->fontPath)) {
+                $tempFontPath = $_SERVER['DOCUMENT_ROOT'] . '/tempfont.ttf';
                 $font = @file_get_contents($this->fontPath);
 
                 if ($font === false) {
                     throw new \Exception('Failed to download font from: ' . $this->fontPath);
                 }
-                file_put_contents($tempFontPath, $this->fontPath);
+                if (file_put_contents($tempFontPath, $font) === false) {
+                    throw new \Exception('Failed to save downloaded font to: ' . $tempFontPath);
+                }
                 $fontPath = $tempFontPath;
-                $isTempFont = true;
             } else {
                 $fontPath = FontUtility::getFontPath($this->fontPath);
             }
@@ -845,13 +1041,13 @@ class Image
             // Check if zone mode is enabled
             if ($this->textZoneMode) {
                 // Zone-based text rendering
-                $this->applyTextInZone($sourceResource, $fontPath, $color);
+                $this->applyTextInZone($sourceResource, $fontPath, $color, $bounds);
             } else {
                 // Legacy text rendering (original behavior)
-                $this->applyTextLegacy($sourceResource, $fontPath, $color);
+                $this->applyTextLegacy($sourceResource, $fontPath, $color, $bounds);
             }
 
-            if ($isTempFont && file_exists($tempFontPath)) {
+            if ($tempFontPath !== null && file_exists($tempFontPath)) {
                 if (!unlink($tempFontPath)) {
                     $this->addErrorData('Failed to delete tmp font: ' . $tempFontPath);
                 }
@@ -875,7 +1071,7 @@ class Image
     /**
      * Legacy text rendering (original behavior when not in zone mode)
      */
-    private function applyTextLegacy(GdImage $sourceResource, string $fontPath, int $color): void
+    private function applyTextLegacy(GdImage $sourceResource, string $fontPath, int $color, ?array &$bounds): void
     {
         $fontSize = $this->fontSize;
         $fontRotation = $this->fontRotation;
@@ -884,26 +1080,26 @@ class Image
         $textLineSpacing = $this->textLineSpacing;
 
         // Add first line of text
-        if (!empty($this->textLine1)) {
-            if (!imagettftext($sourceResource, $fontSize, $fontRotation, $fontLocationX, $fontLocationY, $color, $fontPath, $this->textLine1)) {
+        if ($this->textLine1 !== '') {
+            if (!$this->drawTextLine($sourceResource, $fontSize, $fontRotation, $fontLocationX, $fontLocationY, $color, $fontPath, $this->textLine1, $bounds)) {
                 throw new \Exception('Could not add first line of text to resource.');
             }
         }
 
         // Add second line of text
-        if (!empty($this->textLine2)) {
+        if ($this->textLine2 !== '') {
             $line2Y = $fontRotation < 45 && $fontRotation > -45 ? $fontLocationY + $textLineSpacing : $fontLocationY;
             $line2X = $fontRotation < 45 && $fontRotation > -45 ? $fontLocationX : $fontLocationX + $textLineSpacing;
-            if (!imagettftext($sourceResource, $fontSize, $fontRotation, $line2X, $line2Y, $color, $fontPath, $this->textLine2)) {
+            if (!$this->drawTextLine($sourceResource, $fontSize, $fontRotation, $line2X, $line2Y, $color, $fontPath, $this->textLine2, $bounds)) {
                 throw new \Exception('Could not add second line of text to resource.');
             }
         }
 
         // Add third line of text
-        if (!empty($this->textLine3)) {
+        if ($this->textLine3 !== '') {
             $line3Y = $fontRotation < 45 && $fontRotation > -45 ? $fontLocationY + $textLineSpacing * 2 : $fontLocationY;
             $line3X = $fontRotation < 45 && $fontRotation > -45 ? $fontLocationX : $fontLocationX + $textLineSpacing * 2;
-            if (!imagettftext($sourceResource, $fontSize, $fontRotation, $line3X, $line3Y, $color, $fontPath, $this->textLine3)) {
+            if (!$this->drawTextLine($sourceResource, $fontSize, $fontRotation, $line3X, $line3Y, $color, $fontPath, $this->textLine3, $bounds)) {
                 throw new \Exception('Could not add third line of text to resource.');
             }
         }
@@ -912,18 +1108,15 @@ class Image
     /**
      * Zone-based text rendering with auto-fit, proper alignment and baseline correction
      */
-    private function applyTextInZone(GdImage $sourceResource, string $fontPath, int $color): void
+    private function applyTextInZone(GdImage $sourceResource, string $fontPath, int $color, ?array &$bounds): void
     {
         // Collect non-empty text lines
         $lines = [];
-        if (!empty(trim($this->textLine1))) {
-            $lines[] = trim($this->textLine1);
-        }
-        if (!empty(trim($this->textLine2))) {
-            $lines[] = trim($this->textLine2);
-        }
-        if (!empty(trim($this->textLine3))) {
-            $lines[] = trim($this->textLine3);
+        foreach ([$this->textLine1, $this->textLine2, $this->textLine3] as $line) {
+            $line = trim($line);
+            if ($line !== '') {
+                $lines[] = $line;
+            }
         }
 
         // Nothing to draw if no lines
@@ -1009,6 +1202,13 @@ class Image
                 break;
         }
 
+        $rotation = $this->textZoneRotation;
+        $centerX = $zoneX + $zoneW / 2;
+        $centerY = $zoneY + $zoneH / 2;
+        $radians = deg2rad($rotation);
+        $cos = cos($radians);
+        $sin = sin($radians);
+
         // Draw each line with individual horizontal alignment
         foreach ($lines as $index => $line) {
             // Measure this specific line
@@ -1034,11 +1234,37 @@ class Image
             // Subsequent lines: add lineHeight for each
             $drawY = (int)($startTopY + $ascent + ($index * $lineHeight));
 
-            // Draw the text (rotation is 0 for zone mode)
-            if (!imagettftext($sourceResource, $fontSize, 0, $drawX, $drawY, $color, $fontPath, $line)) {
+            if ($rotation !== 0) {
+                // Positive GD angles rotate counterclockwise with the image Y axis pointing down.
+                $offsetX = $drawX - $centerX;
+                $offsetY = $drawY - $centerY;
+                $drawX = (int) round($centerX + $offsetX * $cos + $offsetY * $sin);
+                $drawY = (int) round($centerY - $offsetX * $sin + $offsetY * $cos);
+            }
+
+            if (!$this->drawTextLine($sourceResource, $fontSize, $rotation, $drawX, $drawY, $color, $fontPath, $line, $bounds)) {
                 throw new \Exception('Could not add line ' . ($index + 1) . ' of text to resource.');
             }
         }
+    }
+
+    private function drawTextLine(GdImage $image, int $size, int $angle, int $x, int $y, int $color, string $font, string $line, ?array &$bounds): bool
+    {
+        $box = imagettftext($image, $size, $angle, $x, $y, $color, $font, $line);
+        if ($box === false) {
+            return false;
+        }
+        if ($bounds !== null && trim($line) !== '') {
+            $xs = [$box[0], $box[2], $box[4], $box[6]];
+            $ys = [$box[1], $box[3], $box[5], $box[7]];
+            $bounds = [
+                min($bounds[0] ?? PHP_INT_MAX, min($xs)),
+                min($bounds[1] ?? PHP_INT_MAX, min($ys)),
+                max($bounds[2] ?? PHP_INT_MIN, max($xs)),
+                max($bounds[3] ?? PHP_INT_MIN, max($ys)),
+            ];
+        }
+        return true;
     }
 
     /**
@@ -1097,9 +1323,7 @@ class Image
                 }
             }
 
-            if (!imagecopy($destinationResource, $imageResource, $dX, $dY, 0, 0, $width, $height)) {
-                throw new \Exception('Can\'t add image to resource.');
-            }
+            imagecopy($destinationResource, $imageResource, $dX, $dY, 0, 0, $width, $height);
         } catch (\Exception $e) {
             $this->addErrorData($e->getMessage());
             throw $e;
@@ -1123,12 +1347,8 @@ class Image
                 IMG_COLOR_TRANSPARENT,
                 IMG_COLOR_TRANSPARENT,
             ];
-            if (!imagesetstyle($imageResource, $dashedLine)) {
-                throw new \Exception('Can\'t set the style for line drawing.');
-            }
-            if (!imageline($imageResource, $this->dashedLineStartX, $this->dashedLineStartY, $this->dashedLineEndX, $this->dashedLineEndY, IMG_COLOR_STYLED)) {
-                throw new \Exception('Can\'t draw image line.');
-            }
+            imagesetstyle($imageResource, $dashedLine);
+            imageline($imageResource, $this->dashedLineStartX, $this->dashedLineStartY, $this->dashedLineEndX, $this->dashedLineEndY, IMG_COLOR_STYLED);
         } catch (\Exception $e) {
             $this->addErrorData($e->getMessage());
 
@@ -1152,9 +1372,6 @@ class Image
                 throw new \Exception('No URL for QR-Code generation defined.');
             }
 
-            if (!is_numeric($this->qrSize)) {
-                throw new \Exception('QR-Size is not numeric.');
-            }
             if ($this->qrSize % 2 != 0) {
                 throw new \Exception('QR-Size is not even.');
             }
@@ -1162,9 +1379,6 @@ class Image
                 throw new \Exception('QR-Size must be 2, 4, 6, 8 or 10.');
             }
 
-            if (!is_numeric($this->qrMargin)) {
-                throw new \Exception('QR-Margin is not numeric.');
-            }
             if ($this->qrMargin < 0 || $this->qrMargin > 10) {
                 throw new \Exception('QR-Size must be in range between 0 and 10.');
             }
@@ -1262,9 +1476,6 @@ class Image
     public function applyQr(GdImage $qrCode, GdImage $imageResource): GdImage
     {
         try {
-            if (!is_numeric($this->qrOffset)) {
-                throw new \Exception('QR-Offset is not numeric.');
-            }
             $offset = $this->qrOffset;
 
             $width = imagesx($imageResource);
@@ -1311,22 +1522,11 @@ class Image
                     break;
             }
 
-            if (!imagecopy($imageResource, $qrCode, $x, $y, 0, 0, $qrWidth, $qrHeight)) {
-                throw new \Exception('Can not apply QR Code onto image.');
-            }
-            // Try to clear cache
-            if ($qrCode instanceof GdImage) {
-                unset($qrCode);
-            }
+            imagecopy($imageResource, $qrCode, $x, $y, 0, 0, $qrWidth, $qrHeight);
             $this->imageModified = true;
             return $imageResource;
         } catch (\Exception $e) {
             $this->addErrorData($e->getMessage());
-
-            // Try to clear cache
-            if ($qrCode instanceof GdImage) {
-                unset($qrCode);
-            }
 
             // Re-throw exception on loglevel > 1
             if ($this->debugLevel > 1) {
@@ -1380,6 +1580,9 @@ class Image
 
             // Create a new GD image resource for the final Polaroid output.
             // This canvas will have the calculated final dimensions and serve as the base for the Polaroid.
+            if ($finalPolaroidWidth <= 0 || $finalPolaroidHeight <= 0) {
+                throw new \Exception('Invalid Polaroid dimensions.');
+            }
             $polaroidCanvas = imagecreatetruecolor($finalPolaroidWidth, $finalPolaroidHeight);
             if (!$polaroidCanvas) {
                 throw new \Exception('Failed to create new image canvas for Polaroid effect.');
@@ -1387,28 +1590,23 @@ class Image
             $white = intval(imagecolorallocate($polaroidCanvas, 255, 255, 255));
 
             // Fill the entire canvas with white. This forms the base for all white borders.
-            if (!imagefill($polaroidCanvas, 0, 0, $white)) {
-                throw new \Exception('Failed to fill Polaroid canvas with white color.');
-            }
+            imagefill($polaroidCanvas, 0, 0, $white);
 
             // Copy the original image onto the Polaroid canvas.
             // The image is copied without scaling. Vertical cropping is achieved by specifying
             // the source's Y-offset ($cropYOffset) and the source's effective height ($targetImageContentHeight).
             // The destination X/Y positions ($borderThinPx, $borderThinPx) define the top-left
             // corner of where the (cropped) image content starts within the Polaroid canvas.
-            if (!imagecopy(
-                $polaroidCanvas,             // Destination image resource
-                $resource,                   // Source image resource
-                $borderThinPx,               // Destination X-coordinate (left border)
-                $borderThinPx,               // Destination Y-coordinate (top border)
-                0,                           // Source X-coordinate (start from left of original image)
-                $cropYOffset,                // Source Y-coordinate (start from Y-offset within original image for cropping)
-                $resourceWidth,              // Width of the source rectangle to copy (full original width)
-                $targetImageContentHeight    // Height of the source rectangle to copy (cropped height from original)
-            )) {
-                unset($polaroidCanvas);
-                throw new \Exception('Failed to copy image onto Polaroid canvas.');
-            }
+            imagecopy(
+                $polaroidCanvas,
+                $resource,
+                $borderThinPx,
+                $borderThinPx,
+                0,
+                $cropYOffset,
+                $resourceWidth,
+                $targetImageContentHeight
+            );
 
             // Convert hex color string to RGB values
             $colorComponents = self::getColorComponents($this->polaroidBgColor);

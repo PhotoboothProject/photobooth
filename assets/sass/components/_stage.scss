@@ -123,6 +123,7 @@
     left: 0;
     background: center center no-repeat;
     background-size: contain;
+    rotate: var(--preview-rotation);
     &.flip-horizontal {
       scale: -1 1;
     }
@@ -160,6 +161,19 @@
       font-size: 1rem;
       line-height: 1;
       padding: 0;
+    }
+
+    &__status {
+      margin-top: 0.4rem;
+      font-size: 1.1rem;
+      line-height: 1;
+
+      &.status--done {
+        color: #1a7f37;
+      }
+      &.status--failed {
+        color: #b42318;
+      }
     }
     &.left {
       left: 2rem;
@@ -299,6 +313,72 @@
   color: var(--event-text-color, inherit);
   font-weight: var(--event-text-weight, 400);
   font-style: var(--event-text-style, normal);
+
+  .lucide,
+  .event-symbol-icon,
+  iconify-icon.event-symbol-icon {
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.125em;
+    display: inline-block;
+  }
+
+  i.event-symbol-icon.fa {
+    width: auto;
+    min-width: 1em;
+  }
+
+  .lucide,
+  .event-symbol-icon svg {
+    stroke-width: 2.8;
+  }
+
+  .event-symbol-image {
+    object-fit: contain;
+  }
+}
+
+.ui-symbol-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+iconify-icon.ui-symbol-iconify {
+  display: inline-block;
+  font-size: 1em;
+}
+
+.ui-symbol-image {
+  object-fit: contain;
+}
+
+.ui-symbol-lucide svg,
+svg.ui-symbol-lucide {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+}
+
+@keyframes ui-symbol-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ui-symbol-spin {
+  animation: ui-symbol-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-symbol-spin {
+    animation: none;
+  }
 }
 
 @media (max-width: 767px) {

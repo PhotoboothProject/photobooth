@@ -82,6 +82,8 @@
               <ul class="current">
                   <li class="toctree-l1"><a class="reference internal" href="../">FAQ</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../remote-storage/">FTP/SFTP uploads</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../preview/">Preview and live background</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../pi-camera/">Pi Camera setup</a>
@@ -110,7 +112,7 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#basic-layout-format">Basic layout format</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#extended-collage-object-v499">Extended collage object (v4.99+)</a>
+    <li class="toctree-l2"><a class="reference internal" href="#extended-collage-object-v50">Extended collage object (v5.0+)</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#collage-frames-and-backgrounds-name-changes">Collage Frames and Backgrounds: Name Changes</a>
         <ul>
@@ -145,6 +147,10 @@
                   <li class="toctree-l1"><a class="reference internal" href="../gphoto2-troubleshooting/">gphoto2 Troubleshooting</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../go2rtc-troubleshooting/">GO2RTC Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ai-themes/">AI Themes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../icons/">Custom Icons</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Customize & Extend</span></p>
@@ -204,6 +210,8 @@
               
                 <h1 id="custom-collage-design">Custom collage design</h1>
 <p>Use a custom collage layout by pointing the collage setting to <code>private/collage.json</code>. You can create the file manually or with the generator at <code>http://localhost/admin/generator/index.php</code> (or <code>http://localhost/photobooth/admin/generator/index.php</code>). Save the admin panel after modifying the file so Photobooth recalculates the number of photos.</p>
+<p>Open <strong>Collage test</strong> from the test menu to edit the text, font size, line spacing, and rotation for the current layout and orientation. When the layout comes from <code>private/collage.json</code>, <strong>Collage test</strong> opens the layout editor, which controls the text for that file. For other layouts, the preview updates automatically. Drag the text, use the X and Y sliders, or use the centering buttons, then select <strong>Save</strong>. With a text zone, the coordinates move its top-left corner and keep its size and alignment. Text in a zone rotates around the center of that zone. The top and bottom presets keep the text inside the print margins. Select <strong>Show red print guides</strong> to see those margins in the preview. The text overlay must be enabled in the capture settings for the saved text to appear on captured collages.</p>
+<p>The test page renders its preview in memory and updates only the transparent text layer when you edit a caption. Private <code>ImageProcessor</code> collage hooks receive temporary source copies and run on the full preview. If a post-processing hook is installed, it receives a JPEG with the captions already drawn. The preview shows its output and updates when you finish dragging the caption or moving a slider.</p>
 <h2 id="collage-layout-json-lookup">Collage Layout JSON Lookup</h2>
 <p>This document describes how the application searches for a collage layout <code>.json</code> file.</p>
 <p>The lookup process follows a <strong>strict priority order</strong>.
@@ -276,7 +284,7 @@ Possible file names:</p>
 <pre><code>[ &quot;horizontal position&quot;,   &quot;vertical position&quot;,   &quot;width&quot;,               &quot;height&quot;,        &quot;rotation&quot;,   &quot;apply frame&quot; ]
 </code></pre>
 <p>To test changes, reload <code>http://localhost/test/collage.php</code> (or <code>http://localhost/photobooth/test/collage.php</code> when installed in a subfolder). A malformed JSON (missing quotes, trailing commas) will break the layout.</p>
-<h2 id="extended-collage-object-v499">Extended collage object (v4.99+)</h2>
+<h2 id="extended-collage-object-v50">Extended collage object (v5.0+)</h2>
 <p>Wrap the layout array in an object to set resolution, text, frames and backgrounds:</p>
 <pre><code>{
   &quot;width&quot;: &quot;1800&quot;,

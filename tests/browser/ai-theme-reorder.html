@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>AI theme reordering regression check</title>
+    <main id="ai-admin-root" data-admin-api="/reorder-test">
+        <p id="ai-reorder-status" role="status"></p>
+        <table><tbody id="ai-themes-tbody"></tbody></table>
+        <pre id="result">Running…</pre>
+    </main>
+    <script>
+        const tbody = document.getElementById('ai-themes-tbody');
+        const statuses = [];
+        const requests = [];
+        const order = () => Array.from(tbody.rows, row => row.dataset.themeId).join(',');
+        const button = (id, direction) => tbody.querySelector(`[data-theme-id="${id}"] [data-move-theme="${direction}"] button`);
+
+        for (const [index, id] of ['alpha', 'beta', 'gamma'].entries()) {
+            const row = tbody.insertRow();
+            row.dataset.themeId = id;
+            row.draggable = true;
+            row.insertCell().innerHTML =
+                `<form data-move-theme="up"><button ${index === 0 ? 'disabled' : ''}>Up</button></form>` +
+                `<form data-move-theme="down"><button ${index === 2 ? 'disabled' : ''}>Down</button></form>`;
+        }
+
+        let respond;
+        window.fetch = (_url, options) => new Promise(resolve => {
+            requests.push(JSON.parse(options.body));
+            respond = ok => resolve(new Response(JSON.stringify(ok ? { ok } : { ok, errorCode: 'STALE_ORDER' }), { status: ok ? 200 : 409 }));
+        });
+    </script>
+    <script src="../../assets/js/ai-admin.js"></script>
+    <script>
+        (async () => {
+            const assert = (condition, message) => {
+                if (!condition) throw new Error(message);
+            };
+            const submit = (id, direction) => {
+                const trigger = button(id, direction);
+                const event = new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: trigger });
+                trigger.form.dispatchEvent(event);
+                assert(event.defaultPrevented, 'Moving via arrow must prevent the original form navigation');
+            };
+            const finish = async ok => {
+                respond(ok);
+                for (let i = 0; i < 100 && tbody.hasAttribute('aria-busy'); i++) {
+                    await new Promise(resolve => window.setTimeout(resolve, 10));
+                }
+                assert(!tbody.hasAttribute('aria-busy'), 'Order request did not finish');
+                statuses.push(document.getElementById('ai-reorder-status').textContent);
+            };
+
+            const result = document.getElementById('result');
+            try {
+                button('beta', 'up').focus();
+                submit('beta', 'up');
+                assert(order() === 'beta,alpha,gamma', 'Moving up must update the visible order immediately');
+                assert(button('beta', 'up').disabled && document.activeElement === button('beta', 'down'), 'Boundary controls and keyboard focus must follow the row');
+                assert(requests[0].action === 'reorder_themes' && requests[0].orderedIds.join(',') === order(), 'Save the displayed order');
+                assert(requests[0].previousIds.join(',') === 'alpha,beta,gamma', 'Send the order before the move');
+                submit('gamma', 'up');
+                assert(requests.length === 1 && order() === 'beta,alpha,gamma', 'A move during save must not overwrite the pending order');
+                await finish(true);
+
+                submit('beta', 'down');
+                await finish(false);
+                assert(order() === 'beta,alpha,gamma' && button('beta', 'up').disabled, 'Failed save must restore the last order and controls');
+                assert(statuses[0] === 'Saved.' && statuses[1].includes('Reload the page'), 'Save and stale order must be announced');
+
+                const first = tbody.rows[0];
+                const last = tbody.rows[2];
+                first.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+                last.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: last.getBoundingClientRect().bottom }));
+                assert(order() === 'alpha,gamma,beta', 'Dragging must show the new position');
+                first.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+                assert(order() === 'beta,alpha,gamma' && requests.length === 2, 'Canceled drag must restore the last order without saving');
+
+                first.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+                last.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: last.getBoundingClientRect().bottom }));
+                last.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+                first.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+                await finish(true);
+                assert(order() === 'alpha,gamma,beta' && requests[2].orderedIds.join(',') === order(), 'Dropping must save the new order');
+                tbody.rows[2].remove();
+                button('gamma', 'down').disabled = true;
+                button('alpha', 'down').focus();
+                submit('alpha', 'down');
+                await finish(false);
+                assert(order() === 'alpha,gamma' && document.activeElement === button('alpha', 'down'), 'A rejected move between two styles must restore keyboard focus');
+
+                // Phase 2: isolated DOM root so Phase 1 listeners cannot fire twice
+                const oldRoot = document.getElementById('ai-admin-root');
+                const phase2Root = document.createElement('main');
+                phase2Root.id = 'ai-admin-root';
+                phase2Root.dataset.adminApi = '/reorder-test-2';
+                phase2Root.dataset.configRevision = 'rev-1';
+                phase2Root.dataset.msgReorderSaved = 'Saved.';
+                phase2Root.dataset.msgReorderSwitchedManual = 'Switched to manual.';
+                phase2Root.dataset.msgReorderConflict = 'Reload the page.';
+                phase2Root.dataset.msgSortSaved = 'Sort saved.';
+                phase2Root.dataset.msgConfigConflict = 'Config conflict.';
+                phase2Root.dataset.labelPin = 'Pin';
+                phase2Root.dataset.labelUnpin = 'Unpin';
+
+                const sortSelect = document.createElement('select');
+                sortSelect.id = 'ai-sort-mode';
+                for (const mode of ['manual', 'name', 'most_used']) {
+                    const opt = document.createElement('option');
+                    opt.value = mode;
+                    opt.textContent = mode;
+                    sortSelect.appendChild(opt);
+                }
+                sortSelect.value = 'name';
+                const phase2Status = document.createElement('p');
+                phase2Status.id = 'ai-reorder-status';
+                const phase2Table = document.createElement('table');
+                const phase2Tbody = document.createElement('tbody');
+                phase2Tbody.id = 'ai-themes-tbody';
+                phase2Table.appendChild(phase2Tbody);
+                const phase2Result = result;
+                phase2Root.append(sortSelect, phase2Status, phase2Table, phase2Result);
+
+                for (const [index, id] of ['alpha', 'gamma'].entries()) {
+                    const row = phase2Tbody.insertRow();
+                    row.dataset.themeId = id;
+                    row.draggable = true;
+                    row.insertCell().innerHTML =
+                        `<form data-move-theme="up"><button ${index === 0 ? 'disabled' : ''}>Up</button></form>` +
+                        `<form data-move-theme="down"><button ${index === 1 ? 'disabled' : ''}>Down</button></form>`;
+                    const pinBtn = document.createElement('button');
+                    pinBtn.type = 'button';
+                    pinBtn.dataset.pinTheme = id;
+                    pinBtn.setAttribute('aria-pressed', 'false');
+                    row.insertCell().appendChild(pinBtn);
+                }
+                oldRoot.replaceWith(phase2Root);
+
+                const p2Order = () => Array.from(phase2Tbody.rows, (row) => row.dataset.themeId).join(',');
+                const p2Button = (id, direction) =>
+                    phase2Tbody.querySelector(`[data-theme-id="${id}"] [data-move-theme="${direction}"] button`);
+                const p2Pin = (id) => phase2Tbody.querySelector(`[data-pin-theme="${id}"]`);
+
+                // Direct listener on row child must survive in-place sort reorder
+                let listenerHits = 0;
+                const alphaRow = phase2Tbody.querySelector('[data-theme-id="alpha"]');
+                alphaRow.querySelector('[data-move-theme="down"]').addEventListener('click', () => listenerHits++);
+
+                const phase2Requests = [];
+                let phase2Respond;
+                window.fetch = (_url, options) => new Promise((resolve) => {
+                    phase2Requests.push(JSON.parse(options.body));
+                    phase2Respond = (payload, status = 200) => resolve(new Response(JSON.stringify(payload), { status }));
+                });
+
+                const script = document.createElement('script');
+                script.src = '../../assets/js/ai-admin.js?phase2=1';
+                await new Promise((resolve, reject) => {
+                    script.onload = resolve;
+                    script.onerror = reject;
+                    document.body.appendChild(script);
+                });
+
+                const lastReq = () => phase2Requests[phase2Requests.length - 1];
+                const waitIdle = async () => {
+                    for (let i = 0; i < 100 && phase2Tbody.hasAttribute('aria-busy'); i++) {
+                        await new Promise((resolve) => window.setTimeout(resolve, 10));
+                    }
+                    assert(!phase2Tbody.hasAttribute('aria-busy'), 'Phase 2 request did not finish');
+                };
+
+                // 2a: set_sort_mode reorders in-place and keeps row listeners intact
+                sortSelect.value = 'most_used';
+                sortSelect.dispatchEvent(new Event('change'));
+                assert(lastReq().action === 'set_sort_mode' && lastReq().sortMode === 'most_used' && lastReq().configurationRevision === 'rev-1', 'set_sort_mode must send mode and revision');
+                phase2Respond({ ok: true, sortMode: 'most_used', configurationRevision: 'rev-2', orderedIds: ['gamma', 'alpha'] });
+                await waitIdle();
+                assert(p2Order() === 'gamma,alpha' && phase2Root.dataset.configRevision === 'rev-2', 'set_sort_mode must reorder in-place and update revision');
+                alphaRow.querySelector('[data-move-theme="down"]').click();
+                assert(listenerHits === 1, 'In-place reorder must preserve direct listeners on row children');
+
+                // 2b: toggle_pin in most_used reorders rows in-place
+                p2Pin('alpha').click();
+                assert(lastReq().action === 'toggle_pin' && lastReq().themeId === 'alpha' && lastReq().pinned === true, 'toggle_pin must send themeId and next pinned state');
+                phase2Respond({ ok: true, id: 'alpha', pinned: true, orderedIds: ['alpha', 'gamma'] });
+                await waitIdle();
+                assert(p2Order() === 'alpha,gamma' && p2Pin('alpha').getAttribute('aria-pressed') === 'true' && alphaRow.dataset.pinned === '1', 'toggle_pin must update row pin state and reorder in most_used');
+
+                // 2c: reorder conflict in non-manual mode restores both row order and sort mode
+                p2Button('gamma', 'up').form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: p2Button('gamma', 'up') }));
+                assert(lastReq().action === 'reorder_themes' && lastReq().configurationRevision === 'rev-2', 'reorder_themes from non-manual mode must send configurationRevision');
+                assert(lastReq().previousIds.join(',') === 'alpha,gamma' && lastReq().orderedIds.join(',') === 'gamma,alpha', 'reorder_themes must send visual previousIds and orderedIds');
+                phase2Respond({ ok: false, errorCode: 'CONFIG_CONFLICT' }, 409);
+                await waitIdle();
+                assert(p2Order() === 'alpha,gamma' && sortSelect.value === 'most_used' && phase2Status.textContent.includes('Config conflict'), 'CONFIG_CONFLICT on reorder must restore rows and sort select');
+
+                // 2d: reorder success in non-manual mode switches to manual and applies effective orderedIds
+                p2Button('gamma', 'up').form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: p2Button('gamma', 'up') }));
+                phase2Respond({ ok: true, sortMode: 'manual', switchedFrom: 'most_used', configurationRevision: 'rev-3', orderedIds: ['alpha', 'gamma'] });
+                await waitIdle();
+                assert(sortSelect.value === 'manual' && p2Order() === 'alpha,gamma' && phase2Root.dataset.configRevision === 'rev-3' && phase2Status.textContent.includes('Switched to manual'), 'Successful non-manual reorder must switch sort select to manual and apply server orderedIds');
+
+                // 2e: set_sort_mode CONFIG_CONFLICT reverts select
+                sortSelect.value = 'name';
+                sortSelect.dispatchEvent(new Event('change'));
+                phase2Respond({ ok: false, errorCode: 'CONFIG_CONFLICT' }, 409);
+                await waitIdle();
+                assert(sortSelect.value === 'manual' && phase2Status.textContent.includes('Config conflict'), 'CONFIG_CONFLICT must revert sort select and announce conflict');
+
+                phase2Result.textContent = 'PASS';
+            } catch (error) {
+                result.textContent = 'FAIL ' + error.message;
+            }
+        })();
+    </script>
+</html>

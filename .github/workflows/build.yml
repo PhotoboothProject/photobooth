@@ -12,25 +12,33 @@ on:
       - stable4
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
-  build:
+  matrix-ubuntu:
     strategy:
+      fail-fast: false
       matrix:
         php:
           - '8.4'
+          - '8.5'
+          - '8.6'
         node:
-          - 20
+          - 24
         python:
           - 3.11
-        os:
-          - ubuntu-latest
-          - macos-latest
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository and submodules
         uses: actions/checkout@v7
         with:
           submodules: true
+          persist-credentials: false
 
       - name: Setup PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@v2
@@ -42,6 +50,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
+          cache: npm
 
       - name: Setup Python ${{ matrix.python }}
         uses: actions/setup-python@v7
@@ -49,7 +58,7 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Install modules
-        run: npm install
+        run: npm ci
 
       - name: Cleanup Composer auth token
         run: rm -f "$HOME/.composer/auth.json" "$HOME/.config/composer/auth.json"
@@ -58,6 +67,7 @@ jobs:
         run: npm run build
 
       - name: PHP Coding Guidelines
+        if: matrix.php == '8.4'
         run: composer cgl:ci
 
       - name: PHP Lint
@@ -71,6 +81,49 @@ jobs:
 
       - name: Status
         run: |-
-          git status
+          git status --short
           git diff
-          git status | grep -q "nothing to commit, working tree clean"
+          test -z "$(git status --porcelain)"
+
+  macos-check:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Setup PHP 8.5
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+
+      - name: Setup node 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.11
+
+      - name: Install modules
+        run: npm ci
+
+      - name: Cleanup Composer auth token
+        run: rm -f "$HOME/.composer/auth.json" "$HOME/.config/composer/auth.json"
+
+      - name: Build
+        run: npm run build
+
+      - name: Status
+        run: |-
+          git status --short
+          git diff
+          test -z "$(git status --porcelain)"

@@ -39,17 +39,32 @@ class AdminInput
     public static function renderInput(array $setting, string $label): string
     {
         $attributes = self::buildAttributes($setting);
+        $type = htmlspecialchars((string) ($setting['type'] ?? 'text'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $name = htmlspecialchars((string) ($setting['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $value = htmlspecialchars((string) ($setting['value'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+        $placeholder = htmlspecialchars((string) ($setting['placeholder'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 
         return self::renderHeadline($label) . '
             <input
                 class="w-full h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-3 mt-auto"
-                type="' . $setting['type'] . '"
-                name="' . $setting['name'] . '"
-                value="' . $setting['value'] . '"
-                placeholder="' . $setting['placeholder'] . '"
+                type="' . $type . '"
+                name="' . $name . '"
+                value="' . $value . '"
+                placeholder="' . $placeholder . '"
 				' . $attributes . '
             />
         ';
+    }
+
+    public static function renderTextarea(array $setting, string $label): string
+    {
+        $id = $label . '-input';
+
+        return self::renderHeadline($label, $id) . '
+            <textarea id="' . $id . '"
+                class="w-full border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md p-3 font-mono"
+                name="' . $setting['name'] . '" rows="8" spellcheck="false" ' . self::buildAttributes($setting) . '>
+' . htmlspecialchars($setting['value'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</textarea>';
     }
 
     public static function renderHidden(array $setting): string
@@ -73,8 +88,8 @@ class AdminInput
         $labels = '';
         if ($config !== null) {
             $labels = '
-                <span class="hidden success"><i class="' . $config['icons']['admin_save_success'] . '"></i> ' . $languageService->translate('success') . '</span>
-                <span class="hidden error"><i class="' . $config['icons']['admin_save_error'] . '"></i> ' . $languageService->translate('saveerror') . '</span>
+                <span class="hidden success">' . EventSymbolUtility::renderHtml((string) ($config['icons']['admin_save_success'] ?? 'fa fa-check')) . ' ' . $languageService->translate('success') . '</span>
+                <span class="hidden error">' . EventSymbolUtility::renderHtml((string) ($config['icons']['admin_save_error'] ?? 'fa fa-times')) . ' ' . $languageService->translate('saveerror') . '</span>
             ';
         }
 
@@ -176,6 +191,190 @@ class AdminInput
         ';
     }
 
+    public static function renderLucideIcon(array $setting, string $label): string
+    {
+        $languageService = LanguageService::getInstance();
+        $attributes = self::buildAttributes($setting);
+        $placeholderRaw = (string) ($setting['placeholder'] ?? 'camera');
+        $defaultIcon = EventSymbolUtility::normalizeIcon($placeholderRaw, 'camera');
+        $selectedIcon = EventSymbolUtility::normalizeIcon((string) ($setting['value'] ?? ''), $defaultIcon);
+        $isSpin = isset($setting['data-icon-spin']) && (string) $setting['data-icon-spin'] === 'true';
+        $selectedIconEscaped = htmlspecialchars($selectedIcon, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $defaultIconEscaped = htmlspecialchars($defaultIcon, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $placeholder = htmlspecialchars($placeholderRaw, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $name = htmlspecialchars((string) $setting['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $selectedType = EventSymbolUtility::getSymbolType($selectedIcon);
+        $selectedFaClasses = htmlspecialchars(EventSymbolUtility::getFontAwesomeClasses($selectedIcon), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $selectedLucideName = htmlspecialchars(EventSymbolUtility::getLucideFallback($selectedIcon), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $selectedIconifyNameRaw = EventSymbolUtility::getIconifyName($selectedIcon);
+        $selectedIconifyName = htmlspecialchars($selectedIconifyNameRaw, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $selectedImagePath = htmlspecialchars(EventSymbolUtility::getCustomImagePublicPath($selectedIcon), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $spinClass = $isSpin ? ' ui-symbol-spin' : '';
+        if ($selectedType === 'fa') {
+            $faSpin = ($isSpin && !preg_match('/(^|\s)fa-spin(\s|$)/', $selectedFaClasses)) ? ' fa-spin' : '';
+            $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview text-brand-1" aria-hidden="true"><i class="' . $selectedFaClasses . $faSpin . ' adminIconSelection-faIcon"></i></span>';
+        } elseif ($selectedType === 'iconify') {
+            $inlineSvg = EventSymbolUtility::getCachedIconifySvg($selectedIconifyNameRaw, 'adminIconSelection-iconifyIcon' . $spinClass);
+            $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview text-brand-1" aria-hidden="true">'
+                . ($inlineSvg !== null ? $inlineSvg : '<iconify-icon class="adminIconSelection-iconifyIcon' . $spinClass . '" icon="' . $selectedIconifyName . '"></iconify-icon>')
+                . '</span>';
+        } elseif ($selectedType === 'image' && $selectedImagePath !== '') {
+            $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview" aria-hidden="true"><img class="adminIconSelection-imageIcon' . $spinClass . '" src="' . $selectedImagePath . '" alt="" /></span>';
+        } else {
+            $previewIconMarkup = '<span class="adminIconSelection-iconWrap adminIconSelection-iconWrap--preview text-brand-1" aria-hidden="true"><i class="adminIconSelection-lucideIcon' . $spinClass . ' h-full w-full" data-lucide="' . $selectedLucideName . '"></i></span>';
+        }
+        $chooseLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:choose_icon'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $deleteCustomImageLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:delete_selected_image'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        return '
+            <div class="adminIconSelection group flex flex-col gap-3" data-default-icon="' . $defaultIconEscaped . '"' . ($isSpin ? ' data-icon-spin="1"' : '') . '>
+                ' . self::renderHeadline($label) . '
+                <div class="w-full flex items-start gap-3">
+                    <button type="button" class="adminIconSelection-open w-20 h-20 rounded-lg border-2 border-brand-1 bg-white hover:shadow-lg transition flex items-center justify-center shrink-0" onclick="openAdminIconSelect(this)">
+                        ' . $previewIconMarkup . '
+                    </button>
+                    <div class="w-full flex flex-col gap-2">
+                        <div class="adminIconSelection-current text-xs text-gray-700 break-all">' . $selectedIconEscaped . '</div>
+                        <button type="button" class="adminIconSelection-open w-full h-10 bg-brand-1 text-white rounded-full hover:opacity-90 transition font-semibold text-sm" onclick="openAdminIconSelect(this)">
+                            ' . $chooseLabelEscaped . '
+                        </button>
+                        <input
+                            type="text"
+                            class="adminIconSelection-input w-full h-9 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 text-sm font-mono"
+                            name="' . $name . '"
+                            value="' . $selectedIconEscaped . '"
+                            placeholder="' . $placeholder . '"
+                            autocomplete="off"
+                            ' . $attributes . '
+                        />
+                        <button type="button" class="adminIconSelection-deleteImage hidden w-full h-9 rounded-md border border-rose-400 text-rose-600 hover:bg-rose-50 transition text-sm font-semibold">
+                            ' . $deleteCustomImageLabelEscaped . '
+                        </button>
+                    </div>
+                </div>
+            </div>
+        ';
+    }
+
+    public static function renderSharedIconPickerAssets(): string
+    {
+        $languageService = LanguageService::getInstance();
+        $catalogStale = !EventIconCatalogUtility::hasFreshCache();
+        $iconCatalog = EventIconCatalogUtility::getCatalog(false);
+        $categoryTranslationKeys = [
+            'all' => 'event_symbol:category_all',
+            'event' => 'event_symbol:category_event',
+            'photo' => 'event_symbol:category_photo',
+            'love' => 'event_symbol:category_love',
+            'food' => 'event_symbol:category_food',
+            'nature' => 'event_symbol:category_nature',
+            'music' => 'event_symbol:category_music',
+            'people' => 'event_symbol:category_people',
+            'time' => 'event_symbol:category_time',
+            'tools' => 'event_symbol:category_tools',
+            'legacy' => 'event_symbol:category_legacy',
+            'custom-images' => 'event_symbol:category_custom_images',
+        ];
+        foreach ($iconCatalog['categories'] as &$category) {
+            $categoryId = $category['id'];
+            if (isset($categoryTranslationKeys[$categoryId])) {
+                $category['title'] = $languageService->translate($categoryTranslationKeys[$categoryId]);
+            }
+        }
+        unset($category);
+        $catalogJson = (string) json_encode(
+            $iconCatalog,
+            JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT,
+        );
+        $legacyIconsJson = (string) json_encode(
+            EventSymbolUtility::getLegacyIconList(),
+            JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT,
+        );
+        $searchPlaceholderEscaped = htmlspecialchars($languageService->translate('event_symbol:search_placeholder'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $closeLabelEscaped = htmlspecialchars($languageService->translate('close'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $chooseLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:choose_icon'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $directPlaceholderEscaped = htmlspecialchars($languageService->translate('event_symbol:direct_placeholder'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $applyDirectLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:apply_direct'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $uploadLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:upload_label'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $uploadSelectFileLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:upload_select_file'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $uploadNoFileSelectedLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:upload_no_file_selected'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $uploadButtonLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:upload_button'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $allowedExtensions = EventSymbolUtility::getAllowedCustomImageExtensions();
+        $acceptValues = array_map(static fn (string $extension): string => '.' . $extension, $allowedExtensions);
+        $uploadAcceptAttribute = htmlspecialchars(implode(',', $acceptValues), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $uploadInputId = 'event-symbol-upload-shared';
+
+        $categoryMarkup = '';
+        foreach ($iconCatalog['categories'] as $category) {
+            $categoryMarkup .= '
+                <button
+                    type="button"
+                    data-icon-category="' . htmlspecialchars((string) $category['id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"
+                    class="adminIconSelection-theme px-2 py-1 rounded-full text-xs border border-gray-300 bg-white hover:border-brand-1 hover:text-brand-1 transition"
+                >
+                    ' . htmlspecialchars((string) $category['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '
+                </button>
+            ';
+        }
+
+        return '
+            <div id="adminSharedIconPickerModal" class="adminIconSelectionModal group hidden [&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center" role="dialog" aria-modal="true" aria-labelledby="adminSharedIconPickerTitle"' . ($catalogStale ? ' data-icon-catalog-stale="1"' : '') . '>
+                <script type="application/json" class="adminIconSelection-catalog">' . $catalogJson . '</script>
+                <script type="application/json" class="adminIconSelection-legacy-icons">' . $legacyIconsJson . '</script>
+                <div class="w-full h-full left-0 top-0 z-10 absolute bg-black/60 cursor-pointer" onclick="closeAdminIconSelect()"></div>
+                <div class="w-[95%] h-[90%] max-w-6xl bg-white p-4 pt-2 rounded-sm relative z-20 flex flex-col overflow-hidden">
+                    <div class="w-full flex items-center mb-2">
+                        <h2 id="adminSharedIconPickerTitle" class="flex text-brand-1 font-bold">' . $chooseLabelEscaped . '</h2>
+                        <button type="button" class="ml-auto flex items-center justify-center p-3 text-xl fa fa-close cursor-pointer" aria-label="' . $closeLabelEscaped . '" onclick="closeAdminIconSelect()"></button>
+                    </div>
+                    <div class="w-full flex flex-col gap-2 mb-3">
+                        <input
+                            type="search"
+                            class="adminIconSelection-search w-full h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-3"
+                            placeholder="' . $searchPlaceholderEscaped . '"
+                        />
+                        <div class="adminIconSelection-manual grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_11rem] gap-2 items-center">
+                            <input
+                                type="text"
+                                class="adminIconSelection-directInput adminIconSelection-directInputField"
+                                value=""
+                                placeholder="' . $directPlaceholderEscaped . '"
+                                autocomplete="off"
+                            />
+                            <button type="button" class="adminIconSelection-directApply adminIconSelection-actionBtn">
+                                ' . $applyDirectLabelEscaped . '
+                            </button>
+                        </div>
+                        <div class="adminIconSelection-customUpload grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)_11rem] gap-2 items-center">
+                            <span class="text-xs text-brand-1 font-semibold">' . $uploadLabelEscaped . '</span>
+                            <div class="adminIconSelection-uploadField">
+                                <input
+                                    type="file"
+                                    id="' . $uploadInputId . '"
+                                    class="adminIconSelection-uploadInput sr-only"
+                                    accept="' . $uploadAcceptAttribute . '"
+                                />
+                                <label for="' . $uploadInputId . '" class="adminIconSelection-uploadTrigger">
+                                    ' . $uploadSelectFileLabelEscaped . '
+                                </label>
+                                <span class="adminIconSelection-uploadFileName" data-empty-label="' . $uploadNoFileSelectedLabelEscaped . '">' . $uploadNoFileSelectedLabelEscaped . '</span>
+                            </div>
+                            <button type="button" class="adminIconSelection-uploadBtn adminIconSelection-actionBtn">
+                                ' . $uploadButtonLabelEscaped . '
+                            </button>
+                        </div>
+                        <div class="adminIconSelection-uploadStatus min-h-5 text-xs text-gray-600" role="status" aria-live="polite"></div>
+                        <div class="adminIconSelection-themes flex flex-wrap gap-2 overflow-y-auto max-h-24 pr-1">
+                            ' . $categoryMarkup . '
+                        </div>
+                        <div class="adminIconSelection-styles flex flex-wrap gap-2"></div>
+                    </div>
+                    <div class="adminIconSelection-grid grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-2 overflow-y-auto pr-1"></div>
+                </div>
+            </div>
+        ';
+    }
+
     public static function renderRange(array $setting, string $label): string
     {
         $languageService = LanguageService::getInstance();
@@ -210,7 +409,7 @@ class AdminInput
     public static function renderSelect(array $setting, string $label): string
     {
         $className = $setting['type'] === 'multi-select' ? 'min-h-[30px] h-32 resize-y ' : '';
-        $className .= 'w-full h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 mt-auto';
+        $className .= 'w-full min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 mt-auto';
         $settingName = $setting['name'] . '' . ($setting['type'] === 'multi-select' ? '[]' : '');
         $options = '';
 
@@ -225,14 +424,15 @@ class AdminInput
             }
 
             $selected = '';
-            if ((is_array($setting['value']) && in_array($optionValue, $setting['value'])) || $optionValue === $setting['value']) {
+            if ((is_array($setting['value']) && in_array($optionValue, $setting['value'])) || $optionValue === $setting['value']
+                || (is_int($optionValue) && is_string($setting['value']) && (string) $optionValue === $setting['value'])) {
                 $selected = ' selected="selected"';
             }
             $styles = '';
             if ($settingName === 'text_font_family') {
                 $styles = 'style="font-family:' . $optionLabel . '"';
             }
-            $options .= '<option ' . $selected . ' value="' . ($optionValue instanceof \BackedEnum ? $optionValue->value : $optionValue) . '"' . $styles . '>' . $optionLabel . '</option>';
+            $options .= '<option ' . $selected . ' value="' . htmlspecialchars((string) ($optionValue instanceof \BackedEnum ? $optionValue->value : $optionValue), ENT_QUOTES) . '"' . $styles . '>' . htmlspecialchars((string) $optionLabel, ENT_QUOTES) . '</option>';
         }
 
         return self::renderHeadline($label) . '
@@ -260,8 +460,8 @@ class AdminInput
 
                 // Heading for each path in file selector
                 $images .= '
-                <div class="col-span-3">
-                    <h2 class="font-bold">' . $relativeBase . '</h2>
+                <div class="col-span-3 min-w-0">
+                    <h2 class="font-bold break-all">' . $relativeBase . '</h2>
                 </div>
             ';
                 try {
@@ -286,7 +486,8 @@ class AdminInput
                                     onclick="adminImageSelect(this, \'' . $setting['name'] . '\');"
                                     data-origin="' . $relativeImagePathToStore . '"
                                     class="w-full h-full left-0 top-0 absolute object-contain"
-                                    src="' . $publicPath . '"
+                                    data-src="' . $publicPath . '"
+                                    loading="lazy"
                                     title="' . $publicPath . '"
                                 >
                             </div>
@@ -318,18 +519,18 @@ class AdminInput
         $selectedImagePublic = $selectedImage !== '' ? PathUtility::getPublicPath($selectedImage) : '';
 
         return '
-            <div class="adminImageSelection group">
-                <div class="w-full flex items-start">
-                    <div class="w-24 flex mb-3 mr-3 shrink-0 cursor-pointer ' . $hiddenPreview . '" onclick="openAdminImageSelect(this)">
-                        <img class="adminImageSelection-preview object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '">
+            <div class="adminImageSelection group min-w-0">
+                ' . self::renderHeadline($label) . '
+                <div class="w-full flex items-start gap-3 mb-3">
+                    <div class="w-24 flex shrink-0 cursor-pointer ' . $hiddenPreview . '" onclick="openAdminImageSelect(this)">
+                        <img class="adminImageSelection-preview w-full object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '" loading="lazy">
                     </div>
-                    <div class="w-full flex flex-col">
-                        ' . self::renderHeadline($label) . '
-                        <div class="adminImageSelection-text text-xs mb-3 -mt-2 break-all">
-                            ' . $setting['value'] . '
-                        </div>
-                        ' . ($images !== '' ? '<div class="w-full mb-3 h-10 bg-brand-1 text-white flex items-center justify-center rounded-full" onclick="openAdminImageSelect(this)">' . $languageService->translate('choose_image') . '</div>' : '') . '
+                    <div class="flex-1 min-w-0 flex flex-col">
+                        ' . ($images !== '' ? '<div class="w-full h-10 bg-brand-1 text-white flex items-center justify-center rounded-full px-2 text-center cursor-pointer" onclick="openAdminImageSelect(this)">' . $languageService->translate('choose_image') . '</div>' : '') . '
                     </div>
+                </div>
+                <div class="adminImageSelection-text text-xs mb-3 break-all">
+                    ' . $setting['value'] . '
                 </div>
                 <div class="hidden group-[&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center">
                     <div class="w-full h-full left-0 top-0 z-10 absolute bg-black/60 cursor-pointer" onclick="closeAdminImageSelect()"></div>
@@ -371,8 +572,8 @@ class AdminInput
                 $relativeBase = str_replace(PathUtility::getRootPath(), '', $path);
 
                 $fonts .= '
-                <div class="col-span-3">
-                    <h2 class="font-bold">' . $relativeBase . '</h2>
+                <div class="col-span-3 min-w-0">
+                    <h2 class="font-bold break-all">' . $relativeBase . '</h2>
                 </div>
             ';
                 $fontClassName = 'font-' . $pathIndex;
@@ -387,19 +588,19 @@ class AdminInput
                     }
                     $fontIndex = 0;
                     foreach ($files as $name => $fontPath) {
-                        $fontClassName .= '-' . $fontIndex;
+                        $currentFontClass = $fontClassName . '-' . $fontIndex;
                         // Public URL for preview image
                         $publicPath = PathUtility::getPublicPath($fontPath);
                         // Project-relative path (no installation root, no leading slash) to be stored in config
                         $origin = str_replace(PathUtility::getRootPath(), '', $fontPath);
                         $origin = ltrim($origin, '/');
                         $imageAttributes = [
-                            'onClick' => 'adminFontSelect(this, "' . $setting['name'] . '", "' . $fontClassName . '");',
+                            'onClick' => 'adminFontSelect(this, "' . $setting['name'] . '", "' . $currentFontClass . '");',
                             'data-origin' => $origin,
                             'title' => $name,
                             'class' => 'w-full h-full left-0 top-0 absolute object-contain cursor-pointer hover:shadow-lg',
                         ];
-                        $fonts .= '<style>.' . $fontClassName . ' {font-family:"' . $name . '"}</style>';
+                        $fonts .= '<style>.' . $currentFontClass . ' {font-family:"' . $name . '"}</style>';
                         $fonts           .= '<div class="w-full relative h-0 pb-2/3">' . FontUtility::getFontPreviewImage(fontPath: $publicPath, attributes: $imageAttributes) . '</div>';
                         $fontIndex++;
                     }
@@ -417,18 +618,18 @@ class AdminInput
         $selectedFont = $setting['value'];
 
         return '
-            <div class="adminFontSelection group">
-                <div class="w-full flex items-start">
-                    <div class="w-24 flex mb-3 mr-3 shrink-0 cursor-pointer border border-brand-1  hover:shadow-lg" onclick="openAdminFontSelect(this)">
-                        ' . FontUtility::getFontPreviewImage(fontPath: $selectedFont, attributes: ['class' => 'adminFontSelection-preview object-contain']) . '
+            <div class="adminFontSelection group min-w-0">
+                ' . self::renderHeadline($label) . '
+                <div class="w-full flex items-start gap-3 mb-3">
+                    <div class="w-24 flex shrink-0 cursor-pointer border border-brand-1 hover:shadow-lg" onclick="openAdminFontSelect(this)">
+                        ' . FontUtility::getFontPreviewImage(fontPath: $selectedFont, attributes: ['class' => 'adminFontSelection-preview w-full object-contain']) . '
                     </div>
-                    <div class="w-full flex flex-col">
-                        ' . self::renderHeadline($label) . '
-                        <div class="adminFontSelection-text text-xs mb-3 -mt-2 break-all">
-                            ' . $setting['value'] . '
-                        </div>
-                        ' . ($fonts !== '' ? '<div class="w-full mb-3 h-10 bg-brand-1 text-white flex items-center justify-center rounded-full" onclick="openAdminFontSelect(this)">' . $languageService->translate('choose_font') . '</div>' : '') . '
+                    <div class="flex-1 min-w-0 flex flex-col">
+                        ' . ($fonts !== '' ? '<div class="w-full h-10 bg-brand-1 text-white flex items-center justify-center rounded-full px-2 text-center cursor-pointer" onclick="openAdminFontSelect(this)">' . $languageService->translate('choose_font') . '</div>' : '') . '
                     </div>
+                </div>
+                <div class="adminFontSelection-text text-xs mb-3 break-all">
+                    ' . $setting['value'] . '
                 </div>
                 <div class="hidden group-[&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center">
                     <div class="w-full h-full left-0 top-0 z-10 absolute bg-black/60 cursor-pointer" onclick="closeAdminFontSelect()"></div>
@@ -487,6 +688,8 @@ class AdminInput
                     <input
                         id="theme-name"
                         type="text"
+                        value="' . htmlspecialchars($currentTheme, ENT_QUOTES) . '"
+                        autocomplete="off"
                         class="flex-1 min-w-0 h-9 border border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 text-sm"
                         placeholder="' . $languageService->translate('theme_name_placeholder') . '"
                     />
@@ -559,8 +762,8 @@ class AdminInput
                 $relativeBase = str_replace(PathUtility::getRootPath(), '', $path);
 
                 $videos .= '
-                <div class="col-span-3">
-                    <h2 class="font-bold">' . $relativeBase . '</h2>
+                <div class="col-span-3 min-w-0">
+                    <h2 class="font-bold break-all">' . $relativeBase . '</h2>
                 </div>
             ';
                 try {
@@ -585,7 +788,7 @@ class AdminInput
                         $videos            .= '
                             <div class="w-full">
                                 <div class="relative h-0 pb-2/3 cursor-pointer hover:shadow-lg">' .
-                                              VideoUtility::getVideoPreview($relativeVideoPath, $videoAttributes) . '
+                                              VideoUtility::getVideoPreview($relativeVideoPath, $videoAttributes, defer: true) . '
                                 </div>
                                 <div class="w-full text-center text-xs text-gray-700 truncate">
                                     ' . $filename . '
@@ -606,18 +809,18 @@ class AdminInput
         $selectedVideo = $setting['value'];
 
         return '
-            <div class="adminVideoSelection group">
-                <div class="w-full flex items-start">
-                    <div class="w-24 flex mb-3 mr-3 shrink-0 cursor-pointer border border-brand-1  hover:shadow-lg" onclick="openAdminVideoSelect(this)">
-                        ' . VideoUtility::getVideoPreview($selectedVideo, ['class' => 'adminVideoSelection-preview object-contain']) . '
+            <div class="adminVideoSelection group min-w-0">
+                ' . self::renderHeadline($label) . '
+                <div class="w-full flex items-start gap-3 mb-3">
+                    <div class="w-24 flex shrink-0 cursor-pointer border border-brand-1 hover:shadow-lg" onclick="openAdminVideoSelect(this)">
+                        ' . VideoUtility::getVideoPreview($selectedVideo, ['class' => 'adminVideoSelection-preview w-full object-contain'], defer: true) . '
                     </div>
-                    <div class="w-full flex flex-col">
-                        ' . self::renderHeadline($label) . '
-                        <div class="adminVideoSelection-text text-xs mb-3 -mt-2 break-all">
-                            ' . $setting['value'] . '
-                        </div>
-                        ' . ($videos !== '' ? '<div class="w-full mb-3 h-10 bg-brand-1 text-white flex items-center justify-center rounded-full" onclick="openAdminVideoSelect(this)">' . $languageService->translate('choose_video') . '</div>' : '') . '
+                    <div class="flex-1 min-w-0 flex flex-col">
+                        ' . ($videos !== '' ? '<div class="w-full h-10 bg-brand-1 text-white flex items-center justify-center rounded-full px-2 text-center cursor-pointer" onclick="openAdminVideoSelect(this)">' . $languageService->translate('choose_video') . '</div>' : '') . '
                     </div>
+                </div>
+                <div class="adminVideoSelection-text text-xs mb-3 break-all">
+                    ' . $setting['value'] . '
                 </div>
                 <div class="hidden group-[&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center">
                     <div class="w-full h-full left-0 top-0 z-10 absolute bg-black/60 cursor-pointer" onclick="closeAdminVideoSelect()"></div>
@@ -646,7 +849,7 @@ class AdminInput
         ';
     }
 
-    protected static function renderHeadline(string $label): string
+    protected static function renderHeadline(string $label, string $inputId = ''): string
     {
         $languageService = LanguageService::getInstance();
 
@@ -660,10 +863,10 @@ class AdminInput
 
         return '
             <div class="tooltip adminSettingCard-header mb-3 relative flex items-center justify-between gap-2 pr-10 min-h-[32px]">
-                <label class="peer text-black text-md font-bold inline-flex items-center gap-2 cursor-help">
-                    <span>' . $languageService->translate($label) . '</span>
+                <label class="peer text-black text-md font-bold inline-flex items-center gap-2 cursor-help min-w-0 break-words"' . ($inputId === '' ? '' : ' for="' . $inputId . '"') . '>
+                    <span class="min-w-0 break-words">' . $languageService->translate($label) . '</span>
                 </label>
-                ' . ($isThemeField ? '<span class="text-[10px] font-semibold uppercase tracking-wide text-brand-1">Theme</span>' : '') . '
+                ' . ($isThemeField ? '<span class="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-brand-1">Theme</span>' : '') . '
                 <span class="' . $tooltipClass . '">
                     <div class="absolute left-4 -top-[10px] h-0 w-0 border-x-8 border-x-transparent border-b-[10px] border-gray-900"></div>
                     ' . $languageService->translate('manual:' . $label) . '
@@ -690,7 +893,7 @@ class AdminInput
                 <input type="text"
                        name="' . $name . '"
                        value="' . $value . '"
-                       class="w-full h-10 border-2 border-gray-300 rounded-md px-3"/>
+                       class="flex-1 min-w-0 h-10 border-2 border-gray-300 rounded-md px-3"/>
                 <button type="button"
                         class="adminList-remove bg-red-500 text-white px-3 rounded-md"
                         onclick="this.parentElement.remove()">
@@ -719,7 +922,7 @@ class AdminInput
                 <input type="text"
                        name="` + name + `"
                        value=""
-                       class="w-full h-10 border-2 border-gray-300 rounded-md px-3"/>
+                       class="flex-1 min-w-0 h-10 border-2 border-gray-300 rounded-md px-3"/>
                 <button type="button"
                         class="adminList-remove bg-red-500 text-white px-3 rounded-md"
                         onclick="this.parentElement.remove()">

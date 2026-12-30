@@ -1,6 +1,10 @@
 {
+  "collage_wait_message": "Snabbt, en ny pose!",
   "manual:remotebuzzer:remotebuzzer_input_device": "Linux-inmatningsenhet för hårdvarutriggers (t.ex. /dev/input/by-id/...). Använder per-aktions tangentskoder (foto/collage/egen/skriv ut/video) för att mappa inkommande händelser.",
   "remotebuzzer:remotebuzzer_input_device": "Inmatningsenhet",
+  "remoteUploadDone": "Bilden finns online",
+  "remoteUploadFailed": "Uppladdningen misslyckades",
+  "remoteUploadPending": "Laddar upp bilden …",
   "theme_choose": "Välj tema",
   "theme_delete": "Ta bort tema",
   "theme_load": "Ladda tema",

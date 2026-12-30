@@ -4,6 +4,36 @@
 
 Informative read about Dye-Sublimation Photo Printers and Linux can be found at [Peachy Photos Blog](https://www.peachyphotos.com/blog/stories/dye-sublimation-photo-printers-and-linux/)
 
+## Select a printer for an event
+
+The **Printer** selection in the admin panel's **Printing** section lists the
+configured CUPS queues on Linux (`lpstat -p`) and the installed printers and
+printer connections on native Windows (PowerShell `Get-Printer`). The saved
+selection remains available if discovery fails or the queue has been removed.
+
+Under **Commands**, use the unquoted `{printer}` placeholder in the print command.
+On Linux, for example:
+
+```sh
+lp -d {printer} -o landscape %s
+```
+
+For multiple copies (`max_multi` greater than 1), keep the copy placeholder first:
+
+```sh
+lp -d {printer} -o landscape -n %d %s
+```
+
+On Windows, the default command uses `{printer}` with `ImageView_PrintTo`.
+For an existing custom Windows command, replace the fixed printer argument with
+`{printer}` if you want to use the selector. Windows commands with `{printer}`
+require a printer name without `"`, `%`, or `!` because PHP's Windows shell
+escaping cannot preserve these characters.
+
+Select the desired printer and save. The queue name is inserted as a shell-escaped
+argument. Commands without `{printer}` continue to use their configured target.
+A command containing `{printer}` requires a selection.
+
 ## Printing on Linux with USB Printers
 
 If your printer is connected via **USB**, you’ll need local drivers for it to work.

@@ -1,0 +1,29 @@
+php:
+  - changed-files:
+      - any-glob-to-any-file: "**/*.php"
+
+javascript:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "assets/js/**"
+          - "tests/js/**"
+          - "scripts/**/*.js"
+          - "*.js"
+          - "*.cjs"
+          - "*.mjs"
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "docs/**"
+          - "**/*.md"
+
+actions:
+  - changed-files:
+      - any-glob-to-any-file: ".github/workflows/**"
+
+collage:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*collage*"
+          - "**/*Collage*"

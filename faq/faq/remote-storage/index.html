@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="author" content="Photobooth Team" /><link rel="canonical" href="https://photoboothproject.github.io/faq/remote-storage/" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>FTP/SFTP uploads - Photobooth Project</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../../assets/css/extra.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "FTP/SFTP uploads";
+        var mkdocs_page_input_path = "faq/remote-storage.md";
+        var mkdocs_page_url = "/faq/remote-storage/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/yaml.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/rust.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Photobooth Project
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Home</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../news/">News & Releases</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Install & Setup</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../install/">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../install/prerequisites/">Prerequisites</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../install/supported_platformscand_cameras/">Supported Platforms and Cameras</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../install/setup_wizard/">Photobooth Setup Wizard</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../install/install-debian/">Install on Debian</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../install/install-nginx/">Enable PHP in nginx</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../install/install-windows/">Install on Windows</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Upgrade & Maintenance</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../update/">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../update/update-linux/">Update on Linux</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../changelog/">Changelog</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../security/">Security Policy</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Troubleshooting & Tutorials</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../">FAQ</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">FTP/SFTP uploads</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#connect-to-the-server">Connect to the server</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#let-guests-download-their-photos">Let guests download their photos</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#set-up-the-online-gallery">Set up the online gallery</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#check-or-retry-uploads">Check or retry uploads</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#delete-photos-or-reset-the-queue">Delete photos or reset the queue</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#upgrade-an-existing-setup">Upgrade an existing setup</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../preview/">Preview and live background</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../pi-camera/">Pi Camera setup</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../custom-collage/">Custom collage design</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../kiosk-mode/">Kiosk mode</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../hide-cursor/">Hide cursor & screen blanking</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../screensaver/">Screensaver</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../tutorials/">Tutorials</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../remote-button/">Remote Buttons</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../usb-sync/">USB Sync & Move2USB</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../printer-troubleshooting/">Printer Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../gphoto2-troubleshooting/">gphoto2 Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../go2rtc-troubleshooting/">GO2RTC Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ai-themes/">AI Themes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../icons/">Custom Icons</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Customize & Extend</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../customizing/">Overview</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../customizing/sounds/">Sounds</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../customizing/themes/">Themes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../customizing/styles/">CSS styles</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../scripts/">Scripts</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Community</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="" href="https://t.me/PhotoboothGroup">Chat on Telegram</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../code_of_conduct/">Contributor Covenant Code of Conduct</a>
+                  </li>
+                  <li class="toctree-l1"><a class="" href="https://crowdin.com/project/photobooth">Translate Photobooth</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../contributing/">Contribute to Photobooth</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../contributing-docs/">Contribute to the docs</a>
+                  </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../donation/">Donation</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Photobooth Project</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Troubleshooting & Tutorials</li>
+      <li class="breadcrumb-item active">FTP/SFTP uploads</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/PhotoboothProject/photobooth/blob/dev/docs/faq/remote-storage.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="upload-photos-with-ftp-or-sftp">Upload photos with FTP or SFTP</h1>
+<p>Photobooth shows the local result as soon as it is ready and uploads the photo and thumbnail in the background. The kiosk checks the queue when it opens, after a capture, and every 30 seconds while it stays open. The FTP or SFTP server can be on the same local network as Photobooth.</p>
+<h2 id="connect-to-the-server">Connect to the server</h2>
+<ol>
+<li>Switch the Admin Panel to Advanced View and open <strong>FTP Server</strong>.</li>
+<li>Enable remote storage. Choose FTP or SFTP in <code>type</code> and enter the server's host name or IP address in <code>host</code>, for example <code>ftp.example.com</code>. Enter the host without a protocol or path.</li>
+<li>Set <code>port</code> to the port your server uses. The usual ports are 21 for FTP and 22 for SFTP. Enter the server account's <code>username</code> and <code>password</code>. For SFTP, you can instead set <code>private_key</code> to an SSH private key file stored <strong>outside the webroot</strong> (for example <code>/etc/photobooth/id_ed25519</code> with <code>chmod 600</code>, readable only by the web server user such as <code>www-data</code>) and optionally <code>passphrase</code> if the key is encrypted. Do not place SSH keys inside <code>private/</code>, because that directory is served publicly over HTTP. When <code>private_key</code> is set, password authentication is not used as a fallback.</li>
+<li>Set <code>path</code> relative to the server root (<code>/</code>). On chrooted FTP/SFTP accounts this is the account root; on non-chrooted SFTP accounts use the full path (for example <code>/home/user/photobooth/%title%</code>). The default is <code>photobooth/%title%</code>. For a separate folder per event, keep <code>%title%</code> in the path and fill in <code>title</code>. The event name appears in the gallery, and Photobooth uses its slug in the path. For example, <code>My Event</code> becomes <code>my-event</code>.</li>
+<li>Security note: SFTP host-key fingerprint pinning is not yet configurable, and plain FTP sends credentials and photos unencrypted. Use SFTP over untrusted networks.</li>
+<li>Click <strong>Test connection</strong>, then save the settings. The test uses the values currently in the form and shows the destination folder and an example QR link. Write access is checked during an upload. Take a test photo to confirm that the server receives both the photo and thumbnail.</li>
+</ol>
+<p>Photobooth creates missing folders and writes photos to <code>&lt;path&gt;/images</code> and thumbnails to <code>&lt;path&gt;/thumbs</code>. If <strong>Keep original images in tmp folder</strong> is enabled, it also uploads the original files from <code>data/tmp/</code> to <code>&lt;path&gt;/originals</code>, including each shot in a collage. The gallery and photo QR codes use the processed images. Video outputs and chroma captures hidden by <code>keying.show_all</code> stay on Photobooth.</p>
+<p>AI results use the same queue and QR upload status. This includes the finished AI photo or collage and its thumbnail, plus the unprocessed AI photo or individual AI collage shots if original retention is enabled.</p>
+<h2 id="let-guests-download-their-photos">Let guests download their photos</h2>
+<p>Set <code>url</code> to the web address that serves the destination folder, for example <code>https://example.com/photobooth/%title%</code>. This is the address guests open in their browsers. A local address works if their phones can reach it. Leave <code>url</code> empty to use the standard Photobooth QR setting.</p>
+<p>In Expert View, set <code>qr_link</code> to choose what the QR opens. Photobooth appends it to <code>url</code> and replaces <code>%file%</code> with the filename.</p>
+<table>
+<thead>
+<tr>
+<th><code>qr_link</code></th>
+<th>Opens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/images/%file%</code> (default)</td>
+<td>The image file directly</td>
+</tr>
+<tr>
+<td><code>/?photo=%file%</code></td>
+<td>The photo in the bundled gallery's viewer</td>
+</tr>
+<tr>
+<td>Empty</td>
+<td>The gallery without a photo selected</td>
+</tr>
+</tbody>
+</table>
+<p>For <code>My Event</code> and <code>photo.jpg</code>, the default remote QR opens <code>https://example.com/photobooth/my-event/images/photo.jpg</code>. If the result QR is visible, an icon shows whether the queued upload is pending, complete, or failed. Guests can scan while it is pending and reload once the file is available. With <code>/?photo=%file%</code>, the bundled gallery sends <code>Cache-Control: no-store</code> while the requested photo is missing. Video, GIF, video-collage and video-frame QR codes use <code>qr[url]</code>.</p>
+<h3 id="set-up-the-online-gallery">Set up the online gallery</h3>
+<p>Enable <code>create_webpage</code> to upload the gallery. The remote web server needs PHP to run it. The default <code>template_location</code> is <code>resources/template/index.php</code>. For a custom gallery, point it to your PHP template. To override the generated gallery settings, use <code>template_config_location</code> with a PHP file that returns an array. The default is <code>private/template/config.inc.php</code>.</p>
+<p>Photobooth leaves an existing gallery in place when its remote <code>index.php</code> and <code>config.inc.php</code> are present. If it was installed with an older template, update the remote <code>index.php</code> before using <code>/?photo=%file%</code>.</p>
+<h2 id="check-or-retry-uploads">Check or retry uploads</h2>
+<p>Open <strong>Admin → Debug → Remote storage queue</strong> to see jobs, attempts, errors, and the next connection attempt. Detailed transfer errors also appear in <strong>Remote storage log</strong>.</p>
+<ul>
+<li><strong>Retry all</strong> resumes pending work and requeues failed jobs for the active destination. It is disabled when there are no pending or failed jobs that can run.</li>
+<li><strong>Start FTP upload</strong> in the Admin menu (after login) compares local <code>images/</code>, <code>thumbs/</code>, and (when original retention is enabled) raw <code>tmp/</code> originals against the active remote folder and queues only missing files, including previously uploaded files removed on the server. Rendered framed collages in <code>tmp/</code> and orphaned originals without a matching gallery image and thumbnail are skipped.</li>
+<li>The retry icon reruns just that row, including a completed job that is still listed. The status shows <code>retry</code> immediately and then updates from the queue. Retrying a completed photo upload writes the photo and thumbnail again. Retrying an original uploads just the original.</li>
+<li>After a connection failure, Photobooth waits 30 seconds before trying again. The delay doubles after each connection failure up to <code>retry_max_delay_minutes</code>, which defaults to 15 and accepts 1 to 60. Kiosk tabs and new captures share the delay for that destination. A successful remote operation resets it.</li>
+<li><code>timeout</code> sets the FTP/SFTP connection and upload timeout in seconds (default 30, range 5 to 60). Increase it if uploads fail with timeout errors against slow or sleeping NAS drives.</li>
+<li><code>retry_automatic</code> is on by default. Turn it off to hold the queue after a connection failure until a manual retry. File errors have up to three attempts. Connection failures preserve those attempts.</li>
+</ul>
+<p>If a job is blocked after a destination change, restore the original protocol, host, port, username and path to run it. Photobooth remembers the original destination after a finished upload leaves the table so it can still route a later remote deletion there.</p>
+<h2 id="delete-photos-or-reset-the-queue">Delete photos or reset the queue</h2>
+<p>Deleting a photo or collage locally cancels its pending uploads. With <code>delete</code> enabled, Photobooth queues removal of the copies that may already be on the server.</p>
+<p>Resetting media in the admin panel clears the local captures, queue and retry state. Existing remote files stay in place. A transfer already in progress can finish after the reset. It won't reappear in the queue.</p>
+<h2 id="upgrade-an-existing-setup">Upgrade an existing setup</h2>
+<p>Photobooth migrates the old FTP/SFTP settings when it loads the configuration. Any new settings you already entered take precedence.</p>
+<table>
+<thead>
+<tr>
+<th>Old setting</th>
+<th>New setting</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>baseURL</code></td>
+<td><code>host</code></td>
+</tr>
+<tr>
+<td><code>baseFolder</code> + <code>folder</code> + title folder</td>
+<td><code>path</code>, for example <code>&lt;baseFolder&gt;/&lt;folder&gt;/%title%</code></td>
+</tr>
+<tr>
+<td><code>website</code> + <code>urlTemplate</code></td>
+<td><code>url</code>, for example <code>&lt;website&gt;/&lt;folder&gt;/%title%</code></td>
+</tr>
+<tr>
+<td><code>useForQr</code> disabled</td>
+<td>Empty <code>url</code> so QR codes keep using the standard Photobooth target</td>
+</tr>
+<tr>
+<td><code>useForQr</code> enabled with <code>qr.append_filename</code> disabled</td>
+<td>Empty <code>qr_link</code> so QR codes keep opening the gallery</td>
+</tr>
+</tbody>
+</table>
+<p>After upgrading, check the destination and example QR link in <strong>Test connection</strong> and confirm the result with a fresh photo.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../" class="btn btn-neutral float-left" title="FAQ"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../preview/" class="btn btn-neutral float-right" title="Preview and live background">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/PhotoboothProject/photobooth" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../preview/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

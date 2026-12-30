@@ -53,7 +53,6 @@ function createTestImage(array $rgb, int $w, int $h, string $name): string
     imagestring($img, 5, (int)($w / 2 - 30), (int)($h / 2 - 8), $name, $black);
     $file = __DIR__ . '/../data/tmp/' . $name . '.jpg';
     imagejpeg($img, $file, 90);
-    imagedestroy($img);
     return $file;
 }
 
@@ -165,7 +164,6 @@ foreach ($layouts as $layout) {
                 imagerectangle($img, $zoneX + 1, $zoneY + 1, $zoneX + $zoneW - 1, $zoneY + $zoneH - 1, $border);
 
                 imagejpeg($img, $dest, 90);
-                imagedestroy($img);
             }
         }
     }

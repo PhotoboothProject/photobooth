@@ -17,7 +17,7 @@ class ComponentUtility
         return '
             <a href="' . htmlspecialchars($href) . '" ' . self::renderAttributes($attributes) . '>
                 <span ' . self::renderAttributes(['class' => 'button--icon']) . '>
-                    <i ' . self::renderAttributes(['class' => $icon]) . '></i>
+                    ' . EventSymbolUtility::renderHtml($icon) . '
                 </span>
                 <span ' . self::renderAttributes(['class' => 'button--label']) . '>
                     ' . htmlspecialchars($languageService->translate($label)) . '
@@ -39,7 +39,7 @@ class ComponentUtility
         return '
             <button ' . self::renderAttributes($attributes) . '>
                 <span ' . self::renderAttributes(['class' => 'button--icon']) . '>
-                    <i ' . self::renderAttributes(['class' => $icon]) . '></i>
+                    ' . EventSymbolUtility::renderHtml($icon) . '
                 </span>
                 <span ' . self::renderAttributes(['class' => 'button--label']) . '>
                     ' . htmlspecialchars($languageService->translate($label)) . '

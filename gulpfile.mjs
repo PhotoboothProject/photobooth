@@ -52,6 +52,7 @@ gulp.task('sass', async function () {
     }
   } catch (error) {
     console.error('Error compiling Sass:', error);
+    throw error;
   }
 });
 
@@ -74,6 +75,7 @@ gulp.task('tailwind-admin', async function () {
     console.log(`Compiled and processed Tailwind Admin SCSS to ${outputPath}`);
   } catch (error) {
     console.error('Error compiling Tailwind Admin:', error);
+    throw error;
   }
 });
 
@@ -98,6 +100,7 @@ gulp.task('js-admin', function () {
       './assets/js/admin/imageSelect.js',
       './assets/js/admin/fontSelect.js',
       './assets/js/admin/videoSelect.js',
+      './assets/js/admin/iconSelect.js',
       './assets/js/admin/themes.js',
       './assets/js/admin/toast.js',
     ])

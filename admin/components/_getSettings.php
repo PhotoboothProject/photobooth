@@ -37,7 +37,8 @@ foreach ($configsetup as $section => $fields) {
 
         $i18ntag = $section . ':' . $key;
         echo '<!-- ' . strtoupper($setting['type']) . ' ' . strtoupper($setting['name']) . ' -->';
-        echo '<div class="adminSettingCard relative flex flex-col rounded-xl p-3 shadow-xl bg-white ' . $hidden . '" id="' . $i18ntag . '">';
+        $span = $setting['type'] === 'textarea' ? ' col-span-full' : '';
+        echo '<div class="adminSettingCard relative flex flex-col min-w-0 rounded-xl p-3 shadow-xl bg-white ' . $hidden . $span . '" id="' . $i18ntag . '">';
 
         $isThemeField = ($setting['data-theme-field'] ?? '') === 'true' || ($setting['data-theme-field'] ?? false) === true;
         AdminInput::setThemeFieldFlag($isThemeField);
@@ -48,9 +49,16 @@ foreach ($configsetup as $section => $fields) {
             case 'icon':
                 echo AdminInput::renderIcon($setting, $i18ntag);
                 break;
+            case 'lucide-icon':
+                echo AdminInput::renderLucideIcon($setting, $i18ntag);
+                break;
             case 'input':
             case 'number':
+            case 'password':
                 echo AdminInput::renderInput($setting, $i18ntag);
+                break;
+            case 'textarea':
+                echo AdminInput::renderTextarea($setting, $i18ntag);
                 break;
             case 'range':
                 echo AdminInput::renderRange($setting, $i18ntag);

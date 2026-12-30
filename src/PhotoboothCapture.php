@@ -21,6 +21,7 @@ class PhotoboothCapture
     public string $captureCmd;
     public NamedLogger $logger;
     public int $debugLevel = 1;
+    public int $captureReturnValue = 0;
 
     /**
      * PhotoboothCapture constructor.
@@ -126,6 +127,7 @@ class PhotoboothCapture
         $cmd .= ' 2>&1'; //Redirect stderr to stdout, otherwise error messages get lost.
 
         exec($cmd, $output, $returnValue);
+        $this->captureReturnValue = (int) $returnValue;
 
         if ($returnValue && ($this->debugLevel > 1 || $this->style === 'video')) {
             $data = [

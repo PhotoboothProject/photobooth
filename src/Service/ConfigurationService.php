@@ -7,7 +7,9 @@ use Photobooth\Configuration\PhotoboothConfiguration;
 use Photobooth\Environment;
 use Photobooth\Helper;
 use Photobooth\Utility\ArrayUtility;
+use Photobooth\Utility\EventSymbolUtility;
 use Photobooth\Utility\PathUtility;
+use Photobooth\Utility\SlugUtility;
 use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\Config\Loader\LoaderResolver;
@@ -18,6 +20,7 @@ class ConfigurationService
     protected array $defaultConfiguration;
     protected array $configuration;
     protected array $processedConfiguration;
+    private ?string $configurationRevision;
 
     public function __construct()
     {
@@ -36,26 +39,56 @@ class ConfigurationService
         $this->defaultConfiguration = (new Processor())->processConfiguration(new PhotoboothConfiguration(), [[]]);
 
         // configuration
+        $userConfigurationFile = PathUtility::getAbsolutePath('config/my.config.inc.php');
+        $this->configurationRevision = self::readConfigurationRevision($userConfigurationFile);
         $userConfiguration = [];
-        if (file_exists(PathUtility::getAbsolutePath('config/my.config.inc.php'))) {
+        if (file_exists($userConfigurationFile)) {
             $userConfiguration = $loader->load('my.config.inc.php', 'php_array');
             $userConfiguration = $this->processMigration($userConfiguration);
         }
-        $configuration = (new Processor())->processConfiguration(new PhotoboothConfiguration(), [$userConfiguration]);
-        $configuration = $this->addDefaults($configuration);
-        $this->configuration = $configuration;
+        $this->processedConfiguration = (new Processor())->processConfiguration(new PhotoboothConfiguration(), [$userConfiguration]);
+        $this->configuration = $this->addDefaults($this->processedConfiguration);
     }
 
-    public function update(array $data): void
+    public function getConfigurationRevision(): string
+    {
+        return $this->configurationRevision ?? '';
+    }
+
+    public function getProcessedConfiguration(): array
+    {
+        return $this->processedConfiguration;
+    }
+
+    public function isCurrentRevision(string $revision): bool
+    {
+        return $revision === $this->configurationRevision
+            && $revision === self::readConfigurationRevision(PathUtility::getAbsolutePath('config/my.config.inc.php'));
+    }
+
+    private static function readConfigurationRevision(string $path): ?string
+    {
+        clearstatcache(true, $path);
+        return file_exists($path) ? (@hash_file('sha256', $path) ?: null) : 'missing';
+    }
+
+    public function update(array $data, ?string $expectedRevision = null): bool
+    {
+        return $this->updateWithRevision($data, $expectedRevision) !== null;
+    }
+
+    public function updateWithRevision(array $data, ?string $expectedRevision = null): ?string
     {
         $data = (new Processor())->processConfiguration(new PhotoboothConfiguration(), [$data]);
         $content = "<?php\n\nreturn " . ArrayUtility::export(ArrayUtility::diffRecursive($data, $this->defaultConfiguration)) . ";\n";
         $userConfigurationFile = PathUtility::getAbsolutePath('config/my.config.inc.php');
+        if ($expectedRevision !== null && !$this->isCurrentRevision($expectedRevision)) {
+            return null;
+        }
         if (file_put_contents($userConfigurationFile, $content)) {
             Helper::clearCache($userConfigurationFile);
-            return;
+            return hash('sha256', $content);
         }
-
         throw new \RuntimeException('Config can not be saved!');
     }
 
@@ -128,6 +161,30 @@ class ConfigurationService
 
     protected function processMigration(array $config): array
     {
+        // Preserve the old adapter root, slugged storage folder and QR opt-in.
+        if (isset($config['ftp'])) {
+            $ftp = &$config['ftp'];
+            if (isset($ftp['baseURL'])) {
+                $ftp['host'] ??= $ftp['baseURL'];
+            }
+            if (isset($ftp['baseURL']) || isset($ftp['baseFolder']) || isset($ftp['folder'])) {
+                $ftp['path'] ??= trim($ftp['baseFolder'] ?? '', '/') . '/' . SlugUtility::create($ftp['folder'] ?? '') . '/%title%';
+            }
+            if (isset($ftp['useForQr']) || isset($ftp['website']) || isset($ftp['urlTemplate'])) {
+                $ftp['url'] ??= !empty($ftp['useForQr'])
+                    ? str_replace(['%website%', '%folder%'], [$ftp['website'] ?? '', $ftp['folder'] ?? ''], $ftp['urlTemplate'] ?? '%website%/%folder%/%title%')
+                    : '';
+                // The old remote QR link only got "/images/<file>" appended
+                // when qr.append_filename was enabled: keep linking to the
+                // gallery for installs that had it disabled.
+                $appendFilename = filter_var($config['qr']['append_filename'] ?? true, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                if (!empty($ftp['useForQr']) && $appendFilename === false) {
+                    $ftp['qr_link'] ??= '';
+                }
+            }
+            unset($ftp);
+        }
+
         // Normalize legacy paths that may contain absolute URLs or subfolder prefixes (e.g. /photobooth/)
         $baseUrl  = PathUtility::getBaseUrl();
         $hostBase = '';
@@ -316,6 +373,13 @@ class ConfigurationService
             if (array_key_exists('rental_pin', $config['login'])) {
                 $config['login']['rental_pin'] = $hashPinIfNeeded($config['login']['rental_pin']);
             }
+        }
+
+        if (isset($config['event']['symbol'])) {
+            $config['event']['symbol'] = EventSymbolUtility::normalize($config['event']['symbol']);
+        }
+        if (isset($config['icons']) && is_array($config['icons'])) {
+            $config['icons'] = EventSymbolUtility::normalizeIconsConfig($config['icons']);
         }
 
         return $config;

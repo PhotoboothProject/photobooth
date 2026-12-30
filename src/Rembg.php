@@ -84,7 +84,6 @@ class Rembg
             $response = curl_exec($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $error = curl_error($ch);
-            curl_close($ch);
 
             // Log: Image returned + processing success/failure
             if ($error) {
@@ -106,7 +105,6 @@ class Rembg
                 throw new \Exception('Failed to initialize fileinfo');
             }
             $mimeType = finfo_buffer($finfo, $response);
-            finfo_close($finfo);
             if ($mimeType === false || !str_starts_with($mimeType, 'image/')) {
                 $mimeDisplay = $mimeType !== false ? $mimeType : 'unknown';
                 $logger->error("Invalid response: Expected image, got $mimeDisplay - Response: " . substr($response, 0, 200));
@@ -138,8 +136,6 @@ class Rembg
                                 $backgroundMode,
                                 $logger
                             );
-                            imagedestroy($processedImage);
-                            imagedestroy($backgroundImage);
                             $processedImage = $newImage;
                             $logger->debug('Background image applied after rembg processing');
                         }
@@ -147,6 +143,7 @@ class Rembg
                 }
             }
 
+            $imageHandler->imageModified = true;
             $logger->debug('Background removal applied successfully via service');
 
             return [$imageHandler, $processedImage];
@@ -244,12 +241,13 @@ class Rembg
                 if ($bgWidth < $canvasWidth || $bgHeight < $canvasHeight) {
                     // Background too small, scale up first
                     $scale = max($canvasWidth / $bgWidth, $canvasHeight / $bgHeight);
-                    $scaledBg = imagecreatetruecolor((int)($bgWidth * $scale), (int)($bgHeight * $scale));
+                    $scaledWidth = max($canvasWidth, (int) ($bgWidth * $scale));
+                    $scaledHeight = max($canvasHeight, (int) ($bgHeight * $scale));
+                    $scaledBg = imagecreatetruecolor($scaledWidth, $scaledHeight);
                     imagecopyresampled($scaledBg, $background, 0, 0, 0, 0, imagesx($scaledBg), imagesy($scaledBg), $bgWidth, $bgHeight);
                     $cropX = (int)((imagesx($scaledBg) - $canvasWidth) / 2);
                     $cropY = (int)((imagesy($scaledBg) - $canvasHeight) / 2);
                     imagecopy($canvas, $scaledBg, 0, 0, $cropX, $cropY, $canvasWidth, $canvasHeight);
-                    imagedestroy($scaledBg);
                 } else {
                     $cropX = (int)(($bgWidth - $canvasWidth) / 2);
                     $cropY = (int)(($bgHeight - $canvasHeight) / 2);

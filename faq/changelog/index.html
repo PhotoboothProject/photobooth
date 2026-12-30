@@ -75,9 +75,25 @@
                   </li>
                   <li class="toctree-l1 current"><a class="reference internal current" href="#">Changelog</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#upcoming-photobooth-release">Upcoming Photobooth release</a>
+    <li class="toctree-l2"><a class="reference internal" href="#5x-development">5.x development</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#requirements-and-compatibility">Requirements and compatibility</a>
     </li>
-    <li class="toctree-l2"><a class="reference internal" href="#4x-development">4.x development</a>
+    <li class="toctree-l3"><a class="reference internal" href="#capture-previews-and-collages">Capture, previews, and collages</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#gallery-and-sharing">Gallery and sharing</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#ai-styles">AI styles</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#themes-and-admin-interface">Themes and admin interface</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#printing-and-booth-controls">Printing and booth controls</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#setup-diagnostics-and-release-packaging">Setup, diagnostics, and release packaging</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#other-improvements-and-maintenance">Other improvements and maintenance</a>
+    </li>
+        </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#451-17092024">4.5.1 (17.09.2024)</a>
     </li>
@@ -200,6 +216,8 @@
               <ul>
                   <li class="toctree-l1"><a class="reference internal" href="../faq/">FAQ</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../faq/remote-storage/">FTP/SFTP uploads</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../faq/preview/">Preview and live background</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../faq/pi-camera/">Pi Camera setup</a>
@@ -223,6 +241,10 @@
                   <li class="toctree-l1"><a class="reference internal" href="../faq/gphoto2-troubleshooting/">gphoto2 Troubleshooting</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../faq/go2rtc-troubleshooting/">GO2RTC Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../faq/ai-themes/">AI Themes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../faq/icons/">Custom Icons</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Customize & Extend</span></p>
@@ -281,60 +303,71 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="changelog">Changelog</h1>
-<h2 id="upcoming-photobooth-release">Upcoming Photobooth release</h2>
-<p>To use a preview of the upcoming Version you need to install the <code>Install last development version</code> using the <code>install-photobooth.sh</code> installer (now also works on all devices running debian / a debian based OS).
-Last development version is installed by default! You can check the commit history for changes made since your installation <a href="https://github.com/PhotoboothProject/photobooth/commits/dev">here</a>.
-An updated FAQ can always be found at <a href="http://localhost/faq">localhost/faq</a> (or <a href="http://localhost/photobooth/faq">http://localhost/photobooth/faq</a>).</p>
-<p>Please read the license notice <a href="https://github.com/PhotoboothProject/photobooth/blob/dev/LICENSE_NOTICE">here</a>.</p>
-<hr>
-
-<h2 id="4x-development">4.x development</h2>
-<p><strong>Requirements</strong></p>
+<h2 id="5x-development">5.x development</h2>
+<p>The Linux Setup Wizard installs <code>dev</code> by default. To try a published beta, choose <strong>Select Release / Tag</strong> or pass <code>--tag=&lt;tag&gt;</code>. <a href="../install/setup_wizard/">Setup Wizard</a> · <a href="https://github.com/PhotoboothProject/photobooth/commits/dev">Development history</a> · <a href="https://github.com/PhotoboothProject/photobooth/blob/dev/LICENSE_NOTICE">License notice</a></p>
+<h3 id="requirements-and-compatibility">Requirements and compatibility</h3>
 <ul>
-<li>Minimum PHP version is now 8.4.1 (@dependabot, @reloxx13).</li>
+<li>Photobooth 5 requires PHP 8.4.1 or newer. The health check verifies the PHP version and required extensions, including <code>curl</code> and <code>fileinfo</code> (@dependabot, @reloxx13).</li>
+<li>The minimum versions are Node.js 24 LTS and npm 9.6.5. The installer accepts newer Node.js versions, while legacy <code>stable4</code> still uses Node.js 20 for its GPIO dependencies (<code>onoff</code> and <code>epoll</code>) (@reloxx13).</li>
+<li>On Windows, custom collage layouts work through symlinked folders. Path handling accounts for Windows separators and case-insensitive project paths (@reloxx13).</li>
 </ul>
-<p><strong>Features</strong></p>
+<h3 id="capture-previews-and-collages">Capture, previews, and collages</h3>
 <ul>
-<li>Virtual keyboard for email (layouts/colors, toggle), multi-recipient email, and configurable email fields.</li>
-<li>Uploadable/optional private keying backgrounds; configurable rotation ranges; CollageLayoutEnum; adjustable collage video previews; collage color presets; auto-enable background/frame and preview toggles; placeholder limits.</li>
-<li>Startpage text positioning with centered, left, and right placements across top, middle, and bottom, including centered-logo fallback handling.</li>
-<li>Tailwind CSS v4 migration and dependency bumps; Turkish language option; JPEG quality floor raised.</li>
-<li>Printing: copy prompt, new print-limit endpoint, longer print timeout, multi-print fixes, queued message timing, hardware button photo support, hardware keyboard for admin PIN, Remotebuzzer on chroma capture.</li>
-<li>Rembg as built-in service with advanced options, logging, compositing fixes, and install script.</li>
-<li>Theme management with categories/docs, custom CSS, git version indicator, clear-cache button, custom <code>stage.start.php</code>, optional result blur, gallery dimension caching, preview URL migration.</li>
-<li>Setup: whiptail-based Setup Wizard, PHP 8.4.1 requirement, install_rembg improvements, USB sync hardening, installer self-update tweaks.</li>
-<li>QR-Code short text option on result screen and gallery for better understanding, configurable in admin settings.</li>
-<li>Introduced a new Screensaver feature with image/video/folder/gallery modes, configurable start timeout and slide interval.</li>
-<li>Added a font configuration section for UI texts so fonts/colors can be set centrally ( fixes #986 )</li>
-<li>Configurable fixed size for gallery detail images and add toogle to use thumbs in gallery for better loading times</li>
-<li>Screensaver images and videos can be uploaded to <code>private/screensavers</code> through the admin upload page (@reloxx13).</li>
-<li>Added edge and alignment guides to the photo and collage test pages (@reloxx13).</li>
+<li>Adjust rotation and the size of collage video previews. Collage shot previews now follow the live preview rotation (@andi34, @reloxx13).</li>
+<li>The URL preview loads a fresh stream, waits for go2rtc to respond, and cancels pending start timers when it stops. The health check shows the installed go2rtc version and warns about the camera lock bug in upstream go2rtc 1.9.9 and newer. The Setup Wizard warns before updating Photobooth and offers a fixed build in interactive mode (@nbosb, @reloxx13). <a href="../faq/go2rtc-troubleshooting/">go2rtc troubleshooting</a></li>
+<li>Optionally keep a go2rtc preview stream preloaded after capture via <code>preview.go2rtc_preload_timeout</code> (expert view, default <code>0</code> = disabled). Pressing <strong>Stop</strong> on the Live Preview test page or setting the timeout back to <code>0</code> releases the preload immediately. URL previews use a plain <code>&lt;img&gt;</code> element, wait up to <code>3 s</code> after <code>url_delay</code> for the first frame before starting the countdown, and freeze the last frame on a <code>&lt;canvas&gt;</code> when stopped at <code>preview.stop_time</code> until the countdown finishes. Fixes the missing <code>SIGTERM</code> constant under Apache <code>mod_php</code> without <code>ext-pcntl</code> and recommends <code>1.11.4-photobooth</code> (@reloxx13).</li>
+<li>Show <code>"Strike a new pose!"</code> (<code>collage_wait_message</code>) between continuous collage shots instead of the generic wait text (@reloxx13).</li>
+<li>Chroma capture accepts uploaded private backgrounds. Preview handling now keeps overlays and video backgrounds in sync with capture, and selfie capture handles file renames more reliably (@andi34, @reloxx13).</li>
+<li>Customize collage slots, placeholder limits, and colors. The layout picker previews custom layouts, and layouts can control when to enable backgrounds, frames, and previews. Layout settings and shot limits use <code>CollageLayoutEnum</code> (@andi34, @flacoonb, @JCTRoth, @paaaaaaul0101, @reloxx13). <a href="../faq/custom-collage/">Custom collage guide</a></li>
+<li>Use the photo and collage test pages to position captions with a live preview, alignment guides, drag controls, sliders, and centering presets. Photo tests also preview frame extension and keep captions positioned when the image dimensions change. Collage captions are saved per layout and orientation, and layouts managed by the Collage Editor use their own caption settings (@reloxx13).</li>
+<li>The built-in Rembg service removes backgrounds and exposes model, alpha-matting, and compositing options. Its installer, logging, and failure handling have been improved, and lossless source images need less preparation (@andi34, @flacoonb, @fmiccolis, @reloxx13).</li>
 </ul>
-<p><strong>Bug fixes</strong></p>
+<h3 id="gallery-and-sharing">Gallery and sharing</h3>
 <ul>
-<li>Screensaver folder mode: support folder names containing parentheses or apostrophes on initial display and image changes (@reloxx13).</li>
-<li>GPhoto2 webcam setup: install the required <code>ffmpeg</code> dependency (@reloxx13).</li>
-<li>Remote buzzer: return HTTP 503 for capture and print requests when no client is connected, leaving the trigger armed for retries (@reloxx13).</li>
-<li>Screensaver folder mode: add a configurable folder path in the admin panel, default to <code>private/screensavers</code>, preserve already-prefixed private paths and avoid double URL encoding so custom folders, including names with spaces, load correctly (@alifakbxr, @reloxx13).</li>
-<li>Selfie rename robustness; chroma preview visibility; loader clearing; hide video background during capture.</li>
-<li>Installer fixes: PHP PPA validation, permissions/source lists/Wayland flag, unavailable PPA removal, software-properties-common fallback.</li>
-<li>Printing: copy casting and deprecations, rotate error surfacing, stop-second timing, iOS preview fixes, admin tooltip/label fixes, default path corrections.</li>
-<li>Rembg typing/logging/error handling; collage/theme path fixes; preview caching; safer uploads/video background handling; collage defaults tightening.</li>
-<li>Rembg: send model, alpha-matting and post-processing options as multipart form fields so the service applies the configured settings; speed up lossless PNG preparation, clean up temporary files on success and failure, decode responses in memory and avoid decoding the background twice (@fmiccolis).</li>
-<li>Docs/link cleanups and various deprecation warnings addressed.</li>
-<li>Printing works again after unlocking a reached print limit; the next lock is set to the following limit boundary (@reloxx13).</li>
-<li>Reboot and shutdown work when login is disabled; admin/rental authorization is still required when login is enabled (@nbosb).</li>
-<li>Installer: clone from an accessible working directory when running Git as <code>www-data</code>, expose clone errors, and stop silent installation on failure (@reloxx13).</li>
-<li>Remote buzzer: retry connections when the server is unavailable and update connection state after disconnecting and reconnecting (@reloxx13).</li>
-<li>Public QR viewer: make the page self-contained and serve previews through the download endpoint so shared asset and image directories do not need to be publicly exposed (@reloxx13).</li>
-<li>Prevent sticky button hover states on iPad Safari while preserving keyboard focus highlighting (@reloxx13).</li>
-<li>Correct Linux IP detection when <code>hostname -I</code> returns multiple addresses or extra whitespace (@reloxx13).</li>
-<li>DDEV: keep the npm version bundled with Node.js 20 instead of installing an incompatible latest npm release (@reloxx13).</li>
-<li>Setup Wizard: correct the PHP upload-limit menu label from 20 MB to 64 MB (@andi34).</li>
+<li>Set the gallery’s image size, enable thumbnails, or close the gallery overlay after inactivity. The gallery reuses the loaded result photo, updates its entry when a filter changes, and opens the next photo when you delete one. The result screen shows an error if the processed image cannot load (@reloxx13).</li>
+<li>Guests can open individual photos through the public QR viewer. The viewer serves previews through the download endpoint, and the admin panel can preview the saved QR settings with a demo photo. The start-screen subtitle can serve as a fallback when event text is unavailable (@reloxx13).</li>
+<li>Add a short caption to QR codes on the result screen and in the gallery. The start screen can also show its own QR code with a configurable link, corner, and caption (@gambijul, @reloxx13).</li>
+<li>Send photos to multiple email recipients. Configure the message fields and choose the on-screen keyboard layout and appearance (@andi34).</li>
+<li>Set a remote folder, public URL, per-photo QR link, and configurable timeout (<code>ftp.timeout</code>, default 30 seconds) for FTP or SFTP storage. SFTP can authenticate with an SSH private key and passphrase. Existing remote storage settings migrate automatically (@fmiccolis). <a href="../faq/remote-storage/">Remote storage guide</a></li>
+<li>Queue FTP/SFTP uploads and remote deletions in the background. The queue covers photos, collages, AI results, and retained originals. Failed connections use exponential backoff with a configurable maximum delay. The admin menu includes a <strong>Start FTP upload</strong> button to scan and upload only missing files, the debug panel can retry one entry or the whole queue, the photo’s QR code shows upload status, and a media reset clears queued entries (@fmiccolis, @reloxx13).</li>
 </ul>
-<p><strong>Maintenance</strong></p>
+<h3 id="ai-styles">AI styles</h3>
 <ul>
-<li>Updated PHP/frontend dependencies, development tools and GitHub Actions, including Symfony Config 8.1 and Tailwind CSS/PostCSS updates (@dependabot), with compatibility fixes (@reloxx13).</li>
+<li>Set up optional AI styles for photos and collages and upload sample images to preview them. Enable a button in the gallery so guests can apply a style to a photo that Photobooth retained for processing (@reloxx13). <a href="../faq/ai-themes/">AI styles guide</a></li>
+<li>Pin styles or choose a manual, alphabetical, usage-based, or random order; pinned styles always stay on top (the <code>enabled_first</code> mode was removed; update existing configs storing <code>ai.sort_mode = 'enabled_first'</code> to one of the remaining modes or remove that key). Dragging or moving a style with the arrow buttons switches to manual order. The AI Style Manager now shows recorded per-style usage counts instead of scanning gallery filenames, and resets AI usage counters and style statistics separately (@reloxx13).</li>
+</ul>
+<h3 id="themes-and-admin-interface">Themes and admin interface</h3>
+<ul>
+<li>Choose <code>event.symbol</code> and all 44 single UI icon settings (<code>icons.take_custom</code> and <code>userinterface:icons_*</code>, excluding the <code>icons.password_toggle</code> and <code>icons.slideshow_toggle</code> class pairs) with a unified shared-modal picker supporting all 2,153 bundled Font Awesome Free icons, Lucide, Iconify, and sanitized custom SVG/image uploads. Selected Iconify icons are sanitized and cached locally as inline SVGs on save so they remain available permanently offline (the default <code>icons.ai</code> icon <code>iconify:reicon:sparkle-filled</code> is bundled under <code>resources/icons/</code>). Includes category and style filtering (<code>All</code>, <code>Solid / Filled</code>, <code>Outline / Regular</code>, <code>Duotone</code>, <code>Brands</code>), non-blocking background catalog refreshes, CSS spinning for spinner icons, and 24px PhotoSwipe toolbar alignment (@paaaaaaul0101, @reloxx13). <a href="../faq/icons/">Custom icons guide</a></li>
+<li>Save themes by category and share them as ZIP files with their custom collage layouts and assets. Applying a theme restores the layout, photo and collage captions, screensaver text position, and start-screen QR settings. Loading an older theme preserves existing captions, a failed layout lookup no longer leaves the form waiting indefinitely, and saving a renamed theme keeps the selection in sync (@reloxx13). <a href="../customizing/themes/">Theme guide</a></li>
+<li>Add custom CSS in <strong>Admin → User Interface</strong> and include it in saved and exported themes. Custom CSS can target the <code>event-</code> ID derived from the event or start-screen text. A custom <code>stage.start.php</code> is also supported (@reloxx13).</li>
+<li>Set the position of start-screen text in a grid and configure UI fonts and colors centrally. A centered logo keeps the text at the bottom center. The interface also supports optional result blur and Turkish (#986, @andi34, @reloxx13).</li>
+<li>Use an image, video, media folder, or the gallery as a screensaver, with a configurable idle time and slide interval. Upload media from the admin panel or point the screensaver at another folder. Folder names can contain spaces, parentheses, or apostrophes (@alifakbxr, @reloxx13). <a href="../faq/screensaver/">Screensaver guide</a></li>
+<li>Discard unsaved changes in the admin configuration and in the photo and collage tests. Loading indicators now cover configuration reloads and theme imports. Admin actions give consistent feedback, including saves, resets, connection tests, and printer actions (@reloxx13).</li>
+<li>A cache-clear button and Git version indicator are available in the admin interface. Batch uploads validate each file independently, including when filenames repeat (@nbosb, @reloxx13).</li>
+</ul>
+<h3 id="printing-and-booth-controls">Printing and booth controls</h3>
+<ul>
+<li>Select a printer on Linux or Windows and use <code>{printer}</code> in the print command. Guests can choose a copy count, and the gallery shows the print count when a limit is set. Longer print timeouts and clearer queue feedback improve larger print jobs (@fmiccolis, @reloxx13).</li>
+<li>Unlock printing from the start page, with a configurable notice and rental PIN if enabled. Printing resumes after the unlock, and the next limit applies at the configured boundary (@andi34, @reloxx13).</li>
+<li>On Linux, the debug panel shows CUPS queue status and recent errors. Re-enable a paused printer from the debug panel, print settings, or admin menu (@reloxx13). <a href="../faq/printer-troubleshooting/">Printer troubleshooting</a></li>
+<li>Trigger photos with a hardware button, enter the admin PIN with a physical keyboard, or use the Remote Buzzer during chroma capture. The Remote Buzzer reconnects when its server comes back and reports when nobody is connected to handle a capture or print request (@reloxx13). <a href="../faq/remote-button/">Remote button guide</a></li>
+<li>Reboot and shutdown work on booths with login disabled. If login is enabled, the existing admin or rental authorization applies (@nbosb).</li>
+</ul>
+<h3 id="setup-diagnostics-and-release-packaging">Setup, diagnostics, and release packaging</h3>
+<ul>
+<li>The terminal Setup Wizard can install a branch or a specific release tag into its own subfolder. It can update itself before installation, and the PHP upload-limit option now shows the 64 MB limit it applies. The installer uses the desktop icon shipped with the selected version, including the PNG in <code>stable4</code> (@andi34, @reloxx13).</li>
+<li>Linux setup validates PHP and NodeSource repositories before changing packages and restores the previous NodeSource configuration if setup fails. It checks that PHP CLI and Apache are ready, includes the PHP cURL extension on fresh Debian and Raspberry Pi OS installations, and stops a silent installation if the Git checkout fails. Webcam setup for GPhoto2 installs <code>ffmpeg</code> (@reloxx13).</li>
+<li>USB sync uses a restricted mount helper. Installer automation checks its permissions and verifies Photobooth’s welcome, start, and admin pages on Ubuntu and Debian Trixie (@reloxx13). <a href="../faq/usb-sync/">USB sync guide</a></li>
+<li>Update checks follow the installed channel. Stable builds check stable releases, beta builds can see newer prereleases, and <code>5.0.0-dev</code> builds check the <code>dev</code> branch (@reloxx13).</li>
+<li>The debug panel lists local network interfaces and generates a QR code for each Photobooth address. Linux IP detection handles multiple addresses, and printer diagnostics show wider tables and readable logs (@fmiccolis, @reloxx13).</li>
+<li>ZIP and TAR.GZ downloads include the public QR viewer and the remote buzzer’s runtime dependencies. Beta archives retain the full version, and GitHub lists beta releases as prereleases (@reloxx13).</li>
+</ul>
+<h3 id="other-improvements-and-maintenance">Other improvements and maintenance</h3>
+<ul>
+<li>The JPEG quality slider starts at 50%. Photobooth caches gallery image dimensions, and iPad Safari keeps keyboard focus highlighting without leaving touch buttons in a hover state (@andi34, @reloxx13).</li>
+<li>German translations are complete. Other languages have updated upload messages and print instructions (@reloxx13).</li>
+<li>Frontend and PHP dependencies were updated, including Tailwind CSS 4, PostCSS, Symfony Config 8.1, and phpseclib 3.0.60. The phpseclib update fixes a PHP 8.6 deprecation. DDEV uses Node.js 24 for frontend builds. GitHub Actions and the installation and customization guides were also updated (@dependabot, @reloxx13).</li>
 </ul>
 <hr>
 

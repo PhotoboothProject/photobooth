@@ -1,6 +1,7 @@
 <?php
 use Photobooth\Utility\PathUtility;
 use Photobooth\Utility\StartpageTextPosition;
+use Photobooth\Utility\EventSymbolUtility;
 
 $startpageTextPosition = StartpageTextPosition::resolve(
     $config['ui']['startpage_text_position'] ?? null,
@@ -11,6 +12,7 @@ $startpageTextPosition = StartpageTextPosition::resolve(
 <!-- Start Page -->
 <div class="stage stage--start rotarygroup" data-stage="start">
     <?php include PathUtility::getAbsolutePath('template/components/start.logo.php'); ?>
+    <?php include PathUtility::getAbsolutePath('template/components/start.qr.php'); ?>
     <div class="stage-inner">
         <?php if ($config['event']['enabled'] || $config['start_screen']['title_visible'] || $config['start_screen']['subtitle_visible']): ?>
             <div class="stage-start__text stage-start__text--<?= $startpageTextPosition ?>">
@@ -19,7 +21,7 @@ $startpageTextPosition = StartpageTextPosition::resolve(
                         <?php if ($config['event']['enabled']): ?>
                             <h1 class="event-text">
                                 <?= $config['event']['textLeft'] ?>
-                                <i class="fa <?= $config['event']['symbol'] ?>" aria-hidden="true"></i>
+                                <?= EventSymbolUtility::renderHtml($config['event']['symbol'] ?? '', 'event-symbol-icon') ?>
                                 <?= $config['event']['textRight'] ?>
                             </h1>
                         <?php endif; ?>

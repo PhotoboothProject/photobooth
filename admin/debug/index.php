@@ -2,7 +2,6 @@
 
 require_once __DIR__ . '/../admin_boot.php';
 
-use Photobooth\Environment;
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\AssetService;
 use Photobooth\Service\LanguageService;
@@ -47,14 +46,19 @@ include PathUtility::getAbsolutePath('admin/components/navItem.debug.php');
                             <ul class="w-full h-full flex flex-col overflow-x-hidden overflow-y-auto">
                                 <li class="flex w-full h-6 shrink-0"></li>
 <?php
+echo getNavItemDebug('environmentinfo');
 echo getNavItemDebug('myconfig');
 echo getNavItemDebug('remotebuzzerlog');
 echo getNavItemDebug('synctodrivelog');
 echo getNavItemDebug('remotestoragelog');
+echo getNavItemDebug('remotestoragequeue');
 echo getNavItemDebug('rembglog');
 echo getNavItemDebug('devlog');
-if (Environment::isLinux()) {
+if (PHP_OS_FAMILY === 'Linux' && function_exists('shell_exec')) {
     echo getNavItemDebug('serverprocesses');
+    if (function_exists('exec')) {
+        echo getNavItemDebug('cupslog');
+    }
 }
 echo getNavItemDebug('bootconfig');
 echo getNavItemDebug('printdb');
@@ -68,7 +72,7 @@ echo getNavItemDebug('githead');
                 <div class="flex flex-1 flex-col bg-content-1 rounded-xl ml-5 mr-5 mb-5 md:ml-0 overflow-hidden">
 
                     <div class="w-full h-full flex flex-col" autocomplete="off">
-                        <div class="adminContent w-full flex flex-1 flex-col py-5 overflow-x-hidden overflow-y-auto">
+                        <div class="adminContent w-full flex flex-1 flex-col py-5 overflow-auto" tabindex="0">
                             <div class="debugcontent py-2 px-5"></div>
                         </div>
                         <div class="w-full flex px-5 py-3 border-t border-solid border-gray-300">

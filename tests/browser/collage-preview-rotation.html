@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+    <meta charset="utf-8" />
+    <title>Collage preview rotation regression check</title>
+    <link rel="stylesheet" href="../../resources/css/framework.css" />
+    <div id="preview--video"></div>
+    <div class="stage stage--loader">
+        <div class="stage-image"></div>
+        <div class="buttonbar"></div>
+    </div>
+    <pre id="result">Running…</pre>
+    <script>
+        const livePreview = document.querySelector('#preview--video');
+        const collagePreview = document.querySelector('.stage-image');
+        const controls = document.querySelector('.buttonbar');
+        const result = document.querySelector('#result');
+
+        for (const angle of ['-90deg', '0deg']) {
+            document.documentElement.style.setProperty('--preview-rotation', angle);
+            if (getComputedStyle(livePreview).rotate !== angle || getComputedStyle(collagePreview).rotate !== angle) {
+                result.textContent = `FAIL: Both previews should rotate by ${angle}`;
+                throw new Error(result.textContent);
+            }
+            if (getComputedStyle(controls).rotate !== 'none') {
+                result.textContent = 'FAIL: Collage controls should stay upright';
+                throw new Error(result.textContent);
+            }
+        }
+        result.textContent = 'PASS: Collage preview follows live preview rotation';
+    </script>
+</html>

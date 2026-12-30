@@ -1,0 +1,358 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Photobooth\Ai;
+
+use GdImage;
+use Photobooth\Collage;
+use Photobooth\Enum\FolderEnum;
+use Photobooth\Factory\CollageConfigFactory;
+use Photobooth\Image;
+use Photobooth\Service\ConfigurationService;
+use Photobooth\Service\DatabaseManagerService;
+use Photobooth\Service\LoggerService;
+use Photobooth\Service\RemoteStorageQueueService;
+use Photobooth\Utility\ImageUtility;
+use Photobooth\Utility\PathUtility;
+
+/**
+ * Registers an AI result as a normal gallery image (images, thumbs, database), so QR, print and mail work unchanged.
+ */
+final class GalleryPublisher
+{
+    private const AI_FILENAME_SEPARATOR = '_ai_';
+
+    /**
+     * Publishes raw AI image bytes directly to data/tmp (if keep_original), data/images, and data/thumbs.
+     *
+     * @param array<string, mixed> $theme
+     * @return string|null File name inside the images folder, or null on failure.
+     */
+    public static function publishBytes(string $raw, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle = 'photo'): ?string
+    {
+        $image = @imagecreatefromstring($raw);
+        if (!$image instanceof GdImage) {
+            return null;
+        }
+
+        return self::publishGdImage($image, $sourceFile, $theme, $applyFrame, $sourceStyle);
+    }
+
+    /**
+     * Publishes an in-memory GD image directly to data/tmp (if keep_original), data/images, and data/thumbs.
+     *
+     * @param array<string, mixed> $theme
+     * @param list<string> $rawFrames Unprocessed AI shots used to assemble the collage.
+     * @return string|null File name inside the images folder, or null on failure.
+     */
+    public static function publishGdImage(GdImage $image, string $sourceFile, array $theme, bool $applyFrame, string $sourceStyle = 'photo', array $rawFrames = []): ?string
+    {
+        $config = ConfigurationService::getInstance()->getConfiguration();
+
+        $slug = preg_replace('/[^a-z0-9-]/', '', strtolower((string) ($theme['slug'] ?? $theme['id'] ?? 'theme'))) ?: 'theme';
+        $name = pathinfo($sourceFile, PATHINFO_FILENAME) . self::AI_FILENAME_SEPARATOR . $slug . '.jpg';
+        $target = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $name;
+        $thumb = FolderEnum::THUMBS->absolute() . DIRECTORY_SEPARATOR . $name;
+        $existed = is_file($target);
+
+        $handler = new Image();
+        $handler->jpegQuality = (int) $config['jpeg_quality']['image'];
+        $permissions = (string) ($config['picture']['permissions'] ?? '');
+        $isCollage = $sourceStyle === 'collage';
+        $keepOriginal = !empty($config['picture']['keep_original']);
+        $rawImage = null;
+        if (!$isCollage && $keepOriginal) {
+            $w = imagesx($image);
+            $h = imagesy($image);
+            $cloned = imagecreatetruecolor($w, $h);
+            if ($cloned instanceof GdImage) {
+                imagealphablending($cloned, false);
+                imagesavealpha($cloned, true);
+                imagecopy($cloned, $image, 0, 0, 0, 0, $w, $h);
+                imagealphablending($cloned, true);
+                $rawImage = $cloned;
+            }
+        }
+        $image = self::applyPostProcessing($image, $handler, $config, $applyFrame, $sourceStyle);
+
+        if (!$isCollage && !empty($config['textonpicture']['enabled'])) {
+            $scale = 1.0;
+            $sourcePath = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . basename($sourceFile);
+            if (is_file($sourcePath)) {
+                $origSize = @getimagesize($sourcePath);
+                if (is_array($origSize)) {
+                    $scale = self::computeTextScale(
+                        imagesx($image),
+                        (int) $origSize[0],
+                        (int) $origSize[1],
+                        (int) ($config['picture']['rotation'] ?? 0),
+                    );
+                }
+            }
+            try {
+                $image = $handler->applyPhotoText($image, $config['textonpicture'], $scale);
+            } catch (\Throwable $e) {
+                // Keep AI image if configured text font cannot be rendered.
+                LoggerService::getInstance()->getLogger('main')->warning('AI gallery text overlay failed.', [
+                    'file' => $name,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        if (!$handler->saveJpeg($image, $target)) {
+            return null;
+        }
+        if ($permissions !== '') {
+            @chmod($target, (int) octdec($permissions));
+        }
+        $originals = [];
+        if ($rawImage instanceof GdImage && self::saveOriginal($rawImage, $name, $handler, $permissions)) {
+            $originals[] = $name;
+        }
+        if ($isCollage && $keepOriginal) {
+            $base = pathinfo($sourceFile, PATHINFO_FILENAME);
+            foreach ($rawFrames as $index => $rawFrame) {
+                $frame = @imagecreatefromstring($rawFrame);
+                $frameName = $base . '-' . $index . self::AI_FILENAME_SEPARATOR . $slug . '.jpg';
+                if ($frame instanceof GdImage && self::saveOriginal($frame, $frameName, $handler, $permissions)) {
+                    $originals[] = $frameName;
+                }
+            }
+        }
+        $thumbResource = $handler->resizeImage($image, (int) substr((string) $config['picture']['thumb_size'], 0, -2));
+        $thumbSaved = false;
+        if ($thumbResource instanceof GdImage) {
+            $handler->jpegQuality = (int) $config['jpeg_quality']['thumb'];
+            $thumbSaved = $handler->saveJpeg($thumbResource, $thumb);
+            if ($thumbSaved && $permissions !== '') {
+                @chmod($thumb, (int) octdec($permissions));
+            }
+        }
+
+        if (!$existed && !empty($config['database']['enabled'])) {
+            DatabaseManagerService::getInstance()->appendContentToDB($name);
+        }
+
+        if (!$thumbSaved) {
+            LoggerService::getInstance()->getLogger('main')->warning('AI gallery thumbnail failed to save; skipping remote storage queue.', [
+                'file' => $name,
+                'thumb' => $thumb,
+            ]);
+        } elseif (!empty($config['ftp']['enabled'])) {
+            try {
+                RemoteStorageQueueService::getInstance()->enqueue([$name], $originals);
+            } catch (\Throwable $e) {
+                // Keep the local AI result if remote storage queueing fails.
+                LoggerService::getInstance()->getLogger('main')->warning('AI remote storage queue failed.', [
+                    'file' => $name,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $name;
+    }
+
+    /**
+     * Computes textonpicture scale relative to the source image width after rotation.
+     */
+    public static function computeTextScale(int $resultWidth, int $origWidth, int $origHeight, int $rotation): float
+    {
+        $divisor = ($rotation % 180) !== 0 ? $origHeight : $origWidth;
+        if ($resultWidth <= 0 || $divisor <= 0) {
+            return 1.0;
+        }
+
+        return $resultWidth / $divisor;
+    }
+
+    /**
+     * Applies configured Photobooth post-processing (flip, rotation, polaroid, frame) to an AI result image.
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function applyPostProcessing(
+        GdImage $image,
+        Image $handler,
+        array $config,
+        bool $applyFrame,
+        string $sourceStyle = 'photo',
+        ?string $frameOverride = null,
+    ): GdImage {
+        $isCollage = $sourceStyle === 'collage';
+        if (!$isCollage) {
+            $flip = (string) ($config['picture']['flip'] ?? 'off');
+            if ($flip === 'flip-horizontal') {
+                imageflip($image, IMG_FLIP_HORIZONTAL);
+            } elseif ($flip === 'flip-vertical') {
+                imageflip($image, IMG_FLIP_VERTICAL);
+            } elseif ($flip === 'flip-both') {
+                imageflip($image, IMG_FLIP_BOTH);
+            }
+
+            $rotation = (int) ($config['picture']['rotation'] ?? 0);
+            if ($rotation !== 0) {
+                $rotated = $handler->rotateResizeImage(image: $image, degrees: $rotation);
+                if ($rotated instanceof GdImage) {
+                    $image = $rotated;
+                }
+            }
+
+            if (!empty($config['picture']['polaroid_effect'])) {
+                $handler->polaroidRotation = (int) ($config['picture']['polaroid_rotation'] ?? 0);
+                $image = $handler->effectPolaroid($image);
+            }
+        }
+
+        $shouldApplyFrame = $isCollage
+            ? ($config['collage']['take_frame'] ?? 'off') === 'once'
+            : !empty($config['picture']['take_frame']);
+        $frame = trim((string) ($isCollage ? ($config['collage']['frame'] ?? '') : ($config['picture']['frame'] ?? '')));
+        if ($applyFrame && $shouldApplyFrame && ($frameOverride !== null || $frame !== '')) {
+            $resolvedFrame = ($frameOverride !== null && is_file($frameOverride))
+                ? $frameOverride
+                : self::resolveFramePath($frame);
+            if ($resolvedFrame !== null) {
+                $handler->framePath = $resolvedFrame;
+                $handler->frameExtend = !$isCollage && (bool) ($config['picture']['extend_by_frame'] ?? false);
+                if ($handler->frameExtend) {
+                    $handler->frameExtendLeft = (int) ($config['picture']['frame_left_percentage'] ?? 0);
+                    $handler->frameExtendRight = (int) ($config['picture']['frame_right_percentage'] ?? 0);
+                    $handler->frameExtendBottom = (int) ($config['picture']['frame_bottom_percentage'] ?? 0);
+                    $handler->frameExtendTop = (int) ($config['picture']['frame_top_percentage'] ?? 0);
+                }
+                $image = $handler->applyFrame($image);
+            }
+        }
+
+        return $image;
+    }
+
+    private static function saveOriginal(GdImage $image, string $name, Image $handler, string $permissions): bool
+    {
+        $tmpTarget = FolderEnum::TEMP->absolute() . DIRECTORY_SEPARATOR . $name;
+        if (!$handler->saveJpeg($image, $tmpTarget)) {
+            return false;
+        }
+        if ($permissions !== '') {
+            @chmod($tmpTarget, (int) octdec($permissions));
+        }
+
+        return true;
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function collageSettings(?string $collageLayout): ?array
+    {
+        $collage = ConfigurationService::getInstance()->getConfiguration()['collage'];
+        $collage['layout'] = $collageLayout ?? $collage['layout'];
+        if (Collage::readLayout($collage['layout'], $collage['orientation'])[1] === null) {
+            return null;
+        }
+        $limits = Collage::calculateLimit($collage);
+        $collage['limit'] = $limits['limit'];
+        $collage['placeholder'] = $limits['placeholderEnabled'];
+
+        return $collage;
+    }
+
+    /**
+     * Assembles transformed single collage photos from in-memory bytes directly into a GdImage.
+     *
+     * @param list<string> $rawImages
+     */
+    public static function assembleCollageFromBytes(array $rawImages, bool $applyFrame, ?string $collageLayout = null): ?GdImage
+    {
+        $config = ConfigurationService::getInstance()->getConfiguration();
+        $config['collage'] = self::collageSettings($collageLayout);
+        if ($config['collage'] === null || count($rawImages) !== $config['collage']['limit']) {
+            return null;
+        }
+        if (!$applyFrame) {
+            $config['collage']['take_frame'] = 'off';
+        } elseif (trim((string) ($config['collage']['frame'] ?? '')) !== '') {
+            $resolved = self::resolveFramePath(trim((string) $config['collage']['frame']));
+            if ($resolved !== null) {
+                $config['collage']['frame'] = $resolved;
+            } else {
+                $config['collage']['take_frame'] = 'off';
+            }
+        }
+        $images = [];
+        foreach ($rawImages as $bytes) {
+            $gd = @imagecreatefromstring($bytes);
+            if (!$gd instanceof GdImage) {
+                return null;
+            }
+            $images[] = $gd;
+        }
+        $collageConfig = CollageConfigFactory::fromConfig($config);
+        // Disable flip/rotation so AI frames are placed as returned by the provider.
+        $collageConfig->pictureFlip = 'off';
+        $collageConfig->pictureRotation = 0;
+        try {
+            $rendered = Collage::renderCollagePreview($config, $images, null, $collageConfig, compositeText: true);
+        } catch (\Throwable $e) {
+            LoggerService::getInstance()->getLogger('main')->warning('AI collage rendering failed.', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        return $rendered !== false ? $rendered[0] : null;
+    }
+
+    /**
+     * Resolves a configured frame path for CLI/worker context (including api/randomImg.php?dir=...).
+     */
+    private static function resolveFramePath(string $frame): ?string
+    {
+        if (str_contains($frame, 'api/randomImg.php')) {
+            $query = parse_url($frame, PHP_URL_QUERY);
+            $params = [];
+            if (is_string($query)) {
+                parse_str($query, $params);
+            }
+            $dir = 'demoframes';
+            if (isset($params['dir']) && is_string($params['dir']) && $params['dir'] !== '') {
+                $normalized = str_replace('\\', '/', $params['dir']);
+                $segments = explode('/', $normalized);
+                if (in_array('..', $segments, true)) {
+                    return null;
+                }
+                $candidate = trim($normalized, '/');
+                if (
+                    str_starts_with($candidate, 'private/')
+                    || str_starts_with($candidate, 'resources/')
+                    || str_starts_with($candidate, 'data/')
+                    || $candidate === 'demoframes'
+                ) {
+                    $dir = $candidate;
+                } else {
+                    return null;
+                }
+            }
+            try {
+                $resolved = ImageUtility::getRandomImageFromPath($dir);
+            } catch (\Throwable $e) {
+                LoggerService::getInstance()->getLogger('main')->warning('AI random frame lookup failed.', [
+                    'dir' => $dir,
+                    'error' => $e->getMessage(),
+                ]);
+
+                return null;
+            }
+
+            return $resolved !== '' && is_file($resolved) ? $resolved : null;
+        }
+
+        if (PathUtility::isUrl($frame)) {
+            return (new UrlGuard())->check($frame, false) === null ? $frame : null;
+        }
+
+        $abs = PathUtility::getAbsolutePath($frame);
+
+        return is_file($abs) ? $abs : null;
+    }
+}

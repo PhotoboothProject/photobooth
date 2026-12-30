@@ -82,6 +82,8 @@
               <ul class="current">
                   <li class="toctree-l1"><a class="reference internal" href="../">FAQ</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../remote-storage/">FTP/SFTP uploads</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../preview/">Preview and live background</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../pi-camera/">Pi Camera setup</a>
@@ -161,6 +163,10 @@
                   <li class="toctree-l1"><a class="reference internal" href="../gphoto2-troubleshooting/">gphoto2 Troubleshooting</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../go2rtc-troubleshooting/">GO2RTC Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ai-themes/">AI Themes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../icons/">Custom Icons</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Customize & Extend</span></p>
@@ -256,7 +262,7 @@
 Photobooth ships two complementary mechanisms that are installed via the <strong>Photobooth Setup Wizard</strong>:</p>
 <ol>
 <li><strong>Polkit rule</strong> — allows <code>www-data</code> to call <code>udisksctl mount</code> / <code>udisksctl unmount</code> without a password.</li>
-<li><strong>sudoers rule</strong> (<code>/etc/sudoers.d/021_www-data-usb-sync</code>) — passwordless <code>sudo mount /dev/* /media/*</code>, <code>sudo umount /dev/*</code> and <code>sudo mkdir -p /media/*</code> as fallback when udisksctl is unavailable. Both <code>/bin</code> and <code>/usr/bin</code> paths are covered for portability.</li>
+<li><strong>sudoers rule</strong> (<code>/etc/sudoers.d/021_www-data-usb-sync</code>) — allows <code>www-data</code> to invoke the root-owned <code>/usr/local/sbin/photobooth-usb-mount</code> wrapper without a password as fallback when udisksctl is unavailable. Using a validating wrapper avoids embedded wildcards in sudoers and keeps compatibility with both classic <code>sudo</code> and <code>sudo-rs</code> (e.g. Ubuntu 26.04+).</li>
 </ol>
 <h3 id="installing-via-the-setup-wizard">Installing via the Setup Wizard</h3>
 <p>Download and run the Setup Wizard:</p>
@@ -270,14 +276,14 @@ sudo bash install-photobooth.sh
 <p>The wizard will:</p>
 <ul>
 <li>Install the Polkit rule for udisksctl.</li>
-<li>Install the sudoers rule for mount/umount/mkdir.</li>
+<li>Install the <code>/usr/local/sbin/photobooth-usb-mount</code> wrapper and sudoers rule for mount/umount.</li>
 <li>Disable desktop auto-mount (pcmanfm <code>mount_on_startup</code>, <code>mount_removable</code>, <code>autorun</code> in both the system default and user profile config) to avoid permission conflicts.</li>
 <li>Remove any legacy <code>020_www-data-usb</code> sudoers file and <code>50-photobooth-udisks.rules</code> polkit file.</li>
 </ul>
 <p><strong>Note:</strong> USB mount permissions are also installed automatically when running <strong>2 Fix general permissions</strong> or during a fresh Photobooth install. The dedicated "USB Sync policy" menu entry is only needed to re-apply or remove the rules individually.</p>
 <p>Run the same menu entry again after OS upgrades to re-apply the rules.</p>
 <h3 id="removing-permissions">Removing permissions</h3>
-<p>Run <strong>6 Permissions → 4 USB Sync policy</strong> again and answer <strong>No</strong> when asked to set up the policy. The wizard removes Polkit rules, sudoers rules, and the legacy files.</p>
+<p>Run <strong>6 Permissions → 4 USB Sync policy</strong> again and answer <strong>No</strong> when asked to set up the policy. The wizard removes Polkit rules, <code>/usr/local/sbin/photobooth-usb-mount</code>, sudoers rules, and the legacy files.</p>
 <hr />
 <h2 id="usb-sync-automatic">USB Sync (automatic)</h2>
 <p>USB Sync runs as a background Node.js process (<code>sync-to-drive.js</code>) that is started automatically when Photobooth is opened in the browser (provided the feature is enabled).</p>
@@ -286,7 +292,7 @@ sudo bash install-photobooth.sh
 <li>The process looks for a USB device matching the configured identifier (label, device path, or device name).</li>
 <li>It mounts the device if it is not already mounted:</li>
 <li>First via <code>udisksctl mount</code>.</li>
-<li>Fallback: <code>sudo mount</code> to <code>/media/&lt;label&gt;</code> with automatic FAT32/exFAT uid/gid options.</li>
+<li>Fallback: <code>sudo /usr/local/sbin/photobooth-usb-mount mount</code> to <code>/media/&lt;label&gt;</code> with automatic FAT32/exFAT uid/gid options.</li>
 <li>It runs <code>rsync</code> to incrementally copy new <code>jpg</code>, <code>gif</code>, <code>mp4</code> files from the Photobooth data directory to the USB stick.</li>
 <li>Deleted images are backed up into a <code>deleted/</code> folder on the USB stick (rsync <code>--backup-dir</code>).</li>
 <li>After sync completes, the process sleeps for the configured interval and starts over.</li>
@@ -372,11 +378,11 @@ sudo bash install-photobooth.sh
 <ol>
 <li><strong>udisksctl</strong> — preferred, works with the Polkit rule.</li>
 <li><strong>findmnt check</strong> — if udisksctl output was ambiguous, verify via <code>findmnt</code>.</li>
-<li><strong>sudo mount</strong> — fallback using the sudoers rule; mounts to <code>/media/&lt;label&gt;</code>.</li>
+<li><strong>sudo mount wrapper</strong> — fallback using <code>/usr/local/sbin/photobooth-usb-mount</code>; resolves and verifies the USB block device, validates the label (ASCII letters, digits, <code>.</code>, <code>_</code>, <code>-</code>, and inner spaces; no leading/trailing spaces, <code>/</code>, <code>.</code>, or <code>..</code>), rejects symlinks and already-mounted targets, creates <code>/media/&lt;label&gt;</code>, and mounts with <code>nosuid,nodev</code>.</li>
 </ol>
-<p>For <strong>FAT32</strong> (<code>vfat</code>) and <strong>exFAT</strong> volumes the mount options <code>umask=0000,uid=&lt;uid&gt;,gid=&lt;gid&gt;</code> (using the numeric uid/gid of the running process, typically <code>33</code> for <code>www-data</code>) are set automatically so the web-server process can write to the stick.</p>
+<p>For <strong>FAT32</strong> (<code>vfat</code>) and <strong>exFAT</strong> volumes the wrapper automatically sets <code>umask=0000,uid=&lt;uid&gt;,gid=&lt;gid&gt;</code> (using <code>SUDO_UID</code>/<code>SUDO_GID</code>, falling back to <code>www-data</code>'s numeric uid/gid) so the web-server process can write to the stick.</p>
 <p>If a drive is already mounted but <strong>not writable</strong> (e.g. auto-mounted by the desktop with different uid/gid), Photobooth unmounts and re-mounts it with the correct options.</p>
-<p>Unmounting follows the same order: udisksctl first, <code>sudo umount</code> as fallback.</p>
+<p>Unmounting follows the same order: udisksctl first, <code>sudo /usr/local/sbin/photobooth-usb-mount umount</code> as fallback.</p>
 <p><strong>When does each feature unmount?</strong></p>
 <ul>
 <li><strong>USB Sync</strong> keeps the stick mounted between sync intervals and only unmounts on process termination (SIGTERM/SIGHUP/SIGINT).</li>
@@ -406,6 +412,7 @@ sudo bash install-photobooth.sh
 <li>Check that Polkit and sudoers are in place:</li>
 <li><code>ls -l /etc/polkit-1/localauthority/50-local.d/photobooth.pkla</code> or <code>/etc/polkit-1/rules.d/photobooth.rules</code></li>
 <li><code>ls -l /etc/sudoers.d/021_www-data-usb-sync</code></li>
+<li><code>ls -l /usr/local/sbin/photobooth-usb-mount</code></li>
 <li>Disable desktop auto-mount (e.g. pcmanfm volume handling) — it can race with Photobooth and mount with the wrong uid.</li>
 </ul>
 <h3 id="sync-not-running-nothing-copied">Sync not running / nothing copied</h3>

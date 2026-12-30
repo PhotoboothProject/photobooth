@@ -4,6 +4,16 @@ namespace Photobooth\Utility;
 
 class ThemeUtility
 {
+    public static function getEventId(array $config): string
+    {
+        $name = trim((string)($config['theme']['current'] ?? ''));
+        if ($name === '') {
+            $name = ($config['start_screen']['title'] ?? '') . ' ' . ($config['start_screen']['subtitle'] ?? '');
+        }
+
+        return SlugUtility::create('event ' . $name);
+    }
+
     public static function renderCustomUserStyle(array $config): string
     {
         $backgroundDefault = $config['background']['defaults'] ?? '';

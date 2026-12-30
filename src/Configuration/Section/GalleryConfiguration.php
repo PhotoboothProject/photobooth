@@ -59,6 +59,14 @@ final class GalleryConfiguration
                 ->booleanNode('scrollbar')->defaultValue(false)->end()
                 ->booleanNode('bottom_bar')->defaultValue(true)->end()
                 ->booleanNode('figcaption')->defaultValue(true)->end()
+                ->integerNode('auto_close_time')
+                    ->defaultValue(0)
+                    ->min(0)
+                    ->beforeNormalization()
+                        ->ifString()
+                        ->then(static fn (string $value): int => intval($value))
+                    ->end()
+                ->end()
             ->end();
     }
 }

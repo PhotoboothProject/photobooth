@@ -6,6 +6,7 @@ use Photobooth\Service\ApplicationService;
 use Photobooth\Service\AssetService;
 use Photobooth\Service\ProcessService;
 use Photobooth\Utility\PathUtility;
+use Photobooth\Utility\ThemeUtility;
 
 $assetService = AssetService::getInstance();
 $noCacheFlag = !empty($_GET['refresh']);
@@ -50,10 +51,11 @@ if (
     exit();
 }
 
+$useGalleryStatusBar = true;
 include PathUtility::getAbsolutePath('template/components/main.head.php');
 ?>
 
-<body class="gallery-mode--overlay ">
+<body id="<?= ThemeUtility::getEventId($config) ?>" class="gallery-mode--overlay ">
 <?php include PathUtility::getAbsolutePath('template/components/video.background.php'); ?>
 <?php include PathUtility::getAbsolutePath('template/components/preview.php'); ?>
 
@@ -89,6 +91,16 @@ if ($config['filters']['enabled'] && !$config['ui']['selfie_mode']) {
     include PathUtility::getAbsolutePath('template/components/filter.php');
 }
 
+$aiEnablePicture = !array_key_exists('enable_picture', $config['ai'] ?? []) || !empty($config['ai']['enable_picture']);
+$aiEnableCollage = !empty($config['ai']['enable_collage']);
+$aiGalleryButton = !empty($config['ai']['gallery_button']) && !empty($config['gallery']['enabled']);
+$aiModalEnabled = !empty($config['ai']['enabled'])
+    && ($aiGalleryButton || (empty($config['ui']['selfie_mode']) && ($aiEnablePicture || $aiEnableCollage)));
+
+if ($aiModalEnabled) {
+    include PathUtility::getAbsolutePath('template/components/ai.modal.php');
+}
+
 include PathUtility::getAbsolutePath('template/components/main.footer.php');
 
 if ($config['ui']['selfie_mode']) {
@@ -100,6 +112,9 @@ if ($config['ui']['selfie_mode']) {
 <script src="<?=$assetService->getUrl('resources/js/virtualKeyboard.js')?>"></script>
     <script src="<?=$assetService->getUrl('resources/js/screensaver.js')?>"></script>
     <script src="<?=$assetService->getUrl('resources/js/core.js')?>"></script>
+<?php if ($aiModalEnabled): ?>
+    <script src="<?=$assetService->getUrl('resources/js/ai-themes.js')?>"></script>
+<?php endif; ?>
 
 <?php include PathUtility::getAbsolutePath('template/components/start.adminshortcut.php'); ?>
 <?php ProcessService::getInstance()->boot(); ?>

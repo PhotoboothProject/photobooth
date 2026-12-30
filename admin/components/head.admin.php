@@ -29,6 +29,9 @@ $assetService = AssetService::getInstance();
     <link rel="stylesheet" href="<?=$assetService->getUrl('node_modules/material-icons/iconfont/material-icons.css')?>">
     <link rel="stylesheet" href="<?=$assetService->getUrl('node_modules/material-icons/css/material-icons.css')?>">
     <link rel="stylesheet" href="<?=$assetService->getUrl('resources/css/tailwind.admin.css')?>" />
+    <?php if ($showTestTextStyles ?? false): ?>
+        <link rel="stylesheet" href="<?=$assetService->getUrl('resources/css/test-text-position.css')?>" />
+    <?php endif; ?>
 
     <!-- js -->
     <script type="text/javascript" src="<?=$assetService->getUrl('node_modules/jquery/dist/jquery.min.js')?>"></script>

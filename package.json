@@ -1,9 +1,9 @@
 {
   "name": "photobooth",
-  "version": "4.99.0",
+  "version": "5.0.0-dev",
   "description": "A Photobooth webinterface for Linux and Windows",
   "engines": {
-    "node": ">=20.15.0",
+    "node": ">=24.0.0",
     "npm": ">=9.6.5"
   },
   "scripts": {
@@ -61,9 +61,11 @@
     "gulp": "^5.0.1",
     "gulp-concat": "^2.6.1",
     "gulp-dart-sass": "^1.1.0",
-    "gulp-filter": "^9.0.1",
+    "gulp-filter": "^10.0.0",
     "gulp-rename": "^2.1.0",
+    "iconify-icon": "^3.0.5",
     "jquery": "^3.7.1",
+    "lucide": "^1.96.0",
     "marvinj": "^1.0.0",
     "material-icons": "^1.13.14",
     "node-sass-importer": "^2.0.2",

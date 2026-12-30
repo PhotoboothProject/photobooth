@@ -94,6 +94,8 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#how-do-i-set-up-the-screensaver">How do I set up the screensaver?</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#how-do-i-set-up-ai-themes">How do I set up AI Themes?</a>
+    </li>
     <li class="toctree-l2"><a class="reference internal" href="#how-to-change-the-language">How to change the language?</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#how-to-update-or-add-translations">How to update or add translations?</a>
@@ -140,11 +142,7 @@
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#how-to-upload-pictures-to-a-remote-server-after-picture-has-been-taken">How to upload pictures to a remote server after picture has been taken?</a>
         <ul>
-    <li class="toctree-l3"><a class="reference internal" href="#goal">Goal:</a>
-    </li>
-    <li class="toctree-l3"><a class="reference internal" href="#usecase">Usecase:</a>
-    </li>
-    <li class="toctree-l3"><a class="reference internal" href="#how-to">How to:</a>
+    <li class="toctree-l3"><a class="reference internal" href="#set-up-an-scp-post-photo-command">Set up an SCP post-photo command</a>
     </li>
         </ul>
     </li>
@@ -198,6 +196,8 @@
     </li>
     </ul>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="remote-storage/">FTP/SFTP uploads</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="preview/">Preview and live background</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="pi-camera/">Pi Camera setup</a>
@@ -221,6 +221,10 @@
                   <li class="toctree-l1"><a class="reference internal" href="gphoto2-troubleshooting/">gphoto2 Troubleshooting</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="go2rtc-troubleshooting/">GO2RTC Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="ai-themes/">AI Themes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="icons/">Custom Icons</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Customize & Extend</span></p>
@@ -303,6 +307,9 @@ Changed options are stored inside <code>config/my.config.inc.php</code> to preve
 <h2 id="how-do-i-set-up-the-screensaver">How do I set up the screensaver?</h2>
 <p>Use the Admin Panel → General → Screensaver and follow <a href="screensaver/">Screensaver function</a> for modes, file locations, and timing tips.</p>
 <hr />
+<h2 id="how-do-i-set-up-ai-themes">How do I set up AI Themes?</h2>
+<p>Go to <strong>Admin → AI</strong> to get started. The <a href="ai-themes/">AI Themes guide</a> compares all seven providers and explains how to set up and test a theme.</p>
+<hr />
 <h2 id="how-to-change-the-language">How to change the language?</h2>
 <p>Open <a href="http://localhost/admin">http://localhost/admin</a> (
 or <a href="http://localhost/photobooth/admin">http://localhost/photobooth/admin</a>) in your Webbrowser and change the configuration for your personal needs.</p>
@@ -315,6 +322,7 @@ or <a href="http://localhost/photobooth/admin">http://localhost/photobooth/admin
 <hr />
 <h2 id="how-can-i-test-my-current-photo-settings">How can I test my current photo settings?</h2>
 <p>Open <a href="http://localhost/test/photo.php">http://localhost/test/photo.php</a> (or <a href="http://localhost/photobooth/test/photo.php">http://localhost/photobooth/test/photo.php</a>) in your Webbrowser and you can find a photo that is created with your current settings.</p>
+<p>The text position, font size, and line spacing use pixels of the rendered preview, including any resizing for filters and extension by the frame. Saving from the test page preserves the text position and scales the typography to the final image size. Text that fits in the preview keeps its relative distance from the image edges. Existing absolute positions apply until saved from the test page.</p>
 <hr />
 <h2 id="how-can-i-test-my-current-collage-settings">How can I test my current collage settings?</h2>
 <p>Open <a href="http://localhost/test/collage.php">http://localhost/test/collage.php</a> (or <a href="http://localhost/photobooth/test/collage.php">http://localhost/photobooth/test/collage.php</a>) in your Webbrowser and you can find a collage that is created with your current settings.</p>
@@ -509,34 +517,7 @@ Terminal=false
 </code></pre>
 <hr />
 <h2 id="how-does-the-connection-to-the-ftp-server-work">How does the connection to the FTP server work?</h2>
-<p>The connection to the FTP server needs 4 distinct properties.</p>
-<ul>
-<li><code>baseURL</code> which is the url where all requests will be made</li>
-<li><code>port</code> for ssl connection (the default value is 21)</li>
-<li><code>username</code> the username of the user authorized to interact to the FTP server</li>
-<li><code>password</code> the password of the user</li>
-</ul>
-<p>With these four variables you can test the connection to the FTP server to check if everything is alright.</p>
-<p>The next variables are for the place where you want the pictures to be stored:</p>
-<ul>
-<li><code>baseFolder</code> is the folder of your website (if you have multiple websites living on the server with this property you can choose on which of these the file should be stored)</li>
-<li><code>folder</code> the folder dedicated to the upload of the files</li>
-<li><code>title</code> if you are doing an event you can set the title of the event to create another folder (the system will slugify the string)</li>
-</ul>
-<p>In the end the processed picture, and the thumbnails, will be uploaded in the folder according to these variables.</p>
-<p>If you have a website, you can use the following variables to generate the qr codes that will point to the photos uploaded to the ftp server</p>
-<ul>
-<li><code>useForQr</code> to enable this functionality</li>
-<li><code>website</code> accessible from the internet, it will be the base of the qr code link</li>
-<li><code>urlTemplate</code> starting from the previous set of variables, you have to define the template which will be used to generate the qrcode link (each variable should be written whit '%' before e.g. %website/%folder/%date)</li>
-</ul>
-<p>Last but not least you can upload a php file on the <code>title</code> folder on the FTP server to create an online gallery which is updated with every new picture (and collage) taken.
-The variable to manage this feature are the following:</p>
-<ul>
-<li><code>create_webpage</code> to enable this functionality</li>
-<li><code>template_location</code> which is the location of the index.php file, which is formatted with the title of the current event and uploaded to the FTP server</li>
-</ul>
-<p>In the end you can enable the <code>delete</code> functionality that will delete photos (and collages) from the ftp server when they are deleted from the photobooth gallery (no admin reset)</p>
+<p>Open <strong>FTP Server</strong> in the Advanced View of the Admin Panel to connect to a server. The <a href="remote-storage/">FTP/SFTP guide</a> covers setup, remote QR links, retries, and upgrades from older settings.</p>
 <hr />
 <h2 id="i-get-the-error-message-something-went-wrong-while-taking-a-picure-what-can-i-do">I get the error message "Something went wrong." while taking a picure, what can i do?</h2>
 <p>There's different reasons if you get the error "Something went wrong. Please try it again. Photobooth reloads automatically." while taking an image.</p>
@@ -575,11 +556,8 @@ Array
 <p>Most of the time the error messages are self explained (in our case no camera was detected, the cable wasn't plugged in), if you're still having trouble you can check the troubleshooting section.</p>
 <hr />
 <h2 id="how-to-upload-pictures-to-a-remote-server-after-picture-has-been-taken">How to upload pictures to a remote server after picture has been taken?</h2>
-<h3 id="goal">Goal:</h3>
-<p>After a picture is taken with the photobox upload it automatically to a remote server.</p>
-<h3 id="usecase">Usecase:</h3>
-<p>You have a remote server (e.g. with your website on it) or another Raspberry Pi to which you’d like instantly synchronizing your taken pictures. Also you could upload the pictures to a remote server and make them available through the QR code over the internet. By this you would not require people to access a local Wifi to download the picture from your local device which is running your Photobox.</p>
-<h3 id="how-to">How to:</h3>
+<p>Use the <a href="remote-storage/">built-in FTP/SFTP uploader</a> to upload photos automatically. For a custom transfer over SSH, you can run the SCP command below as a post-photo command.</p>
+<h3 id="set-up-an-scp-post-photo-command">Set up an SCP post-photo command</h3>
 <ul>
 <li>You should have a remote server with an SSH login. Know your username and password: (e.g.: <code>[username.strato-hosting.eu]@ssh.strato.de</code>)</li>
 <li>We will be using the Post-photo script / command of the Photobox which you can find in the admin panel in the section Commands.</li>
@@ -608,12 +586,13 @@ Array
 </ol>
 <pre><code>sudo -u www-data scp /var/www/html/data/images/20230129_125148.jpg [username@remotehost]:/[path_to_where_you_want_to_store_the_pictures]
 </code></pre>
-<p>You can now use the URL with which you can access your remote server from the internet and paste it into the QR code field in the Photobox admin panel. Now using the QR code your pictures can be downloaded from your remote server.</p>
+<p>To share photos copied by the SCP command, set the standard QR URL in <code>qr[url]</code> to the web address that serves them. Leave the FTP settings' <code>url</code> empty so photo QR codes use that address.</p>
 <h2 id="how-do-i-use-qr-codes-for-downloads">How do I use QR codes for downloads?</h2>
 <ul>
 <li>Touch-friendly viewer page: <code>view.php?image=&lt;filename&gt;</code> shows the photo/video with a large download button.</li>
 <li>Direct file download (no UI): <code>api/download.php?image=&lt;filename&gt;</code>.</li>
 <li>Set the QR target in the admin config under <code>qr[url]</code>; a good default is <code>view.php?image=</code> so guests open the viewer after scanning.</li>
+<li>When you enable FTP/SFTP and set a public <code>url</code>, photo QR codes use that address and <code>qr_link</code>. See <a href="remote-storage/#let-guests-download-their-photos">remote QR options</a> for direct downloads and gallery links.</li>
 <li>Network reminder: guests must reach the URL in the QR. Either put them on the same Wi-Fi/LAN as the Photobooth (no internet needed) or point the QR to a public endpoint that serves the image.</li>
 </ul>
 <h2 id="how-to-use-the-image-randomizer">How to use the image randomizer</h2>
@@ -789,7 +768,7 @@ pip install --upgrade rembg
           </div><footer>
     <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
         <a href="../security/" class="btn btn-neutral float-left" title="Security Policy"><span class="icon icon-circle-arrow-left"></span> Previous</a>
-        <a href="preview/" class="btn btn-neutral float-right" title="Preview and live background">Next <span class="icon icon-circle-arrow-right"></span></a>
+        <a href="remote-storage/" class="btn btn-neutral float-right" title="FTP/SFTP uploads">Next <span class="icon icon-circle-arrow-right"></span></a>
     </div>
 
   <hr/>
@@ -819,7 +798,7 @@ pip install --upgrade rembg
       <span><a href="../security/" style="color: #fcfcfc">&laquo; Previous</a></span>
     
     
-      <span><a href="preview/" style="color: #fcfcfc">Next &raquo;</a></span>
+      <span><a href="remote-storage/" style="color: #fcfcfc">Next &raquo;</a></span>
     
   </span>
 </div>

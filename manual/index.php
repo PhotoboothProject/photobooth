@@ -137,7 +137,7 @@ foreach ($configsetup as $panel => $fields) {
                                 <div class="py-4 px-4 lg:px-8">
                                     <a href="<?=PathUtility::getPublicPath('faq')?>" class="flex items-center hover:underline hover:text-brand-1 mb-2" title="FAQ" target="newwin">
                                         <?=$languageService->translate('show_faq')?>
-                                        <i class="ml-2 <?php echo $config['icons']['faq']; ?>"></i>
+                                        <?=\Photobooth\Utility\EventSymbolUtility::renderHtml($config['icons']['faq'], 'ml-2')?>
                                     </a>
                                     <a href="https://photoboothproject.github.io" target="_blank" class="flex items-center hover:underline hover:text-brand-1">
                                         <?=$languageService->translate('show_wiki')?>

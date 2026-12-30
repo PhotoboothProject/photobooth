@@ -109,12 +109,7 @@ if (isset($_FILES['images'])) {
                     $imageHandler->addErrorData('Warning: Failed to remove temporary photo.');
                 }
             }
-            if ($thumbResource instanceof \GdImage) {
-                unset($thumbResource);
-            }
-            if ($imageResource instanceof \GdImage) {
-                unset($imageResource);
-            }
+            unset($thumbResource, $imageResource);
             if ($config['database']['enabled']) {
                 $database->appendContentToDB($imageNewName);
             }

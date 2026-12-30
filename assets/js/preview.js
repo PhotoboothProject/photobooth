@@ -46,7 +46,199 @@ const photoboothPreview = (function () {
         url,
         pictureFrame,
         collageFrame,
+        urlPreviewTimeout = null,
+        urlProbeController = null,
+        urlPreviewToken = 0,
+        urlReadyPromise = null,
+        urlReadyResolve = null,
+        urlReadyTimer = null,
+        urlReadyPoll = null,
         retryGetMedia = 3;
+
+    function resolveUrlPreviewReady() {
+        if (urlReadyTimer !== null) {
+            clearTimeout(urlReadyTimer);
+            urlReadyTimer = null;
+        }
+        if (urlReadyPoll !== null) {
+            clearInterval(urlReadyPoll);
+            urlReadyPoll = null;
+        }
+        if (urlReadyResolve !== null) {
+            const done = urlReadyResolve;
+            urlReadyResolve = null;
+            urlReadyPromise = null;
+            done();
+        } else {
+            urlReadyPromise = null;
+        }
+    }
+
+    function clearPendingUrlPreview() {
+        urlPreviewToken += 1;
+        if (urlPreviewTimeout !== null) {
+            clearTimeout(urlPreviewTimeout);
+            urlPreviewTimeout = null;
+        }
+        if (urlProbeController !== null) {
+            urlProbeController.abort();
+            urlProbeController = null;
+        }
+        resolveUrlPreviewReady();
+    }
+
+    function stopUrlStream(keepFrame = false) {
+        if (urlReadyPoll !== null) {
+            clearInterval(urlReadyPoll);
+            urlReadyPoll = null;
+        }
+        if (!url || !url.length) {
+            return false;
+        }
+        let keptFrame = false;
+        if (keepFrame) {
+            const img = url.find('img.preview--ipcam-stream').get(0);
+            if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.className = 'preview--ipcam-freeze';
+                    canvas.width = img.naturalWidth;
+                    canvas.height = img.naturalHeight;
+                    canvas.style.cssText = 'display:block;width:100%;height:100%;object-fit:inherit;';
+                    const ctx = canvas.getContext('2d');
+                    if (ctx) {
+                        ctx.drawImage(img, 0, 0);
+                        url.find('canvas.preview--ipcam-freeze').remove();
+                        url.append(canvas);
+                        keptFrame = true;
+                    }
+                } catch {
+                    keptFrame = false;
+                }
+            }
+        }
+        if (!keptFrame) {
+            url.find('canvas.preview--ipcam-freeze').remove();
+        }
+        url.find('img.preview--ipcam-stream').each(function () {
+            this.removeAttribute('src');
+            this.remove();
+        });
+        url.css('background-image', 'none');
+        return keptFrame;
+    }
+
+    function showUrlStream(streamUrl, token = urlPreviewToken) {
+        if (!url || !url.length) {
+            if (token === urlPreviewToken) {
+                resolveUrlPreviewReady();
+            }
+            return;
+        }
+        stopUrlStream();
+        const img = document.createElement('img');
+        img.className = 'preview--ipcam-stream';
+        img.alt = '';
+        if (token === urlPreviewToken && urlReadyResolve !== null) {
+            const onReady = function () {
+                if (token === urlPreviewToken) {
+                    resolveUrlPreviewReady();
+                }
+            };
+            img.addEventListener('load', onReady, { once: true });
+            img.addEventListener('error', onReady, { once: true });
+            urlReadyPoll = setInterval(function () {
+                if (token !== urlPreviewToken || img.naturalWidth > 0) {
+                    onReady();
+                }
+            }, 50);
+        }
+        img.src = streamUrl;
+        url.append(img);
+        url.show();
+        url.addClass('streaming');
+    }
+
+    function getGo2rtcProbeUrl(streamUrl) {
+        try {
+            const parsed = new URL(streamUrl, window.location.href);
+            if (parsed.pathname.includes('/api/stream.') || parsed.pathname.includes('/api/frame.')) {
+                return parsed.origin + '/api';
+            }
+        } catch {
+            return null;
+        }
+        return null;
+    }
+
+    function startUrlPreview(maxRetry = 3, retry = 0, token = null, trackReady = false) {
+        if (token === null) {
+            clearPendingUrlPreview();
+            token = urlPreviewToken;
+            if (trackReady) {
+                urlReadyPromise = new Promise((resolve) => {
+                    urlReadyResolve = resolve;
+                });
+            }
+        }
+        const delay = retry === 0 ? config.preview.url_delay : 500;
+        const streamUrl = getPreviewUrlWithCacheBusting();
+        const probeUrl = getGo2rtcProbeUrl(streamUrl);
+
+        urlPreviewTimeout = setTimeout(function () {
+            urlPreviewTimeout = null;
+            if (token !== urlPreviewToken) {
+                return;
+            }
+            if (!probeUrl || typeof fetch !== 'function' || typeof AbortController !== 'function') {
+                showUrlStream(streamUrl, token);
+                return;
+            }
+
+            const controller = new AbortController();
+            urlProbeController = controller;
+            fetch(probeUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: controller.signal })
+                .then(function () {
+                    controller.abort();
+                    if (urlProbeController === controller) {
+                        urlProbeController = null;
+                    }
+                    if (token !== urlPreviewToken) {
+                        return;
+                    }
+                    showUrlStream(streamUrl, token);
+                })
+                .catch(function (error) {
+                    if (urlProbeController === controller) {
+                        urlProbeController = null;
+                    }
+                    if (token !== urlPreviewToken || (error && error.name === 'AbortError')) {
+                        return;
+                    }
+                    if (retry < maxRetry) {
+                        photoboothTools.console.logDev(
+                            'Preview: go2rtc API not ready yet, retrying (' + (retry + 1) + ' / ' + maxRetry + ').'
+                        );
+                        startUrlPreview(maxRetry, retry + 1, token, trackReady);
+                    } else {
+                        photoboothTools.console.log('ERROR: Preview: go2rtc API unavailable after retries: ', error);
+                        showUrlStream(streamUrl, token);
+                    }
+                });
+        }, delay);
+    }
+
+    api.waitForUrlPreview = function (timeoutMs = 3000) {
+        if (urlReadyPromise === null) {
+            return Promise.resolve();
+        }
+        if (urlReadyTimer !== null) {
+            clearTimeout(urlReadyTimer);
+        }
+        const delayMs = Math.max(parseInt(config.preview.url_delay, 10) || 0, 0);
+        urlReadyTimer = setTimeout(resolveUrlPreviewReady, delayMs + timeoutMs);
+        return urlReadyPromise;
+    };
 
     api.changeVideoMode = function (mode) {
         photoboothTools.console.logDev('Preview: Changing video mode: ' + mode);
@@ -170,7 +362,7 @@ const photoboothPreview = (function () {
             });
     };
 
-    api.startVideo = function (mode, retry = 0, maxGetMediaRetry = 3) {
+    api.startVideo = function (mode, retry = 0, maxGetMediaRetry = 3, trackUrlReady = false) {
         retryGetMedia = maxGetMediaRetry;
         photoboothTools.console.log('Preview: startVideo mode: ' + mode);
         if (config.preview.mode !== PreviewMode.URL.valueOf()) {
@@ -211,11 +403,7 @@ const photoboothPreview = (function () {
                     api.getAndDisplayMedia(CameraDisplayMode.COUNTDOWN);
                 } else if (config.preview.mode === PreviewMode.URL.valueOf()) {
                     photoboothTools.console.logDev('Preview: Preview at countdown from URL.');
-                    setTimeout(function () {
-                        url.css('background-image', 'url("' + getPreviewUrlWithCacheBusting() + '")');
-                        url.show();
-                        url.addClass('streaming');
-                    }, config.preview.url_delay);
+                    startUrlPreview(Math.max(maxGetMediaRetry, 3), 0, null, trackUrlReady);
                 }
                 break;
             case CameraDisplayMode.TEST:
@@ -224,11 +412,7 @@ const photoboothPreview = (function () {
                     api.getAndDisplayMedia(CameraDisplayMode.TEST);
                 } else if (config.preview.mode === PreviewMode.URL.valueOf()) {
                     photoboothTools.console.logDev('Preview: Preview from URL.');
-                    setTimeout(function () {
-                        url.css('background-image', 'url("' + getPreviewUrlWithCacheBusting() + '")');
-                        url.show();
-                        url.addClass('streaming');
-                    }, config.preview.url_delay);
+                    startUrlPreview(3);
                 }
                 break;
             default:
@@ -237,28 +421,31 @@ const photoboothPreview = (function () {
         }
     };
 
-    api.stopPreview = function () {
+    api.stopPreview = function (keepFrame = false) {
+        if (config.preview.mode === PreviewMode.DEVICE.valueOf() || config.preview.mode === PreviewMode.URL.valueOf()) {
+            api.stopVideo(keepFrame);
+        }
         if (config.commands.preview_kill) {
             api.runCmd('stop');
         }
-        if (config.preview.mode === PreviewMode.DEVICE.valueOf() || config.preview.mode === PreviewMode.URL.valueOf()) {
-            api.stopVideo();
-        }
     };
 
-    api.stopVideo = function () {
-        loader.css('--stage-background', 'var(--background-countdown-color)');
+    api.stopVideo = function (keepFrame = false) {
+        clearPendingUrlPreview();
         if (api.stream) {
             const tracks = api.stream.getTracks();
             tracks.forEach((track) => track.stop());
             api.stream = null;
         }
-        url.removeClass('streaming');
-        url.hide();
-        url.css('background-image', 'none');
+        const keptFrame = stopUrlStream(keepFrame);
+        if (!keptFrame) {
+            loader.css('--stage-background', 'var(--background-countdown-color)');
+            url.removeClass('streaming');
+            url.hide();
+            pictureFrame.hide();
+            collageFrame.hide();
+        }
         video.hide();
-        pictureFrame.hide();
-        collageFrame.hide();
     };
 
     api.setElements = () => {

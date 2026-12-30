@@ -34,6 +34,7 @@ const photoBooth = (function () {
             ONCE: 'once'
         };
 
+    const pendingGalleryImages = new Map();
     const api = {},
         startPage = $('.stage[data-stage="start"]'),
         loader = $('.stage[data-stage="loader"]'),
@@ -97,6 +98,9 @@ const photoBooth = (function () {
     api.photoStyle = '';
     api.collageLayout = config.collage.layout;
     api.collageLimit = config.collage.limit;
+    api.remoteUploadFiles = [];
+    let remoteUploadRequest = null;
+    let pendingRemoteUpload = null;
 
     api.isTimeOutPending = function () {
         return typeof timeOut !== 'undefined';
@@ -118,14 +122,70 @@ const photoBooth = (function () {
         }
     };
 
+    let galleryCloseTimeout;
+    let pendingMailRequests = 0;
+    const galleryAutoCloseEvents = ['click', 'touchstart', 'pointerdown', 'keydown', 'input', 'wheel', 'scroll'];
+    const maxGalleryAutoCloseSeconds = 2147483;
+
+    const getGalleryAutoCloseMs = function () {
+        const seconds = parseInt(config.gallery?.auto_close_time, 10) || 0;
+        return seconds > 0 ? Math.min(seconds, maxGalleryAutoCloseSeconds) * 1000 : 0;
+    };
+
+    const isGalleryBusy = function () {
+        return (
+            Boolean(photoboothTools.isPrinting) ||
+            pendingMailRequests > 0 ||
+            Boolean(typeof globalGalleryHandle !== 'undefined' && globalGalleryHandle?.isSlideshowRunning?.()) ||
+            photoboothTools.overlay?.element?.dataset?.type === 'progress'
+        );
+    };
+
+    const resetGalleryCloseTimeout = function () {
+        clearTimeout(galleryCloseTimeout);
+        const autoCloseMs = getGalleryAutoCloseMs();
+        if (typeof onStandaloneGalleryView !== 'undefined' || autoCloseMs <= 0 || !gallery.hasClass('gallery--open')) {
+            return;
+        }
+        galleryCloseTimeout = setTimeout(() => {
+            if (isGalleryBusy()) {
+                resetGalleryCloseTimeout();
+                return;
+            }
+            api.closeGallery();
+        }, autoCloseMs);
+    };
+
+    api.resetGalleryCloseTimeout = resetGalleryCloseTimeout;
+
+    const stopGalleryAutoClose = function () {
+        clearTimeout(galleryCloseTimeout);
+        galleryAutoCloseEvents.forEach((eventName) => {
+            document.removeEventListener(eventName, resetGalleryCloseTimeout, { capture: true });
+        });
+    };
+
+    const startGalleryAutoClose = function () {
+        stopGalleryAutoClose();
+        if (typeof onStandaloneGalleryView !== 'undefined' || getGalleryAutoCloseMs() <= 0) {
+            return;
+        }
+        galleryAutoCloseEvents.forEach((eventName) => {
+            document.addEventListener(eventName, resetGalleryCloseTimeout, { capture: true, passive: true });
+        });
+        resetGalleryCloseTimeout();
+    };
+
     api.reset = function () {
         loader.css('--stage-background', 'var(--background-countdown-color)');
         loader.removeClass('stage--active');
         loaderButtonBar.empty();
         loaderMessage.empty();
         loaderMessage.removeClass('stage-message--error');
-        resultPage.removeAttr('style data-img');
+        resultPage.removeAttr('style data-img data-style');
         resultPage.removeClass('stage--active');
+        document.getElementById('resultQR')?.remove();
+        stopGalleryAutoClose();
         gallery.removeClass('gallery--open');
         gallery.find('.gallery__inner').hide();
         previewVideo.hide();
@@ -140,8 +200,15 @@ const photoBooth = (function () {
     };
 
     api.init = function () {
+        if (config.ftp.enabled && typeof onStandaloneGalleryView === 'undefined') {
+            api.triggerRemoteUpload();
+            setInterval(api.triggerRemoteUpload, 30000);
+        }
         api.reset();
         startPage.addClass('stage--active');
+        if (window.photoboothTools && typeof photoboothTools.renderLucideIcons === 'function') {
+            photoboothTools.renderLucideIcons(document);
+        }
         if (usesBackgroundPreview) {
             photoboothPreview.startVideo(CameraDisplayMode.BACKGROUND);
             photoboothTools.console.logDev('Preview: core: start video (BACKGROUND) from api.init.');
@@ -288,7 +355,9 @@ const photoBooth = (function () {
                         // stop second hit
                         if (remainingSeconds === stop && !config.preview.camTakesPic) {
                             photoboothTools.console.logDev('Preview: core: stopping preview at countdown.');
-                            photoboothPreview.stopPreview();
+                            photoboothPreview.stopPreview(
+                                config.preview.mode === PreviewMode.URL.valueOf() && stop > 0
+                            );
                         }
 
                         // after 1 is faded out, on second 0
@@ -553,7 +622,12 @@ const photoBooth = (function () {
             if (config.commands.preview_kill && maxGetMediaRetry > 0) {
                 maxGetMediaRetry = Math.max(countdownTime - parseInt(config.preview.stop_time, 10), 0);
             }
-            photoboothPreview.startVideo(CameraDisplayMode.COUNTDOWN, retry, maxGetMediaRetry);
+            photoboothPreview.startVideo(
+                CameraDisplayMode.COUNTDOWN,
+                retry,
+                maxGetMediaRetry,
+                api.photoStyle !== PhotoStyle.VIDEO
+            );
 
             if (
                 config.preview.mode !== PreviewMode.NONE.valueOf() &&
@@ -600,7 +674,14 @@ const photoBooth = (function () {
                 photoboothTools.getRequest(getUrl);
             }
 
+            if (config.preview.mode === PreviewMode.URL.valueOf() && api.photoStyle !== PhotoStyle.VIDEO) {
+                await photoboothPreview.waitForUrlPreview(3000);
+            }
+
             await api.countdown.start(countdownTime);
+            if (config.preview.mode === PreviewMode.URL.valueOf()) {
+                photoboothPreview.stopVideo(false);
+            }
             await api.cheese.start();
 
             if (config.preview.camTakesPic && !photoboothPreview.stream && !config.dev.demo_images) {
@@ -733,7 +814,9 @@ const photoBooth = (function () {
                         }
 
                         if (config.collage.continuous) {
-                            loaderMessage.append($('<p>').text(photoboothTools.getTranslation('wait_message')));
+                            const messageKey =
+                                result.current + 1 < api.collageLimit ? 'collage_wait_message' : 'wait_message';
+                            loaderMessage.append($('<p>').text(photoboothTools.getTranslation(messageKey)));
                             setTimeout(() => {
                                 api.clearLoaderImage();
                                 imageUrl = '';
@@ -752,9 +835,9 @@ const photoBooth = (function () {
                                     '<button type="button" class="button collageNext rotaryfocus" id="btnCollageNext">'
                                 );
                                 takePictureButton.append(
-                                    '<span class="button--icon"><i class="' +
-                                        config.icons.take_picture +
-                                        '"></i></span>'
+                                    '<span class="button--icon">' +
+                                        photoboothTools.renderIcon(config.icons.take_picture) +
+                                        '</span>'
                                 );
                                 takePictureButton.append(
                                     '<span class="button--label">' +
@@ -773,7 +856,9 @@ const photoBooth = (function () {
                                     '<button type="button" class="button collageProcess rotaryfocus" id="btnCollageProcess">'
                                 );
                                 collageProcessButton.append(
-                                    '<span class="button--icon"><i class="' + config.icons.save + '"></i></span>'
+                                    '<span class="button--icon">' +
+                                        photoboothTools.renderIcon(config.icons.save) +
+                                        '</span>'
                                 );
                                 collageProcessButton.append(
                                     '<span class="button--label">' +
@@ -793,7 +878,9 @@ const photoBooth = (function () {
 
                             const retakeButton = $('<button type="button" class="button collageRetake rotaryfocus">');
                             retakeButton.append(
-                                '<span class="button--icon"><i class="' + config.icons.refresh + '"></i></span>'
+                                '<span class="button--icon">' +
+                                    photoboothTools.renderIcon(config.icons.refresh) +
+                                    '</span>'
                             );
                             retakeButton.append(
                                 '<span class="button--label">' +
@@ -814,7 +901,9 @@ const photoBooth = (function () {
 
                             const abortButton = $('<button type="button" class="button collageAbort rotaryfocus">');
                             abortButton.append(
-                                '<span class="button--icon"><i class="' + config.icons.delete + '"></i></span>'
+                                '<span class="button--icon">' +
+                                    photoboothTools.renderIcon(config.icons.delete) +
+                                    '</span>'
                             );
                             abortButton.append(
                                 '<span class="button--label">' + photoboothTools.getTranslation('abort') + '</span>'
@@ -824,6 +913,7 @@ const photoBooth = (function () {
                             });
 
                             rotaryController.focusSet(loader);
+                            photoboothTools.renderLucideIcons(loaderButtonBar[0]);
                         }
                     } else if (result.success === PhotoStyle.CHROMA) {
                         chromaFile = result.file;
@@ -938,6 +1028,7 @@ const photoBooth = (function () {
 
                 loaderMessage.empty();
                 loaderButtonBar.empty();
+                photoboothPreview.stopVideo(false);
                 previewVideo.hide();
                 videoSensor.hide();
                 previewFrameCollage.hide();
@@ -970,7 +1061,10 @@ const photoBooth = (function () {
                 }, notificationTimeout || 5000);
             } else {
                 const reloadButton = $('<button type="button" class="button rotaryfocus">');
-                reloadButton.append('<span class="button--icon"><i class="' + config.icons.refresh + '"></i></span>');
+                reloadButton.append(
+                    '<span class="button--icon">' + photoboothTools.renderIcon(config.icons.refresh) + '</span>'
+                );
+                photoboothTools.renderLucideIcons(reloadButton[0]);
                 reloadButton.append(
                     '<span class="button--label">' + photoboothTools.getTranslation('reload') + '</span>'
                 );
@@ -982,19 +1076,20 @@ const photoBooth = (function () {
     };
 
     api.processPic = function (result) {
+        const collageLayout = api.collageLayout;
         startTime = new Date().getTime();
         loader.addClass('stage--active');
         startPage.removeClass('stage--active');
         resultPage.removeClass('stage--active');
         setFiltersEnabled(false);
         loaderMessage.html(
-            '<i class="' +
-                config.icons.spinner +
-                '"></i><br>' +
+            photoboothTools.renderIcon(config.icons.spinner, '', { spin: true }) +
+                '<br>' +
                 (api.photoStyle === PhotoStyle.COLLAGE
                     ? photoboothTools.getTranslation('busyCollage')
                     : photoboothTools.getTranslation('busy'))
         );
+        photoboothTools.renderLucideIcons(loaderMessage[0]);
 
         if (
             (api.photoStyle === PhotoStyle.PHOTO || api.photoStyle === PhotoStyle.CUSTOM) &&
@@ -1017,7 +1112,7 @@ const photoBooth = (function () {
                     file: result.file,
                     filter: imgFilter,
                     style: api.photoStyle,
-                    collageLayout: api.collageLayout,
+                    collageLayout,
                     collageLimit: api.collageLimit
                 }
             })
@@ -1037,12 +1132,17 @@ const photoBooth = (function () {
                         photoboothTools.getRequest(getUrl);
                     }
 
+                    api.remoteUploadFiles = data.error ? [] : data.remoteUploads || [];
+                    if (api.remoteUploadFiles.length > 0) {
+                        api.triggerRemoteUpload(api.remoteUploadFiles);
+                    }
+
                     if (data.error) {
                         api.errorPic(data);
                     } else if (api.photoStyle === PhotoStyle.CHROMA) {
                         api.renderChroma(data.file);
                     } else {
-                        api.renderPic(data.file, data.images);
+                        api.renderPic(data.file, data.images, { collageLayout });
                     }
                 } catch (error) {
                     photoboothTools.console.log('processPic.success: unexpected error:', error);
@@ -1063,14 +1163,19 @@ const photoBooth = (function () {
 
     api.processVideo = function (result) {
         startTime = new Date().getTime();
+        // videos are not uploaded to the remote storage
+        api.remoteUploadFiles = [];
 
         videoSensor.hide();
         previewVideo.hide();
         videoBackground.hide();
         loader.css('--stage-background', 'var(--background-countdown-color)');
         loaderMessage.html(
-            '<i class="' + config.icons.spinner + '"></i><br>' + photoboothTools.getTranslation('busyVideo')
+            photoboothTools.renderIcon(config.icons.spinner, '', { spin: true }) +
+                '<br>' +
+                photoboothTools.getTranslation('busyVideo')
         );
+        photoboothTools.renderLucideIcons(loaderMessage[0]);
 
         photoboothTools
             .ajaxWithCsrf({
@@ -1177,19 +1282,22 @@ const photoBooth = (function () {
         form.classList.add('form');
         form.addEventListener('submit', (event) => {
             event.preventDefault();
-            if (document.querySelector('#send-mail-message')) {
-                document.querySelector('#send-mail-message').remove();
+            const existingMessage = form.querySelector('#send-mail-message');
+            if (existingMessage) {
+                existingMessage.remove();
             }
             const message = document.createElement('div');
             message.id = 'send-mail-message';
             message.classList.add('form-message');
             form.appendChild(message);
-            const submitButton = document.querySelector('#send-mail-submit');
-            submitButton.disabled = true;
+            if (submitButton && submitButton.isConnected) {
+                submitButton.disabled = true;
+            }
             const fd = new FormData(form);
             if (typeof csrf !== 'undefined') {
                 fd.append(csrf.key, csrf.token);
             }
+            pendingMailRequests++;
             fetch(environment.publicFolders.api + '/sendPic.php', {
                 method: 'post',
                 body: fd
@@ -1197,23 +1305,33 @@ const photoBooth = (function () {
                 .then((response) => response.json())
                 .then((data) => {
                     if (data.success) {
-                        document.querySelector('#send-mail-recipient').value = '';
-                        message.classList.add('text-success');
-                        if (data.saved) {
-                            message.textContent = photoboothTools.getTranslation('mailSaved');
-                        } else {
-                            message.textContent = photoboothTools.getTranslation('mailSent');
+                        if (recipientInput && recipientInput.isConnected) {
+                            recipientInput.value = '';
                         }
-                    } else {
+                        if (message && message.isConnected) {
+                            message.classList.add('text-success');
+                            if (data.saved) {
+                                message.textContent = photoboothTools.getTranslation('mailSaved');
+                            } else {
+                                message.textContent = photoboothTools.getTranslation('mailSent');
+                            }
+                        }
+                    } else if (message && message.isConnected) {
                         message.classList.add('text-danger');
                         message.textContent = data.error;
                     }
-                    submitButton.disabled = false;
                 })
                 .catch(() => {
-                    message.classList.add('text-danger');
-                    message.textContent = photoboothTools.getTranslation('mailError');
-                    submitButton.disabled = false;
+                    if (message && message.isConnected) {
+                        message.classList.add('text-danger');
+                        message.textContent = photoboothTools.getTranslation('mailError');
+                    }
+                })
+                .finally(() => {
+                    pendingMailRequests = Math.max(0, pendingMailRequests - 1);
+                    if (submitButton && submitButton.isConnected) {
+                        submitButton.disabled = false;
+                    }
                 });
         });
         body.appendChild(form);
@@ -1283,17 +1401,46 @@ const photoBooth = (function () {
         const text = document.createElement('p');
         text.innerHTML = qrHelpText;
         body.appendChild(text);
+
+        if (config.ftp.enabled && config.ftp.url.trim()) {
+            const uploadStatus = document.createElement('p');
+            uploadStatus.setAttribute('role', 'status');
+            body.appendChild(uploadStatus);
+            pollRemoteUpload(filename, uploadStatus, (status) => {
+                uploadStatus.textContent = status ? photoboothTools.getTranslation(status) : '';
+            });
+        }
     };
 
-    api.renderPic = function (filename, files) {
+    let renderToken = 0;
+
+    api.cancelRenderPic = function () {
+        renderToken += 1;
+    };
+
+    api.renderPic = function (filename, files, options = {}) {
+        const currentRenderToken = ++renderToken;
         api.filename = filename;
 
-        if (config.print.auto && config.filters.enabled === false) {
+        const aiBar = document.querySelector('[data-ai-theme-bar]');
+        const aiAutoForStyle =
+            aiBar !== null &&
+            aiBar.getAttribute('data-auto-apply') === '1' &&
+            ((api.photoStyle === 'collage' && aiBar.getAttribute('data-enable-collage') === '1') ||
+                ((api.photoStyle === '' || api.photoStyle === 'photo') &&
+                    aiBar.getAttribute('data-enable-picture') !== '0'));
+        const deferAutoPrintForAi = !options.fromAi && aiAutoForStyle && !photoboothTools.isVideoFile(filename);
+
+        const shouldAutoPrint = config.print.auto && config.filters.enabled === false && !options.skipAutoPrint;
+        const printResult = (printFile = filename) => {
             setTimeout(function () {
-                photoboothTools.printImage(filename, 1, () => {
+                photoboothTools.printImage(printFile, 1, () => {
                     remoteBuzzerClient.inProgress(false);
                 });
             }, config.print.auto_delay);
+        };
+        if (shouldAutoPrint && !deferAutoPrintForAi) {
+            printResult();
         }
 
         buttonPrint.off('click').on('click', async (event) => {
@@ -1318,6 +1465,7 @@ const photoBooth = (function () {
                 api.showQrCode(filename);
             });
 
+        let deletePending = false;
         resultPage
             .find('[data-command="wirelesssharebtn"]')
             .off('click')
@@ -1333,13 +1481,44 @@ const photoBooth = (function () {
             .off('click')
             .on('click', async (ev) => {
                 ev.preventDefault();
+                if (deletePending || api.resultDeletePending) {
+                    return;
+                }
+                deletePending = true;
 
                 const really = config.delete.no_request
                     ? true
                     : await photoboothTools.confirm(
                           filename + ' ' + photoboothTools.getTranslation('really_delete_image')
                       );
-                if (really) {
+                if (!really || api.filename !== filename || resultPage.attr('data-img') !== filename) {
+                    deletePending = false;
+                    buttonDelete.trigger('blur');
+                    return;
+                }
+                if (options.onDeleted) {
+                    api.resultDeletePending = true;
+                    api.resetTimeOut();
+                    api.deleteImage(
+                        filename,
+                        (data) => {
+                            deletePending = false;
+                            api.resultDeletePending = false;
+                            if (data.success || data.deletedImages?.includes(filename)) {
+                                const href = new URL(
+                                    environment.publicFolders.images + '/' + filename,
+                                    document.baseURI
+                                ).href;
+                                galimages
+                                    .children('a')
+                                    .filter((_, tile) => tile.href === href)
+                                    .remove();
+                                options.onDeleted();
+                            }
+                        },
+                        { stayOnPage: true }
+                    );
+                } else {
                     files.forEach(function (file, index, array) {
                         photoboothTools.console.logDev('Index:', index);
                         photoboothTools.console.logDev('Array:', array);
@@ -1350,33 +1529,35 @@ const photoBooth = (function () {
                     setTimeout(function () {
                         photoboothTools.reloadPage();
                     }, notificationTimeout);
-                } else {
-                    buttonDelete.trigger('blur');
                 }
             });
 
-        // gallery doesn't support videos atm
-        if (!photoboothTools.isVideoFile(filename)) {
-            api.addImage(filename);
-        }
-
-        // if image is a video render the qr code as image (video should be displayed over this)
-        const imageUrl = photoboothTools.isVideoFile(filename)
+        const isVideo = photoboothTools.isVideoFile(filename);
+        const cacheQuery = options.cacheKey ? '&v=' + encodeURIComponent(options.cacheKey) : '';
+        const imageUrl = isVideo
             ? environment.publicFolders.api + '/qrcode.php?filename=' + filename
-            : environment.publicFolders.images + '/' + filename;
+            : environment.publicFolders.images + '/' + filename + '?filter=' + imgFilter + cacheQuery;
 
         const preloadImage = new Image();
-        preloadImage.onload = () => {
+        const finishRender = () => {
+            if (currentRenderToken !== renderToken) {
+                return;
+            }
             startPage.removeClass('stage--active');
 
             resultPage.css({
-                '--stage-background-image': `url(${imageUrl}?filter=${imgFilter})`
+                '--stage-background-image': `url(${imageUrl})`
             });
+            api.resultFiles = files;
+            api.resultCollageLayout = options.collageLayout;
+            api.resultAiAutoPrint = shouldAutoPrint && deferAutoPrintForAi ? printResult : null;
             resultPage.attr('data-img', filename);
+            resultPage.attr('data-style', api.photoStyle || '');
             resultPage.addClass('stage--active');
 
             loader.removeClass('stage--active showBackgroundImage');
             loader.css('background-image', '');
+            options.onReady?.();
 
             if (config.qr.enabled && config.qr.result != 'hidden') {
                 if (document.getElementById('resultQR')) {
@@ -1385,13 +1566,34 @@ const photoBooth = (function () {
                 const qrWrapper = document.createElement('div');
                 qrWrapper.id = 'resultQR';
                 qrWrapper.setAttribute('class', 'stage-code ' + config.qr.result);
+                qrWrapper.style.display = 'none';
 
                 const qrResultImage = document.createElement('img');
                 qrResultImage.addEventListener('load', () => {
-                    resultPage.append(qrWrapper);
+                    qrWrapper.style.display = '';
+                    if (qrStatus) {
+                        pollRemoteUpload(filename, qrStatus, (status) => {
+                            qrStatus.hidden = !status;
+                            if (!status) {
+                                return;
+                            }
+                            const failed = status === 'remoteUploadFailed';
+                            const done = status === 'remoteUploadDone';
+                            qrStatus.classList.toggle('status--failed', failed);
+                            qrStatus.classList.toggle('status--done', done);
+                            qrStatus.innerHTML = failed
+                                ? photoboothTools.renderIcon(config.icons.admin_save_error)
+                                : done
+                                  ? photoboothTools.renderIcon(config.icons.admin_save_success)
+                                  : photoboothTools.renderIcon(config.icons.spinner, '', { spin: true });
+                            photoboothTools.renderLucideIcons(qrStatus);
+                            qrStatus.title = photoboothTools.getTranslation(status);
+                            qrStatus.setAttribute('aria-label', qrStatus.title);
+                        });
+                    }
                 });
+                qrResultImage.addEventListener('error', () => qrWrapper.remove());
 
-                qrResultImage.src = environment.publicFolders.api + '/qrcode.php?filename=' + filename;
                 qrResultImage.alt = 'QR-Code';
                 qrResultImage.classList.add('stage-code__image');
                 qrWrapper.append(qrResultImage);
@@ -1403,13 +1605,53 @@ const photoBooth = (function () {
                     qrCaption.textContent = qrShortText;
                     qrWrapper.append(qrCaption);
                 }
+
+                let qrStatus;
+                if (
+                    config.ftp.enabled &&
+                    config.ftp.url.trim() &&
+                    (options.fromAi || api.remoteUploadFiles.includes(filename))
+                ) {
+                    qrStatus = document.createElement('span');
+                    qrStatus.id = 'qrUploadStatus';
+                    qrStatus.classList.add('stage-code__status');
+                    qrStatus.setAttribute('role', 'img');
+                    qrStatus.innerHTML = photoboothTools.renderIcon(config.icons.spinner, '', { spin: true });
+                    photoboothTools.renderLucideIcons(qrStatus);
+                    qrStatus.title = photoboothTools.getTranslation('remoteUploadPending');
+                    qrStatus.setAttribute('aria-label', qrStatus.title);
+                    qrWrapper.append(qrStatus);
+                }
+                resultPage.append(qrWrapper);
+                qrResultImage.src = environment.publicFolders.api + '/qrcode.php?filename=' + filename;
             }
 
-            if (!filternav.hasClass('sidenav--open')) {
+            if (!$('.sidenav.sidenav--open').length && !$('#aiThemeModal:not(.is-hidden)').length) {
                 rotaryController.focusSet(resultPage);
+            }
+
+            if (!isVideo) {
+                api.addImage(filename, preloadImage, options.cacheKey);
             }
         };
 
+        preloadImage.onload = () => {
+            preloadImage.onload = null;
+            preloadImage.onerror = null;
+            if (typeof preloadImage.decode === 'function') {
+                preloadImage.decode().then(finishRender, finishRender);
+            } else {
+                finishRender();
+            }
+        };
+
+        preloadImage.onerror = () => {
+            if (currentRenderToken !== renderToken) {
+                return;
+            }
+            options.onError?.();
+            api.errorPic({ error: 'Failed to load result image: ' + filename });
+        };
         preloadImage.src = imageUrl;
 
         api.takingPic = false;
@@ -1423,40 +1665,71 @@ const photoBooth = (function () {
             photoboothPreview.startVideo(CameraDisplayMode.INIT);
         }
 
-        if (config.commands.post_photo) {
+        if (config.commands.post_photo && !options.skipPostCommand) {
             api.shellCommand('post-command', filename);
         }
 
         api.screensaver.resetTimer();
     };
 
-    api.addImage = function (imageName) {
+    api.addImage = function (imageName, loadedImage, cacheKey, onComplete) {
         if (!config.gallery.enabled) {
+            onComplete?.(null);
             return;
         }
+        const imageUrl = environment.publicFolders.images + '/' + imageName;
         const useThumb = config.gallery.use_thumb;
-        const thumbImg = new Image();
-        const bigImg = new Image();
-        let thumbSize = '';
-        let bigSize = '';
-        let bigSizeW = '';
-        let bigSizeH = '';
-        const maxSizeW = config.gallery.picture_width || 800;
-        const maxSizeH = config.gallery.picture_height || 600;
+        const version = cacheKey ? '?v=' + encodeURIComponent(cacheKey) : '';
+        const imageLoadUrl = imageUrl + version;
+        const thumbUrl = useThumb ? environment.publicFolders.thumbs + '/' + imageName + version : imageLoadUrl;
+        const load = Symbol();
+        pendingGalleryImages.set(imageName, load);
 
-        let imgtoLoad = 2;
+        if (loadedImage) {
+            loadThumbnail(loadedImage);
+        } else {
+            const image = new Image();
+            image.addEventListener('load', () => loadThumbnail(image), { once: true });
+            image.addEventListener('error', handleLoadError, { once: true });
+            image.src = imageLoadUrl;
+        }
 
-        thumbImg.onload = function () {
-            thumbSize = this.width + 'x' + this.height;
-            if (--imgtoLoad === 0) {
-                allLoaded();
+        function finishLoad() {
+            if (pendingGalleryImages.get(imageName) !== load) {
+                return false;
             }
-        };
+            pendingGalleryImages.delete(imageName);
+            return true;
+        }
 
-        bigImg.onload = function () {
-            bigSizeW = this.width;
-            bigSizeH = this.height;
-            bigSize = bigSizeW + 'x' + bigSizeH;
+        function handleLoadError() {
+            finishLoad();
+            onComplete?.(null);
+        }
+
+        function loadThumbnail(image) {
+            if (!useThumb) {
+                appendGalleryImage(image, image);
+                return;
+            }
+
+            const thumbnail = new Image();
+            thumbnail.addEventListener('load', () => appendGalleryImage(image, thumbnail), { once: true });
+            thumbnail.addEventListener('error', handleLoadError, { once: true });
+            thumbnail.src = thumbUrl;
+        }
+
+        function appendGalleryImage(image, thumbnail) {
+            if (!finishLoad()) {
+                onComplete?.(null);
+                return;
+            }
+            let bigSizeW = image.width;
+            let bigSizeH = image.height;
+            const bigSize = bigSizeW + 'x' + bigSizeH;
+            const maxSizeW = config.gallery.picture_width || 800;
+            const maxSizeH = config.gallery.picture_height || 600;
+
             // Calculate PSWP dimensions to max 800x600 while keeping aspect ratio
             let aspectRatio = bigSizeW / bigSizeH;
             if (aspectRatio >= 1) {
@@ -1479,34 +1752,32 @@ const photoBooth = (function () {
                 }
             }
 
-            if (--imgtoLoad === 0) {
-                allLoaded();
-            }
-        };
-
-        bigImg.src = environment.publicFolders.images + '/' + imageName;
-        const thumbUrl =
-            (useThumb ? environment.publicFolders.thumbs : environment.publicFolders.images) + '/' + imageName;
-        thumbImg.src = thumbUrl;
-
-        function allLoaded() {
-            const linkElement = $('<a>').html(thumbImg);
+            const linkElement = $('<a>').html(thumbnail);
 
             linkElement.attr('class', 'gallery-list-item rotaryfocus');
             linkElement.attr('data-size', bigSize);
             linkElement.attr('data-pswp-width', bigSizeW);
             linkElement.attr('data-pswp-height', bigSizeH);
-            linkElement.attr('href', environment.publicFolders.images + '/' + imageName);
+            linkElement.attr('href', imageUrl);
+            if (version) {
+                linkElement.attr('data-pswp-src', imageUrl + version);
+            }
             linkElement.attr('data-med', thumbUrl);
-            linkElement.attr('data-med-size', thumbSize);
+            linkElement.attr('data-med-size', thumbnail.width + 'x' + thumbnail.height);
 
-            if (config.gallery.newest_first) {
+            const galleryHref = linkElement.prop('href');
+            const existingTiles = galimages.children('a').filter((_, tile) => tile.href === galleryHref);
+            if (existingTiles.length) {
+                existingTiles.first().replaceWith(linkElement);
+                existingTiles.slice(1).remove();
+            } else if (config.gallery.newest_first) {
                 linkElement.prependTo(galimages);
             } else {
                 linkElement.appendTo(galimages);
             }
 
             galimages.children().not('a').remove();
+            onComplete?.(linkElement[0]);
         }
     };
 
@@ -1516,6 +1787,10 @@ const photoBooth = (function () {
         }
 
         gallery.addClass('gallery--open');
+        photoboothTools.refreshGalleryPrintCount();
+        photoboothTools.refreshGalleryAiCount();
+
+        startGalleryAutoClose();
 
         setTimeout(() => {
             gallery.find('.gallery__inner').show();
@@ -1524,6 +1799,16 @@ const photoBooth = (function () {
     };
 
     api.closeGallery = function () {
+        const wasOpen = gallery.hasClass('gallery--open');
+        stopGalleryAutoClose();
+
+        if (wasOpen) {
+            photoboothTools.modal.close();
+            document.querySelectorAll('dialog.dialog[open]:not(.print-pin-dialog)').forEach((dialog) => {
+                dialog.dispatchEvent(new Event('cancel'));
+            });
+        }
+
         if (typeof globalGalleryHandle !== 'undefined') {
             if (globalGalleryHandle.pswp) {
                 globalGalleryHandle.pswp.close();
@@ -1540,9 +1825,9 @@ const photoBooth = (function () {
         }
     };
 
-    api.deleteImage = function (imageName, cb) {
-        const errorMsg =
-            photoboothTools.getTranslation('error') + '</br>' + photoboothTools.getTranslation('auto_reload');
+    api.deleteImage = function (imageName, cb, { stayOnPage = false } = {}) {
+        const reloadMsg = stayOnPage ? '' : '</br>' + photoboothTools.getTranslation('auto_reload');
+        const errorMsg = photoboothTools.getTranslation('error') + reloadMsg;
         $.ajax({
             url: environment.publicFolders.api + '/deletePhoto.php',
             method: 'POST',
@@ -1551,13 +1836,13 @@ const photoBooth = (function () {
                 [csrf.key]: csrf.token
             },
             success: (data) => {
+                const deletedImages = data.deletedImages ?? (data.success ? [imageName] : []);
+                deletedImages.forEach((filename) => pendingGalleryImages.delete(filename));
+                if (deletedImages.length > 0) {
+                    api.triggerRemoteUpload();
+                }
                 if (data.success) {
-                    const msg =
-                        data.file +
-                        ' ' +
-                        photoboothTools.getTranslation('deleted_successfully') +
-                        '</br>' +
-                        photoboothTools.getTranslation('auto_reload');
+                    const msg = data.file + ' ' + photoboothTools.getTranslation('deleted_successfully') + reloadMsg;
                     photoboothTools.console.log('Deleted ' + data.file);
                     photoboothTools.overlay.showSuccess(msg);
                 } else {
@@ -1571,10 +1856,89 @@ const photoBooth = (function () {
             error: (jqXHR, textStatus) => {
                 photoboothTools.console.log('Error while deleting image: ', textStatus);
                 photoboothTools.overlay.showError(errorMsg);
-                setTimeout(() => photoboothTools.reloadPage(), notificationTimeout);
+                if (stayOnPage) {
+                    setTimeout(() => photoboothTools.overlay.close(), notificationTimeout);
+                    cb({ success: false });
+                } else {
+                    setTimeout(() => photoboothTools.reloadPage(), notificationTimeout);
+                }
             }
         });
     };
+
+    let remoteUploadZeroDrains = 0;
+
+    api.triggerRemoteUpload = function (files = []) {
+        if (!config.ftp.enabled) {
+            return;
+        }
+        if (remoteUploadRequest) {
+            pendingRemoteUpload = [...new Set([...(pendingRemoteUpload || []), ...files])];
+            return;
+        }
+        const ajaxTimeoutMs = Math.max(60000, ((Number(config.ftp.timeout) || 30) + 30) * 1000);
+        let shouldContinue = false;
+        remoteUploadRequest = photoboothTools.ajaxWithCsrf({
+            method: 'POST',
+            url: environment.publicFolders.api + '/remoteStorageUpload.php',
+            data: { files: files.join(',') },
+            timeout: ajaxTimeoutMs
+        });
+        remoteUploadRequest
+            .done((result) => {
+                if (result?.more && !result?.paused && !result?.running && !result?.skipped) {
+                    remoteUploadZeroDrains = result?.drained > 0 ? 0 : remoteUploadZeroDrains + 1;
+                    shouldContinue = remoteUploadZeroDrains < 2;
+                } else {
+                    remoteUploadZeroDrains = 0;
+                }
+            })
+            .fail(() => {
+                remoteUploadZeroDrains = 0;
+            })
+            .always(() => {
+                remoteUploadRequest = null;
+                if (pendingRemoteUpload !== null || shouldContinue) {
+                    const nextFiles = pendingRemoteUpload || [];
+                    pendingRemoteUpload = null;
+                    api.triggerRemoteUpload(nextFiles);
+                }
+            });
+    };
+
+    function pollRemoteUpload(file, element, setStatus) {
+        const statusUrl =
+            environment.publicFolders.api + '/remoteStorageUpload.php?status&files=' + encodeURIComponent(file);
+        const poll = () => {
+            if (!element.isConnected) {
+                return;
+            }
+
+            let finished = false;
+            $.getJSON(statusUrl)
+                .done((result) => {
+                    const state = result.files[file]?.status;
+                    const pending = state === 'pending' || state === 'uploading';
+                    finished = !pending && state !== 'failed';
+                    setStatus(
+                        pending
+                            ? 'remoteUploadPending'
+                            : state === 'done'
+                              ? 'remoteUploadDone'
+                              : state === 'failed'
+                                ? 'remoteUploadFailed'
+                                : ''
+                    );
+                })
+                .always(() => {
+                    if (!finished) {
+                        setTimeout(poll, 2000);
+                    }
+                });
+        };
+
+        poll();
+    }
 
     $('.imageFilter').on('click', function (e) {
         e.preventDefault();
@@ -1586,7 +1950,7 @@ const photoBooth = (function () {
             photoboothTools.console.logDev('Ignoring filter click: processing in progress.');
             return;
         }
-        $('.sidenav').find('.sidenav-list-item--active').removeClass('sidenav-list-item--active');
+        filternav.find('.sidenav-list-item--active').removeClass('sidenav-list-item--active');
         $(this).addClass('sidenav-list-item--active');
 
         imgFilter = $(this).data('filter');
@@ -1692,28 +2056,44 @@ const photoBooth = (function () {
         window.open(url, 'newwin', features);
     });
 
-    $('.print-unlock-button').on('click', function (e) {
+    $('.print-unlock-button').on('click', async function (e) {
         e.preventDefault();
+        const requiresPin = config.print.unlock_requires_pin;
+        const notice = config.print.unlock_notice;
+        if (!requiresPin && notice && !(await photoboothTools.confirm(notice))) {
+            return;
+        }
+
+        const pin = requiresPin ? await photoboothTools.askPrintUnlockPin(notice) : '';
+        if (pin === null) {
+            return;
+        }
+
         photoboothTools.overlay.showWaiting(photoboothTools.getTranslation('wait_message'));
-        $.ajax({
-            method: 'GET',
-            url: environment.publicFolders.api + '/printDB.php',
-            data: {
-                action: 'unlockPrint',
-                [csrf.key]: csrf.token
-            },
-            success: (data) => {
-                if (data.success) {
-                    photoboothTools.overlay.showSuccess(photoboothTools.getTranslation('success'));
-                    $(this).addClass('hidden');
-                } else {
-                    photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
+        try {
+            const data = await photoboothTools.ajaxWithCsrf({
+                method: 'POST',
+                url: environment.publicFolders.api + '/printDB.php',
+                data: { action: 'unlockPrint', pin }
+            });
+            if (data.success) {
+                photoboothTools.overlay.showSuccess(photoboothTools.getTranslation('success'));
+                $(this).addClass('hidden');
+                if (gallery.hasClass('gallery--open')) {
+                    photoboothTools.refreshGalleryPrintCount();
+                    photoboothTools.refreshGalleryAiCount();
                 }
-                setTimeout(function () {
-                    photoboothTools.overlay.close();
-                }, 2000);
+            } else {
+                photoboothTools.overlay.showError(photoboothTools.getTranslation('error'));
             }
-        });
+        } catch (xhr) {
+            const error = xhr.responseJSON?.error;
+            const pinErrors = ['print_unlock_pin_invalid', 'print_unlock_pin_throttled'];
+            photoboothTools.overlay.showError(
+                photoboothTools.getTranslation(pinErrors.includes(error) ? error : 'error')
+            );
+        }
+        setTimeout(() => photoboothTools.overlay.close(), 2000);
     });
 
     api.handleButtonPressWhileTakingPic = function () {
@@ -1854,7 +2234,7 @@ const photoBooth = (function () {
 
         optionButtons.on('click', function () {
             const button = $(this);
-            setSelection(button.data('layout'), button.data('limit'));
+            setSelection(button.attr('data-layout'), button.data('limit'));
             closeModal();
             api.thrill(PhotoStyle.COLLAGE);
         });

@@ -3,6 +3,9 @@ name: Crowdin New Translation Upload
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   synchronize-with-crowdin:
     runs-on: ubuntu-latest
@@ -11,9 +14,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Crowdin Sync
-        uses: crowdin/github-action@v3.6.0
+        uses: crowdin/github-action@v3.6.1
         with:
           upload_sources: true
           upload_translations: true

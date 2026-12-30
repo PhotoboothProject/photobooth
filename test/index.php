@@ -28,7 +28,7 @@ $btnClass = 'w-full h-12 rounded-full bg-brand-1 text-white flex items-center ju
                 </div>
                 <div class="w-12 h-12 bg-white absolute right-4 top-4 rounded-b-l-lg shadow-xls flex items-center justify-center text-brand-1 cursor-pointer">
                     <a href="<?=PathUtility::getPublicPath('login')?>" >
-                        <i class="!text-2xl <?php echo $config['icons']['close']; ?>"></i>
+                        <?=\Photobooth\Utility\EventSymbolUtility::renderHtml($config['icons']['close'], '!text-2xl')?>
                     </a>
                 </div>
 
@@ -42,6 +42,8 @@ echo getMenuBtn(PathUtility::getPublicPath('test/collage.php'), 'collageTest', '
 echo getMenuBtn(PathUtility::getPublicPath('test/text-positions.php'), 'testTextPositions', '');
 echo getMenuBtn(PathUtility::getPublicPath('test/preview.php'), 'previewTest', '');
 echo getMenuBtn(PathUtility::getPublicPath('test/chroma.php'), 'chromaPreviewTest', '');
+echo getMenuBtn(PathUtility::getPublicPath('view.php?preview=1'), 'qr:qr_preview', '', true);
+echo getMenuBtn(PathUtility::getPublicPath('?screensaverPreview=1'), 'screensaverPreviewTest', '', true);
 echo getMenuBtn(PathUtility::getPublicPath('test/trigger.php'), 'remotebuzzerGetTrigger', '');
 echo getMenuBtn(PathUtility::getPublicPath('test/remote-storage-template.php'), 'remoteStorageTemplate', '');
 

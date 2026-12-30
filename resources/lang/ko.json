@@ -1,6 +1,10 @@
 {
+  "collage_wait_message": "얼른 새로운 포즈!",
   "manual:remotebuzzer:remotebuzzer_input_device": "하드웨어 트리거용 Linux 입력 장치(예: /dev/input/by-id/...). 작업별 키코드(사진/콜라주/사용자 지정/인쇄/비디오)로 이벤트를 매핑합니다.",
   "remotebuzzer:remotebuzzer_input_device": "입력 장치",
+  "remoteUploadDone": "사진을 온라인에서 볼 수 있어요",
+  "remoteUploadFailed": "사진을 업로드하지 못했어요",
+  "remoteUploadPending": "사진 업로드 중…",
   "theme_choose": "테마 선택",
   "theme_delete": "테마 삭제",
   "theme_load": "테마 불러오기",

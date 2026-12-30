@@ -39,7 +39,12 @@ function adminImageSelect(element, path) {
 
 // eslint-disable-next-line no-unused-vars
 function openAdminImageSelect(element) {
-    element.closest('.adminImageSelection').classList.add('isOpen');
+    const selection = element.closest('.adminImageSelection');
+    selection.classList.add('isOpen');
+    selection.querySelectorAll('img[data-src]').forEach((image) => {
+        image.src = image.dataset.src;
+        delete image.dataset.src;
+    });
 }
 
 // eslint-disable-next-line no-unused-vars

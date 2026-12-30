@@ -40,7 +40,6 @@
   text-align: center;
 }
 
-#preview--none,
 #preview--ipcam,
 #preview--video {
   translate: unset;
@@ -94,6 +93,13 @@
 }
 
 #preview--ipcam {
+  > img.preview--ipcam-stream {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: inherit;
+  }
+
   &.streaming {
     background-image: var(--background-preview);
   }

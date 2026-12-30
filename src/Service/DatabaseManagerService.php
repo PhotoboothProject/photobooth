@@ -27,7 +27,7 @@ class DatabaseManagerService
     public function getContentFromDB(): array
     {
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
 
@@ -60,7 +60,7 @@ class DatabaseManagerService
     public function getFilesFromDirectory(): array
     {
         // check if the directory is defined and non-empty
-        if (!isset($this->imageDirectory) || empty($this->imageDirectory)) {
+        if (empty($this->imageDirectory)) {
             throw new \Exception('Directory not defined.');
         }
 
@@ -93,6 +93,44 @@ class DatabaseManagerService
     }
 
     /**
+     * Execute a callback while holding an exclusive lock on the database file.
+     */
+    private function withLock(callable $callback): void
+    {
+        $lockPath = $this->databaseFile . '.lock';
+        $handle = fopen($lockPath, 'c+');
+        if ($handle === false) {
+            throw new \Exception('Failed to open database lock file: ' . $lockPath);
+        }
+
+        try {
+            if (!flock($handle, LOCK_EX)) {
+                throw new \Exception('Failed to lock database file: ' . $lockPath);
+            }
+            $callback();
+        } finally {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    /**
+     * Atomically write encoded JSON content to the database file.
+     */
+    private function writeDatabaseAtomically(string $encoded): void
+    {
+        $tmpFile = $this->databaseFile . '.tmp.' . bin2hex(random_bytes(4));
+        if (file_put_contents($tmpFile, $encoded) === false) {
+            @unlink($tmpFile);
+            throw new \Exception('Failed to write database temp file: ' . $tmpFile);
+        }
+        if (!rename($tmpFile, $this->databaseFile)) {
+            @unlink($tmpFile);
+            throw new \Exception('Failed to replace database file: ' . $this->databaseFile);
+        }
+    }
+
+    /**
      * Append a new content by name to the database file.
      */
     public function appendContentToDB(string $content): void
@@ -102,22 +140,22 @@ class DatabaseManagerService
         }
 
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
 
-        $currContent = $this->getContentFromDB();
+        $this->withLock(function () use ($content): void {
+            $currContent = $this->getContentFromDB();
 
-        if (!in_array($content, $currContent)) {
-            $currContent[] = $content;
-            $encoded = json_encode($currContent);
-            if ($encoded === false) {
-                throw new \Exception('Failed to encode database content to JSON: ' . json_last_error_msg());
+            if (!in_array($content, $currContent)) {
+                $currContent[] = $content;
+                $encoded = json_encode($currContent);
+                if ($encoded === false) {
+                    throw new \Exception('Failed to encode database content to JSON: ' . json_last_error_msg());
+                }
+                $this->writeDatabaseAtomically($encoded);
             }
-            if (file_put_contents($this->databaseFile, $encoded) === false) {
-                throw new \Exception('Failed to write database file: ' . $this->databaseFile);
-            }
-        }
+        });
     }
 
     /**
@@ -130,25 +168,50 @@ class DatabaseManagerService
         }
 
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
-        $currContent = $this->getContentFromDB();
 
-        if (in_array($content, $currContent)) {
-            unset($currContent[array_search($content, $currContent)]);
-            $encoded = json_encode(array_values($currContent));
-            if ($encoded === false) {
-                throw new \Exception('Failed to encode database content to JSON: ' . json_last_error_msg());
+        $this->withLock(function () use ($content): void {
+            $currContent = $this->getContentFromDB();
+
+            if (in_array($content, $currContent)) {
+                unset($currContent[array_search($content, $currContent)]);
+                $encoded = json_encode(array_values($currContent));
+                if ($encoded === false) {
+                    throw new \Exception('Failed to encode database content to JSON: ' . json_last_error_msg());
+                }
+                $this->writeDatabaseAtomically($encoded);
             }
-            if (file_put_contents($this->databaseFile, $encoded) === false) {
-                throw new \Exception('Failed to write database file: ' . $this->databaseFile);
+
+            if (file_exists($this->databaseFile) && empty($currContent)) {
+                unlink($this->databaseFile);
             }
+        });
+    }
+
+    /**
+     * Delete the database file under exclusive lock and remove the lock file afterwards.
+     */
+    public function clearDB(): bool
+    {
+        if (empty($this->databaseFile)) {
+            throw new \Exception('Database not defined.');
         }
 
-        if (file_exists($this->databaseFile) && empty($currContent)) {
-            unlink($this->databaseFile);
+        $deleted = false;
+        $this->withLock(function () use (&$deleted): void {
+            if (is_file($this->databaseFile)) {
+                $deleted = unlink($this->databaseFile);
+            }
+        });
+
+        $lockPath = $this->databaseFile . '.lock';
+        if (is_file($lockPath)) {
+            @unlink($lockPath);
         }
+
+        return $deleted;
     }
 
     /**
@@ -161,7 +224,7 @@ class DatabaseManagerService
         }
 
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
 
@@ -191,12 +254,12 @@ class DatabaseManagerService
     public function rebuildDB(): string
     {
         // check if the database file is defined and non-empty
-        if (!isset($this->databaseFile) || empty($this->databaseFile)) {
+        if (empty($this->databaseFile)) {
             throw new \Exception('Database not defined.');
         }
 
         // check if the file directory is defined and non-empty
-        if (!isset($this->imageDirectory) || empty($this->imageDirectory)) {
+        if (empty($this->imageDirectory)) {
             throw new \Exception('File directory not defined.');
         }
 
@@ -220,9 +283,9 @@ class DatabaseManagerService
                 throw new \Exception('Error: Failed to encode filenames to JSON.');
             }
 
-            if (file_put_contents($this->databaseFile, $jsonData) === false) {
-                throw new \Exception('Error: Failed to write data to database.');
-            }
+            $this->withLock(function () use ($jsonData): void {
+                $this->writeDatabaseAtomically($jsonData);
+            });
 
             return 'success';
         } catch (\Exception $e) {

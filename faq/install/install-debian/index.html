@@ -84,6 +84,8 @@
               <ul>
                   <li class="toctree-l1"><a class="reference internal" href="../../faq/">FAQ</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../faq/remote-storage/">FTP/SFTP uploads</a>
+                  </li>
                   <li class="toctree-l1"><a class="reference internal" href="../../faq/preview/">Preview and live background</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../../faq/pi-camera/">Pi Camera setup</a>
@@ -107,6 +109,10 @@
                   <li class="toctree-l1"><a class="reference internal" href="../../faq/gphoto2-troubleshooting/">gphoto2 Troubleshooting</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../../faq/go2rtc-troubleshooting/">GO2RTC Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../faq/ai-themes/">AI Themes</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../faq/icons/">Custom Icons</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Customize & Extend</span></p>
@@ -168,7 +174,7 @@
 <p>To start the installation, simply run the <a href="https://photoboothproject.github.io/install/setup_wizard">Photobooth Setup Wizard</a>.</p>
 <p>If you encounter any issues or want more freedom to configure your Pi, Computer or Laptop, we recommend you look at the detailed installation instruction below.</p>
 <h1 id="manually-install-photobooth-on-raspberry-pi-os-previously-called-raspbian-and-on-debian-debian-based-distributions">Manually install Photobooth on Raspberry Pi OS (previously called Raspbian) and on Debian / Debian based distributions:</h1>
-<p>The steps below were tested on "Raspberry Pi OS with desktop" based on Debian Buster, but should work for Debian and all Debian based distributions. Photobooth can also be used on any other PC/Laptop running a supported OS.</p>
+<p>The steps below target "Raspberry Pi OS with desktop" based on Debian Bookworm / Trixie, and work on Debian and Debian based distributions. Photobooth can also be used on any other PC/Laptop running a supported OS.</p>
 <h2 id="update-your-system">Update your system</h2>
 <pre><code>sudo apt update
 sudo apt dist-upgrade
@@ -176,11 +182,11 @@ sudo apt dist-upgrade
 <h2 id="install-nodejs-npm">Install Node.js &amp; npm</h2>
 <p>Photobooth requires:</p>
 <ul>
-<li><strong>Node.js ≥ 20.15.0</strong></li>
-<li><strong>npm ≥ 10.7.0</strong></li>
+<li><strong>Node.js ≥ 24.0.0</strong></li>
+<li><strong>npm ≥ 9.6.5</strong></li>
 </ul>
 <p>Install Node.js and npm from the official NodeSource repository:</p>
-<pre><code>curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+<pre><code>curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs
 </code></pre>
 <p>Verify</p>
@@ -217,12 +223,15 @@ sudo -u www-data -s
 rm -r html/*
 git clone https://github.com/PhotoboothProject/photobooth html
 cd /var/www/html
+# Optional: check out a specific release or pre-release tag
+# git fetch --tags &amp;&amp; git checkout &lt;tag&gt;
 git submodule update --init
 npm install
 npm run build
 exit
 </code></pre>
-<p><strong>Please note:</strong> depending on your hardware <code>npm install</code> and <code>npm run build</code> takes up to 15min! Node.js is needed in v20 or later!</p>
+<p>To install side-by-side in a subfolder (e.g. <code>/var/www/html/photobooth-test</code>), clone into that subfolder instead of removing <code>html/*</code>.</p>
+<p><strong>Please note:</strong> depending on your hardware <code>npm install</code> and <code>npm run build</code> takes up to 15min! Node.js is needed in v24 or later!</p>
 <p>Next we have to give our webserver user access to the USB device:</p>
 <pre><code>sudo gpasswd -a www-data plugdev
 </code></pre>

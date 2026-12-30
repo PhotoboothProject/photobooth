@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../admin_boot.php';
 
+use Photobooth\Collage;
 use Photobooth\Service\ConfigurationService;
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\LanguageService;
@@ -20,7 +21,7 @@ $pageTitle = 'Collage generator - ' . ApplicationService::getInstance()->getTitl
 include PathUtility::getAbsolutePath('admin/components/head.admin.php');
 include PathUtility::getAbsolutePath('admin/helper/index.php');
 
-$collageConfigFilePath = PathUtility::getAbsolutePath('private/collage.json');
+$collageConfigFilePath = PathUtility::getAbsolutePath(Collage::EDITOR_LAYOUT_FILE);
 $collageJson = '';
 $permitSubmit = true;
 $enableWriteMessage = '';
@@ -44,7 +45,7 @@ if (isset($_POST['new-configuration'])) {
     if ($fp) {
         fwrite($fp, $newConfiguration);
         fclose($fp);
-        if ($config['collage']['layout'] === 'collage.json') {
+        if (Collage::usesEditorLayout($config['collage']['layout'], $config['collage']['orientation'])) {
             $collageJson = json_decode($newConfiguration);
             $startPreloaded = true;
             $arrayCollageJson = (array) $collageJson;
@@ -739,7 +740,9 @@ for ($i = 0; $i < count($demoImages); $i++) {
                 <?php
                     echo getMenuBtn(PathUtility::getPublicPath('admin'), 'admin_panel', $config['icons']['admin']);
 
-echo getMenuBtn(PathUtility::getPublicPath('test/collage.php'), 'collageTest', $config['icons']['take_collage'], true);
+if (!Collage::usesEditorLayout($config['collage']['layout'], $config['collage']['orientation'])) {
+    echo getMenuBtn(PathUtility::getPublicPath('test/collage.php'), 'collageTest', $config['icons']['take_collage'], true);
+}
 
 if (isset($_SESSION['auth']) && $_SESSION['auth'] === true) {
     echo getMenuBtn(PathUtility::getPublicPath('login/logout.php'), 'logout', $config['icons']['logout']);

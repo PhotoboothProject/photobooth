@@ -1,4 +1,5 @@
-/* globals photoboothTools photoboothPreview */
+/* eslint n/no-unsupported-features/node-builtins: "off" */
+/* globals photoboothTools photoboothPreview csrf */
 const photoboothPreviewTest = (function () {
     const CameraDisplayMode = {
             INIT: 1,
@@ -32,6 +33,70 @@ const photoboothPreviewTest = (function () {
         buttonHideFrame = $('[data-command="hideFrame"]');
 
     let pid;
+    let previewRunning = false;
+
+    api.startPreview = function () {
+        photoboothTools.console.log('Starting preview...');
+        previewRunning = true;
+        buttonStartPreview.hide();
+        buttonStopPreview.show();
+        previewNone.hide();
+        if (config.commands.preview) {
+            photoboothTools.console.logDev('Running preview cmd (TEST).');
+            api.runCmd('start');
+        }
+        photoboothPreview.startVideo(CameraDisplayMode.TEST);
+
+        if (config.preview.mode === PreviewMode.DEVICE.valueOf()) {
+            setTimeout(() => {
+                if (!photoboothPreview.stream) {
+                    previewRunning = false;
+                    buttonStopPreview.hide();
+                    buttonStartPreview.show();
+                }
+            }, 4000);
+        }
+    };
+
+    api.stopPreview = function (keepalive = false) {
+        if (keepalive && !previewRunning) {
+            return;
+        }
+        photoboothTools.console.log('Stopping preview...');
+        previewRunning = false;
+        buttonStopPreview.hide();
+        previewFrameCollage.hide();
+        previewFramePicture.hide();
+        previewNone.show();
+        const shouldStopPreload =
+            config.preview.mode === PreviewMode.URL.valueOf() && Number(config.preview.go2rtc_preload_timeout) > 0;
+        if (config.commands.preview_kill || shouldStopPreload) {
+            if (keepalive) {
+                const body = new URLSearchParams();
+                body.set('play', 'stop');
+                if (pid !== undefined) {
+                    body.set('pid', String(pid));
+                }
+                if (typeof csrf !== 'undefined') {
+                    body.set(csrf.key, csrf.token);
+                }
+                fetch('../api/previewCamera.php', {
+                    method: 'POST',
+                    body,
+                    keepalive: true
+                }).catch(() => {
+                    photoboothTools.console.log('Failed to stop webcam on page exit!');
+                });
+            } else {
+                api.runCmd('stop');
+            }
+        }
+        photoboothPreview.stopVideo();
+
+        if (!keepalive) {
+            buttonStartPreview.show();
+        }
+    };
 
     api.init = function () {
         previewNone.show();
@@ -41,6 +106,10 @@ const photoboothPreviewTest = (function () {
         previewFrameCollage.hide();
         buttonStopPreview.hide();
         buttonHideFrame.hide();
+
+        if (config.preview.mode !== PreviewMode.NONE.valueOf()) {
+            api.startPreview();
+        }
     };
 
     api.runCmd = function (mode) {
@@ -49,8 +118,13 @@ const photoboothPreviewTest = (function () {
             pid: pid
         };
 
-        jQuery
-            .post('../api/previewCamera.php', dataVideo)
+        photoboothTools
+            .ajaxWithCsrf({
+                url: '../api/previewCamera.php',
+                method: 'POST',
+                dataType: 'json',
+                data: dataVideo
+            })
             .done(function (result) {
                 photoboothTools.console.log(dataVideo.play + ' webcam successfully.');
                 pid = result.pid;
@@ -63,50 +137,16 @@ const photoboothPreviewTest = (function () {
 
     buttonStartPreview.on('click', (event) => {
         event.preventDefault();
-
-        photoboothTools.console.log('Starting preview...');
-        buttonStartPreview.hide();
-        previewNone.hide();
-        if (config.commands.preview) {
-            photoboothTools.console.logDev('Running preview cmd (TEST).');
-            api.runCmd('start');
-        }
-        photoboothPreview.startVideo(CameraDisplayMode.TEST);
-
-        setTimeout(() => {
-            if (photoboothPreview.stream || config.preview.mode === PreviewMode.URL.valueOf()) {
-                buttonStopPreview.show();
-            } else {
-                buttonStartPreview.show();
-            }
-        }, 4000);
+        api.startPreview();
     });
 
     buttonStopPreview.on('click', (event) => {
         event.preventDefault();
+        api.stopPreview(false);
+    });
 
-        photoboothTools.console.log('Stopping preview...');
-        buttonStopPreview.hide();
-        previewFrameCollage.hide();
-        previewFramePicture.hide();
-        previewNone.show();
-        if (config.commands.preview_kill) {
-            api.runCmd('stop');
-        }
-        if (config.preview.mode === PreviewMode.DEVICE.valueOf()) {
-            photoboothPreview.stopVideo();
-        } else if (config.preview.mode === PreviewMode.URL.valueOf()) {
-            previewIpcam.removeClass('streaming');
-            previewIpcam.hide();
-        }
-
-        setTimeout(() => {
-            if (photoboothPreview.stream) {
-                buttonStopPreview.show();
-            } else {
-                buttonStartPreview.show();
-            }
-        }, 4000);
+    window.addEventListener('pagehide', () => {
+        api.stopPreview(true);
     });
 
     buttonShowFramePicture.on('click', (event) => {

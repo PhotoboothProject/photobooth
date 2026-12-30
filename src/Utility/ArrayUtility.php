@@ -101,7 +101,7 @@ class ArrayUtility
         foreach ($array as $key => $value) {
             $output .= str_repeat('    ', $level);
             if ($writeKeyIndex) {
-                $output .= is_int($key) ? $key . ' => ' : '\'' . $key . '\' => ';
+                $output .= var_export($key, true) . ' => ';
             }
             if (is_array($value)) {
                 if (!empty($value)) {

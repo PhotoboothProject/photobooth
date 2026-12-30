@@ -1,4 +1,4 @@
-/* globals photoboothTools */
+/* globals photoboothTools openToast */
 $(function () {
     initDirtyTracking();
     initStartpageTextPositionConstraint();
@@ -10,14 +10,10 @@ $(function () {
     });
 
     // Localization of toggle button text
-    $('.adminCheckbox').on('click', function () {
-        if ($(this).find('input').is(':checked')) {
-            $('.adminCheckbox-true', this).removeClass('hidden');
-            $('.adminCheckbox-false', this).addClass('hidden');
-        } else {
-            $('.adminCheckbox-true', this).addClass('hidden');
-            $('.adminCheckbox-false', this).removeClass('hidden');
-        }
+    $('.adminCheckbox input[type="checkbox"]').on('change', function () {
+        const $wrapper = $(this).closest('.adminCheckbox');
+        $wrapper.find('.adminCheckbox-true').toggleClass('hidden', !this.checked);
+        $wrapper.find('.adminCheckbox-false').toggleClass('hidden', this.checked);
     });
     initCollageLayoutOptions();
 });
@@ -50,7 +46,9 @@ function initStartpageTextPositionConstraint() {
     sync();
 }
 
-function initCollageLayoutOptions() {
+let collageLayoutRequest = 0;
+
+async function initCollageLayoutOptions(orientation, selectedLayout, selectedLayouts) {
     if (typeof environment === 'undefined' || !environment.publicFolders || !environment.publicFolders.api) {
         return;
     }
@@ -59,31 +57,29 @@ function initCollageLayoutOptions() {
     if (!layoutSelect && !layoutGrid) {
         return;
     }
-    fetchCollageLayouts().then(function (layouts) {
-        if (!layouts) {
-            return;
-        }
-        if (layoutSelect) {
-            updateCollageLayoutSelect(layoutSelect, layouts);
-        }
-        if (layoutGrid) {
-            updateCollageLayoutsEnabled(layoutGrid, layouts);
-        }
-    });
+    const request = ++collageLayoutRequest;
+    orientation ??= document.querySelector('select[name="collage[orientation]"]')?.value || 'landscape';
+    const layouts = await fetchCollageLayouts(orientation);
+    if (request !== collageLayoutRequest || (!layouts && selectedLayout === undefined)) {
+        return;
+    }
+    if (layoutSelect) {
+        updateCollageLayoutSelect(layoutSelect, layouts ?? [], selectedLayout);
+    }
+    if (layoutGrid) {
+        updateCollageLayoutsEnabled(layoutGrid, layouts ?? [], selectedLayouts);
+    }
 }
 
-function fetchCollageLayouts() {
-    let orientation = 'landscape';
-    if (typeof config !== 'undefined' && config.collage && config.collage.orientation) {
-        orientation = String(config.collage.orientation);
-    }
+function fetchCollageLayouts(orientation) {
     const url = environment.publicFolders.api + '/getCollageLayouts.php?orientation=' + encodeURIComponent(orientation);
     return new Promise(function (resolve) {
         $.ajax({
             url: url,
             method: 'GET',
             cache: false,
-            dataType: 'json'
+            dataType: 'json',
+            timeout: 30000
         })
             .done(function (data) {
                 resolve(Array.isArray(data) ? data : []);
@@ -94,11 +90,7 @@ function fetchCollageLayouts() {
     });
 }
 
-function updateCollageLayoutSelect(selectEl, layouts) {
-    let currentValue = selectEl.value;
-    if ((!currentValue || currentValue === '') && typeof config !== 'undefined' && config.collage) {
-        currentValue = String(config.collage.layout || '');
-    }
+function updateCollageLayoutSelect(selectEl, layouts, currentValue = selectEl.value) {
     const ordered = [];
     const seen = {};
     layouts.forEach(function (layout) {
@@ -133,8 +125,7 @@ function updateCollageLayoutSelect(selectEl, layouts) {
     });
 }
 
-function updateCollageLayoutsEnabled(gridEl, layouts) {
-    const selected = readSelectedLayouts();
+function updateCollageLayoutsEnabled(gridEl, layouts, selected = readSelectedLayouts()) {
     const ordered = [];
     const seen = {};
     layouts.forEach(function (layout) {
@@ -171,9 +162,6 @@ function updateCollageLayoutsEnabled(gridEl, layouts) {
 }
 
 function readSelectedLayouts() {
-    if (typeof config !== 'undefined' && config.collage && Array.isArray(config.collage.layouts_enabled)) {
-        return config.collage.layouts_enabled.map((value) => String(value));
-    }
     const selected = [];
     document.querySelectorAll('input[name="collage[layouts_enabled][]"]:checked').forEach(function (checkbox) {
         selected.push(checkbox.value);
@@ -300,10 +288,10 @@ function setupAllowSelectionGuard(container) {
         }
         if (allowSelection.checked && count < 2) {
             allowSelection.checked = false;
-            syncAllowToggleText(false);
         }
+        syncAllowToggleText(allowSelection.checked);
     };
-    allowSelection.addEventListener('change', guardAllowSelection);
+    $(allowSelection).off('change.collageLayouts').on('change.collageLayouts', guardAllowSelection);
     container.querySelectorAll('.toggle-checkbox').forEach((checkbox) => {
         checkbox.addEventListener('change', guardAllowSelection);
     });
@@ -327,6 +315,17 @@ const shellCommand = function ($mode, $filename = '') {
         })
         .done(function (result) {
             photoboothTools.console.log($mode, 'result: ', result);
+            if ($mode === 'reboot' || $mode === 'shutdown') {
+                if (result && result.success === true) {
+                    openToast(photoboothTools.getTranslation($mode + '_success'), 'isSuccess', 5000);
+                } else {
+                    const details =
+                        result && Array.isArray(result.output) && result.output.length > 0
+                            ? ': ' + result.output.join(' ')
+                            : '';
+                    openToast(photoboothTools.getTranslation($mode + '_error') + details, 'isError', 5000);
+                }
+            }
         })
         .fail(function (xhr, status, errorThrown) {
             if (photoboothTools.isCsrfErrorResponse(xhr)) {
@@ -334,6 +333,9 @@ const shellCommand = function ($mode, $filename = '') {
                 return;
             }
             photoboothTools.console.log($mode, 'result: ', errorThrown);
+            if ($mode === 'reboot' || $mode === 'shutdown') {
+                openToast(photoboothTools.getTranslation($mode + '_error'), 'isError', 5000);
+            }
         });
 };
 
