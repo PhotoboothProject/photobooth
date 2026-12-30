@@ -4,8 +4,10 @@
  * @var array{collage: array} $config
  */
 
-use Photobooth\Service\LanguageService;
 use Photobooth\Collage;
+use Photobooth\Helper;
+use Photobooth\Service\LanguageService;
+use Photobooth\Utility\PathUtility;
 
 /**
  * Evaluate layout expression (e.g., "x*0.5" → 900 if x=1800)
@@ -34,8 +36,11 @@ function evaluateLayoutExpression(string $expr, float $x, float $y): float
  */
 function loadCollageLayoutFromJson(string $layoutId, string $orientation = 'landscape'): ?array
 {
-    // Get JSON path using Collage class method
+    $fallbackOrientation = $orientation === 'landscape' ? 'portrait' : 'landscape';
     $jsonPath = Collage::getCollageConfigPath($layoutId, $orientation);
+    if ((!$jsonPath || !file_exists($jsonPath)) && $fallbackOrientation !== $orientation) {
+        $jsonPath = Collage::getCollageConfigPath($layoutId, $fallbackOrientation);
+    }
 
     if (!$jsonPath || !file_exists($jsonPath)) {
         return null;
@@ -47,17 +52,49 @@ function loadCollageLayoutFromJson(string $layoutId, string $orientation = 'land
     }
 
     $data = json_decode($jsonContent, true);
-    if (!is_array($data) || !isset($data['layout'])) {
+    if (!is_array($data)) {
         return null;
     }
 
-    return $data;
+    if (isset($data['layout']) && is_array($data['layout'])) {
+        return $data;
+    }
+
+    if (isset($data[0]) && is_array($data[0])) {
+        return [
+            'layout' => $data,
+        ];
+    }
+
+    return null;
+}
+
+/**
+ * Resolve a collage design asset path (with optional layout-prefix lookup) to a public URL.
+ */
+function resolveCollagePreviewAsset(string $path, string $layoutId, bool $allowPrefix = true): string
+{
+    $path = trim($path);
+    if ($path === '') {
+        return '';
+    }
+    if (PathUtility::isUrl($path)) {
+        return $path;
+    }
+    $abs = PathUtility::getAbsolutePath($path);
+    if ($allowPrefix) {
+        $abs = Helper::getPrefixedFile($abs, $layoutId);
+    }
+    if (!is_file($abs)) {
+        return '';
+    }
+    return PathUtility::getPublicPath(PathUtility::toProjectRelative($abs));
 }
 
 /**
  * Generate SVG preview for collage layout (dynamically from JSON)
  */
-function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape', ?array $layoutData = null, bool $animate = true): string
+function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape', ?array $layoutData = null, bool $animate = true, array $collageConfig = []): string
 {
     $isPhotostrip = false;
     // Try to load layout from JSON
@@ -65,20 +102,31 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
         $layoutData = loadCollageLayoutFromJson($layoutId, $orientation);
     }
 
+    $backgroundColor = '';
+    $uniquePhotoCount = 4;
     if (!$layoutData) {
         // Fallback to simple 2x2 grid if JSON can't be loaded
-        $width = 1800;
-        $height = 1200;
-        $positions = [
-            ['x' => 0, 'y' => 0, 'w' => 90, 'h' => 60, 'num' => 1],
-            ['x' => 90, 'y' => 0, 'w' => 90, 'h' => 60, 'num' => 2],
-            ['x' => 0, 'y' => 60, 'w' => 90, 'h' => 60, 'num' => 3],
-            ['x' => 90, 'y' => 60, 'w' => 90, 'h' => 60, 'num' => 4],
-        ];
+        $width = $orientation === 'portrait' ? 1200 : 1800;
+        $height = $orientation === 'portrait' ? 1800 : 1200;
+        $positions = $orientation === 'portrait'
+            ? [
+                ['x' => 0, 'y' => 0, 'w' => 60, 'h' => 90, 'num' => 1, 'rot' => 0.0],
+                ['x' => 60, 'y' => 0, 'w' => 60, 'h' => 90, 'num' => 2, 'rot' => 0.0],
+                ['x' => 0, 'y' => 90, 'w' => 60, 'h' => 90, 'num' => 3, 'rot' => 0.0],
+                ['x' => 60, 'y' => 90, 'w' => 60, 'h' => 90, 'num' => 4, 'rot' => 0.0],
+            ]
+            : [
+                ['x' => 0, 'y' => 0, 'w' => 90, 'h' => 60, 'num' => 1, 'rot' => 0.0],
+                ['x' => 90, 'y' => 0, 'w' => 90, 'h' => 60, 'num' => 2, 'rot' => 0.0],
+                ['x' => 0, 'y' => 60, 'w' => 90, 'h' => 60, 'num' => 3, 'rot' => 0.0],
+                ['x' => 90, 'y' => 60, 'w' => 90, 'h' => 60, 'num' => 4, 'rot' => 0.0],
+            ];
     } else {
         // Extract dimensions from JSON
-        $width = (float)($layoutData['width'] ?? 1800);
-        $height = (float)($layoutData['height'] ?? 1200);
+        $defaultWidth = $orientation === 'portrait' ? 1200 : 1800;
+        $defaultHeight = $orientation === 'portrait' ? 1800 : 1200;
+        $width = (float)($layoutData['width'] ?? $defaultWidth);
+        $height = (float)($layoutData['height'] ?? $defaultHeight);
 
         // Scale factor for SVG preview (typically /10 for nice numbers)
         $scale = 0.1;
@@ -97,14 +145,15 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
 
         foreach ($layoutData['layout'] as $index => $photoLayout) {
             // photoLayout format: [x, y, width, height, rotation, ?frame]
-            if (count($photoLayout) < 4) {
+            if (!is_array($photoLayout) || count($photoLayout) < 4) {
                 continue;
             }
 
-            $x = evaluateLayoutExpression($photoLayout[0], $width, $height);
-            $y = evaluateLayoutExpression($photoLayout[1], $width, $height);
-            $w = evaluateLayoutExpression($photoLayout[2], $width, $height);
-            $h = evaluateLayoutExpression($photoLayout[3], $width, $height);
+            $x = evaluateLayoutExpression((string)$photoLayout[0], $width, $height);
+            $y = evaluateLayoutExpression((string)$photoLayout[1], $width, $height);
+            $w = evaluateLayoutExpression((string)$photoLayout[2], $width, $height);
+            $h = evaluateLayoutExpression((string)$photoLayout[3], $width, $height);
+            $rot = isset($photoLayout[4]) ? evaluateLayoutExpression((string)$photoLayout[4], $width, $height) : 0.0;
 
             // For photostrips: reset numbering after first half
             $displayNum = $isPhotostrip && $index >= $uniquePhotoCount
@@ -118,6 +167,7 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
                 'w' => $w * $scale,
                 'h' => $h * $scale,
                 'num' => $displayNum,
+                'rot' => $rot,
             ];
 
             // Only increment if not in second half of photostrip
@@ -129,40 +179,144 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
         }
     }
 
+    // Resolve effective design assets (JSON overrides global collage config)
+    $rawBgColor = (isset($layoutData['background_color']) && is_string($layoutData['background_color']) && trim($layoutData['background_color']) !== '')
+        ? trim($layoutData['background_color'])
+        : trim((string)($collageConfig['background_color'] ?? ''));
+    if ($rawBgColor !== '' && preg_match('/^#[0-9a-fA-F]{3,8}$/', $rawBgColor)) {
+        $backgroundColor = $rawBgColor;
+    }
+
+    $rawBackground = !empty($layoutData['background']) ? (string)$layoutData['background'] : (string)($collageConfig['background'] ?? '');
+    $backgroundUrl = resolveCollagePreviewAsset($rawBackground, $layoutId, true);
+
+    $rawFrame = !empty($layoutData['frame']) ? (string)$layoutData['frame'] : (string)($collageConfig['frame'] ?? '');
+    $frameUrl = resolveCollagePreviewAsset($rawFrame, $layoutId, true);
+    $applyFrame = (isset($layoutData['apply_frame']) && in_array($layoutData['apply_frame'], ['once', 'always'], true))
+        ? (string)$layoutData['apply_frame']
+        : (string)($collageConfig['take_frame'] ?? 'off');
+    if ($frameUrl === '' || !in_array($applyFrame, ['once', 'always'], true)) {
+        $applyFrame = '';
+        $frameUrl = '';
+    }
+
+    $placeholderEnabled = array_key_exists('placeholder', $layoutData ?? [])
+        ? (bool)$layoutData['placeholder']
+        : (bool)($collageConfig['placeholder'] ?? false);
+    $placeholderPosition = isset($layoutData['placeholderposition'])
+        ? (int)$layoutData['placeholderposition']
+        : (int)($collageConfig['placeholderposition'] ?? 0);
+    $rawPlaceholder = !empty($layoutData['placeholderpath'])
+        ? (string)$layoutData['placeholderpath']
+        : (string)($collageConfig['placeholderpath'] ?? '');
+    $placeholderUrl = ($placeholderEnabled && $placeholderPosition > 0 && $placeholderPosition <= $uniquePhotoCount)
+        ? resolveCollagePreviewAsset($rawPlaceholder, $layoutId, false)
+        : '';
+    if ($placeholderUrl === '') {
+        $placeholderPosition = 0;
+    }
+
     // Calculate viewBox from actual dimensions
     $viewBoxWidth = $width * 0.1;
     $viewBoxHeight = $height * 0.1;
 
-    // Start SVG with dynamic viewBox
+    // Start SVG with dynamic viewBox and design metadata for live assembly preview
+    $extraAttrs = '';
+    if ($backgroundColor !== '') {
+        $extraAttrs .= ' data-background-color="' . htmlspecialchars($backgroundColor, ENT_QUOTES) . '"';
+    }
+    if ($backgroundUrl !== '') {
+        $extraAttrs .= ' data-background="' . htmlspecialchars($backgroundUrl, ENT_QUOTES) . '"';
+    }
+    if ($frameUrl !== '') {
+        $extraAttrs .= ' data-frame="' . htmlspecialchars($frameUrl, ENT_QUOTES) . '" data-apply-frame="' . htmlspecialchars($applyFrame, ENT_QUOTES) . '"';
+    }
+    if ($placeholderUrl !== '' && $placeholderPosition > 0) {
+        $extraAttrs .= ' data-placeholder="' . htmlspecialchars($placeholderUrl, ENT_QUOTES) . '" data-placeholder-position="' . $placeholderPosition . '"';
+    }
     $svg = sprintf(
-        '<svg class="collageSelector__preview%s" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">',
+        '<svg class="collageSelector__preview%s" viewBox="0 0 %d %d"%s xmlns="http://www.w3.org/2000/svg" aria-hidden="true">',
         $animate ? '' : ' collagePreviewStatic',
         (int)round($viewBoxWidth),
-        (int)round($viewBoxHeight)
+        (int)round($viewBoxHeight),
+        $extraAttrs
     );
+
+    if ($backgroundColor !== '') {
+        $svg .= sprintf(
+            '<rect data-role="background" x="0" y="0" width="%s" height="%s" fill="%s"/>',
+            number_format($viewBoxWidth, 1, '.', ''),
+            number_format($viewBoxHeight, 1, '.', ''),
+            htmlspecialchars($backgroundColor, ENT_QUOTES)
+        );
+    }
+    if ($backgroundUrl !== '') {
+        $svg .= sprintf(
+            '<image data-role="background" href="%s" x="0" y="0" width="%s" height="%s" preserveAspectRatio="xMidYMid slice"/>',
+            htmlspecialchars($backgroundUrl, ENT_QUOTES),
+            number_format($viewBoxWidth, 1, '.', ''),
+            number_format($viewBoxHeight, 1, '.', '')
+        );
+    }
 
     // Draw each position (staggered assemble animation via CSS classes)
     foreach ($positions as $pieceIndex => $pos) {
-        // Rectangle with border
+        $centerX = $pos['x'] + $pos['w'] / 2;
+        $centerY = $pos['y'] + $pos['h'] / 2;
+        // GD imagerotate uses CCW degrees; SVG rotate() uses CW degrees
+        $svgRot = $pos['rot'] != 0.0 ? -$pos['rot'] : 0.0;
+        $rotAttrs = $svgRot != 0.0
+            ? sprintf(' data-rotation="%s" transform="rotate(%s %s %s)"', number_format($svgRot, 2, '.', ''), number_format($svgRot, 2, '.', ''), number_format($centerX, 1, '.', ''), number_format($centerY, 1, '.', ''))
+            : '';
+
+        // Rectangle with border (data-* holds exact un-inset coordinates for live assembly preview)
         $svg .= sprintf(
-            '<rect class="collagePiece" style="animation-delay:%ss" x="%s" y="%s" width="%s" height="%s" fill="#4A90E2" stroke="#FFFFFF" stroke-width="2" rx="2"/>',
+            '<rect class="collagePiece" style="animation-delay:%ss" data-x="%s" data-y="%s" data-w="%s" data-h="%s" x="%s" y="%s" width="%s" height="%s" fill="#4A90E2" stroke="#FFFFFF" stroke-width="2" rx="2"%s/>',
             number_format($pieceIndex * 0.1, 2, '.', ''),
+            number_format($pos['x'], 1, '.', ''),
+            number_format($pos['y'], 1, '.', ''),
+            number_format($pos['w'], 1, '.', ''),
+            number_format($pos['h'], 1, '.', ''),
             number_format($pos['x'] + 2, 1, '.', ''),
             number_format($pos['y'] + 2, 1, '.', ''),
             number_format($pos['w'] - 4, 1, '.', ''),
-            number_format($pos['h'] - 4, 1, '.', '')
+            number_format($pos['h'] - 4, 1, '.', ''),
+            $rotAttrs
         );
 
         // Number text centered
-        $centerX = $pos['x'] + $pos['w'] / 2;
-        $centerY = $pos['y'] + $pos['h'] / 2;
         $svg .= sprintf(
-            '<text class="collagePieceLabel" style="animation-delay:%ss" x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" font-size="28" font-weight="bold" font-family="Arial, sans-serif">%d</text>',
+            '<text class="collagePieceLabel" style="animation-delay:%ss" x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" font-size="28" font-weight="bold" font-family="Arial, sans-serif"%s>%d</text>',
             number_format($pieceIndex * 0.1 + 0.08, 2, '.', ''),
             number_format($centerX, 1, '.', ''),
             number_format($centerY + 2, 1, '.', ''),
+            $svgRot != 0.0 ? sprintf(' transform="rotate(%s %s %s)"', number_format($svgRot, 2, '.', ''), number_format($centerX, 1, '.', ''), number_format($centerY, 1, '.', '')) : '',
             $pos['num']
         );
+
+        if ($placeholderUrl !== '' && $pos['num'] === $placeholderPosition) {
+            $svg .= sprintf(
+                '<image data-role="placeholder" href="%s" x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="xMidYMid slice"%s/>',
+                htmlspecialchars($placeholderUrl, ENT_QUOTES),
+                number_format($pos['x'] + 2, 1, '.', ''),
+                number_format($pos['y'] + 2, 1, '.', ''),
+                number_format($pos['w'] - 4, 1, '.', ''),
+                number_format($pos['h'] - 4, 1, '.', ''),
+                $svgRot != 0.0 ? sprintf(' transform="rotate(%s %s %s)"', number_format($svgRot, 2, '.', ''), number_format($centerX, 1, '.', ''), number_format($centerY, 1, '.', '')) : ''
+            );
+        }
+
+        if ($frameUrl !== '' && $applyFrame === 'always') {
+            $svg .= sprintf(
+                '<image data-role="frame" href="%s" x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="none"%s/>',
+                htmlspecialchars($frameUrl, ENT_QUOTES),
+                number_format($pos['x'] + 2, 1, '.', ''),
+                number_format($pos['y'] + 2, 1, '.', ''),
+                number_format($pos['w'] - 4, 1, '.', ''),
+                number_format($pos['h'] - 4, 1, '.', ''),
+                $svgRot != 0.0 ? sprintf(' transform="rotate(%s %s %s)"', number_format($svgRot, 2, '.', ''), number_format($centerX, 1, '.', ''), number_format($centerY, 1, '.', '')) : ''
+            );
+        }
     }
 
     // All pieces animated in; cut line and frame follow
@@ -205,6 +359,15 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
                 number_format($middleX, 1, '.', '')
             );
         }
+    }
+
+    if ($frameUrl !== '' && $applyFrame === 'once') {
+        $svg .= sprintf(
+            '<image data-role="frame" href="%s" x="0" y="0" width="%s" height="%s" preserveAspectRatio="none"/>',
+            htmlspecialchars($frameUrl, ENT_QUOTES),
+            number_format($viewBoxWidth, 1, '.', ''),
+            number_format($viewBoxHeight, 1, '.', '')
+        );
     }
 
     // Add outer border to show final photo format
@@ -263,7 +426,7 @@ function renderCollageOptionsFromConfig(array $collageConfig): string
             '</button>',
             htmlspecialchars($layoutId, ENT_QUOTES),
             $limit,
-            getLayoutPreviewSvg($layoutId, $orientation, $layoutData, $animate),
+            getLayoutPreviewSvg($layoutId, $orientation, $layoutData, $animate, $collageConfig),
             htmlspecialchars($label, ENT_QUOTES)
         );
     }

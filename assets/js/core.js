@@ -541,20 +541,33 @@ const photoBooth = (function () {
             return null;
         }
         const viewBox = svgEl.getAttribute('viewBox') || '0 0 180 120';
+        const rawBg = (svgEl.getAttribute('data-background-color') || '').trim();
+        const backgroundColor = /^#[0-9a-fA-F]{3,8}$/.test(rawBg) ? rawBg : '';
+        const background = (svgEl.getAttribute('data-background') || '').trim();
+        const frame = (svgEl.getAttribute('data-frame') || '').trim();
+        const applyFrame = (svgEl.getAttribute('data-apply-frame') || '').trim();
+        const placeholder = (svgEl.getAttribute('data-placeholder') || '').trim();
+        const placeholderPosition = parseInt(svgEl.getAttribute('data-placeholder-position'), 10) || 0;
         const slots = [];
         svgEl.querySelectorAll('rect').forEach((rect) => {
-            if (rect.getAttribute('fill') === 'none') {
+            if (rect.getAttribute('fill') === 'none' || rect.getAttribute('data-role') === 'background') {
                 return;
             }
             const nextEl = rect.nextElementSibling;
             const parsedNum =
                 nextEl && nextEl.tagName.toLowerCase() === 'text' ? parseInt(nextEl.textContent, 10) : NaN;
+            let rotation = parseFloat(rect.getAttribute('data-rotation'));
+            if (!Number.isFinite(rotation)) {
+                const transformMatch = (rect.getAttribute('transform') || '').match(/rotate\(\s*(-?[\d.]+)/i);
+                rotation = transformMatch ? parseFloat(transformMatch[1]) : 0;
+            }
             slots.push({
-                x: parseFloat(rect.getAttribute('x')) || 0,
-                y: parseFloat(rect.getAttribute('y')) || 0,
-                w: parseFloat(rect.getAttribute('width')) || 0,
-                h: parseFloat(rect.getAttribute('height')) || 0,
-                num: Number.isFinite(parsedNum) && parsedNum > 0 ? parsedNum : slots.length + 1
+                x: parseFloat(rect.getAttribute('data-x') ?? rect.getAttribute('x')) || 0,
+                y: parseFloat(rect.getAttribute('data-y') ?? rect.getAttribute('y')) || 0,
+                w: parseFloat(rect.getAttribute('data-w') ?? rect.getAttribute('width')) || 0,
+                h: parseFloat(rect.getAttribute('data-h') ?? rect.getAttribute('height')) || 0,
+                num: Number.isFinite(parsedNum) && parsedNum > 0 ? parsedNum : slots.length + 1,
+                rot: Number.isFinite(rotation) ? rotation : 0
             });
         });
         if (!slots.length) {
@@ -566,7 +579,17 @@ const photoBooth = (function () {
             x2: line.getAttribute('x2') || '0',
             y2: line.getAttribute('y2') || '0'
         }));
-        return { viewBox, slots, cuts };
+        return {
+            viewBox,
+            slots,
+            cuts,
+            backgroundColor,
+            background,
+            frame,
+            applyFrame,
+            placeholder,
+            placeholderPosition
+        };
     };
 
     const getCollageLayoutGeometry = async (layoutId) => {
@@ -633,14 +656,50 @@ const photoBooth = (function () {
         svg.setAttribute('viewBox', geometry.viewBox);
         svg.setAttribute('class', 'collage-assembly__svg' + (animate ? '' : ' collage-assembly__svg--static'));
         svg.setAttribute('aria-hidden', 'true');
+        if (geometry.backgroundColor) {
+            svg.style.background = geometry.backgroundColor;
+        }
 
         const defs = document.createElementNS(SVG_NS, 'defs');
         svg.appendChild(defs);
 
+        if (geometry.backgroundColor) {
+            const bgRect = document.createElementNS(SVG_NS, 'rect');
+            bgRect.setAttribute('x', '0');
+            bgRect.setAttribute('y', '0');
+            bgRect.setAttribute('width', String(vbWidth));
+            bgRect.setAttribute('height', String(vbHeight));
+            bgRect.setAttribute('fill', geometry.backgroundColor);
+            svg.appendChild(bgRect);
+        }
+        if (geometry.background) {
+            const bgImg = document.createElementNS(SVG_NS, 'image');
+            bgImg.setAttribute('href', geometry.background);
+            bgImg.setAttribute('x', '0');
+            bgImg.setAttribute('y', '0');
+            bgImg.setAttribute('width', String(vbWidth));
+            bgImg.setAttribute('height', String(vbHeight));
+            bgImg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+            svg.appendChild(bgImg);
+        }
+
+        const hasPlaceholder = Boolean(geometry.placeholder && geometry.placeholderPosition > 0);
+
         geometry.slots.forEach((slot, idx) => {
-            const photoIndex = slot.num - 1;
-            const photoSrc = photos[photoIndex];
-            const isNew = photoIndex === justTakenIndex;
+            const isPlaceholderSlot = hasPlaceholder && slot.num === geometry.placeholderPosition;
+            const photoIndex =
+                hasPlaceholder && slot.num > geometry.placeholderPosition ? slot.num - 2 : slot.num - 1;
+            const photoSrc = isPlaceholderSlot ? geometry.placeholder : photos[photoIndex];
+            const isNew = !isPlaceholderSlot && photoIndex === justTakenIndex;
+            const cx = slot.x + slot.w / 2;
+            const cy = slot.y + slot.h / 2;
+
+            // Wrap rotated slots so pop-in scale animation never overrides SVG rotation
+            const slotParent = slot.rot ? document.createElementNS(SVG_NS, 'g') : svg;
+            if (slot.rot) {
+                slotParent.setAttribute('transform', `rotate(${slot.rot} ${cx} ${cy})`);
+                svg.appendChild(slotParent);
+            }
 
             const group = document.createElementNS(SVG_NS, 'g');
             if (photoSrc) {
@@ -656,7 +715,6 @@ const photoBooth = (function () {
                 clipRect.setAttribute('y', slot.y);
                 clipRect.setAttribute('width', slot.w);
                 clipRect.setAttribute('height', slot.h);
-                clipRect.setAttribute('rx', '2');
                 clipPath.appendChild(clipRect);
                 defs.appendChild(clipPath);
 
@@ -668,17 +726,23 @@ const photoBooth = (function () {
                 img.setAttribute('height', slot.h);
                 img.setAttribute('preserveAspectRatio', 'xMidYMid slice');
                 img.setAttribute('clip-path', `url(#${clipId})`);
-                img.setAttribute('class', `collage-assembly__photo ${flipClass}`.trim());
+                img.setAttribute(
+                    'class',
+                    (isPlaceholderSlot ? 'collage-assembly__photo' : `collage-assembly__photo ${flipClass}`).trim()
+                );
                 group.appendChild(img);
 
-                const border = document.createElementNS(SVG_NS, 'rect');
-                border.setAttribute('x', slot.x);
-                border.setAttribute('y', slot.y);
-                border.setAttribute('width', slot.w);
-                border.setAttribute('height', slot.h);
-                border.setAttribute('rx', '2');
-                border.setAttribute('class', 'collage-assembly__slot-border');
-                group.appendChild(border);
+                if (geometry.frame && geometry.applyFrame === 'always') {
+                    const slotFrame = document.createElementNS(SVG_NS, 'image');
+                    slotFrame.setAttribute('href', geometry.frame);
+                    slotFrame.setAttribute('x', slot.x);
+                    slotFrame.setAttribute('y', slot.y);
+                    slotFrame.setAttribute('width', slot.w);
+                    slotFrame.setAttribute('height', slot.h);
+                    slotFrame.setAttribute('preserveAspectRatio', 'none');
+                    slotFrame.setAttribute('clip-path', `url(#${clipId})`);
+                    group.appendChild(slotFrame);
+                }
             } else {
                 group.setAttribute('class', 'collage-assembly__slot collage-assembly__slot--empty');
                 const rect = document.createElementNS(SVG_NS, 'rect');
@@ -686,20 +750,19 @@ const photoBooth = (function () {
                 rect.setAttribute('y', slot.y);
                 rect.setAttribute('width', slot.w);
                 rect.setAttribute('height', slot.h);
-                rect.setAttribute('rx', '2');
                 rect.setAttribute('class', 'collage-assembly__placeholder');
                 group.appendChild(rect);
 
                 const label = document.createElementNS(SVG_NS, 'text');
-                label.setAttribute('x', slot.x + slot.w / 2);
-                label.setAttribute('y', slot.y + slot.h / 2 + 1);
+                label.setAttribute('x', cx);
+                label.setAttribute('y', cy + 1);
                 label.setAttribute('text-anchor', 'middle');
                 label.setAttribute('dominant-baseline', 'middle');
                 label.setAttribute('class', 'collage-assembly__label');
-                label.textContent = String(slot.num);
+                label.textContent = String(photoIndex + 1);
                 group.appendChild(label);
             }
-            svg.appendChild(group);
+            slotParent.appendChild(group);
         });
 
         geometry.cuts.forEach((cut) => {
@@ -712,14 +775,16 @@ const photoBooth = (function () {
             svg.appendChild(line);
         });
 
-        const frame = document.createElementNS(SVG_NS, 'rect');
-        frame.setAttribute('x', '0');
-        frame.setAttribute('y', '0');
-        frame.setAttribute('width', String(vbWidth));
-        frame.setAttribute('height', String(vbHeight));
-        frame.setAttribute('rx', '2');
-        frame.setAttribute('class', 'collage-assembly__frame');
-        svg.appendChild(frame);
+        if (geometry.frame && geometry.applyFrame === 'once') {
+            const fullFrame = document.createElementNS(SVG_NS, 'image');
+            fullFrame.setAttribute('href', geometry.frame);
+            fullFrame.setAttribute('x', '0');
+            fullFrame.setAttribute('y', '0');
+            fullFrame.setAttribute('width', String(vbWidth));
+            fullFrame.setAttribute('height', String(vbHeight));
+            fullFrame.setAttribute('preserveAspectRatio', 'none');
+            svg.appendChild(fullFrame);
+        }
 
         if (collageAssemblyEl) {
             collageAssemblyEl.remove();

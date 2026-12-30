@@ -434,23 +434,18 @@ body,
     max-height: 100%;
     width: auto;
     height: auto;
-    border-radius: 6px;
     background: rgba(255, 255, 255, 0.92);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-    padding: 0.5rem;
-    box-sizing: border-box;
+    display: block;
   }
 
   &__placeholder {
     fill: var(--primary-color, #4A90E2);
-    fill-opacity: 0.16;
-    stroke: var(--primary-color, #4A90E2);
-    stroke-width: 1.5;
-    stroke-dasharray: 4 3;
+    fill-opacity: 1;
   }
 
   &__label {
-    fill: var(--primary-color, #4A90E2);
+    fill: #FFFFFF;
     font-size: 26px;
     font-weight: bold;
     font-family: Arial, sans-serif;
@@ -471,23 +466,11 @@ body,
     }
   }
 
-  &__slot-border {
-    fill: none;
-    stroke: #FFFFFF;
-    stroke-width: 2;
-  }
-
   &__cut {
     stroke: #FF0000;
     stroke-width: 1.5;
     stroke-dasharray: 5 5;
     opacity: 0.7;
-  }
-
-  &__frame {
-    fill: none;
-    stroke: #666666;
-    stroke-width: 1;
   }
 
   &__slot--new {
