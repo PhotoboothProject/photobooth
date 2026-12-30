@@ -11,7 +11,7 @@ body:
         2. Ask questions or configuration/deploy problems in our [Telegram group](https://t.me/PhotoboothGroup).
         3. Check that this bug hasn't already been reported.
         4. Check the [FAQ](https://photoboothproject.github.io/FAQ) first.
-        5. Provide the details below so we can reproduce the issue. Incomplete reports may be closed as invalid.
+        5. Provide the details below so we can reproduce the issue. Maintainers may close incomplete reports as invalid.
 
   - type: textarea
     id: description
