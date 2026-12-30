@@ -188,6 +188,30 @@ sudo systemctl daemon-reload
 sudo systemctl restart go2rtc.service
 ```
 
+### Recommended timing settings for fast `gphoto2` preview and capture
+
+These settings avoid unnecessary waits while keeping the camera switch reliable on a Raspberry Pi 3B with a DSLR (tested on Canon EOS 650D with `go2rtc 1.11.4-photobooth`).
+
+#### Photobooth (Expert admin view)
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `preview.url_delay` | `0` ms | Photobooth already waits for the first frame (up to 3 s after `url_delay`) before starting the countdown. |
+| `preview.stop_time` | `1` s | Stops `go2rtc` before the shutter fires so capture starts immediately while keeping the last frame frozen on screen until the countdown ends. Use `2` s if your camera needs longer to release USB. |
+| `preview.go2rtc_preload_timeout` | `180` s | Keeps the stream warm for consecutive guests (`0.23 s` vs. `1.94 s` cold start), then releases the camera automatically. Requires `persist=false` support (`1.11.2-photobooth` or newer). |
+| `picture.cntdwn_time` | `3`-`6` s | `3` s for quick shots (works now that the countdown waits for the first frame), `5`-`6` s for larger groups. |
+| `picture.cheese_time` | `0` ms | No extra pause between countdown end and shutter release. |
+| `collage.cntdwn_time` | `3`-`4` s | Keeps multi-shot collages snappy. |
+| `collage.continuous_time` | `3` s | Short review pause between shots with the "Strike a new pose!" prompt. |
+| `commands.preview` | `sudo -n systemctl start go2rtc.service` | Reliably restarts `go2rtc` (also from Live Preview test). |
+| `commands.preview_kill` | `sudo -n systemctl stop go2rtc.service` | Reliably stops the camera across browsers at `preview.stop_time` and on Live Preview test Stop. |
+| `commands.take_picture` | `capture --set-config output=Off --set-config capturetarget=0 --trigger-capture --wait-event-and-download=FILEADDED --filename=%s` | Skips SD-card write (`capturetarget=0`) and avoids extra camera polling. Drop `capturetarget=0` if you want a backup on the camera's SD card. |
+
+#### `go2rtc` and `systemd`
+
+- `/etc/go2rtc.yaml`: `exec:gphoto2 --capture-movie --stdout#killsignal=2#killtimeout=2s`
+- `/etc/systemd/system/go2rtc.service`: `KillMode=process`, `KillSignal=SIGINT`, `TimeoutStopSec=3s`
+
 ---
 
 ## Camera specific notes
