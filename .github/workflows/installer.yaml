@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   run-install-script:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -86,6 +87,7 @@ jobs:
           curl --fail-with-body --retry 5 --retry-connrefused -L http://localhost/admin/
 
   debian-trixie:
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
