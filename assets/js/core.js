@@ -667,6 +667,10 @@ const photoBooth = (function () {
                 photoboothTools.getRequest(getUrl);
             }
 
+            if (config.preview.mode === PreviewMode.URL.valueOf() && api.photoStyle !== PhotoStyle.VIDEO) {
+                await photoboothPreview.waitForUrlPreview(3000);
+            }
+
             await api.countdown.start(countdownTime);
             await api.cheese.start();
 

@@ -49,7 +49,30 @@ const photoboothPreview = (function () {
         urlPreviewTimeout = null,
         urlProbeController = null,
         urlPreviewToken = 0,
+        urlReadyPromise = null,
+        urlReadyResolve = null,
+        urlReadyTimer = null,
+        urlReadyPoll = null,
         retryGetMedia = 3;
+
+    function resolveUrlPreviewReady() {
+        if (urlReadyTimer !== null) {
+            clearTimeout(urlReadyTimer);
+            urlReadyTimer = null;
+        }
+        if (urlReadyPoll !== null) {
+            clearInterval(urlReadyPoll);
+            urlReadyPoll = null;
+        }
+        if (urlReadyResolve !== null) {
+            const done = urlReadyResolve;
+            urlReadyResolve = null;
+            urlReadyPromise = null;
+            done();
+        } else {
+            urlReadyPromise = null;
+        }
+    }
 
     function clearPendingUrlPreview() {
         urlPreviewToken += 1;
@@ -61,6 +84,7 @@ const photoboothPreview = (function () {
             urlProbeController.abort();
             urlProbeController = null;
         }
+        resolveUrlPreviewReady();
     }
 
     function stopUrlStream() {
@@ -74,14 +98,31 @@ const photoboothPreview = (function () {
         url.css('background-image', 'none');
     }
 
-    function showUrlStream(streamUrl) {
+    function showUrlStream(streamUrl, token = urlPreviewToken) {
         if (!url || !url.length) {
+            if (token === urlPreviewToken) {
+                resolveUrlPreviewReady();
+            }
             return;
         }
         stopUrlStream();
         const img = document.createElement('img');
         img.className = 'preview--ipcam-stream';
         img.alt = '';
+        if (token === urlPreviewToken && urlReadyResolve !== null) {
+            const onReady = function () {
+                if (token === urlPreviewToken) {
+                    resolveUrlPreviewReady();
+                }
+            };
+            img.addEventListener('load', onReady, { once: true });
+            img.addEventListener('error', onReady, { once: true });
+            urlReadyPoll = setInterval(function () {
+                if (token !== urlPreviewToken || img.naturalWidth > 0) {
+                    onReady();
+                }
+            }, 50);
+        }
         img.src = streamUrl;
         url.append(img);
         url.show();
@@ -104,6 +145,9 @@ const photoboothPreview = (function () {
         if (token === null) {
             clearPendingUrlPreview();
             token = urlPreviewToken;
+            urlReadyPromise = new Promise((resolve) => {
+                urlReadyResolve = resolve;
+            });
         }
         const delay = retry === 0 ? config.preview.url_delay : 500;
         const streamUrl = getPreviewUrlWithCacheBusting();
@@ -115,7 +159,7 @@ const photoboothPreview = (function () {
                 return;
             }
             if (!probeUrl || typeof fetch !== 'function' || typeof AbortController !== 'function') {
-                showUrlStream(streamUrl);
+                showUrlStream(streamUrl, token);
                 return;
             }
 
@@ -130,7 +174,7 @@ const photoboothPreview = (function () {
                     if (token !== urlPreviewToken) {
                         return;
                     }
-                    showUrlStream(streamUrl);
+                    showUrlStream(streamUrl, token);
                 })
                 .catch(function (error) {
                     if (urlProbeController === controller) {
@@ -146,11 +190,22 @@ const photoboothPreview = (function () {
                         startUrlPreview(maxRetry, retry + 1, token);
                     } else {
                         photoboothTools.console.log('ERROR: Preview: go2rtc API unavailable after retries: ', error);
-                        showUrlStream(streamUrl);
+                        showUrlStream(streamUrl, token);
                     }
                 });
         }, delay);
     }
+
+    api.waitForUrlPreview = function (timeoutMs = 3000) {
+        if (urlReadyPromise === null) {
+            return Promise.resolve();
+        }
+        if (urlReadyTimer !== null) {
+            clearTimeout(urlReadyTimer);
+        }
+        urlReadyTimer = setTimeout(resolveUrlPreviewReady, timeoutMs);
+        return urlReadyPromise;
+    };
 
     api.changeVideoMode = function (mode) {
         photoboothTools.console.logDev('Preview: Changing video mode: ' + mode);
