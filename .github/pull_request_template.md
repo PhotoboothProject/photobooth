@@ -2,38 +2,37 @@
     Thank you for contributing!
 -->
 
-#### Prerequisites checklist
+#### Related issue
+<!-- Example: Fixes #123 or Related #456 -->
 
-- [ ] I have read the [contributing guidelines](https://github.com/PhotoboothProject/photobooth/blob/dev/CONTRIBUTING.md).
 
 #### What is the purpose of this pull request? (put an "x" next to an item)
-<!-- Example:
-- [x] Bug fix
--->
-
-- [ ] Documentation update
 - [ ] Bug fix
 - [ ] New feature
+- [ ] Documentation update
+- [ ] Refactoring / chore
+- [ ] CI / build / dependencies
 - [ ] Other, please explain:
 
-<!--
-    Please ensure your pull request is ready:
-
-    - Please run 'npm run build' before submitting to have consistent formatting for both JavaScript & SCSS
-    - Please run 'npm run eslint' to make sure there's no lint issues
--->
-
-<!--
-    The following is required for all pull requests:
--->
+#### Checklist
+- [ ] I have read the [contributing guidelines](https://github.com/PhotoboothProject/photobooth/blob/dev/CONTRIBUTING.md).
+- [ ] Branch is up to date with `dev` (or explain conflicts below).
+- [ ] Ran `npm run build:gulp` if `assets/js/` or `assets/sass/` changed.
+- [ ] Ran `npm run eslint` / `npm run composer:lint` for changed JS/PHP files.
+- [ ] Updated `resources/lang/` and ran `npm run format:lang` if user-facing strings changed.
+- [ ] Updated docs / `docs/changelog.md` if behavior or config changed.
 
 #### What changes did you make? (Give an overview)
+
+
+#### How was this tested?
+<!-- List commands run, plus OS/browser/camera if tested manually. -->
 
 
 #### Is there anything you'd like reviewers to focus on?
 
 
-#### AI used to create this Pull Request?
+#### AI used to create this pull request?
 <!--
-If AI was used to create this Pull Request please tell about the impact to submitted changes in detail.
+If AI was used to create this pull request, describe what it changed or helped with.
 -->
