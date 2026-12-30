@@ -263,7 +263,9 @@
 
   // Assemble animation: pieces snap into the layout one after another
   // when the selector modal opens (restarts because .hidden toggles display).
+  // Fill follows the active theme's primary color (attribute is fallback).
   .collagePiece {
+    fill: var(--primary-color, #4A90E2);
     transform-box: fill-box;
     transform-origin: center;
     opacity: 0;
@@ -328,6 +330,22 @@
       animation: none;
       opacity: 0.8;
     }
+  }
+}
+
+// Animation disabled via admin setting (collage[preview_animation] = false)
+.collageSelector__preview.collagePreviewStatic {
+  .collagePiece,
+  .collagePieceLabel,
+  .collageFrame {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .collageCut {
+    animation: none;
+    opacity: 0.8;
   }
 }
 

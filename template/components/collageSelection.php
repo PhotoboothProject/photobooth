@@ -57,7 +57,7 @@ function loadCollageLayoutFromJson(string $layoutId, string $orientation = 'land
 /**
  * Generate SVG preview for collage layout (dynamically from JSON)
  */
-function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape', ?array $layoutData = null): string
+function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape', ?array $layoutData = null, bool $animate = true): string
 {
     $isPhotostrip = false;
     // Try to load layout from JSON
@@ -135,7 +135,8 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
 
     // Start SVG with dynamic viewBox
     $svg = sprintf(
-        '<svg class="collageSelector__preview" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">',
+        '<svg class="collageSelector__preview%s" viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">',
+        $animate ? '' : ' collagePreviewStatic',
         (int)round($viewBoxWidth),
         (int)round($viewBoxHeight)
     );
@@ -230,6 +231,7 @@ function renderCollageOptionsFromConfig(array $collageConfig): string
 
     // Get orientation from config (landscape or portrait)
     $orientation = $collageConfig['orientation'] ?? 'landscape';
+    $animate = ($collageConfig['preview_animation'] ?? true) === true;
 
     $layoutsEnabled = $collageConfig['layouts_enabled'] ?? [];
     $layoutsEnabled = is_array($layoutsEnabled) ? $layoutsEnabled : [];
@@ -261,7 +263,7 @@ function renderCollageOptionsFromConfig(array $collageConfig): string
             '</button>',
             htmlspecialchars($layoutId, ENT_QUOTES),
             $limit,
-            getLayoutPreviewSvg($layoutId, $orientation, $layoutData),
+            getLayoutPreviewSvg($layoutId, $orientation, $layoutData, $animate),
             htmlspecialchars($label, ENT_QUOTES)
         );
     }

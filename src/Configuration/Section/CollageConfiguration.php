@@ -71,6 +71,7 @@ final class CollageConfiguration
                         ->end()
                     ->end()
                 ->booleanNode('allow_selection')->defaultValue(false)->end()
+                ->booleanNode('preview_animation')->defaultValue(true)->end()
                 ->arrayNode('layouts_enabled')
                     ->scalarPrototype()
                         ->beforeNormalization()

@@ -197,6 +197,7 @@
   "collage:collage_placeholderposition": "Collage image number to replace",
   "collage:collage_polaroid_effect": "Polaroid effect",
   "collage:collage_polaroid_rotation": "Polaroid picture rotation",
+  "collage:collage_preview_animation": "Animate collage layout previews",
   "collage:collage_take_frame": "Take collage with frame",
   "collage:generator:add_image": "Add image",
   "collage:generator:configuration_saved": "Configuration saved",
