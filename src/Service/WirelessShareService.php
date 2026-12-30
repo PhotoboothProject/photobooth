@@ -260,6 +260,15 @@ final class WirelessShareService
                 throw new InvalidArgumentException('Invalid filename');
             }
             $payload['file'] = $base;
+            // Tell the daemon where this instance's photo actually lives, so a
+            // single daemon can serve any photobooth setup. The value is
+            // computed server-side (the payload allowlist already drops any
+            // client-supplied source_path); the daemon canonicalizes it and
+            // revalidates it against its allowed roots before use.
+            $instancePath = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $base;
+            if (is_file($instancePath) && !is_link($instancePath)) {
+                $payload['source_path'] = $instancePath;
+            }
         }
 
         $rawCompress = $wsConfig['ble_compress'] ?? 'off';
