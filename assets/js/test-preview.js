@@ -68,6 +68,10 @@ const photoboothPreviewTest = (function () {
         previewFrameCollage.hide();
         previewFramePicture.hide();
         previewNone.show();
+        photoboothPreview.stopVideo();
+        if (!keepalive && typeof window.stop === 'function') {
+            window.stop();
+        }
         const shouldStopPreload =
             config.preview.mode === PreviewMode.URL.valueOf() && Number(config.preview.go2rtc_preload_timeout) > 0;
         if (config.commands.preview_kill || shouldStopPreload) {
@@ -91,7 +95,6 @@ const photoboothPreviewTest = (function () {
                 api.runCmd('stop');
             }
         }
-        photoboothPreview.stopVideo();
 
         if (!keepalive) {
             buttonStartPreview.show();
