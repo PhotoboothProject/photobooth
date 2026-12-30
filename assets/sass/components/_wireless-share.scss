@@ -215,8 +215,8 @@
 #ws-modal-backdrop .ws-platform-card:hover,
 #ws-modal-backdrop .ws-platform-card:focus-visible {
   border-color: var(--primary-color, #1b6ca8);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color, #1b6ca8) 25%, transparent);
-  outline: none;
+  outline: 2px solid var(--primary-color, #1b6ca8);
+  outline-offset: 2px;
 }
 
 #ws-modal-backdrop .ws-platform-card:active {
@@ -285,27 +285,10 @@
   height: 10px;
   border-radius: 999px;
   background: var(--success-color, #198754);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--success-color, #198754) 65%, transparent);
-  animation: ws-pulse 1.5s infinite;
 }
 
 #ws-modal-backdrop .ws-pulse-dot.is-idle {
   background: color-mix(in srgb, var(--modal-color, #313131) 35%, transparent);
-  animation: none;
-}
-
-@keyframes ws-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success-color, #198754) 65%, transparent);
-  }
-
-  70% {
-    box-shadow: 0 0 0 8px transparent;
-  }
-
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-  }
 }
 
 #ws-modal-backdrop .ws-device-list {
@@ -345,8 +328,15 @@
 #ws-modal-backdrop .ws-device-card:hover,
 #ws-modal-backdrop .ws-device-card:focus-visible {
   border-color: var(--primary-color, #1b6ca8);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color, #1b6ca8) 25%, transparent);
-  outline: none;
+  outline: 2px solid var(--primary-color, #1b6ca8);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ws-modal-backdrop .ws-platform-card,
+  #ws-modal-backdrop .ws-device-card {
+    transition: none;
+  }
 }
 
 #ws-modal-backdrop .ws-device-card:active {
