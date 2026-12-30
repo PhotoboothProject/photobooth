@@ -140,11 +140,12 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
         (int)round($viewBoxHeight)
     );
 
-    // Draw each position
-    foreach ($positions as $pos) {
+    // Draw each position (staggered assemble animation via CSS classes)
+    foreach ($positions as $pieceIndex => $pos) {
         // Rectangle with border
         $svg .= sprintf(
-            '<rect x="%s" y="%s" width="%s" height="%s" fill="#4A90E2" stroke="#FFFFFF" stroke-width="2" rx="2"/>',
+            '<rect class="collagePiece" style="animation-delay:%ss" x="%s" y="%s" width="%s" height="%s" fill="#4A90E2" stroke="#FFFFFF" stroke-width="2" rx="2"/>',
+            number_format($pieceIndex * 0.1, 2, '.', ''),
             number_format($pos['x'] + 2, 1, '.', ''),
             number_format($pos['y'] + 2, 1, '.', ''),
             number_format($pos['w'] - 4, 1, '.', ''),
@@ -155,12 +156,17 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
         $centerX = $pos['x'] + $pos['w'] / 2;
         $centerY = $pos['y'] + $pos['h'] / 2;
         $svg .= sprintf(
-            '<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" font-size="28" font-weight="bold" font-family="Arial, sans-serif">%d</text>',
+            '<text class="collagePieceLabel" style="animation-delay:%ss" x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" font-size="28" font-weight="bold" font-family="Arial, sans-serif">%d</text>',
+            number_format($pieceIndex * 0.1 + 0.08, 2, '.', ''),
             number_format($centerX, 1, '.', ''),
             number_format($centerY + 2, 1, '.', ''),
             $pos['num']
         );
     }
+
+    // All pieces animated in; cut line and frame follow
+    $cutDelay = number_format(count($positions) * 0.1, 2, '.', '');
+    $frameDelay = number_format(count($positions) * 0.1 + 0.1, 2, '.', '');
 
     // Add cut line for photostrip layouts (2x*)
     if ($isPhotostrip) {
@@ -169,28 +175,32 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
             // Landscape layout (e.g. 1800x1200) -> Horizontal cut
             $middleY = $viewBoxHeight / 2;
             $svg .= sprintf(
-                '<line x1="0" y1="%s" x2="%s" y2="%s" stroke="#FF0000" stroke-width="2" stroke-dasharray="5,5" opacity="0.8"/>',
+                '<line class="collageCut" style="animation-delay:%ss" x1="0" y1="%s" x2="%s" y2="%s" stroke="#FF0000" stroke-width="2" stroke-dasharray="5,5"/>',
+                $cutDelay,
                 number_format($middleY, 1, '.', ''),
                 number_format($viewBoxWidth, 1, '.', ''),
                 number_format($middleY, 1, '.', '')
             );
             // Scissors icon or text
             $svg .= sprintf(
-                '<text x="6" y="%s" text-anchor="middle" dominant-baseline="middle" fill="#FF0000" font-size="8" font-weight="bold">✂</text>',
+                '<text class="collageCut" style="animation-delay:%ss" x="6" y="%s" text-anchor="middle" dominant-baseline="middle" fill="#FF0000" font-size="8" font-weight="bold">✂</text>',
+                $cutDelay,
                 number_format($middleY, 1, '.', '')
             );
         } else {
             // Portrait layout (e.g. 1200x1800) -> Vertical cut
             $middleX = $viewBoxWidth / 2;
             $svg .= sprintf(
-                '<line x1="%s" y1="0" x2="%s" y2="%s" stroke="#FF0000" stroke-width="2" stroke-dasharray="5,5" opacity="0.8"/>',
+                '<line class="collageCut" style="animation-delay:%ss" x1="%s" y1="0" x2="%s" y2="%s" stroke="#FF0000" stroke-width="2" stroke-dasharray="5,5"/>',
+                $cutDelay,
                 number_format($middleX, 1, '.', ''),
                 number_format($middleX, 1, '.', ''),
                 number_format($viewBoxHeight, 1, '.', '')
             );
             // Scissors icon or text at middle
             $svg .= sprintf(
-                '<text x="%s" y="6" text-anchor="middle" fill="#FF0000" font-size="8" font-weight="bold">✂</text>',
+                '<text class="collageCut" style="animation-delay:%ss" x="%s" y="6" text-anchor="middle" fill="#FF0000" font-size="8" font-weight="bold">✂</text>',
+                $cutDelay,
                 number_format($middleX, 1, '.', '')
             );
         }
@@ -198,7 +208,8 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
 
     // Add outer border to show final photo format
     $svg .= sprintf(
-        '<rect x="0" y="0" width="%s" height="%s" fill="none" stroke="#666666" stroke-width="1" rx="2"/>',
+        '<rect class="collageFrame" style="animation-delay:%ss" x="0" y="0" width="%s" height="%s" fill="none" stroke="#666666" stroke-width="1" rx="2"/>',
+        $frameDelay,
         number_format($viewBoxWidth, 1, '.', ''),
         number_format($viewBoxHeight, 1, '.', '')
     );
