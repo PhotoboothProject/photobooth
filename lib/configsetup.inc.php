@@ -3856,10 +3856,10 @@ return [
         ],
         'icons_wireless_share' => [
             'view' => 'expert',
-            'type' => 'icon',
+            'type' => 'lucide-icon',
             'name' => 'icons[wireless_share]',
-            'placeholder' => htmlentities($defaultConfig['icons']['wireless_share'] ?? ''),
-            'value' => htmlentities($config['icons']['wireless_share'] ?? ''),
+            'placeholder' => $defaultConfig['icons']['wireless_share'] ?? '',
+            'value' => $config['icons']['wireless_share'] ?? '',
         ],
         'icons_mail' => [
             'view' => 'expert',
