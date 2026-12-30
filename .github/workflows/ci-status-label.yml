@@ -1,0 +1,153 @@
+name: CI status label and hint
+
+on:
+  workflow_run:
+    workflows:
+      - Build and check git status
+      - Run pre-commit hooks
+    types:
+      - completed
+
+concurrency:
+  group: ci-status-label-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  checks: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  update-pr-status:
+    name: Update ci-failing label and hint
+    if: github.event.workflow_run.event == 'pull_request'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync ci-failing label and single hint comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const headSha = run.head_sha;
+            const marker = '<!-- photobooth-ci-format-hint -->';
+
+            // Find the open PR matching this run (workflow_run.pull_requests is often empty for forks)
+            let prNumber = run.pull_requests?.[0]?.number;
+            if (!prNumber && run.head_branch && run.head_repository?.owner?.login) {
+              const { data: prs } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'open',
+                head: `${run.head_repository.owner.login}:${run.head_branch}`,
+                per_page: 5,
+              });
+              prNumber = prs.find((p) => p.head.sha === headSha)?.number ?? prs[0]?.number;
+            }
+            if (!prNumber) {
+              core.info(`No open PR found for ${headSha}`);
+              return;
+            }
+
+            const { data: checks } = await github.rest.checks.listForRef({
+              owner,
+              repo,
+              ref: headSha,
+              per_page: 100,
+            });
+            const hasFailure = checks.check_runs.some(
+              (c) =>
+                c.status === 'completed' &&
+                ['failure', 'timed_out', 'action_required'].includes(c.conclusion)
+            );
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: prNumber,
+            });
+            const hasLabel = (pr.labels || []).some((l) => l.name === 'ci-failing');
+
+            if (run.conclusion === 'failure' || hasFailure) {
+              if (!hasLabel) {
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: prNumber,
+                  labels: ['ci-failing'],
+                });
+              }
+
+              const { data: comments } = await github.rest.issues.listComments({
+                owner,
+                repo,
+                issue_number: prNumber,
+                per_page: 100,
+              });
+              const existing = comments.find(
+                (c) => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker)
+              );
+
+              const body = [
+                marker,
+                `CI check failed for \`${headSha.slice(0, 7)}\` (${run.name}: ${run.html_url}).`,
+                '',
+                'If this is a formatting or generated-asset issue, run locally and push:',
+                '- `npm run format` (JS/SCSS formatting and ESLint fixes)',
+                '- `npm run build:gulp` (rebuild frontend assets)',
+                '- `composer cgl` (PHP coding guidelines)',
+                '- `npm run format:lang` (sort `resources/lang/en.json`)',
+              ].join('\n');
+
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existing.id,
+                  body,
+                });
+              } else {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: prNumber,
+                  body,
+                });
+              }
+            } else if (run.conclusion === 'success' && !hasFailure) {
+              if (hasLabel) {
+                try {
+                  await github.rest.issues.removeLabel({
+                    owner,
+                    repo,
+                    issue_number: prNumber,
+                    name: 'ci-failing',
+                  });
+                } catch (err) {
+                  if (err.status !== 404) {
+                    throw err;
+                  }
+                }
+              }
+
+              const { data: comments } = await github.rest.issues.listComments({
+                owner,
+                repo,
+                issue_number: prNumber,
+                per_page: 100,
+              });
+              const existing = comments.find(
+                (c) => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker)
+              );
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existing.id,
+                  body: `${marker}\nCI is green again for \`${headSha.slice(0, 7)}\`.`,
+                });
+              }
+            }
