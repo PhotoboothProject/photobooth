@@ -41,6 +41,7 @@
   "click_element": "Click",
   "close": "Cerrar",
   "collage": "Collage",
+  "collage_wait_message": "¡Cambia rápido de pose!",
   "collage:collage_background": "Fondo",
   "collage:collage_background_color": "Color de fondo de collage",
   "collage:collage_cntdwn_time": "Cuenta regresiva del collage en segundos",

@@ -124,9 +124,7 @@ const photoboothPreview = (function () {
             this.removeAttribute('src');
             this.remove();
         });
-        if (!keptFrame) {
-            url.css('background-image', 'none');
-        }
+        url.css('background-image', 'none');
         return keptFrame;
     }
 

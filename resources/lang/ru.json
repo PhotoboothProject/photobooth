@@ -1,4 +1,5 @@
 {
+  "collage_wait_message": "Быстрее, новая поза!",
   "manual:remotebuzzer:remotebuzzer_input_device": "Устройство ввода Linux для аппаратных триггеров (например, /dev/input/by-id/...). Использует коды клавиш для действий (фото/коллаж/пользовательское/печать/видео) для сопоставления событий.",
   "remotebuzzer:remotebuzzer_input_device": "Устройство ввода",
   "remoteUploadDone": "Фото доступно онлайн",

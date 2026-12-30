@@ -25,6 +25,7 @@
   "chromaInfoBefore": "Vennligst velg en bakgrunn for å ta et bilde",
   "close": "Lukk",
   "collage": "Collage",
+  "collage_wait_message": "Raskt en ny posering!",
   "collage:collage_background_color": "Collage bakgrunnsfarge",
   "collage:collage_cntdwn_time": "Collage-nedtellingsur:",
   "collage:collage_continuous": "Ta collage uten avbrudd",

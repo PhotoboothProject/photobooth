@@ -45,6 +45,7 @@
   "click_element": "Cliquer",
   "close": "Fermer",
   "collage": "Collage",
+  "collage_wait_message": "Vite, une nouvelle pose !",
   "collage:collage_background": "Arrière-plan",
   "collage:collage_background_color": "Couleur d'arrière-plan pour les collages",
   "collage:collage_cntdwn_time": "Compte à rebours du collage :",

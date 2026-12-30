@@ -1028,6 +1028,7 @@ const photoBooth = (function () {
 
                 loaderMessage.empty();
                 loaderButtonBar.empty();
+                photoboothPreview.stopVideo(false);
                 previewVideo.hide();
                 videoSensor.hide();
                 previewFrameCollage.hide();
