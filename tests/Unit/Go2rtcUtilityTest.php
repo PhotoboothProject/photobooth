@@ -21,6 +21,12 @@ final class Go2rtcUtilityTest extends TestCase
         $wrapped = Go2rtcUtility::parsePreloadUrls('url("http://192.168.178.34:1984/api/stream.mjpeg?src=photobooth")');
         self::assertSame($mjpeg, $wrapped);
 
+        $wrappedUpper = Go2rtcUtility::parsePreloadUrls("URL('http://192.168.178.34:1984/api/stream.mjpeg?src=photobooth')");
+        self::assertSame($mjpeg, $wrappedUpper);
+
+        $withAuth = Go2rtcUtility::parsePreloadUrls('http://user:secret@192.168.178.34:1984/api/stream.mjpeg?src=photobooth');
+        self::assertSame($mjpeg, $withAuth);
+
         $basePath = Go2rtcUtility::parsePreloadUrls('https://proxy.local/go2rtc/api/stream.mjpeg?src=first&src=second');
         self::assertSame([
             'api' => 'https://proxy.local/go2rtc/api',

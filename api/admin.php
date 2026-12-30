@@ -693,8 +693,11 @@ if ($action === 'event_symbol_upload') {
             ]);
             exit;
         }
-        if ((int) ($newConfig['preview']['go2rtc_preload_timeout'] ?? 0) === 0 && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0) {
-            Go2rtcUtility::cancelPreload((string) ($config['preview']['url'] ?? ''));
+        $oldPreviewUrl = (string) ($config['preview']['url'] ?? '');
+        $wasPreloadEnabled = ($config['preview']['mode'] ?? '') === 'url' && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0;
+        $isPreloadEnabled = ($newConfig['preview']['mode'] ?? '') === 'url' && (int) ($newConfig['preview']['go2rtc_preload_timeout'] ?? 0) > 0;
+        if ($wasPreloadEnabled && (!$isPreloadEnabled || (string) ($newConfig['preview']['url'] ?? '') !== $oldPreviewUrl)) {
+            Go2rtcUtility::cancelPreload($oldPreviewUrl);
         }
         $cacheStartedAt = microtime(true);
         $cacheFailures = 0;

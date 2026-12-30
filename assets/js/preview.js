@@ -90,6 +90,8 @@ const photoboothPreview = (function () {
             return;
         }
         url.find('img.preview--ipcam-stream').each(function () {
+            this.onload = null;
+            this.onerror = null;
             this.removeAttribute('src');
             this.remove();
         });
@@ -134,6 +136,9 @@ const photoboothPreview = (function () {
         }
         activeObjectUrl = nextUrl;
         img.onload = function () {
+            revokePendingUrls();
+        };
+        img.onerror = function () {
             revokePendingUrls();
         };
         img.src = nextUrl;

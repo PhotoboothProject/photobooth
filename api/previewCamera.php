@@ -52,6 +52,9 @@ if ($_POST['play'] === 'start') {
         ];
     }
 } else {
+    if (($config['preview']['mode'] ?? '') === 'url' && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0) {
+        Go2rtcUtility::cancelPreload((string) ($config['preview']['url'] ?? ''));
+    }
     $killcmd = trim(sprintf($config['commands']['preview_kill']));
     if ($killcmd !== '') {
         $success = exec($killcmd, $output, $retval);
@@ -69,8 +72,6 @@ if ($_POST['play'] === 'start') {
                     break;
             }
         }
-    } elseif (($config['preview']['mode'] ?? '') === 'url' && (int) ($config['preview']['go2rtc_preload_timeout'] ?? 0) > 0) {
-        Go2rtcUtility::cancelPreload((string) ($config['preview']['url'] ?? ''));
     }
     if ($simpleExec) {
         $data = [

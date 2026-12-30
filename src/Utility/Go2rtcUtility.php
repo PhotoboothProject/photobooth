@@ -14,7 +14,7 @@ class Go2rtcUtility
     public static function parsePreloadUrls(string $previewUrl): ?array
     {
         $previewUrl = trim($previewUrl);
-        if (preg_match('/^url\(([\'"]?)(.+?)\1\)$/', $previewUrl, $match) === 1) {
+        if (preg_match('/^url\(([\'"]?)(.+?)\1\)$/i', $previewUrl, $match) === 1) {
             $previewUrl = trim($match[2]);
         }
 
@@ -95,10 +95,13 @@ class Go2rtcUtility
             . 'i=$((i + 1)); sleep 0.1; '
             . 'done; '
             . '[ "$ready" -eq 1 ] || { (flock -x 9; if [ "$(cat "$file" 2>/dev/null)" = "$tok" ]; then rm -f "$file" "$pidf"; fi) 9>"$lock"; exit 0; }; '
-            . '[ "$(cat "$file" 2>/dev/null)" = "$tok" ] || exit 0; '
+            . 'sp=\'\'; trap \'[ -n "$sp" ] && kill "$sp" 2>/dev/null; exit 0\' TERM INT; '
+            . '(flock -x 9; '
+            . 'if [ "$(cat "$file" 2>/dev/null)" = "$tok" ]; then '
             . 'curl -s --max-time 2 -X PUT "$put" >/dev/null 2>&1; '
+            . 'exit 0; '
+            . 'fi; exit 1) 9>"$lock" || exit 0; '
             . 'sleep "$ttl" & sp=$!; '
-            . "trap 'kill \"\$sp\" 2>/dev/null; exit 0' TERM INT; "
             . 'wait "$sp"; '
             . '(flock -x 9; '
             . 'if [ "$(cat "$file" 2>/dev/null)" = "$tok" ]; then '
@@ -142,7 +145,8 @@ class Go2rtcUtility
         if ($paths !== null) {
             $lockFh = @fopen($paths['lock'], 'c');
             if ($lockFh !== false) {
-                if (flock($lockFh, LOCK_EX)) {
+                $locked = flock($lockFh, LOCK_EX);
+                if ($locked) {
                     self::stopWorker($paths['pid']);
                     @unlink($paths['token']);
                     self::sendDelete($urls['delete']);
@@ -150,7 +154,9 @@ class Go2rtcUtility
                 }
                 fclose($lockFh);
 
-                return true;
+                if ($locked) {
+                    return true;
+                }
             }
         }
 
@@ -167,7 +173,6 @@ class Go2rtcUtility
                 curl_setopt($ch, CURLOPT_TIMEOUT, 2);
                 curl_exec($ch);
                 $err = curl_errno($ch);
-                curl_close($ch);
 
                 return $err === 0;
             }
