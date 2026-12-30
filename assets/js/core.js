@@ -809,7 +809,9 @@ const photoBooth = (function () {
                         }
 
                         if (config.collage.continuous) {
-                            loaderMessage.append($('<p>').text(photoboothTools.getTranslation('wait_message')));
+                            const messageKey =
+                                result.current + 1 < api.collageLimit ? 'collage_wait_message' : 'wait_message';
+                            loaderMessage.append($('<p>').text(photoboothTools.getTranslation(messageKey)));
                             setTimeout(() => {
                                 api.clearLoaderImage();
                                 imageUrl = '';
