@@ -17,8 +17,10 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         actionDoubleTap = config.pswp.doubleTapAction === 'none' ? false : config.pswp.doubleTapAction;
 
     function slideFilename(pswp) {
-        const { element, src } = pswp.currSlide.data;
-        return galleryFilename(element?.href ?? src);
+        const slide = pswp && pswp.currSlide;
+        const { element, src } = slide?.data ?? {};
+        const url = element?.href ?? src;
+        return url ? galleryFilename(url) : '';
     }
 
     function galleryFilename(url) {
