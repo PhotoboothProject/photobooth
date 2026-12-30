@@ -14,6 +14,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
   checks: read
   issues: write
   pull-requests: write
@@ -91,16 +92,114 @@ jobs:
                 (c) => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker)
               );
 
-              const body = [
-                marker,
-                `CI check failed for \`${headSha.slice(0, 7)}\` (${run.name}: ${run.html_url}).`,
-                '',
-                'If this is a formatting or generated-asset issue, run locally and push:',
-                '- `npm run format` (JS/SCSS formatting and ESLint fixes)',
-                '- `npm run build:gulp` (rebuild frontend assets)',
-                '- `composer cgl` (PHP coding guidelines)',
-                '- `npm run format:lang` (sort `resources/lang/en.json`)',
-              ].join('\n');
+              const isCurrentRunFailure = ['failure', 'timed_out', 'action_required'].includes(
+                run.conclusion
+              );
+              const shortSha = headSha.slice(0, 7);
+              const existingMatchesCurrentShaFailure =
+                existing &&
+                existing.body?.includes(`\`${shortSha}\``) &&
+                !existing.body?.includes('CI is green again');
+
+              if (!isCurrentRunFailure && existingMatchesCurrentShaFailure) {
+                return;
+              }
+
+              const failedSteps = [];
+              const failedJobs = [];
+              if (isCurrentRunFailure) {
+                try {
+                  const { data: jobsData } = await github.rest.actions.listJobsForWorkflowRun({
+                    owner,
+                    repo,
+                    run_id: run.id,
+                    per_page: 100,
+                  });
+                  for (const job of jobsData.jobs || []) {
+                    const jobFailedSteps = [];
+                    for (const step of job.steps || []) {
+                      if (
+                        ['failure', 'timed_out', 'action_required'].includes(step.conclusion) &&
+                        step.name
+                      ) {
+                        if (!jobFailedSteps.includes(step.name)) {
+                          jobFailedSteps.push(step.name);
+                        }
+                        if (!failedSteps.includes(step.name)) {
+                          failedSteps.push(step.name);
+                        }
+                      }
+                    }
+                    if (
+                      jobFailedSteps.length > 0 ||
+                      ['failure', 'timed_out', 'action_required'].includes(job.conclusion)
+                    ) {
+                      failedJobs.push({
+                        name: job.name || 'unknown',
+                        steps: jobFailedSteps,
+                      });
+                    }
+                  }
+                } catch (err) {
+                  core.warning(`Could not list failed jobs for run ${run.id}: ${err.message}`);
+                }
+              }
+
+              const stepHints = {
+                Build:
+                  '- `npm run build` (installs deps, formats JS/SCSS/lang, rebuilds frontend assets)',
+                'PHP Coding Guidelines': '- `composer cgl` (fix PHP coding guidelines)',
+                'PHP Lint': '- `composer lint` (fix PHP syntax errors)',
+                PHPStan: '- `composer phpstan` (fix PHP static analysis errors)',
+                'PHP Unit': '- `composer phpunit` (fix failing PHP unit tests)',
+                Status:
+                  '- `npm run build`, then check `git status` / `git diff` and commit generated changes',
+              };
+
+              const hintLines = [];
+              if (isCurrentRunFailure && run.name === 'Run pre-commit hooks') {
+                hintLines.push(
+                  '- `pre-commit run --all-files` (checks YAML, EOF/trailing whitespace, `black`, and `shellcheck` on `install-photobooth.sh`)'
+                );
+              } else {
+                for (const stepName of failedSteps) {
+                  if (stepHints[stepName] && !hintLines.includes(stepHints[stepName])) {
+                    hintLines.push(stepHints[stepName]);
+                  }
+                }
+              }
+
+              if (hintLines.length === 0) {
+                hintLines.push(
+                  '- `npm run format` (JS/SCSS formatting and ESLint fixes)',
+                  '- `npm run format:lang` (sort `resources/lang/en.json`)',
+                  '- `npm run build:gulp` (rebuild frontend assets; `npm run build` for full CI build)',
+                  '- `composer cgl` (PHP coding guidelines)',
+                  '- `composer lint` (PHP syntax lint)',
+                  '- `composer phpstan` (PHP static analysis)',
+                  '- `composer phpunit` (PHP unit tests)',
+                  '- `pre-commit run --all-files` (YAML, whitespace, `black`, `shellcheck`)'
+                );
+              }
+
+              const header = isCurrentRunFailure
+                ? `CI check failed for \`${shortSha}\` (${run.name}: ${run.html_url}).`
+                : `A CI check failed for \`${shortSha}\`. See the Checks tab for the failing run.`;
+              const lines = [marker, header];
+              if (failedJobs.length > 0) {
+                lines.push('', 'Failed job(s) / step(s):');
+                for (const job of failedJobs) {
+                  if (job.steps.length > 0) {
+                    lines.push(
+                      `- \`${job.name}\`: ${job.steps.map((s) => `\`${s}\``).join(', ')}`
+                    );
+                  } else {
+                    lines.push(`- \`${job.name}\``);
+                  }
+                }
+              }
+              lines.push('', 'Run locally and push:', ...hintLines);
+              const body = lines.join('\n');
 
               if (existing) {
                 await github.rest.issues.updateComment({
