@@ -12,6 +12,21 @@ use Endroid\QrCode\Writer\Result\ResultInterface;
 
 class QrCodeUtility
 {
+    public static function buildWifiPayload(string $ssid, string $password = ''): string
+    {
+        $escape = static fn (string $v): string => str_replace(
+            ['\\', ';', ',', '"', ':'],
+            ['\\\\', '\\;', '\\,', '\\"', '\\:'],
+            $v
+        );
+        $escapedSsid = $escape($ssid);
+        if ($password === '') {
+            return 'WIFI:T:nopass;S:' . $escapedSsid . ';;';
+        }
+
+        return 'WIFI:T:WPA;S:' . $escapedSsid . ';P:' . $escape($password) . ';;';
+    }
+
     public static function create(string $text, string $labelText = '', int $size = 300, int $margin = 15): ResultInterface
     {
         $builder = new Builder(

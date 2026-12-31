@@ -10,6 +10,7 @@
   --modal-padding: 2rem;
   --modal-spacing: 1.5rem;
   --modal-max-width: 960px;
+  --modal-border-radius: 1.25rem;
 
   --modal-button-color: var(--button-font-color);
   --modal-button-background: var(--primary-color);
@@ -46,6 +47,8 @@
     position: relative;
     color: var(--modal-color);
     background: var(--modal-background);
+    border-radius: var(--modal-border-radius);
+    overflow: hidden;
     width: min(var(--modal-max-width), calc(100dvw - var(--modal-spacing) * 2));
     max-width: min(var(--modal-max-width), calc(100dvw - var(--modal-spacing) * 2));
     min-width: min(640px, calc(100dvw - var(--modal-spacing) * 2));
@@ -55,7 +58,7 @@
   &-body {
     width: 100%;
     text-align: center;
-    overflow-y: scroll;
+    overflow-y: auto;
     font-size: var(--modal-font-size);
     line-height: var(--modal-line-height);
     padding: var(--modal-padding);
@@ -74,6 +77,108 @@
     > *:last-child {
       margin-bottom: 0;
     }
+  }
+}
+
+.qr-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+
+  &__step {
+    display: inline-block;
+    padding: 0.3rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.85em;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: color-mix(in srgb, var(--primary-color), transparent 85%);
+    color: var(--modal-color);
+  }
+
+  &__ssid {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1.1rem;
+    border-radius: 0.75rem;
+    font-size: 1.2em;
+    font-weight: 700;
+    background: color-mix(in srgb, var(--modal-color), transparent 92%);
+    color: var(--modal-color);
+  }
+
+  &__frame {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+    background: #ffffff;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+  }
+
+  &__image {
+    max-height: 45dvh;
+    width: auto;
+    height: auto;
+  }
+
+  &__hint {
+    margin: 0;
+    max-width: 34rem;
+    line-height: 1.4;
+  }
+
+  &__subhint {
+    margin: 0;
+    max-width: 30rem;
+    font-size: 0.9em;
+    opacity: 0.8;
+    line-height: 1.35;
+  }
+
+  &__error {
+    margin: 0.5rem 1rem;
+    color: #b91c1c;
+    font-weight: 600;
+  }
+
+  &__guide {
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0.85rem 1rem;
+    width: 100%;
+    max-width: 30rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    text-align: left;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--modal-color), transparent 95%);
+  }
+
+  &__guide-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    font-size: 0.92em;
+    line-height: 1.35;
+  }
+
+  &__guide-num {
+    flex: 0 0 1.5rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8em;
+    font-weight: 700;
+    background: var(--primary-color);
+    color: var(--button-font-color);
   }
 }
 
