@@ -256,9 +256,14 @@ function saveImage(filename, cb) {
                     if (photoboothTools.isPrinting) {
                         photoboothTools.console.log('Printing already in progress!');
                     } else {
-                        photoboothTools.printImage(resp.filename, 1, () => {
+                        const done = () => {
                             $('[data-command="print-btn"]').trigger('blur');
-                        });
+                        };
+                        if (config.payments?.enabled && config.payments?.provider === 'sumup') {
+                            photoboothTools.printPayment(resp.filename, 1, done);
+                        } else {
+                            photoboothTools.printImage(resp.filename, 1, done);
+                        }
                     }
                 });
                 $('[data-command="qrbtn"]')
@@ -346,9 +351,14 @@ $(function () {
                     if (!resp.success) {
                         return;
                     }
-                    photoboothTools.printImage(resp.filename, 1, () => {
+                    const done = () => {
                         $('[data-command="print-btn"]').trigger('blur');
-                    });
+                    };
+                    if (config.payments?.enabled && config.payments?.provider === 'sumup') {
+                        photoboothTools.printPayment(resp.filename, 1, done);
+                    } else {
+                        photoboothTools.printImage(resp.filename, 1, done);
+                    }
                 });
             }, 1000);
         });

@@ -1114,12 +1114,21 @@ const photoboothTools = (function () {
         }
 
         const priceCents = Number(config.payments?.price_cents || 0);
-        const priceValue = (priceCents / 100).toFixed(2).replace('.', ',');
+        let priceValue;
+        try {
+            priceValue = new Intl.NumberFormat(document.documentElement.lang || undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }).format(priceCents / 100);
+        } catch {
+            priceValue = (priceCents / 100).toFixed(2).replace('.', ',');
+        }
         const messageTemplate = config.payments?.message || api.getTranslation('payments_message');
         const paymentMessage = String(messageTemplate).replace('%price%', priceValue);
         const paymentQrMsg = api.getTranslation('payments_qr_message');
         const paymentTerminalMsg = api.getTranslation('payments_terminal_message');
         const cancelLabel = api.getTranslation('cancel') || 'Cancel';
+        const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
         const showPlainMessage = (type, message) => {
             if (type === 'error') {
@@ -1130,10 +1139,30 @@ const photoboothTools = (function () {
                 api.overlay.show('');
             }
             if (api.overlay.element) {
+                api.overlay.element.classList.remove('overlay-qr', 'overlay-both', 'overlay--interactive');
+                api.overlay.element.removeAttribute('aria-modal');
+                api.overlay.element.removeAttribute('aria-label');
+                delete api.overlay.element.dataset.paymentJobId;
+                delete api.overlay.element.dataset.paymentTimeout;
                 api.overlay.element.setAttribute('role', 'status');
                 api.overlay.element.setAttribute('aria-live', 'polite');
+                api.overlay.element.style.background = 'rgba(18, 18, 18, 0.92)';
+                api.overlay.element.style.color =
+                    type === 'error' ? '#ff8a95' : type === 'success' ? '#75e0a7' : '#ffffff';
                 api.overlay.element.textContent = message;
             }
+        };
+
+        const cancelPaymentOnServer = (jobId) => {
+            if (!jobId) {
+                return;
+            }
+            $.ajax({
+                method: 'POST',
+                url: environment.publicFolders.api + '/cancelPayment.php',
+                dataType: 'json',
+                data: api.addCsrfToPayload({ job_id: String(jobId) })
+            });
         };
 
         showPlainMessage('progress', paymentMessage);
@@ -1176,7 +1205,9 @@ const photoboothTools = (function () {
                     const overlay = api.overlay.element;
                     if (!overlay) {
                         api.isPrinting = false;
-                        cb();
+                        if (typeof cb === 'function') {
+                            cb();
+                        }
                         return;
                     }
 
@@ -1185,11 +1216,15 @@ const photoboothTools = (function () {
                         data.status === 'both' ? 'overlay-both' : 'overlay-qr',
                         'overlay--interactive'
                     );
+                    overlay.style.background = 'rgba(18, 18, 18, 0.92)';
+                    overlay.style.color = '#ffffff';
                     overlay.setAttribute('role', 'dialog');
                     overlay.setAttribute('aria-modal', 'true');
                     overlay.setAttribute('aria-label', paymentMessage);
                     overlay.dataset.paymentJobId = String(data.job_id);
                     overlay.dataset.paymentTimeout = String(config.payments?.timeout || 60);
+                    overlay._paymentRestoreFocus = previousFocus;
+                    overlay._paymentOnDone = cb;
                     overlay.textContent = '';
 
                     const wrap = document.createElement('div');
@@ -1232,28 +1267,69 @@ const photoboothTools = (function () {
                     cancelBtn.type = 'button';
                     cancelBtn.className = 'button rotaryfocus';
                     cancelBtn.style.marginTop = '16px';
+                    cancelBtn.style.width = 'auto';
+                    cancelBtn.style.height = 'auto';
+                    cancelBtn.style.minWidth = '120px';
                     cancelBtn.style.minHeight = '44px';
+                    cancelBtn.style.padding = '0.75rem 1.5rem';
+                    cancelBtn.style.borderRadius = '0.75rem';
+                    cancelBtn.style.fontSize = '1rem';
+                    cancelBtn.style.cursor = 'pointer';
                     cancelBtn.textContent = cancelLabel;
-                    const closeQrOverlay = () => {
-                        document.removeEventListener('keydown', onEscape);
-                        api.overlay.close();
-                        api.isPrinting = false;
-                        if (typeof cb === 'function') {
-                            cb();
-                        }
-                    };
-                    const onEscape = (ev) => {
+
+                    const activeJobId = String(data.job_id);
+                    const onKeyDown = (ev) => {
                         if (!overlay.isConnected) {
-                            document.removeEventListener('keydown', onEscape);
+                            document.removeEventListener('keydown', onKeyDown);
                             return;
                         }
                         if (ev.key === 'Escape') {
                             ev.preventDefault();
                             closeQrOverlay();
+                        } else if (ev.key === 'Tab') {
+                            const focusable = Array.from(
+                                overlay.querySelectorAll(
+                                    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+                                )
+                            );
+                            if (focusable.length === 0) {
+                                ev.preventDefault();
+                                return;
+                            }
+                            const first = focusable[0];
+                            const last = focusable[focusable.length - 1];
+                            if (ev.shiftKey && document.activeElement === first) {
+                                ev.preventDefault();
+                                last.focus();
+                            } else if (!ev.shiftKey && document.activeElement === last) {
+                                ev.preventDefault();
+                                first.focus();
+                            } else if (!overlay.contains(document.activeElement)) {
+                                ev.preventDefault();
+                                first.focus();
+                            }
                         }
                     };
+                    const cleanupListeners = () => {
+                        document.removeEventListener('keydown', onKeyDown);
+                    };
+                    overlay._paymentCleanupListeners = cleanupListeners;
+
+                    const closeQrOverlay = () => {
+                        cleanupListeners();
+                        cancelPaymentOnServer(activeJobId);
+                        api.overlay.close();
+                        api.isPrinting = false;
+                        if (typeof cb === 'function') {
+                            cb();
+                        }
+                        if (previousFocus && previousFocus.isConnected) {
+                            previousFocus.focus();
+                        }
+                    };
+
                     cancelBtn.addEventListener('click', closeQrOverlay);
-                    document.addEventListener('keydown', onEscape);
+                    document.addEventListener('keydown', onKeyDown);
                     wrap.appendChild(cancelBtn);
 
                     overlay.appendChild(wrap);

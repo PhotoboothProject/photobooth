@@ -1434,9 +1434,14 @@ const photoBooth = (function () {
         const shouldAutoPrint = config.print.auto && config.filters.enabled === false && !options.skipAutoPrint;
         const printResult = (printFile = filename) => {
             setTimeout(function () {
-                photoboothTools.printImage(printFile, 1, () => {
+                const done = () => {
                     remoteBuzzerClient.inProgress(false);
-                });
+                };
+                if (config.payments?.enabled && config.payments?.provider === 'sumup') {
+                    photoboothTools.printPayment(printFile, 1, done);
+                } else {
+                    photoboothTools.printImage(printFile, 1, done);
+                }
             }, config.print.auto_delay);
         };
         if (shouldAutoPrint && !deferAutoPrintForAi) {

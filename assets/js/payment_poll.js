@@ -5,6 +5,7 @@
 
     let pollTimer = null;
     let activeJobId = null;
+    let activeXhr = null;
     let consecutiveErrors = 0;
     let deadlineMs = 0;
     let inFlight = false;
@@ -22,32 +23,74 @@
         return;
     }
 
+    function applyStatusColors(element, isError) {
+        element.style.color = isError ? '#ff8a95' : '#75e0a7';
+        element.style.background = 'rgba(18, 18, 18, 0.92)';
+    }
+
     function showTerminalState(message, isError) {
         stopPolling();
+        const currentOverlay = document.querySelector('.overlay');
+        const restoreFocus = currentOverlay && currentOverlay._paymentRestoreFocus;
+        const onDone =
+            currentOverlay && typeof currentOverlay._paymentOnDone === 'function'
+                ? currentOverlay._paymentOnDone
+                : null;
+        if (currentOverlay && typeof currentOverlay._paymentCleanupListeners === 'function') {
+            currentOverlay._paymentCleanupListeners();
+        }
+
         if (typeof photoboothTools !== 'undefined') {
             if (isError) {
                 photoboothTools.overlay.showError('');
             } else {
                 photoboothTools.overlay.showSuccess('');
             }
-            if (photoboothTools.overlay.element) {
-                photoboothTools.overlay.element.setAttribute('role', 'status');
-                photoboothTools.overlay.element.setAttribute('aria-live', 'polite');
-                photoboothTools.overlay.element.textContent = message;
+            const el = photoboothTools.overlay.element;
+            if (el) {
+                el.classList.remove('overlay-qr', 'overlay-both', 'overlay--interactive');
+                el.removeAttribute('aria-modal');
+                el.removeAttribute('aria-label');
+                delete el.dataset.paymentJobId;
+                delete el.dataset.paymentTimeout;
+                el.setAttribute('role', 'status');
+                el.setAttribute('aria-live', 'polite');
+                applyStatusColors(el, isError);
+                el.textContent = message;
             }
             photoboothTools.isPrinting = false;
             setTimeout(() => {
                 photoboothTools.overlay.close();
-                if (typeof remoteBuzzerClient !== 'undefined') {
+                if (onDone) {
+                    onDone();
+                } else if (typeof remoteBuzzerClient !== 'undefined') {
                     remoteBuzzerClient.inProgress(false);
+                }
+                if (restoreFocus && restoreFocus.isConnected && typeof restoreFocus.focus === 'function') {
+                    restoreFocus.focus();
                 }
             }, 1500);
             return;
         }
-        const overlay = document.querySelector('.overlay');
-        if (overlay) {
-            overlay.textContent = message;
-            setTimeout(() => overlay.remove(), 1500);
+        if (currentOverlay) {
+            currentOverlay.classList.remove('overlay-qr', 'overlay-both', 'overlay--interactive');
+            currentOverlay.removeAttribute('aria-modal');
+            currentOverlay.removeAttribute('aria-label');
+            delete currentOverlay.dataset.paymentJobId;
+            delete currentOverlay.dataset.paymentTimeout;
+            currentOverlay.setAttribute('role', 'status');
+            currentOverlay.setAttribute('aria-live', 'polite');
+            applyStatusColors(currentOverlay, isError);
+            currentOverlay.textContent = message;
+            setTimeout(() => {
+                currentOverlay.remove();
+                if (onDone) {
+                    onDone();
+                }
+                if (restoreFocus && restoreFocus.isConnected && typeof restoreFocus.focus === 'function') {
+                    restoreFocus.focus();
+                }
+            }, 1500);
         }
     }
 
@@ -73,6 +116,11 @@
             clearInterval(pollTimer);
             pollTimer = null;
         }
+        if (activeXhr && typeof activeXhr.abort === 'function') {
+            const xhrToAbort = activeXhr;
+            activeXhr = null;
+            xhrToAbort.abort();
+        }
         activeJobId = null;
         consecutiveErrors = 0;
         deadlineMs = 0;
@@ -92,18 +140,23 @@
             return;
         }
 
+        const requestJobId = activeJobId;
         const payload =
             typeof photoboothTools !== 'undefined' && typeof photoboothTools.addCsrfToPayload === 'function'
-                ? photoboothTools.addCsrfToPayload({ job_id: activeJobId })
-                : { job_id: activeJobId };
+                ? photoboothTools.addCsrfToPayload({ job_id: requestJobId })
+                : { job_id: requestJobId };
 
         inFlight = true;
-        $.ajax({
+        activeXhr = $.ajax({
             url: getStatusUrl(),
             method: 'GET',
             dataType: 'json',
             data: payload,
             success: function (data) {
+                if (activeJobId !== requestJobId) {
+                    return;
+                }
+                activeXhr = null;
                 inFlight = false;
                 consecutiveErrors = 0;
 
@@ -136,7 +189,11 @@
                     showTerminalState(getTranslation('payments_expired', 'Payment timed out.'), true);
                 }
             },
-            error: function () {
+            error: function (_xhr, textStatus) {
+                if (textStatus === 'abort' || activeJobId !== requestJobId) {
+                    return;
+                }
+                activeXhr = null;
                 inFlight = false;
                 consecutiveErrors += 1;
                 if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
