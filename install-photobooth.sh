@@ -4662,6 +4662,243 @@ function misc_menu() {
     done
 }
 
+# Wireless Share Setup Menu
+function wireless_share_install() {
+    local repo_url="https://github.com/thetechnikfreak/photobooth-wireless-share-daemon.git"
+    local target_user="${USERNAME:-}"
+    local user_home=""
+    local daemon_dir=""
+    local photobooth_dir="${INSTALLFOLDERPATH:-}"
+    local wifi_iface=""
+    local bin_src=""
+    local video_dest_dir=""
+    local svc_file="/etc/systemd/system/photobooth-share.service"
+    local polkit_rule="/etc/polkit-1/rules.d/50-owly-photobooth.rules"
+    local build_deps=("git" "protobuf-compiler" "libdbus-1-dev" "pkg-config")
+
+    if ! whiptail --title "Wireless Share Setup" \
+        --yesno "This builds and installs the external companion daemon (GPLv3 due to open-quickshare) from:\n\n$repo_url\n\nRequirements: Debian/Ubuntu (apt), Rust/cargo for the user, and Bluetooth LE (Quick Share). AirDrop (owly) additionally needs a second USB Wi-Fi dongle with monitor/AWDL injection.\n\nContinue?" 15 70; then
+        return 0
+    fi
+
+    if [[ -z "$target_user" || "$target_user" == "root" ]]; then
+        confirm "Wireless Share" "A non-root user is required to build photobooth-wireless-share-daemon."
+        return 1
+    fi
+
+    if ! command -v apt-get >/dev/null 2>&1; then
+        confirm "Wireless Share" "Unsupported package manager (apt-get required)."
+        return 1
+    fi
+
+    if ! command -v runuser >/dev/null 2>&1; then
+        confirm "Wireless Share" "runuser is required to build as '$target_user'."
+        return 1
+    fi
+
+    user_home=$(getent passwd "$target_user" | cut -d: -f6)
+    if [[ -z "$user_home" || ! -d "$user_home" ]]; then
+        confirm "Wireless Share" "Could not determine home directory for user '$target_user'."
+        return 1
+    fi
+    daemon_dir="$user_home/photobooth-wireless-share-daemon"
+
+    if [[ -z "$photobooth_dir" ]]; then
+        if [[ -n "${CUSTOM_SUBFOLDER:-}" ]]; then
+            photobooth_dir="/var/www/html/${CUSTOM_SUBFOLDER%/}"
+        else
+            photobooth_dir="/var/www/html"
+        fi
+    fi
+    photobooth_dir="${photobooth_dir%/}"
+    video_dest_dir="$photobooth_dir/private/videos/wireless-share"
+
+    info "Wireless Share" "Installing build dependencies..."
+    apt-get update -qq >>"${LOGFILE:-/dev/null}" 2>&1 || true
+    if ! install_packages "${build_deps[@]}"; then
+        return 1
+    fi
+
+    if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" bash -c 'command -v cargo >/dev/null 2>&1 || [[ -f "$HOME/.cargo/env" ]]'; then
+        confirm "Wireless Share" "Rust/cargo is not installed for '$target_user'.\n\nInstall it first as '$target_user', e.g.:\n  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"
+        return 1
+    fi
+
+    info "Wireless Share" "Fetching companion daemon into $daemon_dir..."
+    if [[ -d "$daemon_dir/.git" ]]; then
+        if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" git -C "$daemon_dir" pull --ff-only >>"${LOGFILE:-/dev/null}" 2>&1; then
+            return 1
+        fi
+    elif [[ -e "$daemon_dir" ]]; then
+        confirm "Wireless Share" "$daemon_dir already exists but is not a git repository. Move or remove it and retry."
+        return 1
+    else
+        if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" git clone "$repo_url" "$daemon_dir" >>"${LOGFILE:-/dev/null}" 2>&1; then
+            return 1
+        fi
+    fi
+
+    info "Wireless Share" "Building photobooth-share release binary as $target_user (this can take several minutes on a Pi)..."
+    if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" bash -c 'if ! command -v cargo >/dev/null 2>&1 && [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi; cd "$1" && cargo build --release' _ "$daemon_dir" >>"${LOGFILE:-/dev/null}" 2>&1; then
+        return 1
+    fi
+
+    bin_src="$daemon_dir/target/release/photobooth-share"
+    if [[ ! -x "$bin_src" ]]; then
+        return 1
+    fi
+
+    info "Wireless Share" "Installing binary, guide videos, Polkit rule, and systemd unit..."
+    install -m 0755 "$bin_src" /usr/local/bin/photobooth-share || return 1
+
+    if [[ -d "$photobooth_dir" ]]; then
+        install -d -o www-data -g www-data -m 0755 "$video_dest_dir"
+        local vid
+        for vid in quickshare.mp4 airdrop.mp4; do
+            if [[ -f "$daemon_dir/assets/$vid" ]]; then
+                install -o www-data -g www-data -m 0644 "$daemon_dir/assets/$vid" "$video_dest_dir/$vid"
+            fi
+        done
+    fi
+
+    if [[ -d /etc/polkit-1/rules.d ]]; then
+        cat >"$polkit_rule" <<EOF
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("io.github.t4t5.Owly.") === 0 && subject.user === "${target_user}") {
+        return polkit.Result.YES;
+    }
+});
+EOF
+        chmod 0644 "$polkit_rule"
+    fi
+
+    usermod -a -G www-data "$target_user" >>"${LOGFILE:-/dev/null}" 2>&1 || true
+
+    if [[ -d /sys/class/net/wlan1 ]]; then
+        wifi_iface="wlan1"
+    fi
+
+    cat >"$svc_file" <<EOF
+[Unit]
+Description=Photobooth Wireless Share Daemon (Quick Share + AirDrop)
+After=network-online.target bluetooth.target
+Wants=bluetooth.target
+
+[Service]
+Type=simple
+User=${target_user}
+SupplementaryGroups=www-data
+WorkingDirectory=${photobooth_dir}
+Environment="RQS_DEVICE_NAME=Photobooth"
+Environment="BIND_ADDR=127.0.0.1:8788"
+Environment="PREFER=ble"
+Environment="RQS_WIFI_IFACE=${wifi_iface}"
+Environment="PHOTOS_DIR=${photobooth_dir}/data/images"
+Environment="THUMBS_DIR=${photobooth_dir}/data/thumbs"
+ExecStart=/usr/local/bin/photobooth-share
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    chmod 0644 "$svc_file"
+
+    if [[ "${HAS_SYSTEMD:-false}" == true ]]; then
+        systemctl daemon-reload >>"${LOGFILE:-/dev/null}" 2>&1 || return 1
+        systemctl enable photobooth-share.service >>"${LOGFILE:-/dev/null}" 2>&1 || return 1
+        systemctl restart photobooth-share.service >>"${LOGFILE:-/dev/null}" 2>&1 || return 1
+    else
+        local symlink="/etc/systemd/system/multi-user.target.wants/photobooth-share.service"
+        if [[ -d /etc/systemd/system/multi-user.target.wants ]]; then
+            rm -f "$symlink"
+            ln -s ../photobooth-share.service "$symlink"
+        fi
+    fi
+
+    confirm "Wireless Share" "Companion daemon installed.\n\nVerify with:\n  curl -s http://127.0.0.1:8788/api/health\n\nThen enable it in Admin Panel -> AirDrop & Quick Share."
+    return 0
+}
+
+function wireless_share_remove() {
+    local target_user="${USERNAME:-}"
+    local user_home=""
+    local daemon_dir=""
+    local photobooth_dir="${INSTALLFOLDERPATH:-}"
+    local video_dest_dir=""
+
+    if ! whiptail --title "Wireless Share Removal" \
+        --yesno "Remove the photobooth-share binary, systemd unit, Polkit rule, and guide videos?" 9 64; then
+        return 0
+    fi
+
+    if [[ -z "$photobooth_dir" ]]; then
+        if [[ -n "${CUSTOM_SUBFOLDER:-}" ]]; then
+            photobooth_dir="/var/www/html/${CUSTOM_SUBFOLDER%/}"
+        else
+            photobooth_dir="/var/www/html"
+        fi
+    fi
+    photobooth_dir="${photobooth_dir%/}"
+    video_dest_dir="$photobooth_dir/private/videos/wireless-share"
+
+    if [[ "${HAS_SYSTEMD:-false}" == true ]]; then
+        if systemctl is-active --quiet photobooth-share.service 2>/dev/null; then
+            systemctl stop photobooth-share.service >/dev/null 2>&1 || true
+        fi
+        if systemctl is-enabled --quiet photobooth-share.service 2>/dev/null; then
+            systemctl disable photobooth-share.service >/dev/null 2>&1 || true
+        fi
+        rm -f /etc/systemd/system/photobooth-share.service
+        systemctl daemon-reload >/dev/null 2>&1 || true
+    else
+        rm -f /etc/systemd/system/multi-user.target.wants/photobooth-share.service /etc/systemd/system/photobooth-share.service
+    fi
+
+    rm -f /usr/local/bin/photobooth-share /etc/polkit-1/rules.d/50-owly-photobooth.rules
+    rm -f "$video_dest_dir/quickshare.mp4" "$video_dest_dir/airdrop.mp4"
+
+    if [[ -n "$target_user" && "$target_user" != "root" ]]; then
+        user_home=$(getent passwd "$target_user" | cut -d: -f6)
+        daemon_dir="${user_home:+$user_home/photobooth-wireless-share-daemon}"
+    fi
+    if [[ -n "$daemon_dir" && -d "$daemon_dir" ]]; then
+        confirm "Wireless Share" "Wireless Share daemon removed.\n\nSource checkout kept at:\n  $daemon_dir"
+    else
+        confirm "Wireless Share" "Wireless Share daemon removed."
+    fi
+    return 0
+}
+
+function wireless_share_setup_menu() {
+    while true; do
+        local choice
+
+        choice=$(whiptail --title "Wireless Share Setup" \
+            --menu "Optional companion daemon (GPLv3, external repo):" 20 68 10 \
+            --ok-button Select --cancel-button Back \
+            "1" "Install daemon (Quick Share / AirDrop)" \
+            "2" "Remove daemon" \
+            3>&1 1>&2 2>&3)
+
+        local status=$?
+        [[ $status -ne 0 ]] && return 0
+
+        case "$choice" in
+            1)
+                if ! wireless_share_install; then
+                    confirm "Wireless Share" "Installation failed. Check logs and try again."
+                fi
+                ;;
+            2)
+                if ! wireless_share_remove; then
+                    confirm "Wireless Share" "Removal failed."
+                fi
+                ;;
+        esac
+    done
+}
+
 # Rembg Setup Menu
 function rembg_setup_menu() {
     while true; do
@@ -4721,6 +4958,7 @@ function start_page() {
             "6" "Permissions"
             "7" "Rembg Setup"
             "8" "Misc"
+            "9" "Wireless Share Setup"
         )
 
         if ! CHOICE=$(whiptail --title "Photobooth Setup Wizard" \
@@ -4773,6 +5011,9 @@ function start_page() {
                 ;;
             8)
                 misc_menu
+                ;;
+            9)
+                wireless_share_setup_menu
                 ;;
             *)
                 confirm "Invalid Option" "Please select a valid option."
