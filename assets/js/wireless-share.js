@@ -475,7 +475,6 @@ const photoboothWirelessShare = (function () {
             nameEl.textContent = filename;
         }
         backdrop.style.display = 'flex';
-        backdrop.classList.add('modal--show');
 
         if (singlePlatform) {
             selectPlatform(singlePlatform);
@@ -501,12 +500,16 @@ const photoboothWirelessShare = (function () {
         syncGuideVideo(false);
         const backdrop = document.getElementById('ws-modal-backdrop');
         if (backdrop) {
-            backdrop.classList.remove('modal--show');
             backdrop.style.display = 'none';
         }
         if (typeof rotaryController !== 'undefined' && rotaryController && typeof rotaryController.focusSet === 'function') {
+            const pswpEl = document.querySelector('.pswp.pswp--open');
             const galleryEl = document.getElementById('gallery');
-            const targetSelector = galleryEl && galleryEl.classList.contains('gallery--open') ? '#gallery' : '.stage--active';
+            const targetSelector = pswpEl
+                ? '.pswp'
+                : galleryEl && galleryEl.classList.contains('gallery--open')
+                  ? '#gallery'
+                  : '.stage--active';
             rotaryController.focusSet(targetSelector);
         }
         const trigger = uiState.activeTriggerEl;
@@ -1292,6 +1295,10 @@ const photoboothWirelessShare = (function () {
             );
             if (restored && typeof restored.focus === 'function') {
                 restored.focus();
+                if (typeof rotaryController !== 'undefined' && rotaryController && typeof rotaryController.focusSet === 'function') {
+                    backdrop.querySelectorAll('.focused').forEach((el) => el.classList.remove('focused'));
+                    restored.classList.add('focused');
+                }
             } else {
                 const dialog = backdrop.querySelector('.ws-modal-inner');
                 if (dialog && typeof dialog.focus === 'function') {
