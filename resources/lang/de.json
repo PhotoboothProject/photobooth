@@ -1102,7 +1102,7 @@
   "manual:wireless_share:wireless_share_android_hint": "Optionaler eigener Hinweistext über der Android-Geräteliste. Leer lassen, um den übersetzten Standardtext zu verwenden.",
   "manual:wireless_share:wireless_share_android_sub": "Optionaler Untertitel auf der Android-Karte (Standard: Quick Share).",
   "manual:wireless_share:wireless_share_android_title": "Optionaler Titel der Android-Auswahlkarte (Standard: Android).",
-  "manual:wireless_share:wireless_share_ble_compress": "Steuert die GD-Komprimierung (<= 950 KB) für Quick Share über Bluetooth LE, wenn kein Wi-Fi-Hotspot oder kein gemeinsames LAN verfügbar ist: 'off' sendet immer Originalqualität, 'on_demand' versucht zuerst volle Qualität über Wi-Fi und wiederholt automatisch komprimiert über BLE, wenn das Wi-Fi-Upgrade fehlschlägt, 'always' komprimiert vor dem Senden.",
+  "manual:wireless_share:wireless_share_ble_compress": "Steuert die GD-Komprimierung (<= 950 KB) für Quick Share über Bluetooth LE ohne Wi-Fi-Hotspot oder gemeinsames LAN. 'off' sendet Originalqualität. 'on_demand' versucht zuerst volle Qualität über Wi-Fi und sendet bei fehlgeschlagenem Upgrade komprimiert über BLE. 'always' komprimiert immer vor dem Senden.",
   "manual:wireless_share:wireless_share_button_label": "Optionale eigene Beschriftung für den Share-Button auf dem Ergebnisbildschirm und den Galerie-Tooltip. Leer lassen, um den übersetzten Standardtext zu verwenden.",
   "manual:wireless_share:wireless_share_daemon_url": "Lokale HTTP-Basis-URL des photobooth-share Companion-Daemons, der von api/wirelessShare.php weitergeleitet wird (Standard: http://127.0.0.1:8788).",
   "manual:wireless_share:wireless_share_device_name": "Gerätename, der auf den Smartphones der Gäste angezeigt wird, wenn sie Übertragungen von Photobooth suchen oder annehmen.",
@@ -1117,7 +1117,7 @@
   "manual:wireless_share:wireless_share_modal_title": "Optionale eigene Überschrift oben im Wireless-Share-Dialog. Leer lassen, um den übersetzten Standardtext zu verwenden.",
   "manual:wireless_share:wireless_share_no_android_text": "Optionale Meldung, die angezeigt wird, während noch kein Android-Gerät gefunden wurde. Leer lassen für den übersetzten Standardtext.",
   "manual:wireless_share:wireless_share_no_iphone_text": "Optionale Meldung, die angezeigt wird, wenn noch kein AirDrop-Empfänger gelistet ist. Leer lassen für den übersetzten Standardtext.",
-  "manual:wireless_share:wireless_share_prefer_ble": "Verwendet zuerst Bluetooth Low Energy für Aufweckung und Discovery außerhalb des Netzwerks. Deaktivieren, um --no-ble an owly zu übergeben, falls kein Bluetooth-Adapter installiert ist.",
+  "manual:wireless_share:wireless_share_prefer_ble": "Verwendet zuerst Bluetooth Low Energy zum Aufwecken und Suchen außerhalb des Netzwerks. Deaktivieren, um --no-ble an owly zu übergeben, falls kein Bluetooth-Adapter installiert ist.",
   "manual:wireless_share:wireless_share_quickshare_enabled": "Ermöglicht das Senden von Fotos per Android Quick Share. Wenn AirDrop deaktiviert ist, öffnet sich der Dialog direkt auf dem Android-Scanner.",
   "manual:wireless_share:wireless_share_quickshare_video": "Wähle aus oder gib den Pfad zum Quick-Share-Anleitungsvideo ein (z. B. private/videos/wireless-share/quickshare.mp4 oder eine URL). Leer lassen, um das Video für Android auszublenden.",
   "manual:wireless_share:wireless_share_select_prompt": "Optionaler Text über den Android-/iPhone-Karten, wenn beide Plattformen aktiviert sind. Leer lassen für den Standardtext.",
@@ -1548,6 +1548,7 @@
   "viewer_video_fallback": "Dein Browser kann dieses Video nicht abspielen.",
   "wait_message": "Bitte warten...",
   "wireless_share": "AirDrop & Quick Share",
+  "wireless_share_btn": "Teilen",
   "wireless_share:ui_android_hint": "Öffne Quick Share auf deinem Handy und stelle die Sichtbarkeit auf Alle in der Nähe.",
   "wireless_share:ui_android_sub": "Quick Share",
   "wireless_share:ui_android_title": "Android",
@@ -1604,6 +1605,5 @@
   "wireless_share:wireless_share_quickshare_video": "Quick-Share-Anleitungsvideo für Android",
   "wireless_share:wireless_share_select_prompt": "Frage zur Handy-Auswahl",
   "wireless_share:wireless_share_show_guide_video": "Einrichtungs-Video im Dialog anzeigen",
-  "wireless_share:wireless_share_waiting_accept_text": "Text für wartende Bestätigung",
-  "wireless_share_btn": "Teilen"
+  "wireless_share:wireless_share_waiting_accept_text": "Text beim Warten auf Bestätigung"
 }
