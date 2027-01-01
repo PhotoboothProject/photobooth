@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals photoboothTools csrf */
+/* globals photoboothTools csrf rotaryController */
 
 // eslint-disable-next-line no-unused-vars
 const photoboothWirelessShare = (function () {
@@ -475,11 +475,15 @@ const photoboothWirelessShare = (function () {
             nameEl.textContent = filename;
         }
         backdrop.style.display = 'flex';
+        backdrop.classList.add('modal--show');
 
         if (singlePlatform) {
             selectPlatform(singlePlatform);
         } else {
             renderModal();
+        }
+        if (typeof rotaryController !== 'undefined' && rotaryController && typeof rotaryController.focusSet === 'function') {
+            rotaryController.focusSet('#ws-modal-backdrop');
         }
         const dialog = backdrop.querySelector('.ws-modal-inner');
         if (dialog && typeof dialog.focus === 'function') {
@@ -497,7 +501,13 @@ const photoboothWirelessShare = (function () {
         syncGuideVideo(false);
         const backdrop = document.getElementById('ws-modal-backdrop');
         if (backdrop) {
+            backdrop.classList.remove('modal--show');
             backdrop.style.display = 'none';
+        }
+        if (typeof rotaryController !== 'undefined' && rotaryController && typeof rotaryController.focusSet === 'function') {
+            const galleryEl = document.getElementById('gallery');
+            const targetSelector = galleryEl && galleryEl.classList.contains('gallery--open') ? '#gallery' : '.stage--active';
+            rotaryController.focusSet(targetSelector);
         }
         const trigger = uiState.activeTriggerEl;
         uiState.activeTriggerEl = null;
@@ -873,7 +883,7 @@ const photoboothWirelessShare = (function () {
             '>' +
             '<span class="modal-button--icon"><i class="' +
             escHtml(iconClass) +
-            '"></i></span>' +
+            '" aria-hidden="true"></i></span>' +
             '<span class="modal-button--label">' +
             escHtml(label) +
             '</span>' +
@@ -910,7 +920,7 @@ const photoboothWirelessShare = (function () {
             escHtml(T.selectPrompt) +
             '</div>' +
             '<div class="ws-platform-grid">' +
-            '<button type="button" class="ws-platform-card" data-ws-pick-platform="android">' +
+            '<button type="button" class="ws-platform-card rotaryfocus" data-ws-pick-platform="android">' +
             '<span class="ws-platform-icon">' +
             '<i class="fa-brands fa-android" aria-hidden="true"></i>' +
             '</span>' +
@@ -921,7 +931,7 @@ const photoboothWirelessShare = (function () {
             escHtml(T.androidSub) +
             '</span>' +
             '</button>' +
-            '<button type="button" class="ws-platform-card" data-ws-pick-platform="iphone">' +
+            '<button type="button" class="ws-platform-card rotaryfocus" data-ws-pick-platform="iphone">' +
             '<span class="ws-platform-icon">' +
             '<i class="fa-brands fa-apple" aria-hidden="true"></i>' +
             '</span>' +
@@ -950,8 +960,8 @@ const photoboothWirelessShare = (function () {
             '</div>';
         if (canToggle) {
             out +=
-                '<button type="button" class="ws-guide-toggle" id="ws-guide-toggle">' +
-                '<i class="fa fa-play-circle"></i> ' +
+                '<button type="button" class="ws-guide-toggle rotaryfocus" id="ws-guide-toggle">' +
+                '<i class="fa fa-play-circle" aria-hidden="true"></i> ' +
                 escHtml(uiState.showGuide ? T.hideGuide : T.showGuide) +
                 '</button>';
         }
@@ -977,7 +987,7 @@ const photoboothWirelessShare = (function () {
             devices.forEach((ep) => {
                 const name = ep.name || 'Android';
                 out +=
-                    '<button type="button" class="ws-device-card" ' +
+                    '<button type="button" class="ws-device-card rotaryfocus" ' +
                     'data-ws-proto="quickshare" ' +
                     'data-ws-target-id="' +
                     escHtml(ep.id) +
@@ -1028,7 +1038,7 @@ const photoboothWirelessShare = (function () {
             devices.forEach((dev) => {
                 const name = dev.name || 'iPhone';
                 out +=
-                    '<button type="button" class="ws-device-card" ' +
+                    '<button type="button" class="ws-device-card rotaryfocus" ' +
                     'data-ws-proto="airdrop" ' +
                     'data-ws-target-id="' +
                     escHtml(dev.id) +
