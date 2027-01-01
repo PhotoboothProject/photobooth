@@ -15,10 +15,11 @@ Photobooth sends photos offline to Android phones (Quick Share) and iPhones or i
 
 ## Companion daemon setup
 
-You can install it via the optional **Wireless Share Setup** menu in `install-photobooth.sh` (choose Android Quick Share, iOS AirDrop, or both; requires Debian/Ubuntu `apt` and a non-root `--username`, installs build tools, Rust via `rustup`, `bluetooth.service`, `owly` for AirDrop, and the companion daemon), or manually on your Raspberry Pi or Linux host from [photobooth-wireless-share-daemon](https://github.com/thetechnikfreak/photobooth-wireless-share-daemon):
+You can install it via the optional **Wireless Share Setup** menu in `install-photobooth.sh` (choose Android Quick Share, iOS AirDrop, or both; requires Debian/Ubuntu `apt` and a non-root user, installs build tools, Rust via `rustup`, enables `bluetooth.service` if present, installs `owly` via `.deb` on `amd64` or source build on `arm64`, and builds the companion daemon), or manually on your Raspberry Pi or Linux host from [photobooth-wireless-share-daemon](https://github.com/thetechnikfreak/photobooth-wireless-share-daemon):
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git protobuf-compiler libdbus-1-dev pkg-config
+sudo apt-get update && sudo apt-get install -y git curl build-essential protobuf-compiler libdbus-1-dev pkg-config
+# Install Rust >= 1.85 (or >= 1.88 if building owly for AirDrop) via rustup if missing
 git clone https://github.com/thetechnikfreak/photobooth-wireless-share-daemon.git
 cd photobooth-wireless-share-daemon
 bash scripts/install.sh --systemd
@@ -36,7 +37,7 @@ curl -s http://127.0.0.1:8788/api/health
 ## Troubleshooting
 
 - **"Wireless share service is not running."** Check `sudo systemctl status photobooth-share.service` and confirm it listens on `127.0.0.1:8788`.
-- **AirDrop Polkit error over SSH or `systemd` (`io.github.t4t5.Owly.acquire`):** Install `/etc/polkit-1/rules.d/50-owly-photobooth.rules` allowing `action.id.indexOf("io.github.t4t5.Owly.") === 0` for your daemon user (`scripts/install.sh` creates this file automatically).
+- **AirDrop Polkit error over SSH or `systemd` (`io.github.t4t5.Owly.acquire`):** Install `/etc/polkit-1/rules.d/50-owly-photobooth.rules` allowing `action.id.indexOf("io.github.t4t5.Owly.") === 0` for your daemon user (`scripts/install.sh` and `install-photobooth.sh` create this automatically on Debian 12+/Ubuntu; Debian 11 uses `.pkla` and requires manual polkit configuration).
 - **AirDrop without BLE hardware:** Uncheck **Prefer Bluetooth LE (Quick Share & AirDrop)** in Admin settings so `owly` runs with `--no-ble`. Guests on iPhone may need to keep AirDrop open on **Everyone for 10 Minutes** and tap **Rescan** manually.
 - **Guide video does not play:** Encode `.mp4` files as H.264 (`yuv420p`) and verify the relative path under one of the scanned folders (`private/videos/wireless-share/`, `private/videos/`, `private/`, or `resources/videos/`).
 - **BLE cache permissions across users:** Photobooth creates `var/run/photobooth-ws-cache` with mode `0750` and cached files with `0640`. Run the companion daemon as the same user or in the web server's group so it can read cached BLE files.
