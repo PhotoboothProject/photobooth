@@ -6,6 +6,7 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 
 ### Requirements and compatibility
 
+- Add optional SumUp pay-per-print integration (Solo terminal, QR hosted checkout, or both) disabled by default under `payments`, with server-side webhook verification, file-locked job state, local QR rendering, and opt-in Gunicorn/ngrok setup in `install-photobooth.sh` (`--install-gunicorn`, `--install-ngrok`).
 - Photobooth 5 requires PHP 8.4.1 or newer. The health check verifies the PHP version and required extensions, including `curl` and `fileinfo` (@dependabot, @reloxx13).
 - The minimum versions are Node.js 24 LTS and npm 9.6.5. The installer accepts newer Node.js versions, while legacy `stable4` still uses Node.js 20 for its GPIO dependencies (`onoff` and `epoll`) (@reloxx13).
 - On Windows, custom collage layouts work through symlinked folders. Path handling accounts for Windows separators and case-insensitive project paths (@reloxx13).
