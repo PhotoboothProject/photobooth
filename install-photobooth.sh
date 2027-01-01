@@ -245,6 +245,10 @@ function show_help() {
     echo "                              (if already installed as required)."
     echo "  --skip-python               Skip python3 installation"
     echo "                              (if already installed as required)."
+    echo "  --install-gunicorn          Enable Gunicorn installation"
+    echo "                              (for SumUp webhook service)."
+    echo "  --install-ngrok             Enable ngrok installation"
+    echo "                              (for SumUp webhook tunnel)."
     echo "  --skip-gunicorn             Skip Gunicorn installation"
     echo "                              (for SumUp webhook service)."
     echo "  --skip-ngrok                Skip ngrok installation"
@@ -449,17 +453,23 @@ function install_sumup_gunicorn() {
         return 0
     fi
 
-    info "Gunicorn Setup" "Installing Gunicorn..."
+    local packages=("${SUMUP_GUNICORN_PACKAGES[@]}")
+    if [[ "$OS_CODENAME" == "buster" ]] || grep -qE '^VERSION_ID="?10"?$' /etc/os-release 2>/dev/null; then
+        # Debian 10 ships Python 2 under 'gunicorn'; use 'gunicorn3' for Python 3.
+        packages=("gunicorn3")
+    fi
+
+    info "Gunicorn Setup" "Installing ${packages[*]}..."
     if ! apt-get update -qq >/dev/null 2>&1; then
         error "Failed to update package lists."
     fi
 
-    if ! install_packages "${SUMUP_GUNICORN_PACKAGES[@]}"; then
-        error "Failed to install Gunicorn."
+    if ! install_packages "${packages[@]}"; then
+        error "Failed to install ${packages[*]}."
         return 1
     fi
 
-    info "Gunicorn Setup" "Gunicorn installed successfully."
+    info "Gunicorn Setup" "${packages[*]} installed successfully."
     return 0
 }
 
@@ -534,7 +544,7 @@ function create_sumup_gunicorn_service() {
     fi
 
     local gunicorn_bin
-    gunicorn_bin="$(command -v gunicorn || true)"
+    gunicorn_bin="$(command -v gunicorn3 || command -v gunicorn || true)"
     if [[ -z "$gunicorn_bin" ]]; then
         warn "Gunicorn Service" "gunicorn binary not found. Install gunicorn first."
         return 1
@@ -550,9 +560,9 @@ After=network.target
 [Service]
 User=www-data
 Group=www-data
-WorkingDirectory=$INSTALLFOLDERPATH/api
-Environment=PHOTOBOOTH_SUMUP_TOKEN_FILE=$INSTALLFOLDERPATH/config/sumup_token.txt
-ExecStart=$gunicorn_bin -w 2 -b 127.0.0.1:5000 webhook_sumup:app
+WorkingDirectory="$INSTALLFOLDERPATH/api"
+Environment="PHOTOBOOTH_SUMUP_TOKEN_FILE=$INSTALLFOLDERPATH/config/sumup_token.txt"
+ExecStart="$gunicorn_bin" -w 2 -b 127.0.0.1:5000 webhook_sumup:app
 Restart=always
 RestartSec=3
 
@@ -609,6 +619,11 @@ NGROK_URL=$ngrok_url
 EOF
     chmod 600 "$env_file"
 
+    local ngrok_user="${USERNAME:-www-data}"
+    if ! id "$ngrok_user" >/dev/null 2>&1; then
+        ngrok_user="www-data"
+    fi
+
     cat >/etc/systemd/system/photobooth-sumup-ngrok.service <<EOF
 [Unit]
 Description=Photobooth SumUp ngrok Tunnel
@@ -616,8 +631,9 @@ After=network.target photobooth-sumup-gunicorn.service
 Wants=photobooth-sumup-gunicorn.service
 
 [Service]
+User=$ngrok_user
 EnvironmentFile=/etc/default/photobooth-sumup-ngrok
-ExecStart=$ngrok_bin http 5000 --url=https://\${NGROK_URL}
+ExecStart="$ngrok_bin" http 5000 --url=https://\${NGROK_URL}
 Restart=always
 RestartSec=5
 
@@ -5232,6 +5248,12 @@ for arg in "$@"; do
             ;;
         --skip-python)
             SKIP_PYTHON=true
+            ;;
+        --install-gunicorn)
+            SKIP_GUNICORN=false
+            ;;
+        --install-ngrok)
+            SKIP_NGROK=false
             ;;
         --skip-gunicorn)
             SKIP_GUNICORN=true
