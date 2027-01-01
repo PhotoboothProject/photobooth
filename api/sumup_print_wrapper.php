@@ -6,7 +6,6 @@ declare(strict_types=1);
  * CLI wrapper invoked by the SumUp payment scripts after a verified payment.
  * Delegates printing to api/print.php using a per-process random CSRF token.
  */
-
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "ERROR: CLI only.\n");
     exit(1);
