@@ -37,14 +37,18 @@ class VideoUtility
     ): string {
 
         if (!empty($relativeVideoPath)) {
-            $absolutePath = PathUtility::getRootPath() . $relativeVideoPath;
-
-            //check on fs if video exists
-            if (!file_exists($absolutePath)) {
-                $attributes['alt'] = 'Video not found: ' . htmlspecialchars($relativeVideoPath);
+            if (preg_match('#^https?://#i', $relativeVideoPath) === 1) {
+                $attributes[$defer ? 'data-src' : 'src'] = $relativeVideoPath;
             } else {
-                $videoPathPublic   = PathUtility::getPublicPath($relativeVideoPath);
-                $attributes[$defer ? 'data-src' : 'src'] = $videoPathPublic;
+                $absolutePath = PathUtility::getRootPath() . $relativeVideoPath;
+
+                //check on fs if video exists
+                if (!file_exists($absolutePath)) {
+                    $attributes['alt'] = 'Video not found: ' . htmlspecialchars($relativeVideoPath);
+                } else {
+                    $videoPathPublic   = PathUtility::getPublicPath($relativeVideoPath);
+                    $attributes[$defer ? 'data-src' : 'src'] = $videoPathPublic;
+                }
             }
         } else {
             $attributes['alt'] = 'No video specified';

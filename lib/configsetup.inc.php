@@ -2690,7 +2690,7 @@ return [
             'attributes' => [
                 'placeholder' => $defaultConfig['wireless_share']['quickshare_video'] ?? 'private/videos/wireless-share/quickshare.mp4',
             ],
-            'value' => htmlentities($config['wireless_share']['quickshare_video'] ?? ''),
+            'value' => $config['wireless_share']['quickshare_video'] ?? '',
             'paths' => array_values(array_filter([
                 PathUtility::getAbsolutePath('private/videos/wireless-share'),
                 PathUtility::getAbsolutePath('private/videos'),
@@ -2706,7 +2706,7 @@ return [
             'attributes' => [
                 'placeholder' => $defaultConfig['wireless_share']['airdrop_video'] ?? 'private/videos/wireless-share/airdrop.mp4',
             ],
-            'value' => htmlentities($config['wireless_share']['airdrop_video'] ?? ''),
+            'value' => $config['wireless_share']['airdrop_video'] ?? '',
             'paths' => array_values(array_filter([
                 PathUtility::getAbsolutePath('private/videos/wireless-share'),
                 PathUtility::getAbsolutePath('private/videos'),
