@@ -13,7 +13,7 @@ const photoboothWirelessShare = (function () {
         iphoneTitle: 'iPhone',
         iphoneSub: 'AirDrop',
         androidHint: 'Open Quick Share on your phone and set visibility to Everyone.',
-        iphoneHint: 'On iPhone, open Settings -> General -> AirDrop and choose Everyone for 10 Minutes.',
+        iphoneHint: 'On iPhone, open Settings > General > AirDrop and choose Everyone for 10 minutes.',
         scanning: 'Searching for nearby phones...',
         idle: 'Scan paused',
         showGuide: 'Guide',
@@ -36,7 +36,7 @@ const photoboothWirelessShare = (function () {
         sendAnother: 'Send to another phone',
         done: 'Done',
         close: 'Close',
-        serviceOffline: 'Wireless share daemon is not reachable.'
+        serviceOffline: 'Wireless sharing is currently unavailable.'
     };
 
     function boolSetting(obj, key, fallback) {
@@ -219,6 +219,7 @@ const photoboothWirelessShare = (function () {
         videoFailed: {},
         pollSeq: 0,
         pollAbort: null,
+        modalEpoch: 0,
         activeTriggerEl: null,
         lastUserSendFile: '',
         bleFallbackSentForFile: ''
@@ -393,7 +394,7 @@ const photoboothWirelessShare = (function () {
             '<div class="ws-stage-layout" id="ws-stage-layout">' +
             '<div class="ws-guide-pane" id="ws-guide-pane" hidden>' +
             '<div class="ws-guide-frame">' +
-            '<video id="ws-guide-video" class="ws-guide-video" autoplay loop muted playsinline preload="auto"></video>' +
+            '<video id="ws-guide-video" class="ws-guide-video" loop muted playsinline controls preload="auto"></video>' +
             '</div>' +
             '<div class="ws-guide-caption" id="ws-guide-caption"></div>' +
             '</div>' +
@@ -440,10 +441,13 @@ const photoboothWirelessShare = (function () {
         T = buildTextTable();
 
         uiState.open = true;
+        uiState.modalEpoch += 1;
         uiState.activeTriggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         uiState.filename = filename;
         uiState.platform = singlePlatform;
-        uiState.showGuide = wsSettings.showGuideVideo && window.innerWidth >= 600;
+        const prefersReducedMotion =
+            typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        uiState.showGuide = wsSettings.showGuideVideo && window.innerWidth >= 600 && !prefersReducedMotion;
         uiState.videoFailed = {};
         uiState.lastUserSendFile = '';
         uiState.bleFallbackSentForFile = '';
@@ -486,7 +490,9 @@ const photoboothWirelessShare = (function () {
 
     function closeModal() {
         uiState.open = false;
+        uiState.modalEpoch += 1;
         uiState.pollSeq += 1;
+        uiState.airdropScanPending = false;
         stopPolling();
         syncGuideVideo(false);
         const backdrop = document.getElementById('ws-modal-backdrop');
@@ -507,6 +513,7 @@ const photoboothWirelessShare = (function () {
     }
 
     function selectPlatform(platform) {
+        const epoch = ++uiState.modalEpoch;
         uiState.platform = platform;
         uiState.actionError = '';
         uiState.lastRenderKey = '';
@@ -516,10 +523,16 @@ const photoboothWirelessShare = (function () {
             uiState.lastAutoStartAt = Date.now();
             callApi('discovery_start', 'POST', {})
                 .then(() => {
+                    if (!uiState.open || epoch !== uiState.modalEpoch) {
+                        return null;
+                    }
                     uiState.actionError = '';
                     return pollOnce();
                 })
                 .catch((err) => {
+                    if (!uiState.open || epoch !== uiState.modalEpoch) {
+                        return;
+                    }
                     uiState.actionError = err.message || T.serviceOffline;
                     renderModal();
                 });
@@ -532,6 +545,8 @@ const photoboothWirelessShare = (function () {
     }
 
     function goBackToSelect() {
+        uiState.modalEpoch += 1;
+        uiState.airdropScanPending = false;
         uiState.platform = null;
         uiState.actionError = '';
         uiState.lastRenderKey = '';
@@ -581,6 +596,7 @@ const photoboothWirelessShare = (function () {
             uiState.pollAbort.abort();
         }
         const seq = ++uiState.pollSeq;
+        const epoch = uiState.modalEpoch;
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         uiState.pollAbort = controller;
         try {
@@ -590,23 +606,18 @@ const photoboothWirelessShare = (function () {
             }
             uiState.daemonState = st;
             uiState.pollError = '';
-            if (st.transfer && st.transfer.active) {
-                uiState.keepAliveCounter += 1;
-                if (uiState.keepAliveCounter % 8 === 0) {
-                    document.dispatchEvent(new Event('mousemove'));
-                }
-            } else if (uiState.platform === 'android' && st.discovering === false) {
+            if (!(st.transfer && st.transfer.active) && uiState.platform === 'android' && st.discovering === false) {
                 const now = Date.now();
                 if (now - uiState.lastAutoStartAt >= 3000) {
                     uiState.lastAutoStartAt = now;
                     callApi('discovery_start', 'POST', {})
                         .then(() => {
-                            if (uiState.open && seq === uiState.pollSeq) {
+                            if (uiState.open && epoch === uiState.modalEpoch) {
                                 uiState.actionError = '';
                             }
                         })
                         .catch((err) => {
-                            if (uiState.open && seq === uiState.pollSeq) {
+                            if (uiState.open && epoch === uiState.modalEpoch) {
                                 uiState.actionError = err.message || T.serviceOffline;
                                 renderModal();
                             }
@@ -634,8 +645,8 @@ const photoboothWirelessShare = (function () {
                     endpoint_id: st.transfer.target_id,
                     ble_fallback: true
                 }).catch((err) => {
-                    if (uiState.open && seq === uiState.pollSeq) {
-                        uiState.actionError = err.message || 'Send failed';
+                    if (uiState.open && epoch === uiState.modalEpoch) {
+                        uiState.actionError = err.message || T.failed;
                         renderModal();
                     }
                 });
@@ -678,7 +689,7 @@ const photoboothWirelessShare = (function () {
             }
             await pollOnce();
         } catch (err) {
-            uiState.actionError = err.message || 'Send failed';
+            uiState.actionError = err.message || T.failed;
             renderModal();
         }
     }
@@ -687,6 +698,7 @@ const photoboothWirelessShare = (function () {
         if (uiState.airdropScanPending) {
             return;
         }
+        const epoch = uiState.modalEpoch;
         uiState.airdropScanPending = true;
         if (!silent) {
             uiState.actionError = '';
@@ -694,21 +706,29 @@ const photoboothWirelessShare = (function () {
         }
         try {
             const ad = await callApi('airdrop_scan', 'POST', {});
+            if (!uiState.open || epoch !== uiState.modalEpoch) {
+                return;
+            }
             if (!uiState.daemonState) {
                 uiState.daemonState = {};
             }
             uiState.daemonState.airdrop = ad;
         } catch (err) {
-            if (!silent) {
-                uiState.actionError = err.message || 'AirDrop scan failed';
+            if (!silent && uiState.open && epoch === uiState.modalEpoch) {
+                uiState.actionError = err.message || T.failed;
             }
         } finally {
-            uiState.airdropScanPending = false;
-            renderModal();
+            if (epoch === uiState.modalEpoch) {
+                uiState.airdropScanPending = false;
+                if (uiState.open) {
+                    renderModal();
+                }
+            }
         }
     }
 
     async function resetTransferView() {
+        const epoch = ++uiState.modalEpoch;
         const tr = uiState.daemonState && uiState.daemonState.transfer;
         if (tr && typeof tr.generation === 'number') {
             uiState.clearedGen = tr.generation;
@@ -718,6 +738,9 @@ const photoboothWirelessShare = (function () {
         uiState.lastRenderKey = '';
         try {
             await callApi('transfer_clear', 'POST', {});
+            if (!uiState.open || epoch !== uiState.modalEpoch) {
+                return;
+            }
             if (singlePlatform) {
                 selectPlatform(singlePlatform);
                 await pollOnce();
@@ -725,11 +748,16 @@ const photoboothWirelessShare = (function () {
                 await callApi('discovery_stop', 'POST', {}).catch((err) => {
                     logDev('discovery_stop ignored', err);
                 });
-                await pollOnce();
+                if (uiState.open && epoch === uiState.modalEpoch) {
+                    await pollOnce();
+                }
             }
         } catch (err) {
             logDev('resetTransferView failed', err);
-            renderModal();
+            if (uiState.open && epoch === uiState.modalEpoch) {
+                uiState.actionError = err.message || T.failed;
+                renderModal();
+            }
         }
     }
 
@@ -1138,7 +1166,7 @@ const photoboothWirelessShare = (function () {
                     callApi('discovery_start', 'POST', { force: true })
                         .then(() => pollOnce())
                         .catch((err) => {
-                            uiState.actionError = err.message || 'Scan failed';
+                            uiState.actionError = err.message || T.failed;
                             renderModal();
                         });
                 }
@@ -1207,7 +1235,9 @@ const photoboothWirelessShare = (function () {
         let html = '';
         if (errText) {
             html +=
-                '<div class="ws-alert-err"><i class="fa fa-exclamation-triangle"></i> ' + escHtml(errText) + '</div>';
+                '<div class="ws-alert-err" role="alert"><i class="fa fa-exclamation-triangle" aria-hidden="true"></i> ' +
+                escHtml(errText) +
+                '</div>';
         }
 
         if (showTransfer) {
@@ -1221,14 +1251,20 @@ const photoboothWirelessShare = (function () {
         }
 
         const activeEl = document.activeElement;
-        let focusSelector = '';
+        let focusMatch = null;
         if (activeEl && backdrop.contains(activeEl)) {
             if (activeEl.id) {
-                focusSelector = '#' + activeEl.id;
+                focusMatch = { attr: 'id', value: activeEl.id };
             } else if (activeEl.getAttribute('data-ws-pick-platform')) {
-                focusSelector = '[data-ws-pick-platform="' + activeEl.getAttribute('data-ws-pick-platform') + '"]';
+                focusMatch = {
+                    attr: 'data-ws-pick-platform',
+                    value: activeEl.getAttribute('data-ws-pick-platform')
+                };
             } else if (activeEl.getAttribute('data-ws-target-id')) {
-                focusSelector = '[data-ws-target-id="' + activeEl.getAttribute('data-ws-target-id') + '"]';
+                focusMatch = {
+                    attr: 'data-ws-target-id',
+                    value: activeEl.getAttribute('data-ws-target-id')
+                };
             }
         }
 
@@ -1240,10 +1276,17 @@ const photoboothWirelessShare = (function () {
             buttonbar.innerHTML = renderButtonBar(ds, tr, showTransfer);
             bindFooterEvents(buttonbar);
         }
-        if (focusSelector) {
-            const restored = backdrop.querySelector(focusSelector);
+        if (focusMatch) {
+            const restored = Array.from(backdrop.querySelectorAll('[' + focusMatch.attr + ']')).find(
+                (el) => el.getAttribute(focusMatch.attr) === focusMatch.value
+            );
             if (restored && typeof restored.focus === 'function') {
                 restored.focus();
+            } else {
+                const dialog = backdrop.querySelector('.ws-modal-inner');
+                if (dialog && typeof dialog.focus === 'function') {
+                    dialog.focus();
+                }
             }
         }
     }
@@ -1272,11 +1315,17 @@ const photoboothWirelessShare = (function () {
                     dialog.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
                 );
                 if (focusables.length === 0) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
                     return;
                 }
                 const first = focusables[0];
                 const last = focusables[focusables.length - 1];
-                if (ev.shiftKey && document.activeElement === first) {
+                if (!dialog.contains(document.activeElement) || document.activeElement === dialog) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    (ev.shiftKey ? last : first).focus();
+                } else if (ev.shiftKey && document.activeElement === first) {
                     ev.preventDefault();
                     ev.stopPropagation();
                     last.focus();
@@ -1294,6 +1343,8 @@ const photoboothWirelessShare = (function () {
 
     return {
         open: openModal,
-        close: closeModal
+        close: closeModal,
+        isOpen: () => uiState.open,
+        isTransferActive: () => Boolean(uiState.daemonState && uiState.daemonState.transfer && uiState.daemonState.transfer.active)
     };
 })();

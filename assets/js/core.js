@@ -137,6 +137,7 @@ const photoBooth = (function () {
             Boolean(photoboothTools.isPrinting) ||
             pendingMailRequests > 0 ||
             Boolean(typeof globalGalleryHandle !== 'undefined' && globalGalleryHandle?.isSlideshowRunning?.()) ||
+            Boolean(typeof photoboothWirelessShare !== 'undefined' && photoboothWirelessShare?.isOpen?.()) ||
             photoboothTools.overlay?.element?.dataset?.type === 'progress'
         );
     };

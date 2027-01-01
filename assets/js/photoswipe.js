@@ -459,6 +459,12 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                         if (!image || photoboothTools.isVideoFile(image)) {
                             return;
                         }
+                        if (ssRunning) {
+                            setSlideshowState(ssButtonClass, false);
+                            if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
+                                $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                            }
+                        }
                         if (typeof photoboothWirelessShare !== 'undefined') {
                             photoboothWirelessShare.open(image);
                         }
