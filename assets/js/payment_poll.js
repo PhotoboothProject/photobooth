@@ -1,3 +1,4 @@
+/* globals photoboothTools remoteBuzzerClient */
 (function () {
     const POLL_INTERVAL_MS = 2000;
     const MAX_CONSECUTIVE_ERRORS = 5;
@@ -11,9 +12,9 @@
     function isSumUpEnabled() {
         return Boolean(
             typeof config !== 'undefined' &&
-                config.payments &&
-                config.payments.enabled &&
-                config.payments.provider === 'sumup'
+            config.payments &&
+            config.payments.enabled &&
+            config.payments.provider === 'sumup'
         );
     }
 

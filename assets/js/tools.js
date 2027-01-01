@@ -1181,7 +1181,10 @@ const photoboothTools = (function () {
                     }
 
                     overlay.classList.remove('overlay-both', 'overlay-qr');
-                    overlay.classList.add(data.status === 'both' ? 'overlay-both' : 'overlay-qr', 'overlay--interactive');
+                    overlay.classList.add(
+                        data.status === 'both' ? 'overlay-both' : 'overlay-qr',
+                        'overlay--interactive'
+                    );
                     overlay.setAttribute('role', 'dialog');
                     overlay.setAttribute('aria-modal', 'true');
                     overlay.setAttribute('aria-label', paymentMessage);
