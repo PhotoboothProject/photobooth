@@ -1098,6 +1098,179 @@ const photoboothTools = (function () {
         }
     };
 
+    api.printPayment = function (imageSrc, copies, cb) {
+        if (!config.payments?.enabled || config.payments?.provider !== 'sumup') {
+            api.printImage(imageSrc, copies, cb);
+            return;
+        }
+        if (api.isVideoFile(imageSrc)) {
+            api.overlay.showError(api.getTranslation('no_printing'));
+            setTimeout(() => api.overlay.close(), notificationTimeout);
+            return;
+        }
+        if (api.isPrinting) {
+            api.console.log('Printing in progress: ' + api.isPrinting);
+            return;
+        }
+
+        const priceCents = Number(config.payments?.price_cents || 0);
+        const priceValue = (priceCents / 100).toFixed(2).replace('.', ',');
+        const messageTemplate = config.payments?.message || api.getTranslation('payments_message');
+        const paymentMessage = String(messageTemplate).replace('%price%', priceValue);
+        const paymentQrMsg = api.getTranslation('payments_qr_message');
+        const paymentTerminalMsg = api.getTranslation('payments_terminal_message');
+        const cancelLabel = api.getTranslation('cancel') || 'Cancel';
+
+        const showPlainMessage = (type, message) => {
+            if (type === 'error') {
+                api.overlay.showError('');
+            } else if (type === 'success') {
+                api.overlay.showSuccess('');
+            } else {
+                api.overlay.show('');
+            }
+            if (api.overlay.element) {
+                api.overlay.element.setAttribute('role', 'status');
+                api.overlay.element.setAttribute('aria-live', 'polite');
+                api.overlay.element.textContent = message;
+            }
+        };
+
+        showPlainMessage('progress', paymentMessage);
+        api.isPrinting = true;
+        if (typeof remoteBuzzerClient !== 'undefined') {
+            remoteBuzzerClient.inProgress('print');
+        }
+
+        $.ajax({
+            method: 'POST',
+            url: environment.publicFolders.api + '/startPaymentPrint.php',
+            dataType: 'json',
+            data: api.addCsrfToPayload({ filename: imageSrc, copies: copies }),
+            success: (data) => {
+                if (!data || typeof data !== 'object') {
+                    showPlainMessage('error', api.getTranslation('payments_error'));
+                    api.resetPrintErrorMessage(cb, notificationTimeout);
+                    return;
+                }
+                if (data.status === 'disabled') {
+                    api.overlay.close();
+                    api.isPrinting = false;
+                    api.printImage(imageSrc, copies, cb);
+                } else if (data.status === 'success') {
+                    showPlainMessage('success', api.getTranslation('payments_success'));
+                    setTimeout(() => {
+                        api.overlay.close();
+                        api.isPrinting = false;
+                        api.printImage(imageSrc, copies, cb);
+                    }, 1200);
+                } else if (data.status === 'qr' || data.status === 'both') {
+                    const qrDataUri = typeof data.qr_data_uri === 'string' ? data.qr_data_uri : '';
+                    if (!data.job_id || !qrDataUri.startsWith('data:image/')) {
+                        showPlainMessage('error', api.getTranslation('payments_url_missing'));
+                        api.resetPrintErrorMessage(cb, notificationTimeout);
+                        return;
+                    }
+
+                    api.overlay.show('');
+                    const overlay = api.overlay.element;
+                    if (!overlay) {
+                        api.isPrinting = false;
+                        cb();
+                        return;
+                    }
+
+                    overlay.classList.remove('overlay-both', 'overlay-qr');
+                    overlay.classList.add(data.status === 'both' ? 'overlay-both' : 'overlay-qr', 'overlay--interactive');
+                    overlay.setAttribute('role', 'dialog');
+                    overlay.setAttribute('aria-modal', 'true');
+                    overlay.setAttribute('aria-label', paymentMessage);
+                    overlay.dataset.paymentJobId = String(data.job_id);
+                    overlay.dataset.paymentTimeout = String(config.payments?.timeout || 60);
+                    overlay.textContent = '';
+
+                    const wrap = document.createElement('div');
+                    wrap.style.textAlign = 'center';
+
+                    const msgEl = document.createElement('div');
+                    msgEl.style.fontSize = '1.4em';
+                    msgEl.style.marginBottom = '12px';
+                    msgEl.setAttribute('role', 'status');
+                    msgEl.setAttribute('aria-live', 'polite');
+                    msgEl.textContent = paymentMessage;
+                    wrap.appendChild(msgEl);
+
+                    const qrMsgEl = document.createElement('div');
+                    qrMsgEl.style.marginBottom = '10px';
+                    qrMsgEl.textContent = paymentQrMsg;
+                    wrap.appendChild(qrMsgEl);
+
+                    const imgEl = document.createElement('img');
+                    imgEl.src = qrDataUri;
+                    imgEl.alt = paymentQrMsg;
+                    imgEl.width = 300;
+                    imgEl.height = 300;
+                    imgEl.style.maxWidth = '300px';
+                    imgEl.style.width = '80%';
+                    imgEl.style.height = 'auto';
+                    imgEl.style.background = '#fff';
+                    imgEl.style.padding = '10px';
+                    imgEl.style.borderRadius = '12px';
+                    wrap.appendChild(imgEl);
+
+                    if (data.status === 'both') {
+                        const termEl = document.createElement('div');
+                        termEl.style.marginTop = '12px';
+                        termEl.textContent = paymentTerminalMsg;
+                        wrap.appendChild(termEl);
+                    }
+
+                    const cancelBtn = document.createElement('button');
+                    cancelBtn.type = 'button';
+                    cancelBtn.className = 'button rotaryfocus';
+                    cancelBtn.style.marginTop = '16px';
+                    cancelBtn.style.minHeight = '44px';
+                    cancelBtn.textContent = cancelLabel;
+                    const closeQrOverlay = () => {
+                        document.removeEventListener('keydown', onEscape);
+                        api.overlay.close();
+                        api.isPrinting = false;
+                        if (typeof cb === 'function') {
+                            cb();
+                        }
+                    };
+                    const onEscape = (ev) => {
+                        if (!overlay.isConnected) {
+                            document.removeEventListener('keydown', onEscape);
+                            return;
+                        }
+                        if (ev.key === 'Escape') {
+                            ev.preventDefault();
+                            closeQrOverlay();
+                        }
+                    };
+                    cancelBtn.addEventListener('click', closeQrOverlay);
+                    document.addEventListener('keydown', onEscape);
+                    wrap.appendChild(cancelBtn);
+
+                    overlay.appendChild(wrap);
+                    cancelBtn.focus();
+                } else if (data.status === 'expired') {
+                    showPlainMessage('error', api.getTranslation('payments_expired'));
+                    api.resetPrintErrorMessage(cb, notificationTimeout);
+                } else {
+                    showPlainMessage('error', data.error || api.getTranslation('payments_failed'));
+                    api.resetPrintErrorMessage(cb, notificationTimeout);
+                }
+            },
+            error: (jqXHR) => {
+                const msg = jqXHR?.responseJSON?.error || api.getTranslation('payments_error');
+                showPlainMessage('error', msg);
+                api.resetPrintErrorMessage(cb, notificationTimeout);
+            }
+        });
+    };
+
     // Enter and Escape can close a dialog before their keyup reaches the page shortcuts.
     const keysPressedInDialog = new Set();
     document.addEventListener(

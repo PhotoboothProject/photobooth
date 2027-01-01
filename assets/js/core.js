@@ -1450,10 +1450,15 @@ const photoBooth = (function () {
             const copies = config.print.max_multi === 1 ? 1 : await photoboothTools.askCopies();
 
             if (copies && !isNaN(copies)) {
-                photoboothTools.printImage(filename, copies, () => {
+                const done = () => {
                     remoteBuzzerClient.inProgress(false);
                     buttonPrint.trigger('blur');
-                });
+                };
+                if (config.payments?.enabled && config.payments?.provider === 'sumup') {
+                    photoboothTools.printPayment(filename, copies, done);
+                } else {
+                    photoboothTools.printImage(filename, copies, done);
+                }
             }
         });
 

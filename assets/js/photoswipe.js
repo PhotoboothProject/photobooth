@@ -365,11 +365,16 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                             const copies = config.print.max_multi === 1 ? 1 : await photoboothTools.askCopies();
 
                             if (copies && !isNaN(copies)) {
-                                photoboothTools.printImage(img, copies, () => {
+                                const done = () => {
                                     if (typeof remoteBuzzerClient !== 'undefined') {
                                         remoteBuzzerClient.inProgress(false);
                                     }
-                                });
+                                };
+                                if (config.payments?.enabled && config.payments?.provider === 'sumup') {
+                                    photoboothTools.printPayment(img, copies, done);
+                                } else {
+                                    photoboothTools.printImage(img, copies, done);
+                                }
                             }
                         }
                     }
