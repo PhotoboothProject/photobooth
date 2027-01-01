@@ -20,6 +20,7 @@ if (empty($_SESSION['csrf'])) {
     exit;
 }
 checkCsrfOrFail($_GET);
+session_write_close();
 
 $requestedJobId = trim((string)($_GET['job_id'] ?? ''));
 if ($requestedJobId !== '' && preg_match('/^[a-f0-9]{32}$/', $requestedJobId) !== 1) {
@@ -93,6 +94,9 @@ echo json_encode([
     'paid' => $paid,
     'printed' => $printed,
     'payment_status' => $paymentStatus,
+    'mode' => (string)($data['mode'] ?? ''),
+    'qr_status' => (string)($data['qr_status'] ?? ''),
+    'solo_status' => (string)($data['solo_status'] ?? ''),
     'job_id' => $jobId,
     'filename' => (string)($data['filename'] ?? ''),
 ]);

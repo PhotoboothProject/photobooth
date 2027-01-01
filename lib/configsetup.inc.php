@@ -2574,8 +2574,10 @@ return [
             'type' => 'number',
             'name' => 'payments[price_cents]',
             'placeholder' => '100',
-            'min' => 1,
-            'max' => 100000,
+            'attributes' => [
+                'min' => 1,
+                'max' => 100000,
+            ],
             'value' => $config['payments']['price_cents'] ?? 100,
         ],
         'payments_message' => [
@@ -2585,22 +2587,15 @@ return [
             'placeholder' => 'Please pay %price% EUR',
             'value' => $config['payments']['message'] ?? '',
         ],
-        'payments_background' => [
-            'view' => 'basic',
-            'type' => 'image',
-            'name' => 'payments[background]',
-            'value' => $config['payments']['background'] ?? '',
-            'paths' => [
-                PathUtility::getAbsolutePath('private/images/background'),
-            ],
-        ],
         'payments_timeout' => [
             'view' => 'basic',
             'type' => 'number',
             'name' => 'payments[timeout]',
             'placeholder' => '60',
-            'min' => 10,
-            'max' => 300,
+            'attributes' => [
+                'min' => 10,
+                'max' => 300,
+            ],
             'value' => $config['payments']['timeout'] ?? 60,
         ],
         'payments_sumup_merchant' => [

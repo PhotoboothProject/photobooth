@@ -100,6 +100,10 @@ function ensurePrivateRunDir(string $runDir): bool
         return false;
     }
     @chmod($runDir, 0700);
+    $htaccessFile = dirname($runDir, 2) . DIRECTORY_SEPARATOR . '.htaccess';
+    if (!is_file($htaccessFile)) {
+        @file_put_contents($htaccessFile, "<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Order deny,allow\n    Deny from all\n</IfModule>\n");
+    }
     return is_writable($runDir);
 }
 
@@ -142,6 +146,7 @@ if (empty($_SESSION['csrf'])) {
     respondJson(403, ['status' => 'error', 'error' => 'Invalid CSRF token']);
 }
 checkCsrfOrFail($_POST);
+session_write_close();
 
 try {
     $config = ConfigurationService::getInstance()->getConfiguration();
@@ -290,6 +295,7 @@ try {
     $job = [
         'job_id' => $jobId,
         'checkout_id' => $checkoutId,
+        'mode' => $displayMode,
         'filename' => $filename,
         'copies' => $copies,
         'amount_cents' => $amountCents,
@@ -297,6 +303,8 @@ try {
         'paid' => false,
         'printed' => false,
         'payment_status' => 'pending',
+        'qr_status' => 'pending',
+        'solo_status' => $displayMode === 'both' ? 'pending' : 'unused',
         'created_at' => date('c', $now),
         'expires_at' => $now + $timeoutSeconds + 15,
     ];
@@ -309,7 +317,6 @@ try {
         respondJson(200, [
             'status' => 'qr',
             'job_id' => $jobId,
-            'payment_url' => $paymentUrl,
             'qr_data_uri' => $qrDataUri,
         ]);
     }
@@ -325,6 +332,7 @@ try {
     }
 
     $tmpConfig = $runDir . DIRECTORY_SEPARATOR . 'solo_' . $jobId . '.json';
+    $tmpConfigStaging = $runDir . DIRECTORY_SEPARATOR . '.solo_' . bin2hex(random_bytes(8)) . '.tmp';
     $tmpPayload = json_encode([
         'merchant_code' => $merchantCode,
         'reader_id' => $readerId,
@@ -339,11 +347,18 @@ try {
         'print_script' => $printScript,
     ], JSON_UNESCAPED_SLASHES);
 
-    if (!is_string($tmpPayload) || file_put_contents($tmpConfig, $tmpPayload, LOCK_EX) === false) {
-        @unlink($tmpConfig);
+    $oldUmask = umask(0077);
+    $wroteStaging = is_string($tmpPayload) && file_put_contents($tmpConfigStaging, $tmpPayload, LOCK_EX) !== false;
+    umask($oldUmask);
+    if (!$wroteStaging) {
+        @unlink($tmpConfigStaging);
         respondJson(500, ['status' => 'error', 'error' => 'Failed to prepare terminal job']);
     }
-    @chmod($tmpConfig, 0600);
+    @chmod($tmpConfigStaging, 0600);
+    if (!@rename($tmpConfigStaging, $tmpConfig)) {
+        @unlink($tmpConfigStaging);
+        respondJson(500, ['status' => 'error', 'error' => 'Failed to prepare terminal job']);
+    }
     if (!is_file($soloLogFile)) {
         @touch($soloLogFile);
     }
@@ -367,7 +382,6 @@ try {
     respondJson(200, [
         'status' => 'both',
         'job_id' => $jobId,
-        'payment_url' => $paymentUrl,
         'qr_data_uri' => $qrDataUri,
     ]);
 } catch (\Throwable $e) {

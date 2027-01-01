@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * CLI wrapper invoked by the SumUp payment scripts after a verified payment.
- * Delegates printing to api/print.php using a per-process random CSRF token.
+ * Delegates printing to api/print.php using the booted CLI session CSRF token.
  */
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "ERROR: CLI only.\n");
@@ -20,15 +20,10 @@ if ($filename === '' || $filename !== basename($filename) || str_contains($filen
 $copies = max(1, min(100, (int)($argv[2] ?? 1)));
 
 chdir(__DIR__);
+require_once dirname(__DIR__) . '/lib/boot.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-$token = bin2hex(random_bytes(16));
-$_SESSION['csrf'] = $token;
 $_GET['filename'] = $filename;
 $_GET['copies'] = $copies;
-$_GET['csrf'] = $token;
+$_GET['csrf'] = (string)($_SESSION['csrf'] ?? '');
 
 require __DIR__ . '/print.php';

@@ -12,7 +12,8 @@ private/*
 !private/README.md
 stats
 trash
-var/
+var/*
+!var/.htaccess
 
 # Dependencies and virtual environments
 /.venv

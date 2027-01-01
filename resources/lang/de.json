@@ -1121,7 +1121,6 @@
   "payments_success_printed": "Zahlung erfolgreich. Druck abgeschlossen.",
   "payments_terminal_message": "oder direkt am Terminal bezahlen",
   "payments_url_missing": "QR-Zahlungslink fehlt",
-  "payments:payments_background": "Hintergrundbild",
   "payments:payments_display_mode": "Zahlungsmodus",
   "payments:payments_enabled": "Zahlungssystem aktivieren",
   "payments:payments_message": "Hinweistext",

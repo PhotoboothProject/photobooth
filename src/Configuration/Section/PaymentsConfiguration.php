@@ -35,7 +35,6 @@ final class PaymentsConfiguration
                     ->end()
                 ->end()
                 ->scalarNode('message')->defaultValue('Please pay %price% EUR')->end()
-                ->scalarNode('background')->defaultValue('')->end()
                 ->integerNode('timeout')
                     ->defaultValue(60)
                     ->min(10)
