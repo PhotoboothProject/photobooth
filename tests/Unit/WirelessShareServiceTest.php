@@ -127,12 +127,13 @@ final class WirelessShareServiceTest extends TestCase
 
         $spoofed = WirelessShareService::preparePayload(
             'send',
-            ['file' => 'photo_1.jpg', 'use_ble_cache' => true, 'ble_fallback' => true, 'extra' => 1],
+            ['file' => 'photo_1.jpg', 'use_ble_cache' => true, 'ble_fallback' => true, 'source_path' => '/etc/passwd', 'extra' => 1],
             $wsConfig
         );
         $this->assertSame('photo_1.jpg', $spoofed['file']);
         $this->assertArrayNotHasKey('use_ble_cache', $spoofed);
         $this->assertArrayNotHasKey('ble_fallback', $spoofed);
+        $this->assertArrayNotHasKey('source_path', $spoofed);
         $this->assertArrayNotHasKey('extra', $spoofed);
 
         $adPayload = WirelessShareService::preparePayload(
