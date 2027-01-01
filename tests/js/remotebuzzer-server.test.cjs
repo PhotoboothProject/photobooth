@@ -27,6 +27,7 @@ function createServer(options = {}) {
     };
     const context = vm.createContext({
         URL,
+        URLSearchParams,
         AbortSignal,
         config,
         ioServer,
@@ -166,5 +167,120 @@ test('shutdown still runs when get_request fails or server URL is invalid', asyn
     }
 
     assert.equal(fetchCalls, 1);
-    assert.deepEqual(commands, ['sudo shutdown -h now', 'sudo reboot', 'sudo reboot', 'sudo reboot', 'sudo reboot', 'sudo reboot']);
+    assert.deepEqual(commands, [
+        'sudo shutdown -h now',
+        'sudo reboot',
+        'sudo reboot',
+        'sudo reboot',
+        'sudo reboot',
+        'sudo reboot'
+    ]);
+});
+
+test('power commands preserve query strings, handle non-2xx/execSync errors, and respect config flags', async () => {
+    const trace = [];
+    const logs = [];
+    const non2xxServer = createServer({
+        config: {
+            remotebuzzer: { shutdownbutton: true },
+            get_request: { processed: true, server: 'https://hooks.example.test/booth/?token=abc' }
+        },
+        fetch: async (url) => {
+            trace.push(['fetch', url]);
+            return { ok: false, status: 502, text: async () => 'bad gateway' };
+        },
+        execSync: (cmd) => {
+            trace.push(['execSync', cmd]);
+            throw new Error('sudo failed');
+        },
+        log: (...args) => logs.push(args.join(' '))
+    });
+    const res = await non2xxServer.requestAsync('/commands/shutdown-now');
+    assert.equal(res.body, 'SHUTTING DOWN');
+    assert.deepEqual(trace, [
+        ['fetch', 'https://hooks.example.test/booth/shutdown?token=abc'],
+        ['execSync', 'sudo shutdown -h now']
+    ]);
+    assert.ok(logs.some((line) => line.includes('HTTP 502 bad gateway')));
+    assert.ok(logs.some((line) => line.includes('Power command failed [sudo shutdown -h now]: sudo failed')));
+
+    let disabledFetchCalls = 0;
+    const disabledFlagCommands = [];
+    const processedFalseServer = createServer({
+        config: {
+            remotebuzzer: { rebootbutton: true },
+            get_request: { processed: false, server: 'https://hooks.example.test/booth' }
+        },
+        fetch: async () => {
+            disabledFetchCalls += 1;
+            return { ok: true, status: 200, text: async () => 'ok' };
+        },
+        execSync: (cmd) => disabledFlagCommands.push(cmd)
+    });
+    await processedFalseServer.requestAsync('/commands/reboot-now');
+    assert.equal(disabledFetchCalls, 0);
+    assert.deepEqual(disabledFlagCommands, ['sudo reboot']);
+
+    const disabledBtnCommands = [];
+    const disabledBtnServer = createServer({
+        config: {
+            remotebuzzer: { shutdownbutton: false, rebootbutton: false },
+            get_request: { processed: true, server: 'https://hooks.example.test/booth' }
+        },
+        fetch: async () => {
+            disabledFetchCalls += 1;
+            return { ok: true, status: 200, text: async () => 'ok' };
+        },
+        execSync: (cmd) => disabledBtnCommands.push(cmd)
+    });
+    assert.equal(
+        (await disabledBtnServer.requestAsync('/commands/shutdown-now')).body,
+        'Please enable Hardware Button support and Shutdown Button!'
+    );
+    assert.equal(
+        (await disabledBtnServer.requestAsync('/commands/reboot-now')).body,
+        'Please enable Hardware Button support and Reboot Button!'
+    );
+    assert.equal(disabledFetchCalls, 0);
+    assert.deepEqual(disabledBtnCommands, []);
+});
+
+test('parallel power commands return 409 while first callback is pending and release lock afterward', async () => {
+    let releaseFetch;
+    let fetchCalls = 0;
+    const commands = [];
+    const server = createServer({
+        config: {
+            remotebuzzer: { shutdownbutton: true, rebootbutton: true },
+            get_request: { processed: true, server: 'https://hooks.example.test/booth' }
+        },
+        fetch: () => {
+            fetchCalls += 1;
+            return new Promise((resolve) => {
+                releaseFetch = () => resolve({ ok: true, status: 200, text: async () => 'ok' });
+            });
+        },
+        execSync: (cmd) => commands.push(cmd)
+    });
+
+    const first = server.request('/commands/shutdown-now');
+    assert.equal(first.status, 200);
+    assert.equal(first.body, 'SHUTTING DOWN');
+
+    const second = await server.requestAsync('/commands/reboot-now');
+    assert.equal(second.status, 409);
+    assert.equal(second.body, 'POWER COMMAND ALREADY IN PROGRESS');
+    assert.equal(fetchCalls, 1);
+    assert.deepEqual(commands, []);
+
+    releaseFetch();
+    await first.done;
+    assert.deepEqual(commands, ['sudo shutdown -h now']);
+
+    const third = server.request('/commands/reboot-now');
+    assert.equal(third.status, 200);
+    releaseFetch();
+    await third.done;
+    assert.equal(fetchCalls, 2);
+    assert.deepEqual(commands, ['sudo shutdown -h now', 'sudo reboot']);
 });

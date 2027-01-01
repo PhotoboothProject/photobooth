@@ -298,6 +298,7 @@ function photoboothAction(type) {
 }
 
 const GET_REQUEST_TIMEOUT_MS = 2000;
+let powerCommandInProgress = false;
 
 async function sendGetRequest(endpoint) {
     if (!config.get_request?.processed) {
@@ -318,15 +319,22 @@ async function sendGetRequest(endpoint) {
         log(`GET request skipped: unsupported protocol [${parsed.protocol}]`);
         return;
     }
-    const base = server.replace(/\/+$/, '');
     const cleanEndpoint = String(endpoint || '').replace(/^\/+/, '');
-    const targetUrl = `${base}/${cleanEndpoint}`;
-    try {
-        const options = { method: 'GET' };
-        if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-            options.signal = AbortSignal.timeout(GET_REQUEST_TIMEOUT_MS);
+    const [endpointPath, endpointQuery] = cleanEndpoint.split('?', 2);
+    if (endpointPath) {
+        parsed.pathname = parsed.pathname.replace(/\/+$/, '') + '/' + endpointPath;
+    }
+    if (endpointQuery) {
+        for (const [k, v] of new URLSearchParams(endpointQuery)) {
+            parsed.searchParams.append(k, v);
         }
-        const response = await fetch(targetUrl, options);
+    }
+    const targetUrl = parsed.toString();
+    try {
+        const response = await fetch(targetUrl, {
+            method: 'GET',
+            signal: AbortSignal.timeout(GET_REQUEST_TIMEOUT_MS)
+        });
         const body = await response.text();
         if (!response.ok) {
             log(`GET request failed [${targetUrl}]: HTTP ${response.status} ${body}`);
@@ -352,12 +360,21 @@ const requestListener = async function (req, res) {
             sendText(disabledMessage);
             return;
         }
-        sendText(responseText);
-        await sendGetRequest(endpoint);
+        if (powerCommandInProgress) {
+            sendText('POWER COMMAND ALREADY IN PROGRESS', 'text/plain', 409);
+            return;
+        }
+        powerCommandInProgress = true;
         try {
-            execSync('sudo ' + command);
-        } catch (err) {
-            log(`Power command failed [sudo ${command}]: ${err.message}`);
+            sendText(responseText);
+            await sendGetRequest(endpoint);
+            try {
+                execSync('sudo ' + command);
+            } catch (err) {
+                log(`Power command failed [sudo ${command}]: ${err.message}`);
+            }
+        } finally {
+            powerCommandInProgress = false;
         }
     }
 
