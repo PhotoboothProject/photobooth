@@ -1126,13 +1126,20 @@ $(function () {
         if (!window.confirm(photoboothTools.getTranslation(action + '_confirm'))) {
             return;
         }
+        const $powerButtons = $('#reboot-btn, #shutdown-btn');
         systemActionInProgress = true;
+        $powerButtons.prop('disabled', true).attr('aria-busy', 'true');
         try {
             if (config.get_request?.processed && config.get_request?.server) {
                 await photoboothTools.sendGetRequest(action, { timeoutMs: 2000 });
             }
-            shellCommand(action);
+            try {
+                await shellCommand(action);
+            } catch {
+                // shellCommand.fail already logs and displays an error toast
+            }
         } finally {
+            $powerButtons.prop('disabled', false).removeAttr('aria-busy');
             systemActionInProgress = false;
         }
     };

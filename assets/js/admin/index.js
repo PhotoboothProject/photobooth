@@ -307,7 +307,7 @@ const shellCommand = function ($mode, $filename = '') {
 
     photoboothTools.console.log('Run' + $mode);
 
-    photoboothTools
+    return photoboothTools
         .ajaxWithCsrf({
             url: '../api/shellCommand.php',
             method: 'POST',
