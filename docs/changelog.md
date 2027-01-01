@@ -52,6 +52,7 @@ The Linux Setup Wizard installs `dev` by default. To try a published beta, choos
 - On Linux, the debug panel shows CUPS queue status and recent errors. Re-enable a paused printer from the debug panel, print settings, or admin menu (@reloxx13). [Printer troubleshooting](faq/printer-troubleshooting.md)
 - Trigger photos with a hardware button, enter the admin PIN with a physical keyboard, or use the Remote Buzzer during chroma capture. The Remote Buzzer reconnects when its server comes back and reports when nobody is connected to handle a capture or print request (@reloxx13). [Remote button guide](faq/remote-button.md)
 - Reboot and shutdown work on booths with login disabled. If login is enabled, the existing admin or rental authorization applies (@nbosb).
+- GET request callbacks (`get_request.processed`) also notify the configured server on capture errors (`/error`) and before reboot or shutdown (`/reboot`, `/shutdown`) from the admin panel or Remote Buzzer (@andi34).
 
 ### Setup, diagnostics, and release packaging
 

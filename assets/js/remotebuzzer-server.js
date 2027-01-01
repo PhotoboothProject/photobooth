@@ -297,13 +297,85 @@ function photoboothAction(type) {
     }
 }
 
+const GET_REQUEST_TIMEOUT_MS = 2000;
+let powerCommandInProgress = false;
+
+async function sendGetRequest(endpoint) {
+    if (!config.get_request?.processed) {
+        return;
+    }
+    const server = String(config.get_request.server || '').trim();
+    if (!server) {
+        return;
+    }
+    let parsed;
+    try {
+        parsed = new URL(server);
+    } catch {
+        log(`GET request skipped: invalid server URL [${server}]`);
+        return;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        log(`GET request skipped: unsupported protocol [${parsed.protocol}]`);
+        return;
+    }
+    const cleanEndpoint = String(endpoint || '').replace(/^\/+/, '');
+    const [endpointPath, endpointQuery] = cleanEndpoint.split('?', 2);
+    if (endpointPath) {
+        parsed.pathname = parsed.pathname.replace(/\/+$/, '') + '/' + endpointPath;
+    }
+    if (endpointQuery) {
+        for (const [k, v] of new URLSearchParams(endpointQuery)) {
+            parsed.searchParams.append(k, v);
+        }
+    }
+    const targetUrl = parsed.toString();
+    try {
+        const response = await fetch(targetUrl, {
+            method: 'GET',
+            signal: AbortSignal.timeout(GET_REQUEST_TIMEOUT_MS)
+        });
+        const body = await response.text();
+        if (!response.ok) {
+            log(`GET request failed [${targetUrl}]: HTTP ${response.status} ${body}`);
+            return;
+        }
+        log(`GET request response [${targetUrl}]: ${body}`);
+    } catch (err) {
+        log(`GET request error [${targetUrl}]: ${err.message}`);
+    }
+}
+
 /* CONFIGURE HTTP ENDPOINTS */
-const requestListener = function (req, res) {
+const requestListener = async function (req, res) {
     function sendText(content, contentType, statusCode = 200) {
         res.setHeader('Content-Type', contentType || 'text/plain');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.writeHead(statusCode);
         res.end(content);
+    }
+
+    async function handlePowerCommand(enabled, disabledMessage, responseText, endpoint, command) {
+        if (!enabled) {
+            sendText(disabledMessage);
+            return;
+        }
+        if (powerCommandInProgress) {
+            sendText('POWER COMMAND ALREADY IN PROGRESS', 'text/plain', 409);
+            return;
+        }
+        powerCommandInProgress = true;
+        try {
+            sendText(responseText);
+            await sendGetRequest(endpoint);
+            try {
+                execSync('sudo ' + command);
+            } catch (err) {
+                log(`Power command failed [sudo ${command}]: ${err.message}`);
+            }
+        } finally {
+            powerCommandInProgress = false;
+        }
     }
 
     const urlObj = new URL(req.url, 'http://' + config.webserver.ip);
@@ -493,25 +565,23 @@ const requestListener = function (req, res) {
             break;
         case '/commands/shutdown-now':
             log('http: GET /commands/shutdown-now');
-            if (config.remotebuzzer.usebuttons && config.remotebuzzer.shutdownbutton) {
-                sendText('SHUTTING DOWN');
-                /*  Initiate system shutdown */
-                const cmd = 'sudo ' + config.commands.shutdown;
-                execSync(cmd);
-            } else {
-                sendText('Please enable Hardware Button support and Shutdown Button!');
-            }
+            await handlePowerCommand(
+                config.remotebuzzer.usebuttons && config.remotebuzzer.shutdownbutton,
+                'Please enable Hardware Button support and Shutdown Button!',
+                'SHUTTING DOWN',
+                'shutdown',
+                config.commands.shutdown
+            );
             break;
         case '/commands/reboot-now':
             log('http: GET /commands/reboot-now');
-            if (config.remotebuzzer.usebuttons && config.remotebuzzer.rebootbutton) {
-                sendText('REBOOTING NOW');
-                /*  Initiate system shutdown */
-                const cmd = 'sudo ' + config.commands.reboot;
-                execSync(cmd);
-            } else {
-                sendText('Please enable Hardware Button support and Reboot Button!');
-            }
+            await handlePowerCommand(
+                config.remotebuzzer.usebuttons && config.remotebuzzer.rebootbutton,
+                'Please enable Hardware Button support and Reboot Button!',
+                'REBOOTING NOW',
+                'reboot',
+                config.commands.reboot
+            );
             break;
         default:
             res.writeHead(404);

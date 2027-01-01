@@ -323,9 +323,16 @@ const photoboothTools = (function () {
         if (!api.hasCsrf()) {
             return url;
         }
-        const u = new URL(url, window.location.origin);
-        u.searchParams.set(csrf.key, csrf.token);
-        return u.toString();
+        try {
+            const u = new URL(url, window.location.href);
+            if (u.origin !== window.location.origin) {
+                return url;
+            }
+            u.searchParams.set(csrf.key, csrf.token);
+            return u.toString();
+        } catch {
+            return url;
+        }
     };
 
     api.addCsrfToPayload = function (payload = {}) {
@@ -913,15 +920,23 @@ const photoboothTools = (function () {
         window.location.href = url.toString();
     };
 
-    api.getRequest = function (url) {
+    api.getRequest = function (url, options = {}) {
         api.console.log('Sending GET request to: ' + url);
-        fetch(new Request(addCsrfToUrl(url)), {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 0;
+        const timer = controller && timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+        const fetchOptions = {
             method: 'GET',
             mode: 'cors',
             credentials: 'same-origin'
-        })
+        };
+        if (controller) {
+            fetchOptions.signal = controller.signal;
+        }
+        return Promise.resolve()
+            .then(() => fetch(new Request(addCsrfToUrl(url)), fetchOptions))
             .then(function (response) {
-                if (response.status === 200) {
+                if (response.ok) {
                     return response.text();
                 } else if (response.status === 403) {
                     return response.text().then((bodyText) => {
@@ -942,7 +957,41 @@ const photoboothTools = (function () {
                     return;
                 }
                 api.console.log('Error occurred: ' + error.message);
+            })
+            .finally(function () {
+                if (timer) {
+                    clearTimeout(timer);
+                }
             });
+    };
+
+    api.sendGetRequest = function (endpoint, options = {}) {
+        const server = String(config.get_request?.server || '').trim();
+        if (!server) {
+            return Promise.resolve();
+        }
+        let parsed;
+        try {
+            parsed = new URL(server);
+        } catch {
+            api.console.log('Invalid get_request server URL: ' + server);
+            return Promise.resolve();
+        }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            api.console.log('Unsupported get_request server protocol: ' + parsed.protocol);
+            return Promise.resolve();
+        }
+        const cleanEndpoint = String(endpoint || '').replace(/^\/+/, '');
+        const [endpointPath, endpointQuery] = cleanEndpoint.split('?', 2);
+        if (endpointPath) {
+            parsed.pathname = parsed.pathname.replace(/\/+$/, '') + '/' + endpointPath;
+        }
+        if (endpointQuery) {
+            for (const [k, v] of new URLSearchParams(endpointQuery)) {
+                parsed.searchParams.append(k, v);
+            }
+        }
+        return api.getRequest(parsed.toString(), options);
     };
 
     api.isVideoFile = function (filename) {

@@ -1118,22 +1118,42 @@ $(function () {
         return false;
     });
 
+    let systemActionInProgress = false;
+    const triggerSystemAction = async function (action) {
+        if (systemActionInProgress) {
+            return;
+        }
+        if (!window.confirm(photoboothTools.getTranslation(action + '_confirm'))) {
+            return;
+        }
+        const $powerButtons = $('#reboot-btn, #shutdown-btn');
+        systemActionInProgress = true;
+        $powerButtons.prop('disabled', true).attr('aria-busy', 'true');
+        try {
+            if (config.get_request?.processed && config.get_request?.server) {
+                await photoboothTools.sendGetRequest(action, { timeoutMs: 2000 });
+            }
+            try {
+                await shellCommand(action);
+            } catch {
+                // shellCommand.fail already logs and displays an error toast
+            }
+        } finally {
+            $powerButtons.prop('disabled', false).removeAttr('aria-busy');
+            systemActionInProgress = false;
+        }
+    };
+
     $('#reboot-btn').on('click', function (ev) {
         ev.preventDefault();
-        if (!window.confirm(photoboothTools.getTranslation('reboot_confirm'))) {
-            return false;
-        }
-        shellCommand('reboot');
+        triggerSystemAction('reboot');
 
         return false;
     });
 
     $('#shutdown-btn').on('click', function (ev) {
         ev.preventDefault();
-        if (!window.confirm(photoboothTools.getTranslation('shutdown_confirm'))) {
-            return false;
-        }
-        shellCommand('shutdown');
+        triggerSystemAction('shutdown');
 
         return false;
     });
