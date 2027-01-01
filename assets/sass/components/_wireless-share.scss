@@ -74,7 +74,7 @@
 #ws-modal-backdrop .ws-subtitle {
   margin-top: 0.2rem;
   font-size: 0.82rem;
-  opacity: 0.65;
+  opacity: 0.72;
   color: var(--modal-color, #313131);
   white-space: nowrap;
   overflow: hidden;
@@ -138,13 +138,13 @@
 #ws-modal-backdrop .ws-guide-caption {
   font-size: 0.78rem;
   font-weight: 600;
-  color: color-mix(in srgb, var(--modal-color, #313131) 65%, transparent);
+  color: color-mix(in srgb, var(--modal-color, #313131) 72%, transparent);
   text-align: center;
 }
 
 #ws-modal-backdrop .ws-guide-toggle {
-  min-height: 34px;
-  padding: 0.3rem 0.75rem;
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
   border-radius: 0.45rem;
   border: 1px solid color-mix(in srgb, var(--modal-color, #313131) 18%, transparent);
   background: color-mix(in srgb, var(--modal-color, #313131) 5%, var(--modal-background, #ffffff));
@@ -244,7 +244,7 @@
 
 #ws-modal-backdrop .ws-platform-sub {
   font-size: 0.85rem;
-  color: color-mix(in srgb, var(--modal-color, #313131) 65%, transparent);
+  color: color-mix(in srgb, var(--modal-color, #313131) 72%, transparent);
 }
 
 #ws-modal-backdrop .ws-hint-banner {
@@ -288,7 +288,7 @@
 }
 
 #ws-modal-backdrop .ws-pulse-dot.is-idle {
-  background: color-mix(in srgb, var(--modal-color, #313131) 35%, transparent);
+  background: color-mix(in srgb, var(--modal-color, #313131) 55%, transparent);
 }
 
 #ws-modal-backdrop .ws-device-list {
@@ -333,8 +333,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #ws-modal-backdrop .ws-modal-inner,
   #ws-modal-backdrop .ws-platform-card,
-  #ws-modal-backdrop .ws-device-card {
+  #ws-modal-backdrop .ws-device-card,
+  #ws-modal-backdrop .ws-progress-fill {
     transition: none;
   }
 }
@@ -489,9 +491,18 @@
   border-radius: 0.5rem;
   background: color-mix(in srgb, var(--error-color, #dc3545) 12%, var(--modal-background, #ffffff));
   border: 1px solid color-mix(in srgb, var(--error-color, #dc3545) 40%, transparent);
-  color: var(--error-color, #dc3545);
+  color: color-mix(in srgb, var(--error-color, #dc3545) 75%, #000000);
   font-size: 0.88rem;
   font-weight: 600;
   margin-bottom: 0.75rem;
   text-align: left;
+}
+
+#ws-modal-backdrop .modal-buttonbar {
+  flex-wrap: wrap;
+}
+
+#ws-modal-backdrop .modal-button {
+  white-space: normal;
+  flex: 1 1 auto;
 }
