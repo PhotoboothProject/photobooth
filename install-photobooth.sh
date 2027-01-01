@@ -4779,10 +4779,12 @@ function wireless_share_install_owly() {
             install -D -m 0755 "$owly_cli_src" /usr/bin/owly || return 1
             install -D -m 0755 "$owlyd_src" /usr/lib/owly/owlyd || return 1
             if [[ -f "$owly_dir/packaging/install.sh" && ! -L "$owly_dir/packaging/install.sh" ]]; then
-                # Install unit/polkit/dbus/NM assets using a root-owned snapshot checked via prefix allowlist
+                # Stage only packaging files, metadata, and the two release binaries (avoid copying huge cargo target/)
                 local tmp_owly_stage=""
                 tmp_owly_stage=$(mktemp -d /tmp/owly-stage-XXXXXX)
-                cp -a "$owly_dir/packaging" "$owly_dir/target" "$tmp_owly_stage/" || { rm -rf "$tmp_owly_stage"; return 1; }
+                mkdir -p "$tmp_owly_stage/target/release" || { rm -rf "$tmp_owly_stage"; return 1; }
+                cp -a "$owly_dir/packaging" "$owly_dir/README.md" "$owly_dir/LICENSE" "$tmp_owly_stage/" || { rm -rf "$tmp_owly_stage"; return 1; }
+                cp "$owly_cli_src" "$owlyd_src" "$tmp_owly_stage/target/release/" || { rm -rf "$tmp_owly_stage"; return 1; }
                 chown -R root:root "$tmp_owly_stage"
                 if ! sh "$tmp_owly_stage/packaging/install.sh" owly >>"${LOGFILE:-/dev/null}" 2>&1; then
                     rm -rf "$tmp_owly_stage"
