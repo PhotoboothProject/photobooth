@@ -15,7 +15,7 @@ Photobooth sends photos offline to Android phones (Quick Share) and iPhones or i
 
 ## Companion daemon setup
 
-You can install it via the optional **Wireless Share Setup** menu in `install-photobooth.sh` (requires Debian/Ubuntu `apt`, a non-root `--username`, and Rust/`cargo` installed for that user), or manually on your Raspberry Pi or Linux host from [photobooth-wireless-share-daemon](https://github.com/thetechnikfreak/photobooth-wireless-share-daemon):
+You can install it via the optional **Wireless Share Setup** menu in `install-photobooth.sh` (choose Android Quick Share, iOS AirDrop, or both; requires Debian/Ubuntu `apt` and a non-root `--username`, installs build tools, Rust via `rustup`, `bluetooth.service`, `owly` for AirDrop, and the companion daemon), or manually on your Raspberry Pi or Linux host from [photobooth-wireless-share-daemon](https://github.com/thetechnikfreak/photobooth-wireless-share-daemon):
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git protobuf-compiler libdbus-1-dev pkg-config
