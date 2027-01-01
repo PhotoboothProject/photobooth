@@ -12,6 +12,8 @@ SKIP_WEBSERVER=false
 SKIP_PHP=false
 SKIP_NODE=false
 SKIP_PYTHON=false
+SKIP_GUNICORN=true
+SKIP_NGROK=true
 PHOTOBOOTH_FOUND=false
 INSTALLFOLDERPATH=""
 PHOTOBOOTH_SUBFOLDER=""
@@ -124,6 +126,16 @@ REMBG_PIP_PACKAGES=(
     "aiohttp"
 )
 
+# SumUp / Webhook
+SUMUP_WEBHOOK_PACKAGES=(
+    "python3-flask"
+    "python3-requests"
+)
+
+SUMUP_GUNICORN_PACKAGES=(
+    "gunicorn"
+)
+
 # Logging and helpers
 
 function log() {
@@ -233,6 +245,10 @@ function show_help() {
     echo "                              (if already installed as required)."
     echo "  --skip-python               Skip python3 installation"
     echo "                              (if already installed as required)."
+    echo "  --skip-gunicorn             Skip Gunicorn installation"
+    echo "                              (for SumUp webhook service)."
+    echo "  --skip-ngrok                Skip ngrok installation"
+    echo "                              (for SumUp webhook tunnel)."
     echo "  --skip-auto-update          Skip automatic updates for Photobooth Setup Wizard."
     echo ""
     echo "Examples:"
@@ -406,6 +422,305 @@ function install_packages() {
         fi
     done
     return 0
+}
+
+function install_sumup_webhook_dependencies() {
+    if [ "$SKIP_PYTHON" = true ]; then
+        info "SumUp Setup" "Skipping SumUp webhook Python dependencies."
+        return 0
+    fi
+
+    info "SumUp Setup" "Installing SumUp webhook dependencies (Flask/Requests)..."
+    if ! apt-get update -qq >/dev/null 2>&1; then
+        error "Failed to update package lists."
+    fi
+
+    if ! install_packages "${SUMUP_WEBHOOK_PACKAGES[@]}"; then
+        error "Failed to install SumUp webhook dependencies via apt."
+        return 1
+    fi
+    info "SumUp Setup" "SumUp webhook dependencies installed successfully."
+    return 0
+}
+
+function install_sumup_gunicorn() {
+    if [ "$SKIP_GUNICORN" = true ]; then
+        info "Gunicorn Setup" "Skipping Gunicorn installation."
+        return 0
+    fi
+
+    info "Gunicorn Setup" "Installing Gunicorn..."
+    if ! apt-get update -qq >/dev/null 2>&1; then
+        error "Failed to update package lists."
+    fi
+
+    if ! install_packages "${SUMUP_GUNICORN_PACKAGES[@]}"; then
+        error "Failed to install Gunicorn."
+        return 1
+    fi
+
+    info "Gunicorn Setup" "Gunicorn installed successfully."
+    return 0
+}
+
+function install_ngrok() {
+    if [ "$SKIP_NGROK" = true ]; then
+        info "ngrok Setup" "Skipping ngrok installation."
+        return 0
+    fi
+
+    if command -v ngrok >/dev/null 2>&1; then
+        info "ngrok Setup" "ngrok is already installed."
+        return 0
+    fi
+
+    info "ngrok Setup" "Installing ngrok from official repository..."
+
+    mkdir -p /etc/apt/keyrings || return 1
+    if ! curl -fsSL https://ngrok-agent.s3.amazonaws.com/ngrok.asc -o /etc/apt/keyrings/ngrok.asc; then
+        error "Failed to install ngrok signing key."
+        return 1
+    fi
+    chmod 644 /etc/apt/keyrings/ngrok.asc || warn "Failed to set permissions on /etc/apt/keyrings/ngrok.asc"
+
+    # ngrok publishes a universal Debian apt suite under bookworm compatible with Debian 10-13.
+    if ! echo "deb [signed-by=/etc/apt/keyrings/ngrok.asc] https://ngrok-agent.s3.amazonaws.com bookworm main" >/etc/apt/sources.list.d/ngrok.list; then
+        error "Failed to add ngrok apt repository."
+        return 1
+    fi
+
+    if ! apt-get -qq update >/dev/null 2>&1; then
+        error "Failed to update package lists for ngrok."
+        return 1
+    fi
+
+    if ! install_package "ngrok"; then
+        error "Failed to install ngrok."
+        return 1
+    fi
+
+    info "ngrok Setup" "ngrok installed successfully."
+    info "ngrok Setup" "Run 'ngrok config add-authtoken <YOUR_TOKEN>' once before starting the tunnel."
+    return 0
+}
+
+function create_sumup_token_file() {
+    if ! check_installfolderpath; then
+        return 1
+    fi
+
+    local token_file="$INSTALLFOLDERPATH/config/sumup_token.txt"
+
+    if [[ ! -f "$token_file" ]]; then
+        : >"$token_file" || return 1
+        info "SumUp Setup" "Created empty SumUp token file at $token_file"
+    else
+        info "SumUp Setup" "SumUp token file already exists at $token_file"
+    fi
+
+    chown www-data:www-data "$token_file" >/dev/null 2>&1 || warn "Failed to set ownership on $token_file"
+    chmod 600 "$token_file" >/dev/null 2>&1 || warn "Failed to set permissions on $token_file"
+    return 0
+}
+
+function create_sumup_gunicorn_service() {
+    if ! check_installfolderpath; then
+        return 1
+    fi
+
+    if [[ ! -f "$INSTALLFOLDERPATH/api/webhook_sumup.py" ]]; then
+        warn "Gunicorn Service" "webhook_sumup.py not found. Skipping Gunicorn service setup."
+        return 1
+    fi
+
+    local gunicorn_bin
+    gunicorn_bin="$(command -v gunicorn || true)"
+    if [[ -z "$gunicorn_bin" ]]; then
+        warn "Gunicorn Service" "gunicorn binary not found. Install gunicorn first."
+        return 1
+    fi
+
+    create_sumup_token_file || warn "SumUp Setup" "Failed to create sumup_token.txt"
+
+    cat >/etc/systemd/system/photobooth-sumup-gunicorn.service <<EOF
+[Unit]
+Description=Photobooth SumUp Webhook (Gunicorn)
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=$INSTALLFOLDERPATH/api
+Environment=PHOTOBOOTH_SUMUP_TOKEN_FILE=$INSTALLFOLDERPATH/config/sumup_token.txt
+ExecStart=$gunicorn_bin -w 2 -b 127.0.0.1:5000 webhook_sumup:app
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    if [[ "$HAS_SYSTEMD" == true ]]; then
+        systemctl daemon-reload >/dev/null 2>&1 || return 2
+        if ! systemctl enable photobooth-sumup-gunicorn.service >/dev/null 2>&1; then
+            return 3
+        fi
+        info "Gunicorn Service" "photobooth-sumup-gunicorn.service installed."
+    else
+        mkdir -p /etc/systemd/system/multi-user.target.wants
+        ln -sf /etc/systemd/system/photobooth-sumup-gunicorn.service /etc/systemd/system/multi-user.target.wants/photobooth-sumup-gunicorn.service || return 4
+    fi
+
+    return 0
+}
+
+function create_ngrok_service() {
+    local ngrok_url=""
+    local ngrok_bin=""
+    local env_file="/etc/default/photobooth-sumup-ngrok"
+
+    ngrok_bin="$(command -v ngrok || true)"
+    if [[ -z "$ngrok_bin" ]]; then
+        warn "ngrok Service" "ngrok is not installed. Skipping ngrok service setup."
+        return 1
+    fi
+
+    if [[ "$SILENT" = false ]]; then
+        ngrok_url=$(whiptail --title "ngrok URL" \
+            --inputbox "Enter your reserved ngrok domain without https://\nExample: myurl.ngrok-free.app" \
+            10 70 "" 3>&1 1>&2 2>&3)
+    fi
+
+    if [[ -z "$ngrok_url" && -f "$env_file" ]]; then
+        ngrok_url=$(grep -E '^NGROK_URL=' "$env_file" | cut -d= -f2-)
+    fi
+
+    ngrok_url="${ngrok_url#https://}"
+    ngrok_url="${ngrok_url#http://}"
+    ngrok_url="${ngrok_url%/}"
+
+    if [[ -z "$ngrok_url" || ! "$ngrok_url" =~ ^[A-Za-z0-9._-]+$ ]]; then
+        warn "ngrok Service" "No valid ngrok domain configured. Service file will not be created."
+        return 1
+    fi
+
+    cat >"$env_file" <<EOF
+NGROK_URL=$ngrok_url
+EOF
+    chmod 600 "$env_file"
+
+    cat >/etc/systemd/system/photobooth-sumup-ngrok.service <<EOF
+[Unit]
+Description=Photobooth SumUp ngrok Tunnel
+After=network.target photobooth-sumup-gunicorn.service
+Wants=photobooth-sumup-gunicorn.service
+
+[Service]
+EnvironmentFile=/etc/default/photobooth-sumup-ngrok
+ExecStart=$ngrok_bin http 5000 --url=https://\${NGROK_URL}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    if [[ "$HAS_SYSTEMD" == true ]]; then
+        systemctl daemon-reload >/dev/null 2>&1 || return 2
+        if ! systemctl enable photobooth-sumup-ngrok.service >/dev/null 2>&1; then
+            return 3
+        fi
+        info "ngrok Service" "photobooth-sumup-ngrok.service installed."
+    else
+        mkdir -p /etc/systemd/system/multi-user.target.wants
+        ln -sf /etc/systemd/system/photobooth-sumup-ngrok.service /etc/systemd/system/multi-user.target.wants/photobooth-sumup-ngrok.service || return 4
+    fi
+
+    return 0
+}
+
+function manage_ngrok_gunicorn() {
+    local gunicorn_service="photobooth-sumup-gunicorn.service"
+    local ngrok_service="photobooth-sumup-ngrok.service"
+
+    while true; do
+        MENU_OPTIONS=(
+            "1" "Install / configure Gunicorn service"
+            "2" "Install / configure ngrok service"
+            "3" "Start both services"
+            "4" "Stop both services"
+            "5" "Restart both services"
+            "6" "Show both services status"
+        )
+
+        if ! CHOICE=$(whiptail --title "Ngrok / Gunicorn" \
+            --menu "Choose an option:" 20 70 10 \
+            --cancel-button Back --ok-button Select \
+            "${MENU_OPTIONS[@]}" 3>&1 1>&2 2>&3); then
+            break
+        fi
+
+        case $CHOICE in
+            1)
+                create_sumup_gunicorn_service
+                case $? in
+                    0) confirm "Gunicorn Service" "Gunicorn service configured successfully." ;;
+                    1) confirm "Gunicorn Service" "Failed because webhook_sumup.py, gunicorn, or installation path is missing." ;;
+                    2) confirm "Gunicorn Service" "Failed to reload systemd daemon." ;;
+                    3) confirm "Gunicorn Service" "Failed to enable Gunicorn service." ;;
+                    4) confirm "Gunicorn Service" "Failed to create Gunicorn service symlink." ;;
+                    *) confirm "Gunicorn Service" "An unknown error occurred." ;;
+                esac
+                ;;
+            2)
+                create_ngrok_service
+                case $? in
+                    0) confirm "ngrok Service" "ngrok service configured successfully." ;;
+                    1) confirm "ngrok Service" "Failed because ngrok is missing or no valid domain was provided." ;;
+                    2) confirm "ngrok Service" "Failed to reload systemd daemon." ;;
+                    3) confirm "ngrok Service" "Failed to enable ngrok service." ;;
+                    4) confirm "ngrok Service" "Failed to create ngrok service symlink." ;;
+                    *) confirm "ngrok Service" "An unknown error occurred." ;;
+                esac
+                ;;
+            3)
+                if [[ "$HAS_SYSTEMD" == true ]]; then
+                    systemctl start "$gunicorn_service" "$ngrok_service" >/dev/null 2>&1
+                    confirm "Ngrok / Gunicorn" "Start command sent."
+                else
+                    confirm "Ngrok / Gunicorn" "systemd is not available on this system."
+                fi
+                ;;
+            4)
+                if [[ "$HAS_SYSTEMD" == true ]]; then
+                    systemctl stop "$ngrok_service" "$gunicorn_service" >/dev/null 2>&1
+                    confirm "Ngrok / Gunicorn" "Stop command sent."
+                else
+                    confirm "Ngrok / Gunicorn" "systemd is not available on this system."
+                fi
+                ;;
+            5)
+                if [[ "$HAS_SYSTEMD" == true ]]; then
+                    systemctl restart "$gunicorn_service" "$ngrok_service" >/dev/null 2>&1
+                    confirm "Ngrok / Gunicorn" "Restart command sent."
+                else
+                    confirm "Ngrok / Gunicorn" "systemd is not available on this system."
+                fi
+                ;;
+            6)
+                if [[ "$HAS_SYSTEMD" == true ]]; then
+                    local status_text
+                    status_text="Gunicorn: $(systemctl is-active "$gunicorn_service" 2>/dev/null || echo unknown)\nngrok: $(systemctl is-active "$ngrok_service" 2>/dev/null || echo unknown)"
+                    confirm "Ngrok / Gunicorn" "$status_text" 12 70
+                else
+                    confirm "Ngrok / Gunicorn" "systemd is not available on this system."
+                fi
+                ;;
+            *)
+                confirm "Invalid Option" "Please select a valid option."
+                ;;
+        esac
+    done
 }
 
 function remove_package() {
@@ -1059,6 +1374,26 @@ function toggle_skip_python() {
         info "Python3 Setup" "Skip Python3 setup toggled to $SKIP_PYTHON"
     else
         info "Python3 Setup" "No changes made."
+    fi
+}
+
+function toggle_skip_gunicorn() {
+    if whiptail --title "Gunicorn Setup" \
+        --yesno "Current value: Skip Gunicorn setup = $SKIP_GUNICORN\n\nToggle this option?" 10 50; then
+        SKIP_GUNICORN=$([ "$SKIP_GUNICORN" = true ] && echo false || echo true)
+        info "Gunicorn Setup" "Skip Gunicorn setup toggled to $SKIP_GUNICORN"
+    else
+        info "Gunicorn Setup" "No changes made."
+    fi
+}
+
+function toggle_skip_ngrok() {
+    if whiptail --title "ngrok Setup" \
+        --yesno "Current value: Skip ngrok setup = $SKIP_NGROK\n\nToggle this option?" 10 50; then
+        SKIP_NGROK=$([ "$SKIP_NGROK" = true ] && echo false || echo true)
+        info "ngrok Setup" "Skip ngrok setup toggled to $SKIP_NGROK"
+    else
+        info "ngrok Setup" "No changes made."
     fi
 }
 
@@ -3870,6 +4205,24 @@ function install_or_update_photobooth() {
         fi
     fi
 
+    if [ "$SKIP_GUNICORN" = false ] || [ "$SKIP_NGROK" = false ]; then
+        if ! install_sumup_webhook_dependencies; then
+            warn "SumUp Setup" "Webhook dependencies (Flask/Requests) installation failed."
+        fi
+    fi
+
+    if [ "$SKIP_GUNICORN" = false ]; then
+        if ! install_sumup_gunicorn; then
+            warn "SumUp Setup" "Gunicorn installation failed."
+        fi
+    fi
+
+    if [ "$SKIP_NGROK" = false ]; then
+        if ! install_ngrok; then
+            warn "SumUp Setup" "ngrok installation failed."
+        fi
+    fi
+
     local git_install_rc=0
     start_git_install
     git_install_rc=$?
@@ -3896,6 +4249,12 @@ function install_or_update_photobooth() {
     esac
 
     general_permissions
+
+    if [ "$SKIP_GUNICORN" = false ] || [ "$SKIP_NGROK" = false ]; then
+        if ! create_sumup_token_file; then
+            warn "SumUp Setup" "Failed to create empty sumup_token.txt"
+        fi
+    fi
 
     if [ "$update" = true ]; then
         fix_git_modules
@@ -4588,6 +4947,8 @@ function show_install_configuration() {
             "5" "Skip PHP setup (current: $SKIP_PHP)" \
             "6" "Skip Node.js and npm setup (current: $SKIP_NODE)" \
             "7" "Skip Python3 setup (current: $SKIP_PYTHON)" \
+            "8" "Skip Gunicorn setup (current: $SKIP_GUNICORN)" \
+            "9" "Skip ngrok setup (current: $SKIP_NGROK)" \
         )
 
         if ! CHOICE=$(whiptail --title "Installation configuration" \
@@ -4619,6 +4980,12 @@ function show_install_configuration() {
             7)
                 toggle_skip_python
                 ;;
+            8)
+                toggle_skip_gunicorn
+                ;;
+            9)
+                toggle_skip_ngrok
+                ;;
             *)
                 info "Installation configuration" "Invalid choice, please try again."
                 ;;
@@ -4632,6 +4999,7 @@ function misc_menu() {
             "1" "Autostart and shortcut"
             "2" "Mouse cursor"
             "3" "Printer Setup"
+            "4" "Ngrok / Gunicorn"
         )
 
         if ! CHOICE=$(whiptail --title "Photobooth Misc" \
@@ -4654,6 +5022,9 @@ function misc_menu() {
                 else
                     confirm "Printer Setup" "CUPS must be installed first."
                 fi
+                ;;
+            4)
+                manage_ngrok_gunicorn
                 ;;
             *)
                 confirm "Invalid Option" "Please select a valid option."
@@ -4861,6 +5232,12 @@ for arg in "$@"; do
             ;;
         --skip-python)
             SKIP_PYTHON=true
+            ;;
+        --skip-gunicorn)
+            SKIP_GUNICORN=true
+            ;;
+        --skip-ngrok)
+            SKIP_NGROK=true
             ;;
         --skip-auto-update)
             SKIP_AUTO_UPDATE=true
