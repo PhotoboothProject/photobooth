@@ -1853,16 +1853,16 @@
         },
         {
             "name": "symfony/finder",
-            "version": "v8.2.0",
+            "version": "v8.2.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/finder.git",
-                "reference": "79610bbc37de349047f9a85676f6aa5ce4308e51"
+                "reference": "df0eafa2bb500673bbaf31f3ec1bc4a2f7c96752"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/finder/zipball/79610bbc37de349047f9a85676f6aa5ce4308e51",
-                "reference": "79610bbc37de349047f9a85676f6aa5ce4308e51",
+                "url": "https://api.github.com/repos/symfony/finder/zipball/df0eafa2bb500673bbaf31f3ec1bc4a2f7c96752",
+                "reference": "df0eafa2bb500673bbaf31f3ec1bc4a2f7c96752",
                 "shasum": ""
             },
             "require": {
@@ -1897,7 +1897,7 @@
             "description": "Finds files and directories via an intuitive fluent interface",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/finder/tree/v8.2.0"
+                "source": "https://github.com/symfony/finder/tree/v8.2.3"
             },
             "funding": [
                 {
@@ -1917,7 +1917,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:09:33+00:00"
+            "time": "2026-12-29T17:44:58+00:00"
         },
         {
             "name": "symfony/polyfill-ctype",
