@@ -1118,22 +1118,35 @@ $(function () {
         return false;
     });
 
+    let systemActionInProgress = false;
+    const triggerSystemAction = async function (action) {
+        if (systemActionInProgress) {
+            return;
+        }
+        if (!window.confirm(photoboothTools.getTranslation(action + '_confirm'))) {
+            return;
+        }
+        systemActionInProgress = true;
+        try {
+            if (config.get_request?.processed && config.get_request?.server) {
+                await photoboothTools.sendGetRequest(action, { timeoutMs: 2000 });
+            }
+            shellCommand(action);
+        } finally {
+            systemActionInProgress = false;
+        }
+    };
+
     $('#reboot-btn').on('click', function (ev) {
         ev.preventDefault();
-        if (!window.confirm(photoboothTools.getTranslation('reboot_confirm'))) {
-            return false;
-        }
-        shellCommand('reboot');
+        triggerSystemAction('reboot');
 
         return false;
     });
 
     $('#shutdown-btn').on('click', function (ev) {
         ev.preventDefault();
-        if (!window.confirm(photoboothTools.getTranslation('shutdown_confirm'))) {
-            return false;
-        }
-        shellCommand('shutdown');
+        triggerSystemAction('shutdown');
 
         return false;
     });

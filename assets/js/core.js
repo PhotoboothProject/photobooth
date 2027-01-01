@@ -1043,13 +1043,15 @@ const photoBooth = (function () {
                     loaderMessage.append($('<p>').text(data.error));
                 }
                 api.takingPic = false;
+                if (config.get_request?.processed && config.get_request?.server) {
+                    photoboothTools.sendGetRequest('error');
+                }
                 remoteBuzzerClient.inProgress(false);
                 photoboothTools.console.logDev('Taking picture in progress: ' + api.takingPic);
             } catch (e) {
                 photoboothTools.console.log('errorPic: exception during cleanup:', e);
                 api.takingPic = false;
             }
-
             if (config.dev.reload_on_error) {
                 try {
                     loaderMessage.append($('<p>').text(photoboothTools.getTranslation('auto_reload')));
