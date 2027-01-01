@@ -6,6 +6,8 @@ process arguments. Prints a single JSON object containing ``id`` and
 ``hosted_checkout_url`` to stdout on success.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import sys
