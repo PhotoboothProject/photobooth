@@ -913,13 +913,21 @@ const photoboothTools = (function () {
         window.location.href = url.toString();
     };
 
-    api.getRequest = function (url) {
+    api.getRequest = function (url, options = {}) {
         api.console.log('Sending GET request to: ' + url);
-        fetch(new Request(addCsrfToUrl(url)), {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 0;
+        const timer = controller && timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+        const fetchOptions = {
             method: 'GET',
             mode: 'cors',
             credentials: 'same-origin'
-        })
+        };
+        if (controller) {
+            fetchOptions.signal = controller.signal;
+        }
+        return Promise.resolve()
+            .then(() => fetch(new Request(addCsrfToUrl(url)), fetchOptions))
             .then(function (response) {
                 if (response.status === 200) {
                     return response.text();
@@ -942,7 +950,33 @@ const photoboothTools = (function () {
                     return;
                 }
                 api.console.log('Error occurred: ' + error.message);
+            })
+            .finally(function () {
+                if (timer) {
+                    clearTimeout(timer);
+                }
             });
+    };
+
+    api.sendGetRequest = function (endpoint, options = {}) {
+        const server = String(config.get_request?.server || '').trim();
+        if (!server) {
+            return Promise.resolve();
+        }
+        let parsed;
+        try {
+            parsed = new URL(server);
+        } catch {
+            api.console.log('Invalid get_request server URL: ' + server);
+            return Promise.resolve();
+        }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            api.console.log('Unsupported get_request server protocol: ' + parsed.protocol);
+            return Promise.resolve();
+        }
+        const base = server.replace(/\/+$/, '');
+        const cleanEndpoint = String(endpoint || '').replace(/^\/+/, '');
+        return api.getRequest(base + '/' + cleanEndpoint, options);
     };
 
     api.isVideoFile = function (filename) {
