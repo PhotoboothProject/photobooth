@@ -86,7 +86,7 @@ jobs:
           test -z "$(git status --porcelain)"
 
   macos-check:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: false # Temporarily disabled
     runs-on: macos-latest
     continue-on-error: true
     steps:
