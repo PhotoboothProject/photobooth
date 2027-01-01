@@ -38,13 +38,30 @@ class VideoUtility
 
         if (!empty($relativeVideoPath)) {
             if (preg_match('#^https?://#i', $relativeVideoPath) === 1) {
-                $attributes[$defer ? 'data-src' : 'src'] = $relativeVideoPath;
+                $parsed = parse_url($relativeVideoPath);
+                if (
+                    filter_var($relativeVideoPath, FILTER_VALIDATE_URL) !== false
+                    && is_array($parsed)
+                    && isset($parsed['scheme'], $parsed['host'])
+                    && !isset($parsed['user'], $parsed['pass'])
+                ) {
+                    $attributes[$defer ? 'data-src' : 'src'] = $relativeVideoPath;
+                } else {
+                    $attributes['alt'] = 'Invalid video URL: ' . $relativeVideoPath;
+                }
             } else {
-                $absolutePath = PathUtility::getRootPath() . $relativeVideoPath;
+                $rootPath = realpath(PathUtility::getRootPath());
+                $candidatePath = PathUtility::getRootPath() . $relativeVideoPath;
+                $resolvedPath = realpath($candidatePath);
 
-                //check on fs if video exists
-                if (!file_exists($absolutePath)) {
-                    $attributes['alt'] = 'Video not found: ' . htmlspecialchars($relativeVideoPath);
+                //check on fs if video exists inside project root
+                if (
+                    $rootPath === false
+                    || $resolvedPath === false
+                    || !str_starts_with($resolvedPath, $rootPath . DIRECTORY_SEPARATOR)
+                    || !is_file($resolvedPath)
+                ) {
+                    $attributes['alt'] = 'Video not found: ' . $relativeVideoPath;
                 } else {
                     $videoPathPublic   = PathUtility::getPublicPath($relativeVideoPath);
                     $attributes[$defer ? 'data-src' : 'src'] = $videoPathPublic;

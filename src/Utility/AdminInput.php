@@ -820,7 +820,7 @@ class AdminInput
                     </div>
                 </div>
                 <div class="adminVideoSelection-text text-xs mb-3 break-all">
-                    ' . $setting['value'] . '
+                    ' . htmlspecialchars((string) $setting['value'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '
                 </div>
                 <div class="hidden group-[&.isOpen]:grid w-full h-full fixed left-0 top-0 z-50 place-items-center">
                     <div class="w-full h-full left-0 top-0 z-10 absolute bg-black/60 cursor-pointer" onclick="closeAdminVideoSelect()"></div>
@@ -842,7 +842,7 @@ class AdminInput
                     type="input"
                     class="w-full h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-3 mt-auto"
                     name="' . $setting['name'] . '"
-                    value="' . $setting['value'] . '"
+                    value="' . htmlspecialchars((string) $setting['value'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"
                     ' . $attributes . '
                 />
             </div>
