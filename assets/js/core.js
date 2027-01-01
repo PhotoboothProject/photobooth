@@ -670,8 +670,7 @@ const photoBooth = (function () {
                         getMode = config.get_request.picture;
                         break;
                 }
-                const getUrl = config.get_request.server + '/' + getMode;
-                photoboothTools.getRequest(getUrl);
+                photoboothTools.sendGetRequest(getMode);
             }
 
             if (config.preview.mode === PreviewMode.URL.valueOf() && api.photoStyle !== PhotoStyle.VIDEO) {
@@ -1043,14 +1042,14 @@ const photoBooth = (function () {
                     loaderMessage.append($('<p>').text(data.error));
                 }
                 api.takingPic = false;
-                if (config.get_request?.processed && config.get_request?.server) {
-                    photoboothTools.sendGetRequest('error');
-                }
                 remoteBuzzerClient.inProgress(false);
                 photoboothTools.console.logDev('Taking picture in progress: ' + api.takingPic);
             } catch (e) {
                 photoboothTools.console.log('errorPic: exception during cleanup:', e);
                 api.takingPic = false;
+            }
+            if (config.get_request?.processed && config.get_request?.server) {
+                photoboothTools.sendGetRequest('error');
             }
             if (config.dev.reload_on_error) {
                 try {
@@ -1129,11 +1128,6 @@ const photoBooth = (function () {
                     );
                     photoboothTools.console.logDev('Images:', data.images);
 
-                    if (config.get_request.processed) {
-                        const getUrl = config.get_request.server + '/' + api.photoStyle;
-                        photoboothTools.getRequest(getUrl);
-                    }
-
                     api.remoteUploadFiles = data.error ? [] : data.remoteUploads || [];
                     if (api.remoteUploadFiles.length > 0) {
                         api.triggerRemoteUpload(api.remoteUploadFiles);
@@ -1141,10 +1135,15 @@ const photoBooth = (function () {
 
                     if (data.error) {
                         api.errorPic(data);
-                    } else if (api.photoStyle === PhotoStyle.CHROMA) {
-                        api.renderChroma(data.file);
                     } else {
-                        api.renderPic(data.file, data.images, { collageLayout });
+                        if (config.get_request?.processed) {
+                            photoboothTools.sendGetRequest(api.photoStyle);
+                        }
+                        if (api.photoStyle === PhotoStyle.CHROMA) {
+                            api.renderChroma(data.file);
+                        } else {
+                            api.renderPic(data.file, data.images, { collageLayout });
+                        }
                     }
                 } catch (error) {
                     photoboothTools.console.log('processPic.success: unexpected error:', error);
@@ -1195,14 +1194,12 @@ const photoBooth = (function () {
                     photoboothTools.console.logDev('Processing video took ' + totalTime + 'ms');
                     photoboothTools.console.logDev('Video:', data.file);
 
-                    if (config.get_request.processed) {
-                        const getUrl = config.get_request.server + '/video';
-                        photoboothTools.getRequest(getUrl);
-                    }
-
                     if (data.error) {
                         api.errorPic(data);
                     } else {
+                        if (config.get_request?.processed) {
+                            photoboothTools.sendGetRequest('video');
+                        }
                         // if collage exists: render the result for the collage image and overlay the video over the image
                         const collage = data.file + '-collage.jpg';
                         const filename = data.images.includes(collage) ? collage : data.file;

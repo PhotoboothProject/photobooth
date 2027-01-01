@@ -323,9 +323,16 @@ const photoboothTools = (function () {
         if (!api.hasCsrf()) {
             return url;
         }
-        const u = new URL(url, window.location.origin);
-        u.searchParams.set(csrf.key, csrf.token);
-        return u.toString();
+        try {
+            const u = new URL(url, window.location.href);
+            if (u.origin !== window.location.origin) {
+                return url;
+            }
+            u.searchParams.set(csrf.key, csrf.token);
+            return u.toString();
+        } catch {
+            return url;
+        }
     };
 
     api.addCsrfToPayload = function (payload = {}) {
@@ -929,7 +936,7 @@ const photoboothTools = (function () {
         return Promise.resolve()
             .then(() => fetch(new Request(addCsrfToUrl(url)), fetchOptions))
             .then(function (response) {
-                if (response.status === 200) {
+                if (response.ok) {
                     return response.text();
                 } else if (response.status === 403) {
                     return response.text().then((bodyText) => {
@@ -974,9 +981,17 @@ const photoboothTools = (function () {
             api.console.log('Unsupported get_request server protocol: ' + parsed.protocol);
             return Promise.resolve();
         }
-        const base = server.replace(/\/+$/, '');
         const cleanEndpoint = String(endpoint || '').replace(/^\/+/, '');
-        return api.getRequest(base + '/' + cleanEndpoint, options);
+        const [endpointPath, endpointQuery] = cleanEndpoint.split('?', 2);
+        if (endpointPath) {
+            parsed.pathname = parsed.pathname.replace(/\/+$/, '') + '/' + endpointPath;
+        }
+        if (endpointQuery) {
+            for (const [k, v] of new URLSearchParams(endpointQuery)) {
+                parsed.searchParams.append(k, v);
+            }
+        }
+        return api.getRequest(parsed.toString(), options);
     };
 
     api.isVideoFile = function (filename) {
