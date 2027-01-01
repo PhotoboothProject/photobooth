@@ -4,12 +4,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+function flushMicrotasks(turns = 20) {
+    let p = Promise.resolve();
+    for (let i = 0; i < turns; i += 1) {
+        p = p.then(() => {});
+    }
+    return p;
+}
+
 function createHarness(wsConfig = {}, fetchHandler = null) {
     const elements = new Map();
     const docListeners = new Map();
     const timers = [];
     const focusCalls = [];
     const fetchCalls = [];
+    let deviceCards = [];
 
     function makeEl(tag, id = '') {
         const classes = new Set();
@@ -48,6 +57,9 @@ function createHarness(wsConfig = {}, fetchHandler = null) {
             dispatchEvent: (ev) => {
                 (listeners.get(ev.type) || []).forEach((fn) => fn(ev));
             },
+            click: () => {
+                (listeners.get('click') || []).forEach((fn) => fn({ target: el }));
+            },
             appendChild: (child) => {
                 el.children.push(child);
                 if (child.id) elements.set(child.id, child);
@@ -79,7 +91,22 @@ function createHarness(wsConfig = {}, fetchHandler = null) {
                 if (sel === '.ws-modal-inner' || sel === '#ws-modal-backdrop .ws-modal-inner') return dialogEl;
                 return null;
             },
-            querySelectorAll: () => []
+            querySelectorAll: (sel) => {
+                if (sel === '.ws-device-card') {
+                    deviceCards = [];
+                    const re = /data-ws-proto="([^"]*)"\s+data-ws-target-id="([^"]*)"\s+data-ws-target-name="([^"]*)"/g;
+                    let m;
+                    while ((m = re.exec(bodyEl.innerHTML)) !== null) {
+                        const card = makeEl('button');
+                        card.setAttribute('data-ws-proto', m[1]);
+                        card.setAttribute('data-ws-target-id', m[2]);
+                        card.setAttribute('data-ws-target-name', m[3]);
+                        deviceCards.push(card);
+                    }
+                    return deviceCards;
+                }
+                return [];
+            }
         };
         if (id) elements.set(id, el);
         return el;
@@ -97,6 +124,7 @@ function createHarness(wsConfig = {}, fetchHandler = null) {
     const dialogEl = makeEl('div', 'ws-modal-inner');
 
     const body = makeEl('body');
+    let pswpOpen = false;
     const document = {
         activeElement: null,
         body,
@@ -104,6 +132,7 @@ function createHarness(wsConfig = {}, fetchHandler = null) {
         getElementById: (id) => elements.get(id) || null,
         querySelector: (sel) => {
             if (sel === '#ws-modal-backdrop .ws-modal-inner') return dialogEl;
+            if (sel === '.pswp.pswp--open') return pswpOpen ? {} : null;
             return null;
         },
         addEventListener: (ev, fn) => {
@@ -190,28 +219,49 @@ function createHarness(wsConfig = {}, fetchHandler = null) {
     const context = vm.createContext(sandbox);
     const api = vm.runInContext(code + '\nphotoboothWirelessShare;', context);
 
-    return { api, elements, docListeners, bodyEl, titleEl, rotaryCalls, fetchCalls, focusCalls };
+    return {
+        api,
+        elements,
+        docListeners,
+        timers,
+        bodyEl,
+        titleEl,
+        rotaryCalls,
+        fetchCalls,
+        focusCalls,
+        getDeviceCards: () => deviceCards,
+        setPswpOpen: (val) => {
+            pswpOpen = val;
+        },
+        runNextTimer: () => {
+            const next = timers.find((t) => !t.cleared);
+            if (!next) return false;
+            next.cleared = true;
+            next.fn();
+            return true;
+        }
+    };
 }
 
-test('open/close toggles modal--show, isOpen, and rotaryController focus', async () => {
+test('open/close toggles isOpen, omits modal--show, and restores rotary focus to pswp or stage', () => {
     const h = createHarness();
     assert.equal(h.api.isOpen(), false);
 
     h.api.open('photo_1.jpg');
     assert.equal(h.api.isOpen(), true);
     const backdrop = h.elements.get('ws-modal-backdrop');
-    assert.equal(backdrop.classList.contains('modal--show'), true);
+    assert.equal(backdrop.classList.contains('modal--show'), false);
     assert.equal(h.rotaryCalls[0], '#ws-modal-backdrop');
 
+    h.setPswpOpen(true);
     h.api.close();
     assert.equal(h.api.isOpen(), false);
-    assert.equal(backdrop.classList.contains('modal--show'), false);
-    assert.equal(h.rotaryCalls[1], '.stage--active');
+    assert.equal(h.rotaryCalls[1], '.pswp');
 });
 
-test('Escape closes modal when idle but stays open during active transfer', async () => {
+test('Escape stays open during active transfer and closes when transfer becomes idle', async () => {
     let transferActive = true;
-    const h = createHarness({}, async (url) => ({
+    const h = createHarness({}, async () => ({
         ok: true,
         status: 200,
         text: async () =>
@@ -221,38 +271,47 @@ test('Escape closes modal when idle but stays open during active transfer', asyn
                 transfer: {
                     active: transferActive,
                     file: 'photo_1.jpg',
-                    status: 'sending',
+                    status: transferActive ? 'sending' : 'idle',
                     protocol: 'quickshare',
                     generation: 1
                 }
             })
     }));
 
+    const keyEv = { key: 'Escape', preventDefault: () => {}, stopPropagation: () => {} };
     h.api.open('photo_1.jpg');
-    await new Promise((r) => setTimeout(r, 20));
+    await flushMicrotasks();
     assert.equal(h.api.isTransferActive(), true);
 
-    const keyEv = {
-        key: 'Escape',
-        preventDefault: () => {},
-        stopPropagation: () => {}
-    };
     h.docListeners.get('keydown').forEach((fn) => fn(keyEv));
     assert.equal(h.api.isOpen(), true);
 
     transferActive = false;
-    h.api.close();
+    assert.equal(h.runNextTimer(), true);
+    await flushMicrotasks();
+    assert.equal(h.api.isTransferActive(), false);
+
+    h.docListeners.get('keydown').forEach((fn) => fn(keyEv));
     assert.equal(h.api.isOpen(), false);
 });
 
-test('custom modal_title is assigned as plain text without HTML execution', () => {
+test('custom modal_title and android_hint are escaped without raw HTML', async () => {
     const payload = '<img src=x onerror=alert(1)>';
-    const h = createHarness({ modal_title: payload });
+    const h = createHarness({
+        quickshare_enabled: true,
+        airdrop_enabled: false,
+        modal_title: payload,
+        android_hint: payload
+    });
     h.api.open('photo_1.jpg');
+    await flushMicrotasks();
     assert.equal(h.titleEl.textContent, payload);
+    assert.equal(h.bodyEl.innerHTML.includes('<img'), false);
+    assert.equal(h.bodyEl.innerHTML.includes('&lt;img'), true);
 });
 
-test('cancelled transfer does not trigger automatic ble_fallback send', async () => {
+test('cancelled user send does not trigger ble_fallback, but error send triggers it once', async () => {
+    let status = 'idle';
     const h = createHarness({ quickshare_enabled: true, airdrop_enabled: false, ble_compress: 'on_demand' }, async (url) => {
         if (url.includes('action=state')) {
             return {
@@ -262,17 +321,20 @@ test('cancelled transfer does not trigger automatic ble_fallback send', async ()
                     JSON.stringify({
                         ok: true,
                         discovering: true,
-                        endpoints: [],
-                        transfer: {
-                            active: false,
-                            file: 'photo_1.jpg',
-                            status: 'cancelled',
-                            protocol: 'quickshare',
-                            ack_bytes: 0,
-                            total_bytes: 2000000,
-                            target_id: 'ep-1',
-                            generation: 3
-                        }
+                        endpoints: [{ id: 'ep-1', name: 'Pixel 9' }],
+                        transfer:
+                            status === 'idle'
+                                ? null
+                                : {
+                                      active: false,
+                                      file: 'photo_1.jpg',
+                                      status,
+                                      protocol: 'quickshare',
+                                      ack_bytes: 0,
+                                      total_bytes: 2000000,
+                                      target_id: 'ep-1',
+                                      generation: 3
+                                  }
                     })
             };
         }
@@ -280,8 +342,26 @@ test('cancelled transfer does not trigger automatic ble_fallback send', async ()
     });
 
     h.api.open('photo_1.jpg');
-    await new Promise((r) => setTimeout(r, 20));
+    await flushMicrotasks();
+
+    // User initiates send by clicking device card
+    h.getDeviceCards()[0].click();
+    await flushMicrotasks();
+    assert.equal(h.fetchCalls.filter((c) => c.url.includes('action=send')).length, 1);
+
+    // Cancelled must NOT trigger ble_fallback
+    status = 'cancelled';
+    h.runNextTimer();
+    await flushMicrotasks();
+    assert.equal(h.fetchCalls.filter((c) => c.url.includes('action=send')).length, 1);
+
+    // Error with ack_bytes=0 and > 950KB MUST trigger ble_fallback once
+    status = 'error';
+    h.runNextTimer();
+    await flushMicrotasks();
     const sendCalls = h.fetchCalls.filter((c) => c.url.includes('action=send'));
-    assert.equal(sendCalls.length, 0);
+    assert.equal(sendCalls.length, 2);
+    assert.equal(JSON.parse(sendCalls[1].init.body).ble_fallback, true);
+
     h.api.close();
 });
