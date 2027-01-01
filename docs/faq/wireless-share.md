@@ -5,7 +5,7 @@ Photobooth sends photos offline to Android phones (Quick Share) and iPhones or i
 ## Architecture
 
 - Photobooth frontend and admin configure settings under **Admin Panel -> AirDrop & Quick Share**, render Share buttons on the result screen and PhotoSwipe gallery, and show optional setup videos.
-- `api/wirelessShare.php` enforces CSRF on `POST` requests, checks admin toggles (`enabled`, plus `quickshare_enabled`/`airdrop_enabled` for their respective actions), releases the PHP session lock before blocking radio calls, and proxies requests to the loopback `daemon_url` (default `http://127.0.0.1:8788`).
+- `api/wirelessShare.php` enforces CSRF on `POST` requests, checks admin toggles (`enabled`, plus `quickshare_enabled`/`airdrop_enabled` for their respective actions), releases the PHP session lock before blocking radio calls, and proxies requests via `allow_url_fopen` to a loopback-only `daemon_url` (`127.0.0.1`, `::1`, or `localhost`, default `http://127.0.0.1:8788`).
 - `photobooth-wireless-share-daemon` runs as a separate service (GPLv3 because of `open-quickshare`). It exposes `rqs_lib` for Quick Share and the optional `owly` CLI for AirDrop over localhost HTTP.
 
 ## Hardware prerequisites
@@ -28,7 +28,7 @@ curl -s http://127.0.0.1:8788/api/health
 2. Expand **AirDrop & Quick Share** (below **QR Code**).
 3. Enable **Enable wireless photo sharing** and set your **Broadcast device name**.
 4. Enable Android Quick Share, iPhone AirDrop, or both. When only one is active, the modal skips platform selection.
-5. Optionally adjust video paths (`quickshare_video`, `airdrop_video`) and guest texts, then save.
+5. Optionally adjust `ble_compress` (`off` keeps original quality, `on_demand` retries compressed up to 950 KB over BLE if Wi-Fi upgrade fails, `always` compresses before sending), video paths (`quickshare_video`, `airdrop_video`), and guest texts, then save.
 
 ## Troubleshooting
 
