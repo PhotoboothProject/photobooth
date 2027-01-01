@@ -140,7 +140,7 @@ final class WirelessShareService
             return false;
         }
 
-        $raw = file_get_contents($sourcePath);
+        $raw = @file_get_contents($sourcePath);
         if ($raw === false) {
             return false;
         }
@@ -150,17 +150,60 @@ final class WirelessShareService
             return false;
         }
 
+        if ($imageInfo[2] === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+            $exif = @exif_read_data($sourcePath);
+            $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+            $rotated = match ($orientation) {
+                3 => imagerotate($srcImg, 180, 0),
+                6 => imagerotate($srcImg, -90, 0),
+                8 => imagerotate($srcImg, 90, 0),
+                default => false,
+            };
+            if ($rotated !== false) {
+                $srcImg = $rotated;
+            }
+        }
+
         $origW = imagesx($srcImg);
         $origH = imagesy($srcImg);
         $maxSide = max(1, $origW, $origH);
 
         $destDir = dirname($destPath);
-        if (!is_dir($destDir) && !@mkdir($destDir, 0700, true)) {
-            return false;
+        if (!is_dir($destDir)) {
+            if (!@mkdir($destDir, 0750, true)) {
+                return false;
+            }
+            @chmod($destDir, 0750);
+        }
+
+        $lockHandle = @fopen($destDir . DIRECTORY_SEPARATOR . '.compress.lock', 'c');
+        if ($lockHandle !== false) {
+            @flock($lockHandle, LOCK_EX);
+        }
+
+        $srcMtime = @filemtime($sourcePath);
+        $destMtime = @filemtime($destPath);
+        $destSize = is_file($destPath) ? @filesize($destPath) : false;
+        if (
+            $srcMtime !== false
+            && $destMtime !== false
+            && $destMtime >= $srcMtime
+            && $destSize !== false
+            && $destSize <= $maxBytes
+        ) {
+            if ($lockHandle !== false) {
+                @flock($lockHandle, LOCK_UN);
+                @fclose($lockHandle);
+            }
+            return true;
         }
 
         $tmpPath = @tempnam($destDir, 'ws-');
         if ($tmpPath === false) {
+            if ($lockHandle !== false) {
+                @flock($lockHandle, LOCK_UN);
+                @fclose($lockHandle);
+            }
             return false;
         }
 
@@ -203,6 +246,10 @@ final class WirelessShareService
         if (!$written && is_file($tmpPath)) {
             @unlink($tmpPath);
         }
+        if ($lockHandle !== false) {
+            @flock($lockHandle, LOCK_UN);
+            @fclose($lockHandle);
+        }
 
         return $written;
     }
@@ -217,15 +264,19 @@ final class WirelessShareService
             return 'Wireless share is disabled in Admin settings.';
         }
 
+        $qsEnabled = array_key_exists('quickshare_enabled', $wsConfig) ? (bool) $wsConfig['quickshare_enabled'] : true;
+        $adEnabled = array_key_exists('airdrop_enabled', $wsConfig) ? (bool) $wsConfig['airdrop_enabled'] : true;
+        if (!$qsEnabled && !$adEnabled) {
+            return 'Wireless share is disabled in Admin settings.';
+        }
+
         if ($action === 'discovery_start' || $action === 'send') {
-            $qsEnabled = array_key_exists('quickshare_enabled', $wsConfig) ? (bool) $wsConfig['quickshare_enabled'] : true;
             if (!$qsEnabled) {
                 return 'Quick Share is disabled in Admin settings.';
             }
         }
 
         if ($action === 'airdrop_scan' || $action === 'airdrop_send') {
-            $adEnabled = array_key_exists('airdrop_enabled', $wsConfig) ? (bool) $wsConfig['airdrop_enabled'] : true;
             if (!$adEnabled) {
                 return 'AirDrop is disabled in Admin settings.';
             }
@@ -254,8 +305,10 @@ final class WirelessShareService
         }
 
         $base = null;
+        $resolvedSource = null;
         if ($action === 'send' || $action === 'airdrop_send') {
-            $base = self::sanitizeFilename((string) ($payload['file'] ?? ''));
+            $rawFile = $payload['file'] ?? null;
+            $base = is_string($rawFile) ? self::sanitizeFilename($rawFile) : null;
             if ($base === null) {
                 throw new InvalidArgumentException('Invalid filename');
             }
@@ -271,6 +324,7 @@ final class WirelessShareService
                 && is_file($resolved)
                 && !is_link($instancePath)
             ) {
+                $resolvedSource = $resolved;
                 $payload['source_path'] = $resolved;
             }
         }
@@ -282,19 +336,16 @@ final class WirelessShareService
 
         $shouldCompress = $bleCompressMode === 'always' || ($bleCompressMode === 'on_demand' && $isBleFallback);
 
-        if ($action === 'send' && $base !== null && $shouldCompress) {
-            $sourcePath = FolderEnum::IMAGES->absolute() . DIRECTORY_SEPARATOR . $base;
-            if (is_file($sourcePath) && !is_link($sourcePath)) {
-                $cacheDir = self::getBleCacheDir();
-                if (!is_dir($cacheDir)) {
-                    @mkdir($cacheDir, 0700, true);
-                    @chmod($cacheDir, 0700);
-                }
-                if (is_dir($cacheDir) && !is_link($cacheDir)) {
-                    $cachePath = $cacheDir . DIRECTORY_SEPARATOR . $base;
-                    if (self::compressImageForBle($sourcePath, $cachePath)) {
-                        $payload['use_ble_cache'] = true;
-                    }
+        if ($action === 'send' && $base !== null && $resolvedSource !== null && $shouldCompress) {
+            $cacheDir = self::getBleCacheDir();
+            if (!is_dir($cacheDir)) {
+                @mkdir($cacheDir, 0750, true);
+                @chmod($cacheDir, 0750);
+            }
+            if (is_dir($cacheDir) && !is_link($cacheDir)) {
+                $cachePath = $cacheDir . DIRECTORY_SEPARATOR . $base;
+                if (self::compressImageForBle($resolvedSource, $cachePath)) {
+                    $payload['use_ble_cache'] = true;
                 }
             }
         }
@@ -377,7 +428,6 @@ final class WirelessShareService
             foreach ($responseHeaders as $hdrLine) {
                 if (preg_match('/^HTTP\/\d+\.\d+\s+(\d{3})/', $hdrLine, $matches) === 1) {
                     $statusCode = (int) $matches[1];
-                    break;
                 }
             }
         }

@@ -14,7 +14,7 @@ $wsConfig = (isset($config['wireless_share']) && is_array($config['wireless_shar
     ? $config['wireless_share']
     : [];
 
-$action = (string) ($_GET['action'] ?? '');
+$action = is_string($_GET['action'] ?? null) ? $_GET['action'] : '';
 $accessError = WirelessShareService::checkAccess($action, $wsConfig);
 if ($accessError !== null) {
     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -41,7 +41,7 @@ if ($route === null) {
     exit();
 }
 
-$rawBody = file_get_contents('php://input');
+$rawBody = file_get_contents('php://input', false, null, 0, 16384);
 $decoded = is_string($rawBody) && $rawBody !== '' ? json_decode($rawBody, true) : null;
 $decoded = is_array($decoded) ? $decoded : [];
 
@@ -60,10 +60,13 @@ if ($upstreamMethod === 'POST') {
     }
 
     $csrfKey = 'csrf';
-    $incomingCsrf = (string) ($decoded[$csrfKey]
-        ?? $_POST[$csrfKey]
-        ?? $_SERVER['HTTP_X_CSRF_TOKEN']
-        ?? '');
+    $incomingCsrf = '';
+    foreach ([$decoded[$csrfKey] ?? null, $_POST[$csrfKey] ?? null, $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null] as $candidate) {
+        if (is_string($candidate) && $candidate !== '') {
+            $incomingCsrf = $candidate;
+            break;
+        }
+    }
     checkCsrfOrFail([$csrfKey => $incomingCsrf], $csrfKey);
     unset($decoded['csrf']);
 }

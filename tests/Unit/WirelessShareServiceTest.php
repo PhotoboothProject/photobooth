@@ -104,9 +104,29 @@ final class WirelessShareServiceTest extends TestCase
         $this->assertNotNull(
             WirelessShareService::checkAccess('airdrop_send', ['enabled' => true, 'airdrop_enabled' => false])
         );
+        $this->assertNotNull(
+            WirelessShareService::checkAccess('state', ['enabled' => true, 'quickshare_enabled' => false, 'airdrop_enabled' => false])
+        );
         $this->assertNull(
             WirelessShareService::checkAccess('airdrop_send', ['enabled' => true, 'airdrop_enabled' => true])
         );
+    }
+
+    public function testSanitizeDeviceName(): void
+    {
+        $this->assertSame('Photobooth', WirelessShareService::sanitizeDeviceName("  \n\t "));
+        $this->assertSame('Booth 1', WirelessShareService::sanitizeDeviceName("Booth\x00 1\n"));
+    }
+
+    public function testBleCompressBeforeNormalization(): void
+    {
+        $processor = new Processor();
+        $tree = new TreeBuilder('photobooth');
+        $tree->getRootNode()->children()->append(WirelessShareConfiguration::getNode());
+        $built = $tree->buildTree();
+
+        $this->assertSame('always', $processor->process($built, [['wireless_share' => ['ble_compress' => true]]])['wireless_share']['ble_compress']);
+        $this->assertSame('off', $processor->process($built, [['wireless_share' => ['ble_compress' => false]]])['wireless_share']['ble_compress']);
     }
 
     public function testPreparePayload(): void
@@ -173,6 +193,12 @@ final class WirelessShareServiceTest extends TestCase
         $this->assertFalse(WirelessShareService::compressImageForBle($corruptSrc, $corruptDst, 100));
         $this->assertFileDoesNotExist($corruptDst);
 
+        $gifSrc = $tmpDir . DIRECTORY_SEPARATOR . 'anim.gif';
+        $gifDst = $tmpDir . DIRECTORY_SEPARATOR . 'anim_out.jpg';
+        file_put_contents($gifSrc, "GIF89a\x01\x00\x01\x00" . str_repeat("\x00", 200));
+        $this->assertFalse(WirelessShareService::compressImageForBle($gifSrc, $gifDst, 100));
+        $this->assertFileDoesNotExist($gifDst);
+
         if (function_exists('imagecreatetruecolor')) {
             $largeSrc = $tmpDir . DIRECTORY_SEPARATOR . 'large.png';
             $largeDst = $tmpDir . DIRECTORY_SEPARATOR . 'large_out.jpg';
@@ -196,6 +222,9 @@ final class WirelessShareServiceTest extends TestCase
         }
 
         array_map('unlink', glob($tmpDir . DIRECTORY_SEPARATOR . '*') ?: []);
+        if (is_file($tmpDir . DIRECTORY_SEPARATOR . '.compress.lock')) {
+            @unlink($tmpDir . DIRECTORY_SEPARATOR . '.compress.lock');
+        }
         rmdir($tmpDir);
     }
 }
