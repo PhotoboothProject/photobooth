@@ -50,6 +50,11 @@ foreach (['host', 'username', 'password', 'private_key', 'passphrase', 'title', 
         $data['ftp'][$field] = $_POST['ftp'][$field];
     }
 }
+foreach (['device_name', 'button_label', 'daemon_url', 'quickshare_video', 'airdrop_video', 'modal_title', 'select_prompt', 'android_hint', 'iphone_hint', 'guide_caption', 'android_title', 'android_sub', 'iphone_title', 'iphone_sub', 'no_android_text', 'no_iphone_text', 'waiting_accept_text', 'finished_text'] as $field) {
+    if (is_string($_POST['wireless_share'][$field] ?? null)) {
+        $data['wireless_share'][$field] = $_POST['wireless_share'][$field];
+    }
+}
 $action = $data['type'] ?? null;
 
 if ($action === 'unlockPrint') {
