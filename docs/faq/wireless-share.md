@@ -5,7 +5,7 @@ Photobooth sends photos offline to Android phones (Quick Share) and iPhones or i
 ## Architecture
 
 - Photobooth frontend and admin configure settings under **Admin Panel -> AirDrop & Quick Share**, render Share buttons on the result screen and PhotoSwipe gallery, and show optional setup videos.
-- `api/wirelessShare.php` enforces CSRF, checks admin toggles (`enabled`, `quickshare_enabled`, `airdrop_enabled`), releases the PHP session lock before blocking radio calls, and proxies requests to the loopback `daemon_url` (default `http://127.0.0.1:8788`).
+- `api/wirelessShare.php` enforces CSRF on `POST` requests, checks admin toggles (`enabled`, plus `quickshare_enabled`/`airdrop_enabled` for their respective actions), releases the PHP session lock before blocking radio calls, and proxies requests to the loopback `daemon_url` (default `http://127.0.0.1:8788`).
 - `photobooth-wireless-share-daemon` runs as a separate service (GPLv3 because of `open-quickshare`). It exposes `rqs_lib` for Quick Share and the optional `owly` CLI for AirDrop over localhost HTTP.
 
 ## Hardware prerequisites
@@ -35,4 +35,5 @@ curl -s http://127.0.0.1:8788/api/health
 - **"Wireless share service is not running."** Check `sudo systemctl status photobooth-share.service` and confirm it listens on `127.0.0.1:8788`.
 - **AirDrop Polkit error over SSH or `systemd` (`io.github.t4t5.Owly.acquire`):** Install `/etc/polkit-1/rules.d/50-owly-photobooth.rules` allowing `action.id.indexOf("io.github.t4t5.Owly.") === 0` for your daemon user (`scripts/install.sh` creates this file automatically).
 - **AirDrop without BLE hardware:** Uncheck **Prefer Bluetooth LE (Quick Share & AirDrop)** in Admin settings so `owly` runs with `--no-ble`. Guests on iPhone may need to keep AirDrop open on **Everyone for 10 Minutes** and tap **Rescan** manually.
-- **Guide video does not play:** Encode `.mp4` files as H.264 (`yuv420p`) and verify the relative path under `private/videos/wireless-share/`.
+- **Guide video does not play:** Encode `.mp4` files as H.264 (`yuv420p`) and verify the relative path under one of the scanned folders (`private/videos/wireless-share/`, `private/videos/`, `private/`, or `resources/videos/`).
+- **BLE cache permissions across users:** Photobooth creates `var/run/photobooth-ws-cache` with mode `0750` and cached files with `0640`. Run the companion daemon as the same user or in the web server's group so it can read cached BLE files.
