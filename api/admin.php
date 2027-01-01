@@ -20,6 +20,7 @@ use Photobooth\Service\ThemeService;
 use Photobooth\Service\ProcessService;
 use Photobooth\Utility\ArrayUtility;
 use Photobooth\Utility\AdminKeypad;
+use Photobooth\Utility\AdminPanelViewHelper;
 use Photobooth\Utility\EventIconCatalogUtility;
 use Photobooth\Utility\EventSymbolUtility;
 use Photobooth\Utility\Go2rtcUtility;
@@ -395,6 +396,13 @@ if ($action === 'event_symbol_upload') {
     $newConfig = ArrayUtility::mergeRecursive($defaultConfig, $data);
     // Keep the raw text because the form parser converts the strings 'true' and 'false' to booleans.
     $newConfig['ui']['custom_css'] = $_POST['ui']['custom_css'] ?? $config['ui']['custom_css'];
+    $postedAdminPanel = is_array($data['adminpanel'] ?? null) ? $data['adminpanel'] : [];
+    $existingAdminPanel = is_array($config['adminpanel'] ?? null) ? $config['adminpanel'] : [];
+    $newConfig['adminpanel']['custom_fields'] = AdminPanelViewHelper::resolveSubmittedCustomFields(
+        $postedAdminPanel,
+        $existingAdminPanel
+    );
+    unset($newConfig['adminpanel']['custom_fields_present']);
     $iconifyToCache = [];
     if (isset($newConfig['event']['symbol'])) {
         $newConfig['event']['symbol'] = EventSymbolUtility::normalize($newConfig['event']['symbol']);

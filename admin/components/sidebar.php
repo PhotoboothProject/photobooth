@@ -44,7 +44,7 @@ if (isset($sidebarHeadline)) {
                 <li class="flex w-full h-6 shrink-0"></li>
                 <?php
                     foreach ($configsetup as $section => $fields) {
-                        echo getNavItem($section, isElementHidden('adminnavlistelement', $fields));
+                        echo getNavItem($section, isElementHidden('adminnavlistelement', $fields, (string) $section));
                     }
 ?>
             </ul>

@@ -15,13 +15,13 @@ function getNavItem($label, $hidden)
             [&.isActive]:bg-content-1 [&.isActive]:text-brand-1 [&.isActive]:font-bold
         ';
     $href = 'href="#' . $label . '"';
+    $defaultHidden = $hidden === 'hidden' ? '1' : '0';
     if ($hidden === 'hidden') {
         $className .= 'hidden';
-        $href = '';
     }
 
     return '<li class="pb-4 -mt-4 relative">
-                <a id="nav-' . $label . '" class="' . $className . '" ' . $href . '" onclick="toggleAdminNavi()">
+                <a id="nav-' . $label . '" data-section="' . $label . '" data-default-hidden="' . $defaultHidden . '" class="' . $className . '" ' . $href . ' onclick="toggleAdminNavi()">
                     <span class="corner w-4 h-4 bg-content-1 absolute -top-[16px] right-0 hidden">
                         <span class="flex w-4 h-4 rounded-br-full bg-brand-1"></span>
                     </span>
