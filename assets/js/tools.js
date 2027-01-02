@@ -1191,7 +1191,9 @@ const photoboothTools = (function () {
                     setTimeout(() => {
                         api.overlay.close();
                         api.isPrinting = false;
-                        api.printImage(imageSrc, copies, cb);
+                        if (typeof cb === 'function') {
+                            cb();
+                        }
                     }, 1200);
                 } else if (data.status === 'qr' || data.status === 'both') {
                     const qrDataUri = typeof data.qr_data_uri === 'string' ? data.qr_data_uri : '';

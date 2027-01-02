@@ -231,6 +231,32 @@ try {
             respondJson(500, ['status' => 'error', 'error' => 'sumup_solo.py not found']);
         }
 
+        if (!ensurePrivateRunDir($runDir)) {
+            respondJson(500, ['status' => 'error', 'error' => 'Payment runtime directory is not writable']);
+        }
+
+        $jobId = bin2hex(random_bytes(16));
+        $now = time();
+        $job = [
+            'job_id' => $jobId,
+            'checkout_id' => '',
+            'mode' => 'solo',
+            'filename' => $filename,
+            'copies' => $copies,
+            'amount_cents' => $amountCents,
+            'currency' => 'EUR',
+            'paid' => false,
+            'printed' => false,
+            'payment_status' => 'pending',
+            'qr_status' => 'unused',
+            'solo_status' => 'pending',
+            'created_at' => date('c', $now),
+            'expires_at' => $now + $timeoutSeconds + 15,
+        ];
+        if (!writeJobAtomically($runDir, $jobFile, $lockFile, $job)) {
+            respondJson(500, ['status' => 'error', 'error' => 'Failed to persist payment job']);
+        }
+
         if (function_exists('set_time_limit')) {
             @set_time_limit($timeoutSeconds + 30);
         }
@@ -243,6 +269,10 @@ try {
             'currency' => 'EUR',
             'timeout_seconds' => $timeoutSeconds,
             'token_file' => $tokenFile,
+            'job_id' => $jobId,
+            'job_file' => $jobFile,
+            'lock_file' => $lockFile,
+            'print_script' => $printScript,
         ]);
 
         if ($result['exit_code'] === 0) {
