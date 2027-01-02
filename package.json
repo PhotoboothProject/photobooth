@@ -79,8 +79,8 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.6",
-    "@babel/preset-env": "^7.29.3",
+    "@babel/core": "^8.1.9",
+    "@babel/preset-env": "^8.1.5",
     "@eslint/eslintrc": "^3.3.5",
     "@eslint/js": "^10.0.1",
     "archiver": "^8.0.0",
@@ -88,7 +88,7 @@
     "eslint-plugin-n": "^18.2.2",
     "git-tag-version": "^1.4.0",
     "globals": "^17.15.1",
-    "gulp-babel": "^8.0.0",
+    "gulp-babel": "^8.1.0",
     "prettier": "^3.9.10",
     "rimraf": "^6.1.7"
   }
