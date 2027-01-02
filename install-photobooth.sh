@@ -4662,6 +4662,488 @@ function misc_menu() {
     done
 }
 
+# Wireless Share Setup Menu
+function wireless_share_ensure_rust() {
+    local target_user="$1"
+    local user_home="$2"
+    local min_minor="$3"
+    local rust_ok=false
+    local rust_ver=""
+
+    # shellcheck disable=SC2016
+    rust_ver=$(runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi; if command -v rustc >/dev/null 2>&1; then rustc --version; fi' 2>/dev/null || true)
+    if [[ "$rust_ver" =~ rustc\ ([0-9]+)\.([0-9]+)\. ]]; then
+        if (( 10#${BASH_REMATCH[1]} > 1 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} >= min_minor) )); then
+            rust_ok=true
+        fi
+    fi
+
+    if [[ "$rust_ok" == true ]]; then
+        return 0
+    fi
+
+    info "Wireless Share" "Installing or updating Rust toolchain (stable, >= 1.$min_minor) for $target_user..."
+    # shellcheck disable=SC2016
+    if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'set -o pipefail; if [[ -x "$HOME/.cargo/bin/rustup" ]]; then "$HOME/.cargo/bin/rustup" toolchain install stable && "$HOME/.cargo/bin/rustup" default stable; else curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal; fi' >>"${LOGFILE:-/dev/null}" 2>&1; then
+        confirm "Wireless Share" "Failed to install or update Rust toolchain (>= 1.$min_minor) for '$target_user'. Check ${LOGFILE:-logs}."
+        return 1
+    fi
+
+    # shellcheck disable=SC2016
+    rust_ver=$(runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi; if command -v rustc >/dev/null 2>&1; then rustc --version; fi' 2>/dev/null || true)
+    if [[ "$rust_ver" =~ rustc\ ([0-9]+)\.([0-9]+)\. ]] && (( 10#${BASH_REMATCH[1]} > 1 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} >= min_minor) )); then
+        return 0
+    fi
+
+    confirm "Wireless Share" "Rust toolchain is still below 1.$min_minor after update ('$rust_ver'). Check ${LOGFILE:-logs}."
+    return 1
+}
+
+function wireless_share_install_owly() {
+    local target_user="$1"
+    local user_home="$2"
+    local owly_repo="https://github.com/t4t5/owly.git"
+    local owly_dir="$user_home/owly"
+    local arch=""
+    local deb_url=""
+    local tmp_deb=""
+    local asset_digest=""
+
+    if command -v owly >/dev/null 2>&1; then
+        info "Wireless Share" "owly is already installed; keeping existing installation."
+    else
+        if command -v dpkg >/dev/null 2>&1; then
+            arch=$(dpkg --print-architecture 2>/dev/null || true)
+        fi
+
+        if [[ "$arch" == "amd64" ]]; then
+            local release_json=""
+            release_json=$(curl -fsSL "https://api.github.com/repos/t4t5/owly/releases/latest" 2>>"${LOGFILE:-/dev/null}" || true)
+            if command -v jq >/dev/null 2>&1 && [[ -n "$release_json" ]]; then
+                deb_url=$(printf '%s' "$release_json" | jq -r '.assets[] | select(.name | test("^owly_.*_amd64\\.deb$")) | .browser_download_url' 2>/dev/null | head -n 1 || true)
+                asset_digest=$(printf '%s' "$release_json" | jq -r '.assets[] | select(.name | test("^owly_.*_amd64\\.deb$")) | (.digest // "")' 2>/dev/null | head -n 1 || true)
+            else
+                deb_url=$(printf '%s' "$release_json" | grep -oE 'https://github\.com/t4t5/owly/releases/download/[^"]+/owly_[^"]+_amd64\.deb' | head -n 1 || true)
+            fi
+            if [[ "$deb_url" == https://github.com/t4t5/owly/releases/download/* ]]; then
+                info "Wireless Share" "Downloading owly release package ($arch)..."
+                tmp_deb=$(mktemp /tmp/owly-XXXXXX.deb)
+                if curl -fsSL -o "$tmp_deb" "$deb_url" >>"${LOGFILE:-/dev/null}" 2>&1; then
+                    if [[ "$asset_digest" == sha256:* ]]; then
+                        local expected_hash="${asset_digest#sha256:}"
+                        local actual_hash=""
+                        actual_hash=$(sha256sum "$tmp_deb" | awk '{print $1}')
+                        if [[ "$actual_hash" != "$expected_hash" ]]; then
+                            rm -f "$tmp_deb"
+                            confirm "Wireless Share" "SHA-256 verification failed for downloaded owly package."
+                            return 1
+                        fi
+                    fi
+                    chmod 0644 "$tmp_deb"
+                    if DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmp_deb" >>"${LOGFILE:-/dev/null}" 2>&1; then
+                        rm -f "$tmp_deb"
+                    else
+                        rm -f "$tmp_deb"
+                        return 1
+                    fi
+                else
+                    rm -f "$tmp_deb"
+                    return 1
+                fi
+            fi
+        fi
+
+        if ! command -v owly >/dev/null 2>&1; then
+            info "Wireless Share" "Fetching owly into $owly_dir..."
+            if [[ -d "$owly_dir/.git" ]]; then
+                if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" git -C "$owly_dir" pull --ff-only >>"${LOGFILE:-/dev/null}" 2>&1; then
+                    return 1
+                fi
+            elif [[ -e "$owly_dir" ]]; then
+                confirm "Wireless Share" "$owly_dir already exists but is not a git repository. Move or remove it and retry."
+                return 1
+            else
+                if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" git clone "$owly_repo" "$owly_dir" >>"${LOGFILE:-/dev/null}" 2>&1; then
+                    return 1
+                fi
+            fi
+
+            info "Wireless Share" "Building owly (owlyd + owly-cli) as $target_user (this can take several minutes on a Pi)..."
+            # shellcheck disable=SC2016
+            if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi; cd "$1" && cargo build --release --locked -p owlyd -p owly-cli' _ "$owly_dir" >>"${LOGFILE:-/dev/null}" 2>&1; then
+                return 1
+            fi
+
+            info "Wireless Share" "Installing owly binaries..."
+            local owly_cli_src="$owly_dir/target/release/owly"
+            local owlyd_src="$owly_dir/target/release/owlyd"
+            if [[ ! -f "$owly_cli_src" || -L "$owly_cli_src" || ! -f "$owlyd_src" || -L "$owlyd_src" ]]; then
+                return 1
+            fi
+            install -D -m 0755 "$owly_cli_src" /usr/bin/owly || return 1
+            install -D -m 0755 "$owlyd_src" /usr/lib/owly/owlyd || return 1
+            if [[ -f "$owly_dir/packaging/install.sh" && ! -L "$owly_dir/packaging/install.sh" ]]; then
+                # Stage only packaging files, metadata, and the two release binaries (avoid copying huge cargo target/)
+                local tmp_owly_stage=""
+                tmp_owly_stage=$(mktemp -d /tmp/owly-stage-XXXXXX)
+                mkdir -p "$tmp_owly_stage/target/release" || { rm -rf "$tmp_owly_stage"; return 1; }
+                cp -a "$owly_dir/packaging" "$owly_dir/README.md" "$owly_dir/LICENSE" "$tmp_owly_stage/" || { rm -rf "$tmp_owly_stage"; return 1; }
+                cp "$owly_cli_src" "$owlyd_src" "$tmp_owly_stage/target/release/" || { rm -rf "$tmp_owly_stage"; return 1; }
+                chown -R root:root "$tmp_owly_stage"
+                if ! sh "$tmp_owly_stage/packaging/install.sh" owly >>"${LOGFILE:-/dev/null}" 2>&1; then
+                    rm -rf "$tmp_owly_stage"
+                    return 1
+                fi
+                rm -rf "$tmp_owly_stage"
+            fi
+        fi
+    fi
+
+    if [[ "${HAS_SYSTEMD:-false}" == true ]]; then
+        systemctl daemon-reload >>"${LOGFILE:-/dev/null}" 2>&1 || return 1
+        if systemctl list-unit-files owlyd.service >/dev/null 2>&1; then
+            systemctl enable --now owlyd.service >>"${LOGFILE:-/dev/null}" 2>&1 || return 1
+        fi
+    fi
+    if command -v nmcli >/dev/null 2>&1; then
+        nmcli general reload conf >>"${LOGFILE:-/dev/null}" 2>&1 || true
+    fi
+
+    return 0
+}
+
+function wireless_share_install() {
+    local mode="${1:-both}"
+    local repo_url="https://github.com/thetechnikfreak/photobooth-wireless-share-daemon.git"
+    local target_user="${USERNAME:-}"
+    local user_home=""
+    local daemon_dir=""
+    local photobooth_dir="${INSTALLFOLDERPATH:-}"
+    local wifi_iface=""
+    local bin_src=""
+    local video_dest_dir=""
+    local svc_file="/etc/systemd/system/photobooth-share.service"
+    local polkit_rule="/etc/polkit-1/rules.d/50-owly-photobooth.rules"
+    local build_deps=("git" "curl" "build-essential" "protobuf-compiler" "libdbus-1-dev" "pkg-config")
+    local min_rust_minor=85
+    local mode_label="Android Quick Share + iOS AirDrop"
+    local enable_hint="Enable Quick Share and AirDrop"
+    local want_ios=false
+    local prompt_extra=""
+    local vids=()
+
+    case "$mode" in
+        android)
+            mode_label="Android Quick Share"
+            enable_hint="Enable Quick Share (disable AirDrop if unused)"
+            prompt_extra="Needs Bluetooth LE (and Wi-Fi)."
+            vids=("quickshare.mp4")
+            ;;
+        ios)
+            want_ios=true
+            min_rust_minor=88
+            mode_label="iOS AirDrop"
+            enable_hint="Enable AirDrop (disable Quick Share if unused)"
+            prompt_extra="Installs owly and needs a second USB Wi-Fi dongle with monitor/AWDL injection (+ BLE recommended)."
+            vids=("airdrop.mp4")
+            ;;
+        both)
+            want_ios=true
+            min_rust_minor=88
+            vids=("quickshare.mp4" "airdrop.mp4")
+            prompt_extra="Installs owly and needs Bluetooth LE plus a second USB Wi-Fi dongle with monitor/AWDL injection for AirDrop."
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+
+    if ! whiptail --title "Wireless Share Setup" \
+        --yesno "Mode: $mode_label\n\nThis installs the external companion daemon (GPLv3 due to open-quickshare) from:\n  $repo_url\n\nIt installs missing build dependencies, Rust (via rustup, >= 1.$min_rust_minor), and builds locally.\n$prompt_extra\n\nContinue?" 16 72; then
+        return 0
+    fi
+
+    if [[ -z "$target_user" || "$target_user" == "root" ]]; then
+        confirm "Wireless Share" "A non-root user is required to build photobooth-wireless-share-daemon."
+        return 1
+    fi
+
+    if ! command -v apt-get >/dev/null 2>&1; then
+        confirm "Wireless Share" "Unsupported package manager (apt-get required)."
+        return 1
+    fi
+
+    if ! command -v runuser >/dev/null 2>&1; then
+        confirm "Wireless Share" "runuser is required to build as '$target_user'."
+        return 1
+    fi
+
+    user_home=$(getent passwd "$target_user" | cut -d: -f6)
+    if [[ -z "$user_home" || ! -d "$user_home" ]]; then
+        confirm "Wireless Share" "Could not determine home directory for user '$target_user'."
+        return 1
+    fi
+    daemon_dir="$user_home/photobooth-wireless-share-daemon"
+
+    if [[ -z "$photobooth_dir" ]]; then
+        if [[ -n "${CUSTOM_SUBFOLDER:-}" ]]; then
+            photobooth_dir="/var/www/html/${CUSTOM_SUBFOLDER%/}"
+        else
+            photobooth_dir="/var/www/html"
+        fi
+    fi
+    photobooth_dir="${photobooth_dir%/}"
+    video_dest_dir="$photobooth_dir/private/videos/wireless-share"
+
+    info "Wireless Share" "Installing build dependencies..."
+    apt-get update -qq >>"${LOGFILE:-/dev/null}" 2>&1 || true
+    if ! install_packages "${build_deps[@]}"; then
+        return 1
+    fi
+
+    if ! wireless_share_ensure_rust "$target_user" "$user_home" "$min_rust_minor"; then
+        return 1
+    fi
+
+    if [[ "${HAS_SYSTEMD:-false}" == true ]] && systemctl list-unit-files bluetooth.service >/dev/null 2>&1; then
+        info "Wireless Share" "Enabling bluetooth.service..."
+        systemctl enable --now bluetooth.service >>"${LOGFILE:-/dev/null}" 2>&1 || true
+    fi
+
+    if [[ "$want_ios" == true ]]; then
+        if ! wireless_share_install_owly "$target_user" "$user_home"; then
+            return 1
+        fi
+    fi
+
+    info "Wireless Share" "Fetching companion daemon into $daemon_dir..."
+    if [[ -d "$daemon_dir/.git" ]]; then
+        if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" git -C "$daemon_dir" pull --ff-only >>"${LOGFILE:-/dev/null}" 2>&1; then
+            return 1
+        fi
+    elif [[ -e "$daemon_dir" ]]; then
+        confirm "Wireless Share" "$daemon_dir already exists but is not a git repository. Move or remove it and retry."
+        return 1
+    else
+        if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" git clone "$repo_url" "$daemon_dir" >>"${LOGFILE:-/dev/null}" 2>&1; then
+            return 1
+        fi
+    fi
+
+    info "Wireless Share" "Building photobooth-share release binary as $target_user (this can take several minutes on a Pi)..."
+    # shellcheck disable=SC2016
+    if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi; cd "$1" && cargo build --release' _ "$daemon_dir" >>"${LOGFILE:-/dev/null}" 2>&1; then
+        return 1
+    fi
+
+    bin_src="$daemon_dir/target/release/photobooth-share"
+    if [[ ! -f "$bin_src" || -L "$bin_src" || ! -x "$bin_src" ]]; then
+        return 1
+    fi
+
+    info "Wireless Share" "Installing binary, guide videos, Polkit rule, and systemd unit..."
+    install -m 0755 "$bin_src" /usr/local/bin/photobooth-share || return 1
+
+    if [[ -d "$photobooth_dir" ]]; then
+        install -d -o www-data -g www-data -m 0755 "$video_dest_dir" || return 1
+        local vid
+        for vid in "${vids[@]}"; do
+            if [[ -f "$daemon_dir/assets/$vid" && ! -L "$daemon_dir/assets/$vid" ]]; then
+                install -o www-data -g www-data -m 0644 "$daemon_dir/assets/$vid" "$video_dest_dir/$vid" || return 1
+            fi
+        done
+    fi
+
+    if [[ "$want_ios" == true ]]; then
+        if [[ -d /etc/polkit-1/rules.d ]]; then
+            cat >"$polkit_rule" <<EOF || return 1
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("io.github.t4t5.Owly.") === 0 && subject.user === "${target_user}") {
+        return polkit.Result.YES;
+    }
+});
+EOF
+            chmod 0644 "$polkit_rule" || return 1
+        else
+            warn "Polkit rules directory /etc/polkit-1/rules.d missing (e.g. Debian 11 uses .pkla); configure owly authorization manually."
+        fi
+    fi
+
+    usermod -a -G www-data "$target_user" >>"${LOGFILE:-/dev/null}" 2>&1 || true
+
+    if [[ -d /sys/class/net/wlan1 ]]; then
+        wifi_iface="wlan1"
+    else
+        local net_if=""
+        for net_if in /sys/class/net/wlx*; do
+            if [[ -e "$net_if" ]]; then
+                wifi_iface=$(basename "$net_if")
+                break
+            fi
+        done
+    fi
+
+    cat >"$svc_file" <<EOF || return 1
+[Unit]
+Description=Photobooth Wireless Share Daemon (Quick Share + AirDrop)
+After=network-online.target bluetooth.target
+Wants=bluetooth.target
+
+[Service]
+Type=simple
+User=${target_user}
+SupplementaryGroups=www-data
+WorkingDirectory=${photobooth_dir}
+Environment="RQS_DEVICE_NAME=Photobooth"
+Environment="BIND_ADDR=127.0.0.1:8788"
+Environment="PREFER=ble"
+Environment="RQS_WIFI_IFACE=${wifi_iface}"
+Environment="PHOTOS_DIR=${photobooth_dir}/data/images"
+Environment="THUMBS_DIR=${photobooth_dir}/data/thumbs"
+ExecStart=/usr/local/bin/photobooth-share
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    chmod 0644 "$svc_file" || return 1
+
+    if [[ "${HAS_SYSTEMD:-false}" == true ]]; then
+        systemctl daemon-reload >>"${LOGFILE:-/dev/null}" 2>&1 || return 1
+        systemctl enable photobooth-share.service >>"${LOGFILE:-/dev/null}" 2>&1 || return 1
+        systemctl restart photobooth-share.service >>"${LOGFILE:-/dev/null}" 2>&1 || return 1
+    else
+        local symlink="/etc/systemd/system/multi-user.target.wants/photobooth-share.service"
+        if [[ -d /etc/systemd/system/multi-user.target.wants ]]; then
+            rm -f "$symlink"
+            ln -s ../photobooth-share.service "$symlink"
+        fi
+    fi
+
+    confirm "Wireless Share" "$mode_label installed.\n\nVerify with:\n  curl -s http://127.0.0.1:8788/api/health\n\nAdmin Panel -> AirDrop & Quick Share:\n  $enable_hint"
+    return 0
+}
+
+function wireless_share_remove() {
+    local target_user="${USERNAME:-}"
+    local user_home=""
+    local daemon_dir=""
+    local owly_dir=""
+    local photobooth_dir="${INSTALLFOLDERPATH:-}"
+    local video_dest_dir=""
+    local owly_path=""
+
+    if ! whiptail --title "Wireless Share Removal" \
+        --yesno "Remove photobooth-share, owly (if installed from checkout), systemd units, Polkit rule, and guide videos?" 10 68; then
+        return 0
+    fi
+
+    if [[ -z "$photobooth_dir" ]]; then
+        if [[ -n "${CUSTOM_SUBFOLDER:-}" ]]; then
+            photobooth_dir="/var/www/html/${CUSTOM_SUBFOLDER%/}"
+        else
+            photobooth_dir="/var/www/html"
+        fi
+    fi
+    photobooth_dir="${photobooth_dir%/}"
+    video_dest_dir="$photobooth_dir/private/videos/wireless-share"
+
+    if [[ "${HAS_SYSTEMD:-false}" == true ]]; then
+        local svc
+        for svc in photobooth-share.service owlyd.service; do
+            if systemctl is-active --quiet "$svc" 2>/dev/null; then
+                systemctl stop "$svc" >/dev/null 2>&1 || true
+            fi
+            if systemctl is-enabled --quiet "$svc" 2>/dev/null; then
+                systemctl disable "$svc" >/dev/null 2>&1 || true
+            fi
+        done
+        rm -f /etc/systemd/system/photobooth-share.service
+        systemctl daemon-reload >/dev/null 2>&1 || true
+    else
+        rm -f /etc/systemd/system/multi-user.target.wants/photobooth-share.service /etc/systemd/system/photobooth-share.service /etc/systemd/system/multi-user.target.wants/owlyd.service
+    fi
+
+    rm -f /usr/local/bin/photobooth-share /etc/polkit-1/rules.d/50-owly-photobooth.rules
+    rm -f "$video_dest_dir/quickshare.mp4" "$video_dest_dir/airdrop.mp4"
+
+    if [[ -n "$target_user" && "$target_user" != "root" ]]; then
+        user_home=$(getent passwd "$target_user" | cut -d: -f6)
+        daemon_dir="${user_home:+$user_home/photobooth-wireless-share-daemon}"
+        owly_dir="${user_home:+$user_home/owly}"
+    fi
+
+    local removed_msg="Wireless Share daemon removed."
+    if [[ -n "$owly_dir" && -f "$owly_dir/packaging/install.sh" && ! -L "$owly_dir/packaging/install.sh" ]]; then
+        local tmp_owly_list=""
+        tmp_owly_list=$(mktemp /tmp/owly-list-XXXXXX)
+        cp "$owly_dir/packaging/install.sh" "$tmp_owly_list"
+        chown root:root "$tmp_owly_list"
+        while IFS= read -r owly_path; do
+            case "$owly_path" in
+                /usr/bin/owly|/usr/lib/owly/*|/usr/libexec/owly/*|/usr/lib/systemd/system/owly*|/usr/share/dbus-1/*/*owly*|/usr/share/polkit-1/*/*owly*|/usr/lib/NetworkManager/*/*owly*|/usr/lib/udev/rules.d/*owly*|/usr/share/licenses/owly/*|/usr/share/doc/owly/*)
+                    [[ ! -L "$owly_path" ]] && rm -f "$owly_path"
+                    ;;
+            esac
+        done < <(sh "$tmp_owly_list" --list owly 2>/dev/null || true)
+        rm -f "$tmp_owly_list"
+        if [[ "${HAS_SYSTEMD:-false}" == true ]]; then
+            systemctl daemon-reload >/dev/null 2>&1 || true
+        fi
+    elif command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${Status}' owly 2>/dev/null | grep -q "install ok installed"; then
+        removed_msg="$removed_msg\n\nNote: owly was installed via apt/dpkg. Remove it with:\n  sudo apt-get remove owly"
+    fi
+
+    local kept=""
+    [[ -n "$daemon_dir" && -d "$daemon_dir" ]] && kept="$kept\n  $daemon_dir"
+    [[ -n "$owly_dir" && -d "$owly_dir" ]] && kept="$kept\n  $owly_dir"
+    if [[ -n "$kept" ]]; then
+        removed_msg="$removed_msg\n\nSource checkout(s) kept:$kept"
+    fi
+    confirm "Wireless Share" "$removed_msg"
+    return 0
+}
+
+function wireless_share_setup_menu() {
+    while true; do
+        local choice
+
+        choice=$(whiptail --title "Wireless Share Setup" \
+            --menu "Optional companion daemon (GPLv3, external repos):" 20 68 10 \
+            --ok-button Select --cancel-button Back \
+            "1" "Install Android Quick Share" \
+            "2" "Install iOS AirDrop (includes owly)" \
+            "3" "Install both (Android + iOS)" \
+            "4" "Remove Wireless Share" \
+            3>&1 1>&2 2>&3)
+
+        local status=$?
+        [[ $status -ne 0 ]] && return 0
+
+        case "$choice" in
+            1)
+                if ! wireless_share_install "android"; then
+                    confirm "Wireless Share" "Android Quick Share installation failed. Check ${LOGFILE:-logs} and try again."
+                fi
+                ;;
+            2)
+                if ! wireless_share_install "ios"; then
+                    confirm "Wireless Share" "iOS AirDrop installation failed. Check ${LOGFILE:-logs} and try again."
+                fi
+                ;;
+            3)
+                if ! wireless_share_install "both"; then
+                    confirm "Wireless Share" "Wireless Share installation failed. Check ${LOGFILE:-logs} and try again."
+                fi
+                ;;
+            4)
+                wireless_share_remove
+                ;;
+        esac
+    done
+}
+
 # Rembg Setup Menu
 function rembg_setup_menu() {
     while true; do
@@ -4721,6 +5203,7 @@ function start_page() {
             "6" "Permissions"
             "7" "Rembg Setup"
             "8" "Misc"
+            "9" "Wireless Share Setup"
         )
 
         if ! CHOICE=$(whiptail --title "Photobooth Setup Wizard" \
@@ -4773,6 +5256,9 @@ function start_page() {
                 ;;
             8)
                 misc_menu
+                ;;
+            9)
+                wireless_share_setup_menu
                 ;;
             *)
                 confirm "Invalid Option" "Please select a valid option."

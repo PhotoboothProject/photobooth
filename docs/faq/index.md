@@ -638,3 +638,9 @@ pip install --upgrade rembg
 ```
 
 For additional support, check the Photobooth logs.
+
+---
+
+## How do I send photos via AirDrop or Quick Share?
+
+See [AirDrop & Quick Share setup](wireless-share.md) for companion daemon installation, USB Wi-Fi / BLE hardware notes, and Photobooth Admin settings.

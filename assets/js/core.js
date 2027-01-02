@@ -1,5 +1,5 @@
 /* eslint n/no-unsupported-features/node-builtins: "off" */
-/* globals initPhotoSwipeFromDOM initRemoteBuzzerFromDOM processChromaImage remoteBuzzerClient rotaryController globalGalleryHandle photoboothTools photoboothPreview virtualKeyboard csrf */
+/* globals initPhotoSwipeFromDOM initRemoteBuzzerFromDOM processChromaImage remoteBuzzerClient rotaryController globalGalleryHandle photoboothTools photoboothPreview photoboothWirelessShare virtualKeyboard csrf */
 
 /* global createScreensaver */
 const photoBooth = (function () {
@@ -137,6 +137,7 @@ const photoBooth = (function () {
             Boolean(photoboothTools.isPrinting) ||
             pendingMailRequests > 0 ||
             Boolean(typeof globalGalleryHandle !== 'undefined' && globalGalleryHandle?.isSlideshowRunning?.()) ||
+            Boolean(typeof photoboothWirelessShare !== 'undefined' && photoboothWirelessShare?.isOpen?.()) ||
             photoboothTools.overlay?.element?.dataset?.type === 'progress'
         );
     };
@@ -1466,6 +1467,16 @@ const photoBooth = (function () {
             });
 
         let deletePending = false;
+        resultPage
+            .find('[data-command="wirelesssharebtn"]')
+            .off('click')
+            .on('click', (event) => {
+                event.preventDefault();
+                if (typeof photoboothWirelessShare !== 'undefined') {
+                    photoboothWirelessShare.open(filename);
+                }
+            });
+
         resultPage
             .find('.deletebtn')
             .off('click')

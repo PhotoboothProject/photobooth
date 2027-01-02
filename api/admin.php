@@ -50,6 +50,11 @@ foreach (['host', 'username', 'password', 'private_key', 'passphrase', 'title', 
         $data['ftp'][$field] = $_POST['ftp'][$field];
     }
 }
+foreach (['device_name', 'button_label', 'daemon_url', 'quickshare_video', 'airdrop_video', 'modal_title', 'select_prompt', 'android_hint', 'iphone_hint', 'guide_caption', 'android_title', 'android_sub', 'iphone_title', 'iphone_sub', 'no_android_text', 'no_iphone_text', 'waiting_accept_text', 'finished_text'] as $field) {
+    if (is_string($_POST['wireless_share'][$field] ?? null)) {
+        $data['wireless_share'][$field] = $_POST['wireless_share'][$field];
+    }
+}
 $action = $data['type'] ?? null;
 
 if ($action === 'unlockPrint') {
@@ -311,6 +316,10 @@ if ($action === 'event_symbol_upload') {
                         $filesystem->remove($file->getRealPath());
                     }
                     $filesystem->remove(glob(FolderEnum::TEST->absolute() . DIRECTORY_SEPARATOR . '*-text.png') ?: []);
+                    $wsCacheDir = \Photobooth\Service\WirelessShareService::getBleCacheDir();
+                    if (is_dir($wsCacheDir) && !is_link($wsCacheDir)) {
+                        $filesystem->remove(glob($wsCacheDir . DIRECTORY_SEPARATOR . '*') ?: []);
+                    }
 
                     $aiJobsDir = FolderEnum::VAR->absolute() . DIRECTORY_SEPARATOR . 'ai-jobs';
                     if (is_dir($aiJobsDir)) {
@@ -448,6 +457,8 @@ if ($action === 'event_symbol_upload') {
     $newConfig['collage']['placeholderpath'] = $normalizePath($newConfig['collage']['placeholderpath'] ?? null);
     $newConfig['screensaver']['image_source']   = $normalizePath($newConfig['screensaver']['image_source'] ?? null);
     $newConfig['screensaver']['video_source']   = $normalizePath($newConfig['screensaver']['video_source'] ?? null);
+    $newConfig['wireless_share']['quickshare_video'] = $normalizePath($newConfig['wireless_share']['quickshare_video'] ?? null);
+    $newConfig['wireless_share']['airdrop_video'] = $normalizePath($newConfig['wireless_share']['airdrop_video'] ?? null);
     if (isset($newConfig['screensaver']['switch_seconds'])) {
         $newConfig['screensaver']['switch_seconds'] = (int)$newConfig['screensaver']['switch_seconds'];
     }

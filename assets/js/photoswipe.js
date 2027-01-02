@@ -1,5 +1,5 @@
 /* exported initPhotoSwipeFromDOM */
-/* globals photoBooth photoboothTools rotaryController remoteBuzzerClient */
+/* globals photoBooth photoboothTools photoboothWirelessShare rotaryController remoteBuzzerClient */
 
 let globalGalleryHandle;
 
@@ -17,8 +17,10 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         actionDoubleTap = config.pswp.doubleTapAction === 'none' ? false : config.pswp.doubleTapAction;
 
     function slideFilename(pswp) {
-        const { element, src } = pswp.currSlide.data;
-        return galleryFilename(element?.href ?? src);
+        const slide = pswp && pswp.currSlide;
+        const { element, src } = slide?.data ?? {};
+        const url = element?.href ?? src;
+        return url ? galleryFilename(url) : '';
     }
 
     function galleryFilename(url) {
@@ -146,6 +148,9 @@ function initPhotoSwipeFromDOM(gallerySelector) {
         gallery.on('close', function () {
             aiJobActive = false;
             window.photoboothAi?.cancelGallery?.();
+            if (typeof photoboothWirelessShare !== 'undefined') {
+                photoboothWirelessShare.close();
+            }
             photoboothTools.modal.close();
             if (ssRunning) {
                 setSlideshowState(ssButtonClass, false);
@@ -418,6 +423,51 @@ function initPhotoSwipeFromDOM(gallerySelector) {
                     onClick: (event, el, pswp) => {
                         const image = slideFilename(pswp);
                         photoBooth.showQrCode(image);
+                    }
+                });
+            }
+
+            if (
+                config.wireless_share &&
+                config.wireless_share.enabled &&
+                config.wireless_share.from_gallery &&
+                (config.wireless_share.quickshare_enabled || config.wireless_share.airdrop_enabled)
+            ) {
+                const wsLabel =
+                    typeof config.wireless_share.button_label === 'string' &&
+                    config.wireless_share.button_label.trim() !== ''
+                        ? config.wireless_share.button_label.trim()
+                        : photoboothTools.getTranslation('wireless_share_btn') || 'Share';
+                gallery.pswp.ui.registerElement({
+                    name: 'wirelessshare',
+                    ariaLabel: wsLabel,
+                    order: orderNumber.shift(),
+                    isButton: true,
+                    html: photoboothTools.renderIcon(config.icons.wireless_share, 'center'),
+
+                    onInit: (el, pswp) => {
+                        const toggleForSlide = () => {
+                            const filename = slideFilename(pswp);
+                            el.style.display = !filename || photoboothTools.isVideoFile(filename) ? 'none' : '';
+                        };
+                        pswp.on('change', toggleForSlide);
+                        toggleForSlide();
+                    },
+
+                    onClick: (event, el, pswp) => {
+                        const image = slideFilename(pswp);
+                        if (!image || photoboothTools.isVideoFile(image)) {
+                            return;
+                        }
+                        if (ssRunning) {
+                            setSlideshowState(ssButtonClass, false);
+                            if (photoboothTools.isFontAwesomeIcon(config.icons.slideshow_play)) {
+                                $('.pswp__button--playpause i:first').toggleClass(config.icons.slideshow_toggle);
+                            }
+                        }
+                        if (typeof photoboothWirelessShare !== 'undefined') {
+                            photoboothWirelessShare.open(image);
+                        }
                     }
                 });
             }

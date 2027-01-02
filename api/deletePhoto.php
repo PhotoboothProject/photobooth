@@ -82,6 +82,10 @@ ImageMetadataCacheService::getInstance()->remove(FolderEnum::THUMBS->absolute() 
 foreach ($filesToDelete as $fileName) {
     $delete = new FileDelete($fileName, $paths, (bool) $config['picture']['keep_original']);
     $delete->deleteFiles();
+    $wsCacheFile = \Photobooth\Service\WirelessShareService::getBleCacheDir() . DIRECTORY_SEPARATOR . $fileName;
+    if (is_file($wsCacheFile) || is_link($wsCacheFile)) {
+        @unlink($wsCacheFile);
+    }
     $singleLogData = $delete->getLogData();
     $logData['files'][$fileName] = $singleLogData;
     if (!is_file($imagesDir . DIRECTORY_SEPARATOR . $fileName)) {

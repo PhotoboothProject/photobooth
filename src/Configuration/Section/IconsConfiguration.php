@@ -40,6 +40,7 @@ final class IconsConfiguration
                 ->scalarNode('save')->defaultValue('fa fa-floppy-disk')->end()
                 ->scalarNode('download')->defaultValue('fa fa-download')->end()
                 ->scalarNode('qr')->defaultValue('fa fa-qrcode')->end()
+                ->scalarNode('wireless_share')->defaultValue('lucide:share-2')->end()
                 ->scalarNode('mail')->defaultValue('fa fa-envelope')->end()
                 ->scalarNode('mail_close')->defaultValue('fa fa-times')->end()
                 ->scalarNode('mail_submit')->defaultValue('fa fa-spinner fa-spin')->end()
