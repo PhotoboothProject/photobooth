@@ -51,18 +51,38 @@ class Collage
         return str_starts_with($path, $layoutsRoot);
     }
 
+    private static function isThemeLayoutsPath(string $path, string $themeName): bool
+    {
+        if ($themeName === '') {
+            return false;
+        }
+        $themeDir = realpath(PathUtility::getAbsolutePath('private/themes/' . $themeName . '/collage'));
+        if ($themeDir === false) {
+            return false;
+        }
+        $themeRoot = rtrim($themeDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+
+        return str_starts_with($path, $themeRoot);
+    }
+
     /**
      * @param list<string> $candidates
      * @param array<string, string> $stagedFiles
      * @return array{string, string}|null
      */
-    private static function findLayoutFile(array $candidates, bool $modern, array $stagedFiles): ?array
+    private static function findLayoutFile(array $candidates, bool $modern, array $stagedFiles, ?string $themeName = null): ?array
     {
         foreach ($candidates as $relativePath) {
             $path = $stagedFiles[$relativePath] ?? PathUtility::getAbsolutePath($relativePath);
             if ($modern) {
                 $realPath = is_file($path) ? realpath($path) : false;
                 if ($realPath === false || !self::isLayoutsPath($realPath)) {
+                    continue;
+                }
+                $path = $realPath;
+            } elseif ($themeName !== null) {
+                $realPath = is_file($path) ? realpath($path) : false;
+                if ($realPath === false || !self::isThemeLayoutsPath($realPath, $themeName)) {
                     continue;
                 }
                 $path = $realPath;
@@ -174,11 +194,7 @@ class Collage
             $name = '';
         }
 
-        if ($name === ''
-            || str_contains($name, '/')
-            || str_contains($name, '\\')
-            || str_contains($name, "\0")
-        ) {
+        if ($name === '' || preg_match('/^[a-zA-Z0-9_\-]+$/', $name) !== 1) {
             return '';
         }
 
@@ -216,7 +232,7 @@ class Collage
         self::$drawDashedLine = str_starts_with($layoutName, '2x');
 
         $candidates = self::getCollageConfigCandidates($layoutId, $pictureOrientation);
-        $file = self::findLayoutFile($candidates['theme'], false, $stagedFiles)
+        $file = self::findLayoutFile($candidates['theme'], false, $stagedFiles, self::getCurrentThemeName())
             ?? self::findLayoutFile($candidates['layouts'], true, $stagedFiles)
             ?? self::findLayoutFile($candidates['legacy'], false, $stagedFiles);
         if ($file !== null) {

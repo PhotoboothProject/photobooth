@@ -34,7 +34,7 @@ if (file_exists($collageConfigFilePath)) {
     $collageJson = json_decode((string)file_get_contents($collageConfigFilePath), true);
 }
 // Writability is checked against the effective write target: the file
-// itself, or – when it does not exist yet – its nearest existing parent.
+// itself, or its nearest existing parent when it does not exist yet.
 $writeTarget = is_file($editorTargetPath) ? $editorTargetPath : null;
 if ($writeTarget === null) {
     $dir = dirname($editorTargetPath);
@@ -43,7 +43,9 @@ if ($writeTarget === null) {
     }
     $writeTarget = $dir;
 }
-if (!is_writable($writeTarget)) {
+$editorRoot = rtrim((string) realpath(PathUtility::getRootPath()), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+$realWriteTarget = realpath($writeTarget);
+if (is_link($editorTargetPath) || $realWriteTarget === false || !str_starts_with($realWriteTarget . DIRECTORY_SEPARATOR, $editorRoot) || !is_writable($writeTarget)) {
     $permitSubmit = false;
     $enableWriteMessage = $languageService->translate('collage:generator:please_enable_write');
 }
@@ -58,7 +60,12 @@ if (isset($_POST['new-configuration'])) {
     // Save into the active theme's collage folder (created on first save),
     // otherwise into the global editor layout file.
     $editorTargetDir = dirname($editorTargetPath);
-    if (!is_dir($editorTargetDir) && !mkdir($editorTargetDir, 0775, true) && !is_dir($editorTargetDir)) {
+    if (!$permitSubmit || is_link($editorTargetPath) || (!is_dir($editorTargetDir) && !mkdir($editorTargetDir, 0775, true) && !is_dir($editorTargetDir))) {
+        $error = true;
+    }
+
+    $realEditorDir = realpath($editorTargetDir);
+    if (!$error && ($realEditorDir === false || !str_starts_with($realEditorDir . DIRECTORY_SEPARATOR, $editorRoot))) {
         $error = true;
     }
 

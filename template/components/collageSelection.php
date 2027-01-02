@@ -79,16 +79,19 @@ function resolveCollagePreviewAsset(string $path, string $layoutId, bool $allowP
         return '';
     }
     if (PathUtility::isUrl($path)) {
-        return $path;
+        $scheme = strtolower((string) parse_url($path, PHP_URL_SCHEME));
+        return filter_var($path, FILTER_VALIDATE_URL) !== false && in_array($scheme, ['http', 'https'], true) ? $path : '';
     }
     $abs = PathUtility::getAbsolutePath($path);
     if ($allowPrefix) {
         $abs = Helper::getPrefixedFile($abs, $layoutId);
     }
-    if (!is_file($abs)) {
+    $root = rtrim((string) realpath(PathUtility::getRootPath()), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+    $real = is_file($abs) ? realpath($abs) : false;
+    if ($real === false || !str_starts_with($real, $root)) {
         return '';
     }
-    return PathUtility::getPublicPath(PathUtility::toProjectRelative($abs));
+    return PathUtility::getPublicPath(PathUtility::toProjectRelative($real));
 }
 
 /**
@@ -177,6 +180,22 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
                 $photoNum = 1; // Reset for second half
             }
         }
+
+        if (empty($positions)) {
+            $positions = $orientation === 'portrait'
+                ? [
+                    ['x' => 0, 'y' => 0, 'w' => 60, 'h' => 90, 'num' => 1, 'rot' => 0.0],
+                    ['x' => 60, 'y' => 0, 'w' => 60, 'h' => 90, 'num' => 2, 'rot' => 0.0],
+                    ['x' => 0, 'y' => 90, 'w' => 60, 'h' => 90, 'num' => 3, 'rot' => 0.0],
+                    ['x' => 60, 'y' => 90, 'w' => 60, 'h' => 90, 'num' => 4, 'rot' => 0.0],
+                ]
+                : [
+                    ['x' => 0, 'y' => 0, 'w' => 90, 'h' => 60, 'num' => 1, 'rot' => 0.0],
+                    ['x' => 90, 'y' => 0, 'w' => 90, 'h' => 60, 'num' => 2, 'rot' => 0.0],
+                    ['x' => 0, 'y' => 60, 'w' => 90, 'h' => 60, 'num' => 3, 'rot' => 0.0],
+                    ['x' => 90, 'y' => 60, 'w' => 90, 'h' => 60, 'num' => 4, 'rot' => 0.0],
+                ];
+        }
     }
 
     // Resolve effective design assets (JSON overrides global collage config)
@@ -231,7 +250,7 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
     if ($frameUrl !== '') {
         $extraAttrs .= ' data-frame="' . htmlspecialchars($frameUrl, ENT_QUOTES) . '" data-apply-frame="' . htmlspecialchars($applyFrame, ENT_QUOTES) . '"';
     }
-    if ($placeholderUrl !== '' && $placeholderPosition > 0) {
+    if ($placeholderUrl !== '') {
         $extraAttrs .= ' data-placeholder="' . htmlspecialchars($placeholderUrl, ENT_QUOTES) . '" data-placeholder-position="' . $placeholderPosition . '"';
     }
     $svg = sprintf(
@@ -269,10 +288,12 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
             ? sprintf(' data-rotation="%s" transform="rotate(%s %s %s)"', number_format($svgRot, 2, '.', ''), number_format($svgRot, 2, '.', ''), number_format($centerX, 1, '.', ''), number_format($centerY, 1, '.', ''))
             : '';
 
+        $isPlaceholderSlot = $placeholderUrl !== '' && $pos['num'] === $placeholderPosition;
         // Rectangle with border (data-* holds exact un-inset coordinates for live assembly preview)
         $svg .= sprintf(
-            '<rect class="collagePiece" style="animation-delay:%ss" data-x="%s" data-y="%s" data-w="%s" data-h="%s" x="%s" y="%s" width="%s" height="%s" fill="#4A90E2" stroke="#FFFFFF" stroke-width="2" rx="2"%s/>',
+            '<rect class="collagePiece" style="animation-delay:%ss" data-num="%d" data-x="%s" data-y="%s" data-w="%s" data-h="%s" x="%s" y="%s" width="%s" height="%s" fill="#4A90E2" stroke="#FFFFFF" stroke-width="2" rx="2"%s/>',
             number_format($pieceIndex * 0.1, 2, '.', ''),
+            $pos['num'],
             number_format($pos['x'], 1, '.', ''),
             number_format($pos['y'], 1, '.', ''),
             number_format($pos['w'], 1, '.', ''),
@@ -284,17 +305,17 @@ function getLayoutPreviewSvg(string $layoutId, string $orientation = 'landscape'
             $rotAttrs
         );
 
-        // Number text centered
-        $svg .= sprintf(
-            '<text class="collagePieceLabel" style="animation-delay:%ss" x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" font-size="28" font-weight="bold" font-family="Arial, sans-serif"%s>%d</text>',
-            number_format($pieceIndex * 0.1 + 0.08, 2, '.', ''),
-            number_format($centerX, 1, '.', ''),
-            number_format($centerY + 2, 1, '.', ''),
-            $svgRot != 0.0 ? sprintf(' transform="rotate(%s %s %s)"', number_format($svgRot, 2, '.', ''), number_format($centerX, 1, '.', ''), number_format($centerY, 1, '.', '')) : '',
-            $pos['num']
-        );
-
-        if ($placeholderUrl !== '' && $pos['num'] === $placeholderPosition) {
+        if (!$isPlaceholderSlot) {
+            // Number text centered
+            $svg .= sprintf(
+                '<text class="collagePieceLabel" style="animation-delay:%ss" x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" fill="#FFFFFF" font-size="28" font-weight="bold" font-family="Arial, sans-serif"%s>%d</text>',
+                number_format($pieceIndex * 0.1 + 0.08, 2, '.', ''),
+                number_format($centerX, 1, '.', ''),
+                number_format($centerY + 2, 1, '.', ''),
+                $svgRot != 0.0 ? sprintf(' transform="rotate(%s %s %s)"', number_format($svgRot, 2, '.', ''), number_format($centerX, 1, '.', ''), number_format($centerY, 1, '.', '')) : '',
+                $pos['num']
+            );
+        } else {
             $svg .= sprintf(
                 '<image data-role="placeholder" href="%s" x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="xMidYMid slice"%s/>',
                 htmlspecialchars($placeholderUrl, ENT_QUOTES),

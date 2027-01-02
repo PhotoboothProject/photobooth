@@ -181,6 +181,7 @@ const photoBooth = (function () {
     };
 
     api.reset = function () {
+        api.clearLoaderImage();
         loader.css('--stage-background', 'var(--background-countdown-color)');
         loader.removeClass('stage--active');
         loaderButtonBar.empty();
@@ -553,9 +554,13 @@ const photoBooth = (function () {
             if (rect.getAttribute('fill') === 'none' || rect.getAttribute('data-role') === 'background') {
                 return;
             }
+            const dataNum = parseInt(rect.getAttribute('data-num'), 10);
             const nextEl = rect.nextElementSibling;
-            const parsedNum =
-                nextEl && nextEl.tagName.toLowerCase() === 'text' ? parseInt(nextEl.textContent, 10) : NaN;
+            const parsedNum = Number.isFinite(dataNum) && dataNum > 0
+                ? dataNum
+                : nextEl && nextEl.tagName.toLowerCase() === 'text'
+                  ? parseInt(nextEl.textContent, 10)
+                  : NaN;
             let rotation = parseFloat(rect.getAttribute('data-rotation'));
             if (!Number.isFinite(rotation)) {
                 const transformMatch = (rect.getAttribute('transform') || '').match(/rotate\(\s*(-?[\d.]+)/i);
@@ -1088,6 +1093,14 @@ const photoBooth = (function () {
                                 }
                             );
                         };
+                        preloadImage.onerror = () => {
+                            if (assemblyToken !== collageAssemblyToken) {
+                                return;
+                            }
+                            loaderImage.attr('data-img', picdate);
+                            loaderImage.css('background-image', `url(${photoUrl})`);
+                            loaderImage.show();
+                        };
                         preloadImage.src = photoUrl;
 
                         photoboothTools.console.logDev(
@@ -1156,6 +1169,7 @@ const photoBooth = (function () {
                                 collageProcessButton.appendTo(loaderButtonBar).on('click', (event) => {
                                     event.stopPropagation();
                                     event.preventDefault();
+                                    api.clearLoaderImage();
                                     imageUrl = '';
                                     currentCollageFile = '';
                                     api.nextCollageNumber = 0;
