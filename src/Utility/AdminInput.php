@@ -36,14 +36,17 @@ class AdminInput
         return $attributes;
     }
 
-    protected static function makeInputId(string $label): string
+    protected static function makeInputId(string $label, string $name = ''): string
     {
-        return htmlspecialchars($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '-input';
+        $base = $name !== '' ? $name : $label;
+        $sanitized = trim((string) preg_replace('/[^a-zA-Z0-9:_-]+/', '_', $base), '_');
+
+        return htmlspecialchars($sanitized !== '' ? $sanitized : 'field', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '-input';
     }
 
     public static function renderInput(array $setting, string $label): string
     {
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
         $attributes = self::buildAttributes($setting);
         $type = htmlspecialchars((string) ($setting['type'] ?? 'text'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $name = htmlspecialchars((string) ($setting['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -65,7 +68,7 @@ class AdminInput
 
     public static function renderTextarea(array $setting, string $label): string
     {
-        $id = $label . '-input';
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
 
         return self::renderHeadline($label, $id) . '
             <textarea id="' . $id . '"
@@ -145,7 +148,7 @@ class AdminInput
 
     public static function renderCheckbox(array $setting, string $label): string
     {
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
         $languageService = LanguageService::getInstance();
         $checkboxClasses =
             "w-11 h-6 bg-gray-200 peer-focus:outline-hidden peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600";
@@ -158,7 +161,7 @@ class AdminInput
             . ($note !== '' ? '<div class="mt-2 text-xs text-gray-600 mb-2">' . htmlspecialchars((string) $note, ENT_QUOTES) . '</div>' : '') . '
             <label class="adminCheckbox relative inline-flex items-center cursor-pointer mt-auto" for="' . $id . '">
                 <input type="hidden" name="' . $setting['name'] . '" value="false" />
-                <input id="' . $id . '" class="hidden peer" type="checkbox" ' . ($setting['value'] == 'true' ? ' checked="checked"' : '') . ' name="' . $setting['name'] . '" value="true" ' . $attributes . ' />
+                <input id="' . $id . '" class="sr-only peer" type="checkbox" ' . ($setting['value'] == 'true' ? ' checked="checked"' : '') . ' name="' . $setting['name'] . '" value="true" ' . $attributes . ' />
                 <div class="' . $checkboxClasses . '"></div>
                 <span class="ml-3 text-sm font-medium text-gray-900 dark:text-gray-300">
                     <span class="adminCheckbox-true ' . ($init == 'true' ? '' : 'hidden') . '">' . $languageService->translate('adminpanel_toggletextON') . '</span>
@@ -170,7 +173,7 @@ class AdminInput
 
     public static function renderColor(array $setting, string $label): string
     {
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
         $attributes = self::buildAttributes($setting);
         $rawValue = trim((string) ($setting['value'] ?? ''));
         $colorValue = preg_match('/^#[0-9a-f]{6}$/i', $rawValue) === 1 ? $rawValue : '#000000';
@@ -190,7 +193,7 @@ class AdminInput
 
     public static function renderIcon(array $setting, string $label): string
     {
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
 
         return self::renderHeadline($label, $id) . '
             ' . ($setting['value'] !== '' ? '<div class="text-center mb-3 p-3 border-2 border-solid border-gray-300 rounded-md"><i class="' . $setting['value'] . '"></i></div>' : '') . '
@@ -240,7 +243,7 @@ class AdminInput
         $chooseLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:choose_icon'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $deleteCustomImageLabelEscaped = htmlspecialchars($languageService->translate('event_symbol:delete_selected_image'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
 
         return '
             <div class="adminIconSelection group flex flex-col gap-3" data-default-icon="' . $defaultIconEscaped . '"' . ($isSpin ? ' data-icon-spin="1"' : '') . '>
@@ -398,7 +401,7 @@ class AdminInput
 
     public static function renderRange(array $setting, string $label): string
     {
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
         $languageService = LanguageService::getInstance();
         $inputClass = 'adminRangeInput w-full h-2 mb-1 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700';
         $attributes = self::buildAttributes($setting);
@@ -431,7 +434,7 @@ class AdminInput
 
     public static function renderSelect(array $setting, string $label): string
     {
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
         $className = $setting['type'] === 'multi-select' ? 'min-h-[30px] h-32 resize-y ' : '';
         $className .= 'w-full min-w-0 h-10 border-2 border-solid border-gray-300 focus:border-brand-1 rounded-md px-2 mt-auto';
         $settingName = $setting['name'] . '' . ($setting['type'] === 'multi-select' ? '[]' : '');
@@ -543,14 +546,14 @@ class AdminInput
         $selectedImage = $setting['value'];
         $selectedImagePublic = $selectedImage !== '' ? PathUtility::getPublicPath($selectedImage) : '';
 
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
 
         return '
             <div class="adminImageSelection group min-w-0">
                 ' . self::renderHeadline($label, $id) . '
                 <div class="w-full flex items-start gap-3 mb-3">
                     <div class="w-24 flex shrink-0 cursor-pointer ' . $hiddenPreview . '" onclick="openAdminImageSelect(this)">
-                        <img class="adminImageSelection-preview w-full object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '" width="96" height="64" loading="lazy">
+                        <img class="adminImageSelection-preview w-full object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '" alt="" width="96" height="64" loading="lazy">
                     </div>
                     <div class="flex-1 min-w-0 flex flex-col">
                         ' . ($images !== '' ? '<div class="w-full h-10 bg-brand-1 text-white flex items-center justify-center rounded-full px-2 text-center cursor-pointer" onclick="openAdminImageSelect(this)">' . $languageService->translate('choose_image') . '</div>' : '') . '
@@ -645,7 +648,7 @@ class AdminInput
 
         $selectedFont = $setting['value'];
 
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
 
         return '
             <div class="adminFontSelection group min-w-0">
@@ -841,7 +844,7 @@ class AdminInput
 
         $selectedVideo = $setting['value'];
 
-        $id = self::makeInputId($label);
+        $id = self::makeInputId($label, (string) ($setting['name'] ?? ''));
 
         return '
             <div class="adminVideoSelection group min-w-0">

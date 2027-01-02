@@ -99,11 +99,10 @@ $(function () {
 
         $('.adminSection').each(function () {
             const $section = $(this);
-            const experimentalHidden = $section.attr('data-experimental-hidden') === '1';
             const sectionKey = $section.attr('data-section');
             const $navItem = sectionKey ? $(document.getElementById('nav-' + sectionKey)) : $();
             const hasVisibleCard = $section.find('.adminSettingCard').not('.hidden').length > 0;
-            const isHidden = showingAll ? experimentalHidden : !hasVisibleCard;
+            const isHidden = !hasVisibleCard;
 
             $section.toggleClass('hidden', isHidden).toggleClass('visible', !isHidden);
             if ($navItem.length > 0) {

@@ -188,6 +188,20 @@ code {
   hyphens: auto;
 }
 
+.adminSettingCard:not(.adminSettingCard--hasCustomToggle) .adminSettingCard-revert {
+  width: 2.75rem;
+  height: 2.75rem;
+  top: 0.25rem;
+  right: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adminSettingCard:not(.adminSettingCard--hasCustomToggle).isDirtyCard .adminSettingCard-header {
+  padding-right: 3.5rem;
+}
+
 .adminSettingCard--hasCustomToggle .adminSettingCard-header {
   padding-right: 3.5rem;
 }
@@ -207,6 +221,17 @@ code {
 }
 
 @media (min-width: 1024px) {
+  .adminSettingCard:not(.adminSettingCard--hasCustomToggle) .adminSettingCard-revert {
+    width: 1.75rem;
+    height: 1.75rem;
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+
+  .adminSettingCard:not(.adminSettingCard--hasCustomToggle).isDirtyCard .adminSettingCard-header {
+    padding-right: 2.75rem;
+  }
+
   .adminSettingCard--hasCustomToggle .adminSettingCard-header {
     padding-right: 2.75rem;
   }
