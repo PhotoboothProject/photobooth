@@ -107,11 +107,11 @@ body {
   }
 
   .adminCustomFieldToggle {
-    @apply absolute top-1 right-1 lg:top-2 lg:right-2 z-10 w-11 h-11 lg:w-8 lg:h-8 rounded-full flex items-center justify-center text-gray-500 hover:text-amber-700 hover:bg-amber-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-1 focus-visible:ring-offset-1;
+    @apply absolute top-1 right-1 lg:top-2 lg:right-2 z-10 w-11 h-11 lg:w-8 lg:h-8 rounded-full flex items-center justify-center text-gray-500 hover:text-amber-700 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-1 focus-visible:ring-offset-1;
   }
 
   .adminCustomFieldToggle.isSelected {
-    @apply text-amber-700 bg-amber-50;
+    @apply text-amber-700;
   }
 
   .ui-symbol-icon {
