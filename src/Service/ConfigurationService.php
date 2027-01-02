@@ -282,30 +282,7 @@ class ConfigurationService
             unset($config['screensaver']['switch_minutes']);
         }
 
-        // Migrate button font color from old colors config
-        if (!empty($config['colors']['button_font']) && empty($config['fonts']['button_font_color'])) {
-            $config['fonts']['button_font_color'] = $config['colors']['button_font'];
-        }
-
-        // Migrate countdown color from colors to fonts section
-        if (!empty($config['colors']['countdown']) && empty($config['fonts']['countdown_text_color'])) {
-            $config['fonts']['countdown_text_color'] = $config['colors']['countdown'];
-        }
-
-        // Migrate start font color to new font slots if empty
-        if (!empty($config['colors']['start_font'])) {
-            if (empty($config['fonts']['start_screen_title_color'])) {
-                $config['fonts']['start_screen_title_color'] = $config['colors']['start_font'];
-            }
-            if (empty($config['fonts']['event_text_color'])) {
-                $config['fonts']['event_text_color'] = $config['colors']['start_font'];
-            }
-        }
-
-        // Migrate general font color to default font color
-        if (!empty($config['colors']['font']) && empty($config['fonts']['default_color'])) {
-            $config['fonts']['default_color'] = $config['colors']['font'];
-        }
+        $config = self::migrateLegacyFontColors($config);
 
         // Migrate Background URLs
         if (isset($config['background']) && is_array($config['background'])) {
@@ -383,6 +360,40 @@ class ConfigurationService
         }
 
         return $config;
+    }
+
+    /**
+     * Copy legacy v4 font colors from colors.* into empty fonts.* slots.
+     */
+    public static function migrateLegacyFontColors(array $data): array
+    {
+        $colors = is_array($data['colors'] ?? null) ? $data['colors'] : [];
+        if ($colors === []) {
+            return $data;
+        }
+
+        $mappings = [
+            ['font', 'default_color'],
+            ['button_font', 'button_font_color'],
+            ['start_font', 'start_screen_title_color'],
+            ['start_font', 'event_text_color'],
+            ['countdown', 'countdown_text_color'],
+        ];
+
+        foreach ($mappings as [$colorKey, $fontKey]) {
+            $source = $colors[$colorKey] ?? null;
+            if (!is_string($source) || trim($source) === '') {
+                continue;
+            }
+            $existing = is_array($data['fonts'] ?? null) ? ($data['fonts'][$fontKey] ?? null) : null;
+            if (is_string($existing) && trim($existing) !== '') {
+                continue;
+            }
+            $data['fonts'] = is_array($data['fonts'] ?? null) ? $data['fonts'] : [];
+            $data['fonts'][$fontKey] = trim($source);
+        }
+
+        return $data;
     }
 
     public function getDefaultConfiguration(): array
