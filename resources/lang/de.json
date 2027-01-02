@@ -197,6 +197,7 @@
   "collage:collage_placeholderposition": "Position innerhalb der Collage",
   "collage:collage_polaroid_effect": "Polaroid Effekt",
   "collage:collage_polaroid_rotation": "Polaroid Bild-Rotation",
+  "collage:collage_preview_animation": "Layout-Vorschau animieren",
   "collage:collage_take_frame": "Collage mit Rahmen aufnehmen",
   "collage:generator:add_image": "Bild hinzufügen",
   "collage:generator:configuration_saved": "Konfiguration gespeichert",

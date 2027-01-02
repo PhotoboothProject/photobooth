@@ -229,6 +229,7 @@
     bottom: 2rem;
     left: 2rem;
     right: 2rem;
+    z-index: 2;
   }
 
   &--actions {
@@ -253,6 +254,10 @@
   align-items: center;
   justify-content: center;
   padding: 0.5rem;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
 }
 
 .collageSelector__preview {
@@ -260,6 +265,100 @@
   max-width: 120px;
   height: auto;
   display: block;
+
+  // Assemble animation: pieces snap into the layout one after another
+  // when the selector modal opens (restarts because .hidden toggles display).
+  // Fill follows the active theme's primary color (attribute is fallback).
+  .collagePiece {
+    fill: var(--primary-color, #4a90e2);
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity: 0;
+    animation: collage-piece-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .collagePieceLabel,
+  .collageFrame {
+    opacity: 0;
+    animation: collage-fade-in 0.3s ease-out both;
+  }
+
+  .collagePieceLabel {
+    paint-order: stroke;
+    stroke: rgba(0, 0, 0, 0.45);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+  }
+
+  .collageCut {
+    opacity: 0;
+    animation: collage-cut-in 0.3s ease-out both;
+  }
+}
+
+@keyframes collage-piece-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes collage-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes collage-cut-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 0.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collageSelector__preview {
+    .collagePiece,
+    .collagePieceLabel,
+    .collageFrame {
+      animation: none;
+      opacity: 1;
+      transform: none;
+    }
+
+    .collageCut {
+      animation: none;
+      opacity: 0.8;
+    }
+  }
+}
+
+// Animation disabled via admin setting (collage[preview_animation] = false)
+.collageSelector__preview.collagePreviewStatic {
+  .collagePiece,
+  .collagePieceLabel,
+  .collageFrame {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .collageCut {
+    animation: none;
+    opacity: 0.8;
+  }
 }
 
 .collageSelector__label {

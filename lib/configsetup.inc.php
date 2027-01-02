@@ -1093,6 +1093,12 @@ return [
             'data-theme-field' => 'true',
             'value' => $config['collage']['allow_selection'],
         ],
+        'collage_preview_animation' => [
+            'view' => 'advanced',
+            'type' => 'checkbox',
+            'name' => 'collage[preview_animation]',
+            'value' => $config['collage']['preview_animation'],
+        ],
         'collage_layouts_enabled' => [
             'view' => 'advanced',
             'type' => 'toggle-button-group-modal',

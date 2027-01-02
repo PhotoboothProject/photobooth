@@ -141,7 +141,8 @@ class ThemeService
             @unlink($file);
         }
 
-        $this->removeAssetsDirectory($name);
+        $this->removeThemeSubdirectory($name, 'assets');
+        $this->removeThemeSubdirectory($name, 'collage');
     }
 
     public static function getCollageTextPositionKeys(array $collage): array
@@ -255,7 +256,7 @@ class ThemeService
         $orientation = ($collage['orientation'] ?? null) === 'portrait' ? 'portrait' : 'landscape';
         $assets = $this->collectAssetCandidates($theme);
         foreach (self::getLayoutIds($collage) as $id) {
-            [$path, $layout, $relative] = Collage::readLayout($id, $orientation);
+            [$path, $layout, $relative] = Collage::readLayout($id, $orientation, [], $safeName);
             $absolute = $path === null ? false : realpath($path);
             if ($absolute !== false && $relative !== null && str_starts_with($relative, 'private/')
                 && self::getPrivateRelativePath($absolute) !== null) {
@@ -268,7 +269,7 @@ class ThemeService
                 $assets += $this->collectAssetCandidates($layout);
             }
 
-            if (Collage::getCollageConfigCandidates($id, $orientation)['layouts'] !== []) {
+            if (Collage::getCollageConfigCandidates($id, $orientation, $safeName)['layouts'] !== []) {
                 $paths = [
                     !empty($layout['frame']) ? $layout['frame'] : ($collage['frame'] ?? ''),
                     !empty($layout['background']) ? $layout['background'] : ($collage['background'] ?? ''),
@@ -388,12 +389,19 @@ class ThemeService
     {
         $collage = is_array($theme['collage'] ?? null) ? $theme['collage'] : [];
         $orientation = ($collage['orientation'] ?? null) === 'portrait' ? 'portrait' : 'landscape';
+        $originalSafeName = explode('/', $from)[2] ?? '';
+        $originalCollagePrefix = 'private/themes/' . $originalSafeName . '/collage/';
+        $renamedCollagePrefix = 'private/themes/' . $name . '/collage/';
         $layoutPaths = [];
         foreach (self::getLayoutIds($collage) as $id) {
-            $candidates = Collage::getCollageConfigCandidates($id, $orientation);
-            $layoutPaths[$id] = array_merge($candidates['layouts'], $candidates['legacy']);
+            $sourceCandidates = Collage::getCollageConfigCandidates($id, $orientation, $originalSafeName);
+            $targetCandidates = Collage::getCollageConfigCandidates($id, $orientation, $name);
+            $layoutPaths[$id] = [
+                'source' => array_merge($sourceCandidates['theme'], $sourceCandidates['layouts'], $sourceCandidates['legacy']),
+                'target' => array_merge($targetCandidates['theme'], $targetCandidates['layouts'], $targetCandidates['legacy']),
+            ];
         }
-        $importableLayouts = array_merge(...array_values($layoutPaths));
+        $importableLayouts = $layoutPaths === [] ? [] : array_merge(...array_map(static fn (array $p): array => $p['source'], array_values($layoutPaths)));
         $entries = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $stat = $zip->statIndex($i);
@@ -413,6 +421,8 @@ class ThemeService
             }
             if (str_starts_with($entryName, $from)) {
                 $entryName = $to . substr($entryName, strlen($from));
+            } elseif ($isLayout && $originalCollagePrefix !== $renamedCollagePrefix && str_starts_with($entryName, $originalCollagePrefix)) {
+                $entryName = $renamedCollagePrefix . substr($entryName, strlen($originalCollagePrefix));
             }
             if (isset($entries[$entryName])) {
                 throw new \RuntimeException('Duplicate theme asset: ' . $entryName);
@@ -444,11 +454,11 @@ class ThemeService
                     $stagedLayouts[$path] = $staged[$root . $path][0];
                 }
             }
-            foreach ($layoutPaths as $id => $candidates) {
-                if (array_intersect($candidates, array_keys($stagedLayouts)) === []) {
+            foreach ($layoutPaths as $id => $paths) {
+                if (array_intersect($paths['target'], array_keys($stagedLayouts)) === []) {
                     continue;
                 }
-                [, , $effectivePath] = Collage::readLayout((string) $id, $orientation, $stagedLayouts);
+                [, , $effectivePath] = Collage::readLayout((string) $id, $orientation, $stagedLayouts, $name);
                 if ($effectivePath === null || !isset($stagedLayouts[$effectivePath])) {
                     throw new \RuntimeException('Local collage layout takes precedence over the imported layout: ' . $id);
                 }
@@ -583,22 +593,16 @@ class ThemeService
         return $results;
     }
 
-    private function getAssetsDirectory(string $name): string
+    private function removeThemeSubdirectory(string $name, string $subdirectory): void
     {
         $safeName = $this->getSafeName($name);
-
-        return $this->themeDirectory . DIRECTORY_SEPARATOR . $safeName . DIRECTORY_SEPARATOR . 'assets';
-    }
-
-    private function removeAssetsDirectory(string $name): void
-    {
-        $assetsDir = $this->getAssetsDirectory($name);
-        if (!is_dir($assetsDir)) {
+        $targetDir = $this->themeDirectory . DIRECTORY_SEPARATOR . $safeName . DIRECTORY_SEPARATOR . $subdirectory;
+        if (!is_dir($targetDir)) {
             return;
         }
 
         $files = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($assetsDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($targetDir, \FilesystemIterator::SKIP_DOTS),
             \RecursiveIteratorIterator::CHILD_FIRST
         );
 
@@ -610,8 +614,8 @@ class ThemeService
             }
         }
 
-        @rmdir($assetsDir);
-        $themeDir = dirname($assetsDir);
+        @rmdir($targetDir);
+        $themeDir = dirname($targetDir);
         $children = glob($themeDir . DIRECTORY_SEPARATOR . '*');
         if (is_dir($themeDir) && ($children === false || count($children) === 0)) {
             @rmdir($themeDir);
