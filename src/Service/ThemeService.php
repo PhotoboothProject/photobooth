@@ -389,8 +389,9 @@ class ThemeService
     {
         $collage = is_array($theme['collage'] ?? null) ? $theme['collage'] : [];
         $orientation = ($collage['orientation'] ?? null) === 'portrait' ? 'portrait' : 'landscape';
+        $originalSafeName = explode('/', $from)[2] ?? '';
         $originalCollagePrefix = 'private/themes/' . $originalSafeName . '/collage/';
-        $renamedCollagePrefix = 'private/themes/' . $safeName . '/collage/';
+        $renamedCollagePrefix = 'private/themes/' . $name . '/collage/';
         $layoutPaths = [];
         foreach (self::getLayoutIds($collage) as $id) {
             $sourceCandidates = Collage::getCollageConfigCandidates($id, $orientation, $originalSafeName);
@@ -590,13 +591,6 @@ class ThemeService
         });
 
         return $results;
-    }
-
-    private function getAssetsDirectory(string $name): string
-    {
-        $safeName = $this->getSafeName($name);
-
-        return $this->themeDirectory . DIRECTORY_SEPARATOR . $safeName . DIRECTORY_SEPARATOR . 'assets';
     }
 
     private function removeThemeSubdirectory(string $name, string $subdirectory): void

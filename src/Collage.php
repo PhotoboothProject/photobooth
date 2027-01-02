@@ -458,12 +458,12 @@ class Collage
                             ? (int) ceil(count($layoutConfigArray) / 2)
                             : count($layoutConfigArray);
                         if (!$overridePlaceholder) {
-                            $c->collagePlaceholder = false;
+                            $c->collagePlaceholder = '';
                             if ($slotCount > 0) {
                                 $c->collageLimit = $slotCount;
                             }
                         } else {
-                            $c->collagePlaceholder = true;
+                            $c->collagePlaceholder = '1';
                             if ($slotCount > 0) {
                                 $c->collageLimit = $slotCount;
                             }
