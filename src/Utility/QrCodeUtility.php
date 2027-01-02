@@ -14,6 +14,10 @@ class QrCodeUtility
 {
     public static function buildWifiPayload(string $ssid, string $password = ''): string
     {
+        if (strpbrk($ssid . $password, "\r\n\0") !== false) {
+            throw new \InvalidArgumentException('WiFi SSID and password must not contain control characters.');
+        }
+
         $escape = static fn (string $v): string => str_replace(
             ['\\', ';', ',', '"', ':'],
             ['\\\\', '\\;', '\\,', '\\"', '\\:'],

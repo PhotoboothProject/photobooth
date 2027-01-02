@@ -1388,15 +1388,17 @@ const photoBooth = (function () {
             return;
         }
 
-        photoboothTools.modal.open();
+        photoboothTools.modal.open('qr');
         const buttonbar = photoboothTools.modal.element.querySelector('.modal-buttonbar');
         const body = photoboothTools.modal.element.querySelector('.modal-body');
         const ssid = (config.webserver.ssid || '').trim();
         const photoQrUrl = environment.publicFolders.api + '/qrcode.php?filename=' + encodeURIComponent(filename);
 
-        // Preload photo QR so switching from Step 1 to Step 2 is instant.
-        const preload = new Image();
-        preload.src = photoQrUrl;
+        if (config.qr.multi_step) {
+            // Preload photo QR so switching from Step 1 to Step 2 is instant.
+            const preload = new Image();
+            preload.src = photoQrUrl;
+        }
 
         const setActionButton = (button) => {
             buttonbar.querySelectorAll('[data-qr-action="true"]').forEach((el) => el.remove());
@@ -1418,6 +1420,8 @@ const photoBooth = (function () {
             frame.className = 'qr-dialog__frame';
             const image = document.createElement('img');
             image.className = 'qr-dialog__image';
+            image.width = 300;
+            image.height = 300;
             image.alt = altText;
             image.addEventListener('error', () => {
                 frame.innerHTML = '';
@@ -1473,7 +1477,7 @@ const photoBooth = (function () {
 
             if (config.qr.multi_step) {
                 const backButton = photoboothTools.button.create(
-                    photoboothTools.getTranslation('qr_back_to_wifi'),
+                    'qr_back_to_wifi',
                     'fa fa-arrow-left',
                     'default',
                     'modal-'
@@ -1518,7 +1522,11 @@ const photoBooth = (function () {
             const guideSteps =
                 config.qr.wifi_qr && ssid
                     ? ['qr_guide_scan_wifi', 'qr_guide_keep_wifi', 'qr_guide_next']
-                    : ['qr_guide_open_settings', 'qr_guide_select_wifi', 'qr_guide_next'];
+                    : [
+                          'qr_guide_open_settings',
+                          ssid ? 'qr_guide_select_wifi' : 'qr_guide_select_wifi_generic',
+                          'qr_guide_next'
+                      ];
             const guide = document.createElement('ol');
             guide.className = 'qr-dialog__guide';
             guideSteps.forEach((key, idx) => {
@@ -1529,7 +1537,7 @@ const photoBooth = (function () {
                 num.textContent = String(idx + 1);
                 const label = document.createElement('span');
                 const text = photoboothTools.getTranslation(key);
-                label.textContent = text.includes('%s') ? text.replace('%s', ssid || 'WLAN') : text;
+                label.textContent = ssid && text.includes('%s') ? text.replace('%s', ssid) : text;
                 li.appendChild(num);
                 li.appendChild(label);
                 guide.appendChild(li);
@@ -1538,12 +1546,11 @@ const photoBooth = (function () {
 
             body.appendChild(container);
 
-            const nextButton = photoboothTools.button.create(
-                photoboothTools.getTranslation('qr_show_code'),
-                config.icons.qr,
-                'primary',
-                'modal-'
-            );
+            const nextButton = photoboothTools.button.create('qr_show_code', '', 'primary', 'modal-');
+            const nextIconWrap = nextButton.querySelector('.modal-button--icon');
+            if (nextIconWrap) {
+                nextIconWrap.innerHTML = photoboothTools.renderIcon(config.icons.qr);
+            }
             nextButton.addEventListener('click', showCode);
             setActionButton(nextButton);
         };
@@ -2064,7 +2071,7 @@ const photoBooth = (function () {
                     );
                 })
                 .always(() => {
-                    if (!finished) {
+                    if (!finished && element.isConnected) {
                         setTimeout(poll, 2000);
                     }
                 });

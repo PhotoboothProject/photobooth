@@ -2559,7 +2559,7 @@ return [
             'type' => 'input',
             'placeholder' => '',
             'name' => 'qr[wifi_password]',
-            'value' => htmlentities($config['qr']['wifi_password'] ?? ''),
+            'value' => $config['qr']['wifi_password'] ?? '',
         ],
         'qr_preview' => [
             'view' => 'basic',
