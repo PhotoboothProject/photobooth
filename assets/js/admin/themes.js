@@ -219,9 +219,10 @@ $(function () {
                 if (typeof value === 'undefined' && Object.prototype.hasOwnProperty.call(theme, name)) {
                     value = theme[name];
                 }
+                const isColorInput = el.tagName === 'INPUT' && $el.attr('type') === 'color';
                 if (
                     typeof value === 'undefined' &&
-                    (name === 'screensaver[text_position]' || name.startsWith('start_screen[qr_'))
+                    (isColorInput || name === 'screensaver[text_position]' || name.startsWith('start_screen[qr_'))
                 ) {
                     return;
                 }
