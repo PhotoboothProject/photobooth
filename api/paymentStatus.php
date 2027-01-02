@@ -52,7 +52,7 @@ if ($lockHandle === false) {
 
 try {
     flock($lockHandle, LOCK_SH);
-    $raw = is_file($jobFile) ? file_get_contents($jobFile) : false;
+    $raw = @file_get_contents($jobFile);
     flock($lockHandle, LOCK_UN);
 } finally {
     fclose($lockHandle);

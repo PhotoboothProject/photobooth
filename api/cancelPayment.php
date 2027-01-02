@@ -52,7 +52,7 @@ try {
         exit;
     }
 
-    $raw = is_file($jobFile) ? file_get_contents($jobFile) : false;
+    $raw = @file_get_contents($jobFile);
     $job = is_string($raw) ? json_decode($raw, true) : null;
     if (!is_array($job)) {
         echo json_encode(['status' => 'invalid']);
