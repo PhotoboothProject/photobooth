@@ -505,7 +505,7 @@ function generateTableHtml(array $columns, array $result): string
 
 function maskedConfig(array $config): array
 {
-    $sensitiveKeys = ['password', 'passphrase', 'private_key', 'pin', 'username', 'api_key', 'secret'];
+    $sensitiveKeys = ['password', 'passphrase', 'private_key', 'pin', 'username', 'api_key', 'secret', 'wifi_password'];
 
     $maskRecursive = function ($value) use (&$maskRecursive, $sensitiveKeys) {
         if (is_array($value)) {

@@ -20,7 +20,7 @@ $config['ftp']['username'] = 'secret';
 $config['ftp']['password'] = 'secret';
 unset($config['ftp']['private_key'], $config['ftp']['passphrase']);
 $config['ai']['api_key'] = 'secret';
-unset($config['ai']['cached_model_details']);
+unset($config['ai']['cached_model_details'], $config['qr']['wifi_password']);
 
 if (!empty($config['logo']['path'])) {
     $config['logo']['path'] = PathUtility::getPublicPath($config['logo']['path']);

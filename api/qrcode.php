@@ -8,6 +8,41 @@ use Photobooth\Utility\QrCodeUtility;
 
 require_once '../lib/boot.php';
 
+if (isset($_GET['wifi']) && $_GET['wifi'] === '1') {
+    if (
+        empty($config['qr']['enabled'])
+        || empty($config['qr']['multi_step'])
+        || empty($config['qr']['wifi_qr'])
+    ) {
+        http_response_code(403);
+        echo 'WiFi QR Code is disabled.';
+        exit();
+    }
+    $ssid = trim((string)($config['webserver']['ssid'] ?? ''));
+    if ($ssid === '') {
+        http_response_code(400);
+        echo 'No WiFi SSID configured.';
+        exit();
+    }
+    try {
+        $payload = QrCodeUtility::buildWifiPayload($ssid, (string)($config['qr']['wifi_password'] ?? ''));
+        $result = QrCodeUtility::create($payload);
+        header('Cache-Control: no-store');
+        header('Content-Type: ' . $result->getMimeType());
+        echo $result->getString();
+    } catch (\InvalidArgumentException $e) {
+        http_response_code(400);
+        echo $e->getMessage();
+    } catch (\Exception $e) {
+        http_response_code(500);
+        echo 'Error generating WiFi QR Code.';
+        if ($config['dev']['loglevel'] > 1) {
+            echo $e->getMessage();
+        }
+    }
+    exit();
+}
+
 $filename = (isset($_GET['filename']) && $_GET['filename']) != '' ? $_GET['filename'] : false;
 if ($filename) {
     $filename = basename((string)$filename);

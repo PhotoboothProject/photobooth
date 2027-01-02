@@ -2542,6 +2542,25 @@ return [
             'data-theme-field' => 'true',
             'value' => $config['qr']['enabled'],
         ],
+        'qr_multi_step' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'qr[multi_step]',
+            'value' => $config['qr']['multi_step'],
+        ],
+        'qr_wifi_qr' => [
+            'view' => 'basic',
+            'type' => 'checkbox',
+            'name' => 'qr[wifi_qr]',
+            'value' => $config['qr']['wifi_qr'],
+        ],
+        'qr_wifi_password' => [
+            'view' => 'advanced',
+            'type' => 'input',
+            'placeholder' => '',
+            'name' => 'qr[wifi_password]',
+            'value' => $config['qr']['wifi_password'] ?? '',
+        ],
         'qr_preview' => [
             'view' => 'basic',
             'type' => 'button',

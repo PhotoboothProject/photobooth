@@ -1388,27 +1388,182 @@ const photoBooth = (function () {
             return;
         }
 
-        photoboothTools.modal.open();
+        photoboothTools.modal.open('qr');
+        const buttonbar = photoboothTools.modal.element.querySelector('.modal-buttonbar');
         const body = photoboothTools.modal.element.querySelector('.modal-body');
+        const ssid = (config.webserver.ssid || '').trim();
+        const photoQrUrl = environment.publicFolders.api + '/qrcode.php?filename=' + encodeURIComponent(filename);
 
-        const image = document.createElement('img');
-        image.src = environment.publicFolders.api + '/qrcode.php?filename=' + filename;
-        body.appendChild(image);
+        if (config.qr.multi_step) {
+            // Preload photo QR so switching from Step 1 to Step 2 is instant.
+            const preload = new Image();
+            preload.src = photoQrUrl;
+        }
 
-        const qrHelpText = config.qr.custom_text
-            ? config.qr.text
-            : photoboothTools.getTranslation('qrHelp') + '<br><b>' + config.webserver.ssid + '</b>';
-        const text = document.createElement('p');
-        text.innerHTML = qrHelpText;
-        body.appendChild(text);
+        const setActionButton = (button) => {
+            const activeInAction =
+                document.activeElement && document.activeElement.closest('[data-qr-action="true"]') !== null;
+            buttonbar.querySelectorAll('[data-qr-action="true"]').forEach((el) => el.remove());
+            if (button) {
+                button.setAttribute('data-qr-action', 'true');
+                buttonbar.insertBefore(button, buttonbar.firstChild);
+                if (activeInAction) {
+                    button.focus();
+                }
+            }
+        };
 
-        if (config.ftp.enabled && config.ftp.url.trim()) {
-            const uploadStatus = document.createElement('p');
-            uploadStatus.setAttribute('role', 'status');
-            body.appendChild(uploadStatus);
-            pollRemoteUpload(filename, uploadStatus, (status) => {
-                uploadStatus.textContent = status ? photoboothTools.getTranslation(status) : '';
+        const createStepPill = (translationKey) => {
+            const pill = document.createElement('div');
+            pill.className = 'qr-dialog__step';
+            pill.textContent = photoboothTools.getTranslation(translationKey);
+            return pill;
+        };
+
+        const createQrFrame = (src, altText) => {
+            const frame = document.createElement('div');
+            frame.className = 'qr-dialog__frame';
+            const image = document.createElement('img');
+            image.className = 'qr-dialog__image';
+            image.width = 300;
+            image.height = 300;
+            image.alt = altText;
+            image.addEventListener('error', () => {
+                frame.innerHTML = '';
+                const err = document.createElement('p');
+                err.className = 'qr-dialog__error';
+                err.textContent = photoboothTools.getTranslation('qr_load_error');
+                frame.appendChild(err);
             });
+            image.src = src;
+            frame.appendChild(image);
+            return frame;
+        };
+
+        const showCode = () => {
+            body.innerHTML = '';
+            const container = document.createElement('div');
+            container.className = 'qr-dialog';
+
+            if (config.qr.multi_step) {
+                container.appendChild(createStepPill('qr_step_photo'));
+            }
+
+            container.appendChild(createQrFrame(photoQrUrl, photoboothTools.getTranslation('qr')));
+
+            const text = document.createElement('p');
+            text.className = 'qr-dialog__hint';
+            if (config.qr.multi_step) {
+                text.textContent = photoboothTools.getTranslation('qr_scan_photo');
+            } else if (config.qr.custom_text) {
+                text.innerHTML = config.qr.text;
+            } else {
+                text.textContent = photoboothTools.getTranslation('qrHelp');
+                if (ssid) {
+                    const br = document.createElement('br');
+                    const strong = document.createElement('b');
+                    strong.textContent = ssid;
+                    text.appendChild(br);
+                    text.appendChild(strong);
+                }
+            }
+            container.appendChild(text);
+
+            if (config.ftp.enabled && config.ftp.url.trim()) {
+                const uploadStatus = document.createElement('p');
+                uploadStatus.setAttribute('role', 'status');
+                container.appendChild(uploadStatus);
+                pollRemoteUpload(filename, uploadStatus, (status) => {
+                    uploadStatus.textContent = status ? photoboothTools.getTranslation(status) : '';
+                });
+            }
+
+            body.appendChild(container);
+
+            if (config.qr.multi_step) {
+                const backButton = photoboothTools.button.create(
+                    'qr_back_to_wifi',
+                    'fa fa-arrow-left',
+                    'default',
+                    'modal-'
+                );
+                backButton.addEventListener('click', showWifiStep);
+                setActionButton(backButton);
+            } else {
+                setActionButton(null);
+            }
+        };
+
+        const showWifiStep = () => {
+            body.innerHTML = '';
+            const container = document.createElement('div');
+            container.className = 'qr-dialog';
+
+            container.appendChild(createStepPill('qr_step_wifi'));
+
+            const hint = document.createElement('p');
+            hint.className = 'qr-dialog__hint';
+            if (config.qr.custom_text && config.qr.text.trim()) {
+                hint.innerHTML = config.qr.text;
+            } else {
+                hint.textContent = photoboothTools.getTranslation('qrHelp');
+            }
+            container.appendChild(hint);
+
+            if (ssid) {
+                const badge = document.createElement('div');
+                badge.className = 'qr-dialog__ssid';
+                badge.innerHTML = photoboothTools.renderIcon('fa fa-wifi');
+                const ssidLabel = document.createElement('span');
+                ssidLabel.textContent = ssid;
+                badge.appendChild(ssidLabel);
+                container.appendChild(badge);
+            }
+
+            if (config.qr.wifi_qr && ssid) {
+                container.appendChild(createQrFrame(environment.publicFolders.api + '/qrcode.php?wifi=1', ssid));
+            }
+
+            const guideSteps =
+                config.qr.wifi_qr && ssid
+                    ? ['qr_guide_scan_wifi', 'qr_guide_keep_wifi', 'qr_guide_next']
+                    : [
+                          'qr_guide_open_settings',
+                          ssid ? 'qr_guide_select_wifi' : 'qr_guide_select_wifi_generic',
+                          'qr_guide_next'
+                      ];
+            const guide = document.createElement('ol');
+            guide.className = 'qr-dialog__guide';
+            guideSteps.forEach((key, idx) => {
+                const li = document.createElement('li');
+                li.className = 'qr-dialog__guide-item';
+                const num = document.createElement('span');
+                num.className = 'qr-dialog__guide-num';
+                num.textContent = String(idx + 1);
+                const label = document.createElement('span');
+                const text = photoboothTools.getTranslation(key);
+                label.textContent = ssid && text.includes('%s') ? text.replace('%s', ssid) : text;
+                li.appendChild(num);
+                li.appendChild(label);
+                guide.appendChild(li);
+            });
+            container.appendChild(guide);
+
+            body.appendChild(container);
+
+            const nextButton = photoboothTools.button.create('qr_show_code', '', 'primary', 'modal-');
+            const nextIconWrap = nextButton.querySelector('.modal-button--icon');
+            if (nextIconWrap) {
+                nextIconWrap.innerHTML = photoboothTools.renderIcon(config.icons.qr);
+            }
+            nextButton.addEventListener('click', showCode);
+            setActionButton(nextButton);
+        };
+
+        if (config.qr.multi_step) {
+            showWifiStep();
+        } else {
+            showCode();
         }
     };
 
@@ -1921,7 +2076,7 @@ const photoBooth = (function () {
                     );
                 })
                 .always(() => {
-                    if (!finished) {
+                    if (!finished && element.isConnected) {
                         setTimeout(poll, 2000);
                     }
                 });
