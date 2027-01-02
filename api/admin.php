@@ -574,7 +574,10 @@ if ($action === 'event_symbol_upload') {
     // Collage json config
     $newConfig['collage']['limit'] = $newConfig['collage']['limit'] ?? $defaultConfig['collage']['limit'];
     if ($newConfig['collage']['enabled']) {
-        $limitData = Collage::calculateLimit($newConfig['collage'], $logger);
+        $targetTheme = isset($newConfig['theme']['current']) && is_string($newConfig['theme']['current'])
+            ? $newConfig['theme']['current']
+            : null;
+        $limitData = Collage::calculateLimit($newConfig['collage'], $logger, $targetTheme);
         $newConfig['collage']['limit'] = $limitData['limit'];
         $newConfig['collage']['placeholder'] = $limitData['placeholderEnabled'];
         if ($newConfig['collage']['limit'] < 1) {

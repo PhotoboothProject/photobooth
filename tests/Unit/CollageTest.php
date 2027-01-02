@@ -6,6 +6,7 @@ use Photobooth\Collage;
 use Photobooth\Configuration\PhotoboothConfiguration;
 use Photobooth\Enum\ImageFilterEnum;
 use Photobooth\Factory\CollageConfigFactory;
+use Photobooth\Utility\CollagePreviewUtility;
 use Photobooth\Utility\PathUtility;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Processor;
@@ -290,6 +291,99 @@ final class CollageTest extends TestCase
                     }
                 }
             }
+        }
+    }
+
+    public function testThemeLayoutsPlaceholderOverridesAndPreviewSvg(): void
+    {
+        $previousRoot = PathUtility::$rootPathCache;
+        $temp = sys_get_temp_dir();
+        $root = (realpath($temp) ?: $temp) . '/photobooth-theme-collage-' . bin2hex(random_bytes(6));
+        $filesystem = new Filesystem();
+        PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
+
+        try {
+            self::assertSame('', Collage::normalizeThemeName('..'));
+            self::assertSame('', Collage::normalizeThemeName('.'));
+            self::assertSame('', Collage::normalizeThemeName('foo/bar'));
+            self::assertSame('', Collage::normalizeThemeName('my theme'));
+            self::assertSame('', Collage::normalizeThemeName("bad\0name"));
+            self::assertSame('wedding_2027-v1', Collage::normalizeThemeName('wedding_2027-v1'));
+
+            $filesystem->dumpFile($root . '/private/themes/demo/collage/collage.json', '{"layout":[[0,0,100,100]]}');
+            $filesystem->dumpFile($root . '/private/themes/demo/collage/portrait/collage.json', '{"layout":[[0,0,100,100]]}');
+            self::assertSame(
+                'private/themes/demo/collage/collage.json',
+                Collage::getEditorLayoutPath('landscape', 'demo')
+            );
+            self::assertSame(
+                'private/themes/demo/collage/portrait/collage.json',
+                Collage::getEditorLayoutPath('portrait', 'demo')
+            );
+            self::assertTrue(Collage::usesEditorLayout('collage', 'portrait', 'demo'));
+
+            // Corrupt theme override falls back to private/collage/layouts/.
+            $filesystem->dumpFile($root . '/private/themes/demo/collage/landscape/override.json', '{');
+            $filesystem->dumpFile($root . '/private/collage/layouts/landscape/override.json', json_encode([
+                'width' => 1800,
+                'height' => 1200,
+                'layout' => [[0, 0, 900, 1200, 0], [900, 0, 900, 1200, 0]],
+            ], JSON_THROW_ON_ERROR));
+            [$resolvedPath, $resolvedJson] = Collage::readLayout('override', 'landscape', [], 'demo');
+            self::assertSame(realpath($root . '/private/collage/layouts/landscape/override.json'), $resolvedPath);
+            self::assertIsArray($resolvedJson);
+
+            // JSON placeholder overrides both enable and disable global config in calculateLimit().
+            $placeholderFile = $root . '/private/images/placeholder.png';
+            $filesystem->dumpFile($placeholderFile, 'placeholder');
+            $filesystem->dumpFile($root . '/private/collage/layouts/landscape/ph-on.json', json_encode([
+                'width' => 1800,
+                'height' => 1200,
+                'layout' => [[0, 0, 600, 1200, 0], [600, 0, 600, 1200, 0], [1200, 0, 600, 1200, 0]],
+                'placeholder' => true,
+                'placeholderposition' => 2,
+                'placeholderpath' => 'private/images/placeholder.png',
+            ], JSON_THROW_ON_ERROR));
+            $onResult = Collage::calculateLimit([
+                'layout' => 'ph-on',
+                'orientation' => 'landscape',
+                'limit' => 3,
+                'placeholder' => false,
+            ], null, 'demo');
+            self::assertSame(['limit' => 2, 'placeholderEnabled' => true], $onResult);
+
+            $filesystem->dumpFile($root . '/private/collage/layouts/landscape/ph-off.json', json_encode([
+                'width' => 1800,
+                'height' => 1200,
+                'layout' => [[0, 0, 600, 1200, 0], [600, 0, 600, 1200, 0], [1200, 0, 600, 1200, 0]],
+                'placeholder' => 'false',
+            ], JSON_THROW_ON_ERROR));
+            $offResult = Collage::calculateLimit([
+                'layout' => 'ph-off',
+                'orientation' => 'landscape',
+                'limit' => 2,
+                'placeholder' => true,
+                'placeholderposition' => 2,
+                'placeholderpath' => 'private/images/placeholder.png',
+            ], null, 'demo');
+            self::assertSame(['limit' => 3, 'placeholderEnabled' => false], $offResult);
+
+            // Preview SVG skips <text> on placeholder slot, keeps data-num, and numbers remaining shots 1, 2.
+            $phOnLayout = json_decode((string) file_get_contents($root . '/private/collage/layouts/landscape/ph-on.json'), true);
+            $svg = CollagePreviewUtility::buildPreviewSvg('ph-on', $phOnLayout, 'landscape', [], true, true);
+            self::assertStringContainsString('data-num="2"', $svg);
+            self::assertStringContainsString('data-role="placeholder"', $svg);
+            self::assertStringContainsString('>1</text>', $svg);
+            self::assertStringContainsString('>2</text>', $svg);
+            self::assertStringNotContainsString('>3</text>', $svg);
+
+            // Preview asset resolver rejects traversal outside project root and non-http schemes.
+            self::assertSame('', CollagePreviewUtility::resolveAsset('javascript:alert(1)', 'ph-on', false));
+            self::assertSame('', CollagePreviewUtility::resolveAsset('../../../etc/passwd', 'ph-on', false));
+        } finally {
+            Collage::reset();
+            PathUtility::$rootPathCache = $previousRoot;
+            $filesystem->remove($root);
         }
     }
 }

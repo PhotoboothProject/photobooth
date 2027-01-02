@@ -23,7 +23,8 @@ include PathUtility::getAbsolutePath('admin/helper/index.php');
 
 // Inside a theme the generator edits the theme-local collage layout,
 // falling back to the global editor file when the theme has none yet.
-$editorTargetPath = PathUtility::getAbsolutePath(Collage::getEditorLayoutPath());
+$editorOrientation = (string) ($config['collage']['orientation'] ?? 'landscape');
+$editorTargetPath = PathUtility::getAbsolutePath(Collage::getEditorLayoutPath($editorOrientation));
 $globalEditorPath = PathUtility::getAbsolutePath(Collage::EDITOR_LAYOUT_FILE);
 $collageConfigFilePath = is_file($editorTargetPath) ? $editorTargetPath : $globalEditorPath;
 $collageJson = '';
@@ -73,7 +74,7 @@ if (isset($_POST['new-configuration'])) {
     if ($fp) {
         fwrite($fp, $newConfiguration);
         fclose($fp);
-        if (Collage::usesEditorLayout($config['collage']['layout'], $config['collage']['orientation'])) {
+        if (Collage::usesEditorLayout($config['collage']['layout'], $editorOrientation)) {
             $collageJson = json_decode($newConfiguration);
             $startPreloaded = true;
             $arrayCollageJson = (array) $collageJson;

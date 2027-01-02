@@ -1193,6 +1193,8 @@ const photoBooth = (function () {
                             retakeButton.appendTo(loaderButtonBar).on('click', (event) => {
                                 event.stopPropagation();
                                 event.preventDefault();
+                                loaderButtonBar.find('button').prop('disabled', true);
+                                api.clearLoaderImage();
                                 imageUrl = '';
                                 api.deleteImage(result.collage_file, () => {
                                     setTimeout(function () {

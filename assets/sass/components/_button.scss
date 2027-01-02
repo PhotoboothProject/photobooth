@@ -229,6 +229,7 @@
     bottom: 2rem;
     left: 2rem;
     right: 2rem;
+    z-index: 2;
   }
 
   &--actions {
@@ -276,6 +277,13 @@
   .collageFrame {
     opacity: 0;
     animation: collage-fade-in 0.3s ease-out both;
+  }
+
+  .collagePieceLabel {
+    paint-order: stroke;
+    stroke: rgba(0, 0, 0, 0.45);
+    stroke-width: 3px;
+    stroke-linejoin: round;
   }
 
   .collageCut {

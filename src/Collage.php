@@ -81,11 +81,17 @@ class Collage
                 }
                 $path = $realPath;
             } elseif ($themeName !== null) {
-                $realPath = is_file($path) ? realpath($path) : false;
-                if ($realPath === false || !self::isThemeLayoutsPath($realPath, $themeName)) {
-                    continue;
+                if (isset($stagedFiles[$relativePath])) {
+                    if (!is_file($path)) {
+                        continue;
+                    }
+                } else {
+                    $realPath = is_file($path) ? realpath($path) : false;
+                    if ($realPath === false || !self::isThemeLayoutsPath($realPath, $themeName)) {
+                        continue;
+                    }
+                    $path = $realPath;
                 }
-                $path = $realPath;
             } elseif (!file_exists($path)) {
                 continue;
             }
@@ -105,6 +111,24 @@ class Collage
         self::$layoutPath = '';
     }
 
+    public static function parseBoolean(mixed $value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+        if (is_string($value)) {
+            $normalized = strtolower(trim($value));
+            if (in_array($normalized, ['enabled', 'true', '1', 'yes', 'on'], true)) {
+                return true;
+            }
+            if (in_array($normalized, ['disabled', 'false', '0', 'no', 'off', ''], true)) {
+                return false;
+            }
+        }
+
+        return (bool) $value;
+    }
+
     /**
      * Calculate collage limit based on layout definition and placeholder settings.
      *
@@ -112,7 +136,8 @@ class Collage
      */
     public static function calculateLimit(
         array $collageConfig,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?string $themeName = null
     ): array {
         $layout = $collageConfig['layout'] ?? '';
         if ($layout instanceof \BackedEnum) {
@@ -121,7 +146,7 @@ class Collage
             $layout = (string) $layout;
         }
         $orientation = (string) ($collageConfig['orientation'] ?? 'landscape');
-        $placeholderEnabled = (bool) ($collageConfig['placeholder'] ?? false);
+        $placeholderEnabled = self::parseBoolean($collageConfig['placeholder'] ?? false);
         $placeholderPosition = (int) ($collageConfig['placeholderposition'] ?? 0);
         $placeholderPath = $collageConfig['placeholderpath'] ?? null;
 
@@ -132,13 +157,23 @@ class Collage
         $limit = $fallbackLimit;
         $logger = $logger ?? LoggerService::getInstance()->getLogger('main');
 
-        [$collageConfigFilePath, $collageJson] = self::readLayout($layout, $orientation);
+        [$collageConfigFilePath, $collageJson] = self::readLayout($layout, $orientation, [], $themeName);
 
         if ($collageConfigFilePath !== null) {
             if (is_array($collageJson)) {
                 $layoutConfigArray = !empty($collageJson['layout'])
                     ? $collageJson['layout']
                     : $collageJson;
+
+                if (array_key_exists('placeholder', $collageJson)) {
+                    $placeholderEnabled = self::parseBoolean($collageJson['placeholder']);
+                }
+                if (isset($collageJson['placeholderposition'])) {
+                    $placeholderPosition = (int) $collageJson['placeholderposition'];
+                }
+                if (array_key_exists('placeholderpath', $collageJson) && is_string($collageJson['placeholderpath']) && trim($collageJson['placeholderpath']) !== '') {
+                    $placeholderPath = trim($collageJson['placeholderpath']);
+                }
 
                 if (str_starts_with($layout, '2x')) {
                     $limit = (int) ceil(count($layoutConfigArray) / 2);
@@ -176,9 +211,19 @@ class Collage
         ];
     }
 
-    public static function getCollageConfigPath(string $collageLayout, string $pictureOrientation): ?string
+    public static function getCollageConfigPath(string $collageLayout, string $pictureOrientation, ?string $themeName = null): ?string
     {
-        return self::findCollageConfigFile($collageLayout, $pictureOrientation)[0] ?? null;
+        return self::findCollageConfigFile($collageLayout, $pictureOrientation, [], $themeName)[0] ?? null;
+    }
+
+    public static function normalizeThemeName(?string $themeName): string
+    {
+        $name = trim((string) $themeName);
+        if ($name === '' || preg_match('/^[a-zA-Z0-9_\-]+$/', $name) !== 1) {
+            return '';
+        }
+
+        return $name;
     }
 
     /**
@@ -189,28 +234,32 @@ class Collage
     {
         try {
             $config = \Photobooth\Service\ConfigurationService::getInstance()->getConfiguration();
-            $name = trim((string) ($config['theme']['current'] ?? ''));
+            $name = (string) ($config['theme']['current'] ?? '');
         } catch (\Throwable) {
             $name = '';
         }
 
-        if ($name === '' || preg_match('/^[a-zA-Z0-9_\-]+$/', $name) !== 1) {
-            return '';
-        }
-
-        return $name;
+        return self::normalizeThemeName($name);
     }
 
     /**
      * Project-relative path of the collage generator's layout file.
-     * Inside a theme the editor works on a theme-local copy, so saving
-     * there does not overwrite the global collage.
+     * Inside a theme the editor prefers an existing orientation-specific copy
+     * and otherwise targets private/themes/<theme>/collage/collage.json.
      */
-    public static function getEditorLayoutPath(): string
+    public static function getEditorLayoutPath(?string $orientation = null, ?string $themeName = null): string
     {
-        $themeName = self::getCurrentThemeName();
-        if ($themeName !== '') {
-            return 'private/themes/' . $themeName . '/collage/' . basename(self::EDITOR_LAYOUT_FILE);
+        $resolvedTheme = $themeName === null ? self::getCurrentThemeName() : self::normalizeThemeName($themeName);
+        if ($resolvedTheme !== '') {
+            $file = basename(self::EDITOR_LAYOUT_FILE);
+            if (in_array($orientation, ['landscape', 'portrait'], true)) {
+                $orientationPath = 'private/themes/' . $resolvedTheme . '/collage/' . $orientation . '/' . $file;
+                if (is_file(PathUtility::getAbsolutePath($orientationPath))) {
+                    return $orientationPath;
+                }
+            }
+
+            return 'private/themes/' . $resolvedTheme . '/collage/' . $file;
         }
 
         return self::EDITOR_LAYOUT_FILE;
@@ -220,7 +269,7 @@ class Collage
      * @param array<string, string> $stagedFiles
      * @return array{string, string}|null
      */
-    private static function findCollageConfigFile(string $collageLayout, string $pictureOrientation, array $stagedFiles = []): ?array
+    private static function findCollageConfigFile(string $collageLayout, string $pictureOrientation, array $stagedFiles = [], ?string $themeName = null): ?array
     {
         $layoutId = self::normalizeLayoutId($collageLayout);
         if ($layoutId === null) {
@@ -231,8 +280,9 @@ class Collage
 
         self::$drawDashedLine = str_starts_with($layoutName, '2x');
 
-        $candidates = self::getCollageConfigCandidates($layoutId, $pictureOrientation);
-        $file = self::findLayoutFile($candidates['theme'], false, $stagedFiles, self::getCurrentThemeName())
+        $resolvedTheme = $themeName === null ? self::getCurrentThemeName() : self::normalizeThemeName($themeName);
+        $candidates = self::getCollageConfigCandidates($layoutId, $pictureOrientation, $resolvedTheme);
+        $file = self::findLayoutFile($candidates['theme'], false, $stagedFiles, $resolvedTheme)
             ?? self::findLayoutFile($candidates['layouts'], true, $stagedFiles)
             ?? self::findLayoutFile($candidates['legacy'], false, $stagedFiles);
         if ($file !== null) {
@@ -242,7 +292,7 @@ class Collage
     }
 
     /** @return array{theme: list<string>, layouts: list<string>, legacy: list<string>} */
-    public static function getCollageConfigCandidates(string $layoutId, string $orientation): array
+    public static function getCollageConfigCandidates(string $layoutId, string $orientation, ?string $themeName = null): array
     {
         $layoutId = self::normalizeLayoutId($layoutId);
         if ($layoutId === null) {
@@ -251,10 +301,10 @@ class Collage
 
         $file = str_ends_with($layoutId, '.json') ? $layoutId : $layoutId . '.json';
 
-        $themeName = self::getCurrentThemeName();
-        $themeCandidates = $themeName !== '' ? [
-            'private/themes/' . $themeName . '/collage/' . $orientation . '/' . $file,
-            'private/themes/' . $themeName . '/collage/' . $file,
+        $resolvedTheme = $themeName === null ? self::getCurrentThemeName() : self::normalizeThemeName($themeName);
+        $themeCandidates = $resolvedTheme !== '' ? [
+            'private/themes/' . $resolvedTheme . '/collage/' . $orientation . '/' . $file,
+            'private/themes/' . $resolvedTheme . '/collage/' . $file,
         ] : [];
 
         return [
@@ -278,13 +328,13 @@ class Collage
         return $orientation . ':' . rawurlencode($layout);
     }
 
-    public static function usesEditorLayout(string $layout, string $orientation): bool
+    public static function usesEditorLayout(string $layout, string $orientation, ?string $themeName = null): bool
     {
-        [$path] = self::readLayout($layout, $orientation);
-        return self::isEditorLayout($layout, $path);
+        [$path] = self::readLayout($layout, $orientation, [], $themeName);
+        return self::isEditorLayout($layout, $path, $orientation, $themeName);
     }
 
-    private static function isEditorLayout(string $layout, ?string $path): bool
+    private static function isEditorLayout(string $layout, ?string $path, ?string $orientation = null, ?string $themeName = null): bool
     {
         if ($path === null) {
             return in_array(trim($layout), ['collage', 'collage.json'], true);
@@ -293,7 +343,7 @@ class Collage
         if ($editorPath !== false && realpath($path) === $editorPath) {
             return true;
         }
-        $themeEditorPath = realpath(PathUtility::getAbsolutePath(self::getEditorLayoutPath()));
+        $themeEditorPath = realpath(PathUtility::getAbsolutePath(self::getEditorLayoutPath($orientation, $themeName)));
         return $themeEditorPath !== false && realpath($path) === $themeEditorPath;
     }
 
@@ -301,17 +351,28 @@ class Collage
      * @param array<string, string> $stagedFiles Temporary files keyed by their future project-relative path.
      * @return array{?string, ?array, ?string}
      */
-    public static function readLayout(string $layout, string $orientation, array $stagedFiles = []): array
+    public static function readLayout(string $layout, string $orientation, array $stagedFiles = [], ?string $themeName = null): array
     {
-        $file = self::findCollageConfigFile($layout, $orientation, $stagedFiles);
+        $resolvedTheme = $themeName === null ? self::getCurrentThemeName() : self::normalizeThemeName($themeName);
+        $file = self::findCollageConfigFile($layout, $orientation, $stagedFiles, $resolvedTheme);
         if ($file === null) {
             return [null, null, null];
         }
 
         [$path, $relativePath] = $file;
         $json = json_decode((string) file_get_contents($path), true);
+        if (!is_array($json) && self::isThemeLayoutsPath($path, $resolvedTheme)) {
+            $candidates = self::getCollageConfigCandidates($layout, $orientation, $resolvedTheme);
+            $fallback = self::findLayoutFile($candidates['layouts'], true, $stagedFiles)
+                ?? self::findLayoutFile($candidates['legacy'], false, $stagedFiles);
+            if ($fallback !== null && $fallback[0] !== $path) {
+                [$path, $relativePath] = $fallback;
+                self::$layoutPath = $path;
+                $json = json_decode((string) file_get_contents($path), true);
+            }
+        }
         if (!is_array($json) && self::isLayoutsPath($path)) {
-            $legacy = self::findLayoutFile(self::getCollageConfigCandidates($layout, $orientation)['legacy'], false, $stagedFiles);
+            $legacy = self::findLayoutFile(self::getCollageConfigCandidates($layout, $orientation, $resolvedTheme)['legacy'], false, $stagedFiles);
             if ($legacy !== null && $legacy[0] !== $path) {
                 [$path, $relativePath] = $legacy;
                 self::$layoutPath = $path;
@@ -391,10 +452,28 @@ class Collage
                         $c->collageFrame = $collageJson['frame'];
                     }
 
-                    if (isset($collageJson['placeholder']) && $collageJson['placeholder']) {
-                        $c->collagePlaceholder = $collageJson['placeholder'];
-                        $c->collagePlaceholderPosition = (int) $collageJson['placeholderposition'] - 1;
-                        $c->collagePlaceholderPath = $collageJson['placeholderpath'];
+                    if (array_key_exists('placeholder', $collageJson)) {
+                        $overridePlaceholder = self::parseBoolean($collageJson['placeholder']);
+                        $slotCount = str_starts_with($c->collageLayout, '2x')
+                            ? (int) ceil(count($layoutConfigArray) / 2)
+                            : count($layoutConfigArray);
+                        if (!$overridePlaceholder) {
+                            $c->collagePlaceholder = false;
+                            if ($slotCount > 0) {
+                                $c->collageLimit = $slotCount;
+                            }
+                        } else {
+                            $c->collagePlaceholder = true;
+                            if ($slotCount > 0) {
+                                $c->collageLimit = $slotCount;
+                            }
+                            if (isset($collageJson['placeholderposition'])) {
+                                $c->collagePlaceholderPosition = (int) $collageJson['placeholderposition'] - 1;
+                            }
+                            if (array_key_exists('placeholderpath', $collageJson) && is_string($collageJson['placeholderpath']) && trim($collageJson['placeholderpath']) !== '') {
+                                $c->collagePlaceholderPath = trim($collageJson['placeholderpath']);
+                            }
+                        }
                     }
 
                     // JSON can only override if admin setting allows text
