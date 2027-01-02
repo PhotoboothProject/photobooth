@@ -182,6 +182,12 @@ code {
   padding-right: 0;
 }
 
+.adminSettingCard-header label,
+.adminSettingCard-header label > span {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
 .adminSettingCard--hasCustomToggle .adminSettingCard-header {
   padding-right: 3.5rem;
 }
