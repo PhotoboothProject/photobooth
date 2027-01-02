@@ -178,6 +178,10 @@ code {
   }
 }
 
+.adminSettingCard:not(.adminSettingCard--hasCustomToggle):not(.isDirtyCard) .adminSettingCard-header {
+  padding-right: 0;
+}
+
 .adminSettingCard--hasCustomToggle .adminSettingCard-header {
   padding-right: 3.5rem;
 }

@@ -21,7 +21,7 @@ function getNavItem($label, $hidden)
     }
 
     return '<li class="pb-4 -mt-4 relative">
-                <a id="nav-' . $label . '" data-section="' . $label . '" data-default-hidden="' . $defaultHidden . '" class="' . $className . '" ' . $href . ' onclick="toggleAdminNavi()">
+                <a id="nav-' . $label . '" data-section="' . $label . '" data-default-hidden="' . $defaultHidden . '" class="' . $className . '" ' . $href . ' onclick="closeAdminNavi()">
                     <span class="corner w-4 h-4 bg-content-1 absolute -top-[16px] right-0 hidden">
                         <span class="flex w-4 h-4 rounded-br-full bg-brand-1"></span>
                     </span>

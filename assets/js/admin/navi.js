@@ -94,4 +94,9 @@ function toggleAdminNavi() {
     }
 }
 
+function closeAdminNavi() {
+    $('.adminNavi').removeClass('isActive');
+}
+
 window.toggleAdminNavi = toggleAdminNavi;
+window.closeAdminNavi = closeAdminNavi;
