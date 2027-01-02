@@ -104,6 +104,5 @@ echo getNavItemDebug('githead');
 <?php
 
 include PathUtility::getAbsolutePath('admin/components/footer.scripts.php');
-echo '<script src="' . $assetService->getUrl('resources/js/tools.js') . '"></script>';
 echo '<script src="' . $assetService->getUrl('resources/js/debugpanel.js') . '"></script>';
 include PathUtility::getAbsolutePath('admin/components/footer.admin.php');
