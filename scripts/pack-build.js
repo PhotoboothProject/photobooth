@@ -8,7 +8,7 @@ require('colors').setTheme({
 
 const path = require('path');
 const fs = require('fs');
-const archiver = require('archiver');
+const { TarArchive, ZipArchive } = require('archiver');
 const package = require('../package.json');
 const archiveDir = path.join(__dirname, '..', 'archives');
 const version = process.env.GITHUB_REF_TYPE === 'tag'
@@ -32,11 +32,11 @@ const lucideIconsJson = fs.existsSync(lucideIconsDir)
       )
     : null;
 
-createArchive(basename + '.tar.gz', archiver('tar', {
+createArchive(basename + '.tar.gz', new TarArchive({
     gzip: true,
 }));
 
-createArchive(basename + '.zip', archiver('zip', {
+createArchive(basename + '.zip', new ZipArchive({
     zlib: {
         level: 9
     }
