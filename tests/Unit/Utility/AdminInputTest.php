@@ -206,6 +206,9 @@ final class AdminInputTest extends TestCase
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 
-        return (new \DOMXPath($dom))->query('//label//label')->length;
+        $nodes = (new \DOMXPath($dom))->query('//label//label');
+        self::assertInstanceOf(\DOMNodeList::class, $nodes);
+
+        return $nodes->length;
     }
 }
