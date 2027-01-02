@@ -1512,9 +1512,7 @@ const photoBooth = (function () {
             }
 
             if (config.qr.wifi_qr && ssid) {
-                container.appendChild(
-                    createQrFrame(environment.publicFolders.api + '/qrcode.php?wifi=1', ssid)
-                );
+                container.appendChild(createQrFrame(environment.publicFolders.api + '/qrcode.php?wifi=1', ssid));
             }
 
             const guideSteps =
