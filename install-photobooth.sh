@@ -4670,6 +4670,7 @@ function wireless_share_ensure_rust() {
     local rust_ok=false
     local rust_ver=""
 
+    # shellcheck disable=SC2016
     rust_ver=$(runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi; if command -v rustc >/dev/null 2>&1; then rustc --version; fi' 2>/dev/null || true)
     if [[ "$rust_ver" =~ rustc\ ([0-9]+)\.([0-9]+)\. ]]; then
         if (( 10#${BASH_REMATCH[1]} > 1 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} >= min_minor) )); then
@@ -4682,11 +4683,13 @@ function wireless_share_ensure_rust() {
     fi
 
     info "Wireless Share" "Installing or updating Rust toolchain (stable, >= 1.$min_minor) for $target_user..."
+    # shellcheck disable=SC2016
     if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'set -o pipefail; if [[ -x "$HOME/.cargo/bin/rustup" ]]; then "$HOME/.cargo/bin/rustup" toolchain install stable && "$HOME/.cargo/bin/rustup" default stable; else curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal; fi' >>"${LOGFILE:-/dev/null}" 2>&1; then
         confirm "Wireless Share" "Failed to install or update Rust toolchain (>= 1.$min_minor) for '$target_user'. Check ${LOGFILE:-logs}."
         return 1
     fi
 
+    # shellcheck disable=SC2016
     rust_ver=$(runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi; if command -v rustc >/dev/null 2>&1; then rustc --version; fi' 2>/dev/null || true)
     if [[ "$rust_ver" =~ rustc\ ([0-9]+)\.([0-9]+)\. ]] && (( 10#${BASH_REMATCH[1]} > 1 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} >= min_minor) )); then
         return 0
@@ -4766,6 +4769,7 @@ function wireless_share_install_owly() {
             fi
 
             info "Wireless Share" "Building owly (owlyd + owly-cli) as $target_user (this can take several minutes on a Pi)..."
+            # shellcheck disable=SC2016
             if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi; cd "$1" && cargo build --release --locked -p owlyd -p owly-cli' _ "$owly_dir" >>"${LOGFILE:-/dev/null}" 2>&1; then
                 return 1
             fi
@@ -4927,6 +4931,7 @@ function wireless_share_install() {
     fi
 
     info "Wireless Share" "Building photobooth-share release binary as $target_user (this can take several minutes on a Pi)..."
+    # shellcheck disable=SC2016
     if ! runuser -u "$target_user" -- env HOME="$user_home" USER="$target_user" LOGNAME="$target_user" CARGO_HOME="$user_home/.cargo" RUSTUP_HOME="$user_home/.rustup" bash -c 'if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi; cd "$1" && cargo build --release' _ "$daemon_dir" >>"${LOGFILE:-/dev/null}" 2>&1; then
         return 1
     fi
