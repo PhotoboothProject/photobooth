@@ -59,7 +59,7 @@ Themes are stored as JSON files in `private/themes`.
 
 - Keys correspond to the configuration categories (for example `event`, `colors`, `picture`, `collage`).
 - Inside each category, the keys match the setting names (for example `symbol`, `frame`, `background_color`).
-- Startpage text positions support centered, left, and right placements across top, middle, and bottom. If the logo is enabled and centered, the runtime falls back to bottom center so both elements do not overlap.
+- Startpage text positions support centered, left, and right placements across top, middle, and bottom. If the logo is enabled and centered, the runtime falls back to bottom center so both elements do not overlap. The `classic` and `classic_rounded` themes always render the combined start screen box centered vertically and ignore `ui.startpage_text_position` offsets.
 
 ## Using themes
 

@@ -28,9 +28,19 @@
       }
     }
 
+    .stage-start__text {
+      position: relative;
+      top: auto;
+      left: auto;
+      right: auto;
+      translate: none;
+      width: auto;
+      justify-content: center;
+      text-align: center;
+    }
+
     .names {
       width: auto;
-      max-width: 40rem;
       text-align: center;
     }
 
