@@ -32,10 +32,28 @@ except ImportError:  # pragma: no cover - POSIX runtime
     msvcrt = None
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-JOB_FILE = Path(os.environ.get("PHOTOBOOTH_PAYMENT_JOB_FILE", REPO_ROOT / "var" / "run" / "payments" / "current_print.json"))
-LOCK_FILE = Path(os.environ.get("PHOTOBOOTH_PAYMENT_LOCK_FILE", REPO_ROOT / "var" / "run" / "payments" / "current_print.lock"))
-PRINT_SCRIPT = Path(os.environ.get("PHOTOBOOTH_PRINT_SCRIPT", REPO_ROOT / "api" / "sumup_print_wrapper.php"))
-TOKEN_FILE = Path(os.environ.get("PHOTOBOOTH_SUMUP_TOKEN_FILE", REPO_ROOT / "config" / "sumup_token.txt"))
+JOB_FILE = Path(
+    os.environ.get(
+        "PHOTOBOOTH_PAYMENT_JOB_FILE",
+        REPO_ROOT / "var" / "run" / "payments" / "current_print.json",
+    )
+)
+LOCK_FILE = Path(
+    os.environ.get(
+        "PHOTOBOOTH_PAYMENT_LOCK_FILE",
+        REPO_ROOT / "var" / "run" / "payments" / "current_print.lock",
+    )
+)
+PRINT_SCRIPT = Path(
+    os.environ.get(
+        "PHOTOBOOTH_PRINT_SCRIPT", REPO_ROOT / "api" / "sumup_print_wrapper.php"
+    )
+)
+TOKEN_FILE = Path(
+    os.environ.get(
+        "PHOTOBOOTH_SUMUP_TOKEN_FILE", REPO_ROOT / "config" / "sumup_token.txt"
+    )
+)
 
 API_BASE_V01 = "https://api.sumup.com/v0.1"
 CHECKOUT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
@@ -75,7 +93,9 @@ def file_lock(lock_path: Path):
 
 def atomic_write_json(path: Path, data: dict) -> None:
     ensure_private_dir(path.parent)
-    fd, tmp_name = tempfile.mkstemp(prefix=".payment_", suffix=".tmp", dir=str(path.parent))
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=".payment_", suffix=".tmp", dir=str(path.parent)
+    )
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
             json.dump(data, tmp_file, indent=2)
@@ -151,7 +171,9 @@ def fetch_checkout(checkout_id: str, token_file: Path = TOKEN_FILE) -> dict:
         timeout=20,
     )
     if response.status_code != 200:
-        raise RuntimeError(f"SumUp checkout lookup failed with HTTP {response.status_code}")
+        raise RuntimeError(
+            f"SumUp checkout lookup failed with HTTP {response.status_code}"
+        )
     data = response.json()
     if not isinstance(data, dict):
         raise RuntimeError("SumUp checkout response was not a JSON object")
@@ -211,10 +233,16 @@ def process_verified_checkout(
         if not expected_checkout_id or expected_checkout_id != checkout_id:
             return "mismatch", 200
 
-        if job.get("payment_status") == "cancelled" or job.get("qr_status") == "cancelled":
+        if (
+            job.get("payment_status") == "cancelled"
+            or job.get("qr_status") == "cancelled"
+        ):
             job["late_paid_after_cancel"] = True
             atomic_write_json(job_file, job)
-            print(f"WARNING: checkout {checkout_id} paid after cancellation; print skipped", file=sys.stderr)
+            print(
+                f"WARNING: checkout {checkout_id} paid after cancellation; print skipped",
+                file=sys.stderr,
+            )
             return "cancelled_after_payment", 200
 
         if job.get("printed"):
@@ -284,7 +312,13 @@ def sumup_webhook():
         checkout = fetch_checkout(checkout_id)
         status, http_code = process_verified_checkout(checkout_id, checkout)
         return jsonify({"status": status}), http_code
-    except (OSError, RuntimeError, ValueError, requests.RequestException, subprocess.SubprocessError):
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        requests.RequestException,
+        subprocess.SubprocessError,
+    ):
         return jsonify({"status": "error"}), 500
 
 

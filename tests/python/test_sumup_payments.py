@@ -109,7 +109,9 @@ class SumUpSoloTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(detail, "ok")
 
-        ok, detail = sumup_solo.parse_print_result(0, json.dumps({"status": "error", "error": "printer offline"}))
+        ok, detail = sumup_solo.parse_print_result(
+            0, json.dumps({"status": "error", "error": "printer offline"})
+        )
         self.assertFalse(ok)
         self.assertEqual(detail, "printer offline")
 
@@ -150,7 +152,9 @@ class SumUpSoloTests(unittest.TestCase):
     def test_get_transaction_status_rejects_non_dict_json_and_quotes_merchant(self):
         cfg = {"merchant_code": "MC 123"}
         list_resp = types.SimpleNamespace(status_code=200, json=lambda: ["unexpected"])
-        with mock.patch.object(sumup_solo.requests, "get", return_value=list_resp) as get_mock:
+        with mock.patch.object(
+            sumup_solo.requests, "get", return_value=list_resp
+        ) as get_mock:
             status, error = sumup_solo.get_transaction_status(cfg, "tok", "tx1")
             self.assertIsNone(status)
             self.assertEqual(error, "invalid_json")
@@ -163,16 +167,56 @@ class SumUpSoloTests(unittest.TestCase):
             lock_file = Path(tmpdir) / "current_print.lock"
             cfg = {"job_id": "job1", "job_file": job_file, "lock_file": lock_file}
 
-            job_file.write_text(json.dumps({"job_id": "job1", "paid": False, "printed": False, "payment_status": "pending"}), encoding="utf-8")
+            job_file.write_text(
+                json.dumps(
+                    {
+                        "job_id": "job1",
+                        "paid": False,
+                        "printed": False,
+                        "payment_status": "pending",
+                    }
+                ),
+                encoding="utf-8",
+            )
             self.assertFalse(sumup_solo.should_abort_job(cfg))
 
-            job_file.write_text(json.dumps({"job_id": "job2", "paid": False, "printed": False, "payment_status": "pending"}), encoding="utf-8")
+            job_file.write_text(
+                json.dumps(
+                    {
+                        "job_id": "job2",
+                        "paid": False,
+                        "printed": False,
+                        "payment_status": "pending",
+                    }
+                ),
+                encoding="utf-8",
+            )
             self.assertTrue(sumup_solo.should_abort_job(cfg))
 
-            job_file.write_text(json.dumps({"job_id": "job1", "paid": True, "printed": False, "payment_status": "printed"}), encoding="utf-8")
+            job_file.write_text(
+                json.dumps(
+                    {
+                        "job_id": "job1",
+                        "paid": True,
+                        "printed": False,
+                        "payment_status": "printed",
+                    }
+                ),
+                encoding="utf-8",
+            )
             self.assertTrue(sumup_solo.should_abort_job(cfg))
 
-            job_file.write_text(json.dumps({"job_id": "job1", "paid": False, "printed": False, "payment_status": "cancelled"}), encoding="utf-8")
+            job_file.write_text(
+                json.dumps(
+                    {
+                        "job_id": "job1",
+                        "paid": False,
+                        "printed": False,
+                        "payment_status": "cancelled",
+                    }
+                ),
+                encoding="utf-8",
+            )
             self.assertTrue(sumup_solo.should_abort_job(cfg))
 
     def test_both_mode_terminal_status_waits_for_qr_channel(self):
@@ -210,7 +254,14 @@ class SumUpSoloTests(unittest.TestCase):
             job_file = Path(tmpdir) / "current_print.json"
             lock_file = Path(tmpdir) / "current_print.lock"
             job_file.write_text(
-                json.dumps({"job_id": "newjob", "filename": "a.jpg", "copies": 1, "printed": False}),
+                json.dumps(
+                    {
+                        "job_id": "newjob",
+                        "filename": "a.jpg",
+                        "copies": 1,
+                        "printed": False,
+                    }
+                ),
                 encoding="utf-8",
             )
             cfg = {
@@ -228,7 +279,15 @@ class SumUpSoloTests(unittest.TestCase):
             job_file = Path(tmpdir) / "current_print.json"
             lock_file = Path(tmpdir) / "current_print.lock"
             job_file.write_text(
-                json.dumps({"job_id": "abc123", "filename": "a.jpg", "copies": 2, "printed": False, "paid": False}),
+                json.dumps(
+                    {
+                        "job_id": "abc123",
+                        "filename": "a.jpg",
+                        "copies": 2,
+                        "printed": False,
+                        "paid": False,
+                    }
+                ),
                 encoding="utf-8",
             )
             cfg = {
@@ -237,8 +296,12 @@ class SumUpSoloTests(unittest.TestCase):
                 "lock_file": lock_file,
                 "print_script": Path(tmpdir) / "wrapper.php",
             }
-            fake_proc = types.SimpleNamespace(returncode=0, stdout=json.dumps({"status": "ok"}), stderr="")
-            with mock.patch.object(sumup_solo.subprocess, "run", return_value=fake_proc) as run_mock:
+            fake_proc = types.SimpleNamespace(
+                returncode=0, stdout=json.dumps({"status": "ok"}), stderr=""
+            )
+            with mock.patch.object(
+                sumup_solo.subprocess, "run", return_value=fake_proc
+            ) as run_mock:
                 self.assertTrue(sumup_solo.finish_print_job(cfg))
                 run_mock.assert_called_once()
                 saved = json.loads(job_file.read_text(encoding="utf-8"))
@@ -275,27 +338,62 @@ class WebhookSumUpTests(unittest.TestCase):
 
             with mock.patch.object(webhook_sumup.subprocess, "run") as run_mock:
                 status, code = webhook_sumup.process_verified_checkout(
-                    "chk_12345678", {"id": "other_id", "status": "PAID"}, job_file, lock_file, script
+                    "chk_12345678",
+                    {"id": "other_id", "status": "PAID"},
+                    job_file,
+                    lock_file,
+                    script,
                 )
                 self.assertEqual((status, code), ("id_mismatch", 400))
 
                 status, code = webhook_sumup.process_verified_checkout(
-                    "chk_12345678", {"id": "chk_12345678", "status": "PENDING"}, job_file, lock_file, script
+                    "chk_12345678",
+                    {"id": "chk_12345678", "status": "PENDING"},
+                    job_file,
+                    lock_file,
+                    script,
                 )
                 self.assertEqual((status, code), ("ignored", 200))
 
                 status, code = webhook_sumup.process_verified_checkout(
-                    "chk_other123", {"id": "chk_other123", "status": "PAID", "amount": 2.0, "currency": "EUR"}, job_file, lock_file, script
+                    "chk_other123",
+                    {
+                        "id": "chk_other123",
+                        "status": "PAID",
+                        "amount": 2.0,
+                        "currency": "EUR",
+                    },
+                    job_file,
+                    lock_file,
+                    script,
                 )
                 self.assertEqual((status, code), ("mismatch", 200))
 
                 status, code = webhook_sumup.process_verified_checkout(
-                    "chk_12345678", {"id": "chk_12345678", "status": "PAID", "amount": 1.0, "currency": "EUR"}, job_file, lock_file, script
+                    "chk_12345678",
+                    {
+                        "id": "chk_12345678",
+                        "status": "PAID",
+                        "amount": 1.0,
+                        "currency": "EUR",
+                    },
+                    job_file,
+                    lock_file,
+                    script,
                 )
                 self.assertEqual((status, code), ("amount_mismatch", 400))
 
                 status, code = webhook_sumup.process_verified_checkout(
-                    "chk_12345678", {"id": "chk_12345678", "status": "PAID", "amount": 2.0, "currency": "USD"}, job_file, lock_file, script
+                    "chk_12345678",
+                    {
+                        "id": "chk_12345678",
+                        "status": "PAID",
+                        "amount": 2.0,
+                        "currency": "USD",
+                    },
+                    job_file,
+                    lock_file,
+                    script,
                 )
                 self.assertEqual((status, code), ("currency_mismatch", 400))
 
@@ -308,11 +406,20 @@ class WebhookSumUpTests(unittest.TestCase):
             script = Path(tmpdir) / "wrapper.php"
             self._write_job(job_file)
 
-            fake_proc = types.SimpleNamespace(returncode=0, stdout=json.dumps({"status": "error"}), stderr="")
-            with mock.patch.object(webhook_sumup.subprocess, "run", return_value=fake_proc):
+            fake_proc = types.SimpleNamespace(
+                returncode=0, stdout=json.dumps({"status": "error"}), stderr=""
+            )
+            with mock.patch.object(
+                webhook_sumup.subprocess, "run", return_value=fake_proc
+            ):
                 status, code = webhook_sumup.process_verified_checkout(
                     "chk_12345678",
-                    {"id": "chk_12345678", "status": "PAID", "amount": 2.0, "currency": "EUR"},
+                    {
+                        "id": "chk_12345678",
+                        "status": "PAID",
+                        "amount": 2.0,
+                        "currency": "EUR",
+                    },
                     job_file,
                     lock_file,
                     script,
@@ -335,10 +442,16 @@ class WebhookSumUpTests(unittest.TestCase):
             lock_file = Path(tmpdir) / "current_print.lock"
             script = Path(tmpdir) / "wrapper.php"
 
-            self._write_job(job_file, mode="both", qr_status="pending", solo_status="pending")
+            self._write_job(
+                job_file, mode="both", qr_status="pending", solo_status="pending"
+            )
             for status_val in ("FAILED", "CANCELLED", "EXPIRED"):
                 status, code = webhook_sumup.process_verified_checkout(
-                    "chk_12345678", {"id": "chk_12345678", "status": status_val}, job_file, lock_file, script
+                    "chk_12345678",
+                    {"id": "chk_12345678", "status": status_val},
+                    job_file,
+                    lock_file,
+                    script,
                 )
                 self.assertEqual((status, code), ("not_paid", 200))
                 saved = json.loads(job_file.read_text(encoding="utf-8"))
@@ -348,7 +461,11 @@ class WebhookSumUpTests(unittest.TestCase):
             saved["solo_status"] = "failed"
             job_file.write_text(json.dumps(saved), encoding="utf-8")
             webhook_sumup.process_verified_checkout(
-                "chk_12345678", {"id": "chk_12345678", "status": "EXPIRED"}, job_file, lock_file, script
+                "chk_12345678",
+                {"id": "chk_12345678", "status": "EXPIRED"},
+                job_file,
+                lock_file,
+                script,
             )
             saved = json.loads(job_file.read_text(encoding="utf-8"))
             self.assertEqual(saved["payment_status"], "expired")
@@ -369,7 +486,12 @@ class WebhookSumUpTests(unittest.TestCase):
             ):
                 status, code = webhook_sumup.process_verified_checkout(
                     "chk_12345678",
-                    {"id": "chk_12345678", "status": "PAID", "amount": 2.0, "currency": "EUR"},
+                    {
+                        "id": "chk_12345678",
+                        "status": "PAID",
+                        "amount": 2.0,
+                        "currency": "EUR",
+                    },
                     job_file,
                     lock_file,
                     script,
@@ -387,11 +509,20 @@ class WebhookSumUpTests(unittest.TestCase):
             script = Path(tmpdir) / "wrapper.php"
             self._write_job(job_file)
 
-            fake_proc = types.SimpleNamespace(returncode=0, stdout=json.dumps({"status": "ok"}), stderr="")
-            with mock.patch.object(webhook_sumup.subprocess, "run", return_value=fake_proc) as run_mock:
+            fake_proc = types.SimpleNamespace(
+                returncode=0, stdout=json.dumps({"status": "ok"}), stderr=""
+            )
+            with mock.patch.object(
+                webhook_sumup.subprocess, "run", return_value=fake_proc
+            ) as run_mock:
                 status, code = webhook_sumup.process_verified_checkout(
                     "chk_12345678",
-                    {"id": "chk_12345678", "status": "PAID", "amount": 2.0, "currency": "EUR"},
+                    {
+                        "id": "chk_12345678",
+                        "status": "PAID",
+                        "amount": 2.0,
+                        "currency": "EUR",
+                    },
                     job_file,
                     lock_file,
                     script,
@@ -401,7 +532,12 @@ class WebhookSumUpTests(unittest.TestCase):
 
                 status, code = webhook_sumup.process_verified_checkout(
                     "chk_12345678",
-                    {"id": "chk_12345678", "status": "PAID", "amount": 2.0, "currency": "EUR"},
+                    {
+                        "id": "chk_12345678",
+                        "status": "PAID",
+                        "amount": 2.0,
+                        "currency": "EUR",
+                    },
                     job_file,
                     lock_file,
                     script,

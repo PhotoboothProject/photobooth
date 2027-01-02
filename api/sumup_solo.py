@@ -100,7 +100,9 @@ def file_lock(lock_path: Path):
 
 def atomic_write_json(path: Path, data: dict) -> None:
     ensure_private_dir(path.parent)
-    fd, tmp_name = tempfile.mkstemp(prefix=".payment_", suffix=".tmp", dir=str(path.parent))
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=".payment_", suffix=".tmp", dir=str(path.parent)
+    )
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
             json.dump(data, tmp_file, indent=2)
@@ -122,7 +124,9 @@ def atomic_write_json(path: Path, data: dict) -> None:
 def is_valid_identifier(value: str) -> bool:
     if not value:
         return False
-    return not any(bad in value for bad in ("/", "\\", "..", "?", "#", "\r", "\n", "\x00"))
+    return not any(
+        bad in value for bad in ("/", "\\", "..", "?", "#", "\r", "\n", "\x00")
+    )
 
 
 def validate_config(raw: dict) -> dict:
@@ -133,7 +137,9 @@ def validate_config(raw: dict) -> dict:
     reader_id = str(raw.get("reader_id", "")).strip()
     affiliate_key = str(raw.get("affiliate_key", "")).strip()
     currency = str(raw.get("currency", "EUR")).strip().upper() or "EUR"
-    description = str(raw.get("description", "Photobooth print")).strip() or "Photobooth print"
+    description = (
+        str(raw.get("description", "Photobooth print")).strip() or "Photobooth print"
+    )
     token_file_raw = str(raw.get("token_file", "")).strip() or None
     job_id = str(raw.get("job_id", "")).strip()
     job_file_raw = str(raw.get("job_file", "")).strip() or None
@@ -149,7 +155,9 @@ def validate_config(raw: dict) -> dict:
         timeout_seconds = int(raw.get("timeout_seconds", DEFAULT_TIMEOUT_SECONDS))
     except (TypeError, ValueError):
         timeout_seconds = DEFAULT_TIMEOUT_SECONDS
-    timeout_seconds = max(MIN_TIMEOUT_SECONDS, min(MAX_TIMEOUT_SECONDS, timeout_seconds))
+    timeout_seconds = max(
+        MIN_TIMEOUT_SECONDS, min(MAX_TIMEOUT_SECONDS, timeout_seconds)
+    )
 
     if not is_valid_identifier(merchant_code):
         raise ValueError("merchant_code is missing or invalid")
@@ -224,13 +232,18 @@ def should_abort_job(cfg: dict) -> bool:
             return True
         if job.get("paid") or job.get("printed"):
             return True
-        if job.get("payment_status") == "cancelled" or job.get("solo_status") == "cancelled":
+        if (
+            job.get("payment_status") == "cancelled"
+            or job.get("solo_status") == "cancelled"
+        ):
             return True
     return False
 
 
 def start_checkout(cfg: dict, access_token: str) -> tuple[str | None, str]:
-    checkout_reference = f"PHOTO-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    checkout_reference = (
+        f"PHOTO-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    )
     merchant_seg = quote(cfg["merchant_code"], safe="")
     reader_seg = quote(cfg["reader_id"], safe="")
     url = f"{API_BASE_V01}/merchants/{merchant_seg}/readers/{reader_seg}/checkout"
@@ -259,7 +272,9 @@ def start_checkout(cfg: dict, access_token: str) -> tuple[str | None, str]:
         return None, checkout_reference
 
     if response.status_code not in (200, 201):
-        print(f"ERROR: checkout failed with HTTP {response.status_code}", file=sys.stderr)
+        print(
+            f"ERROR: checkout failed with HTTP {response.status_code}", file=sys.stderr
+        )
         return None, checkout_reference
 
     try:
@@ -279,13 +294,17 @@ def start_checkout(cfg: dict, access_token: str) -> tuple[str | None, str]:
 
     client_transaction_id = str(data.get("client_transaction_id", "")).strip()
     if not client_transaction_id:
-        print("ERROR: checkout succeeded without client_transaction_id", file=sys.stderr)
+        print(
+            "ERROR: checkout succeeded without client_transaction_id", file=sys.stderr
+        )
         return None, checkout_reference
 
     return client_transaction_id, checkout_reference
 
 
-def get_transaction_status(cfg: dict, access_token: str, client_transaction_id: str) -> tuple[str | None, str | None]:
+def get_transaction_status(
+    cfg: dict, access_token: str, client_transaction_id: str
+) -> tuple[str | None, str | None]:
     merchant_seg = quote(cfg["merchant_code"], safe="")
     url = f"{API_BASE_V21}/merchants/{merchant_seg}/transactions"
     try:
@@ -339,7 +358,11 @@ def update_job_terminal_status(cfg: dict, status: str) -> None:
             return
         if not isinstance(job, dict) or job.get("job_id") != expected_job_id:
             return
-        if job.get("paid") or job.get("printed") or job.get("payment_status") == "cancelled":
+        if (
+            job.get("paid")
+            or job.get("printed")
+            or job.get("payment_status") == "cancelled"
+        ):
             return
 
         job["solo_status"] = status
@@ -378,13 +401,22 @@ def finish_print_job(cfg: dict) -> bool:
             return False
 
         if expected_job_id and job.get("job_id") != expected_job_id:
-            print("INFO: job_id mismatch, skipping print for stale payment", file=sys.stderr)
+            print(
+                "INFO: job_id mismatch, skipping print for stale payment",
+                file=sys.stderr,
+            )
             return True
 
-        if job.get("payment_status") == "cancelled" or job.get("solo_status") == "cancelled":
+        if (
+            job.get("payment_status") == "cancelled"
+            or job.get("solo_status") == "cancelled"
+        ):
             job["late_paid_after_cancel"] = True
             atomic_write_json(job_file, job)
-            print("WARNING: solo payment succeeded after job cancellation; print skipped", file=sys.stderr)
+            print(
+                "WARNING: solo payment succeeded after job cancellation; print skipped",
+                file=sys.stderr,
+            )
             return True
 
         if job.get("printed"):
@@ -467,7 +499,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if should_abort_job(cfg):
-        print("INFO: job already resolved or cancelled before starting terminal checkout", file=sys.stderr)
+        print(
+            "INFO: job already resolved or cancelled before starting terminal checkout",
+            file=sys.stderr,
+        )
         return 0
 
     tx_id, checkout_reference = start_checkout(cfg, access_token)
@@ -485,7 +520,10 @@ def main(argv: list[str] | None = None) -> int:
 
     while time.monotonic() < deadline:
         if should_abort_job(cfg):
-            print("INFO: job resolved, superseded, or cancelled during terminal poll", file=sys.stderr)
+            print(
+                "INFO: job resolved, superseded, or cancelled during terminal poll",
+                file=sys.stderr,
+            )
             return 0
 
         status, error = get_transaction_status(cfg, access_token, tx_id)

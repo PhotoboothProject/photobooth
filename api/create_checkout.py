@@ -48,7 +48,9 @@ def validate_config(raw: dict) -> dict:
     merchant_code = str(raw.get("merchant_code", "")).strip()
     return_url = str(raw.get("return_url", "")).strip()
     currency = str(raw.get("currency", "EUR")).strip().upper() or "EUR"
-    description = str(raw.get("description", "Photobooth print")).strip() or "Photobooth print"
+    description = (
+        str(raw.get("description", "Photobooth print")).strip() or "Photobooth print"
+    )
     checkout_reference = str(raw.get("checkout_reference", "")).strip()
     token_file_raw = str(raw.get("token_file", "")).strip() or None
 
@@ -105,7 +107,9 @@ def create_checkout(cfg: dict, access_token: str) -> dict:
         timeout=30,
     )
     if response.status_code not in (200, 201):
-        raise RuntimeError(f"SumUp checkout request failed with HTTP {response.status_code}")
+        raise RuntimeError(
+            f"SumUp checkout request failed with HTTP {response.status_code}"
+        )
 
     data = response.json()
     checkout_id = str(data.get("id", "")).strip()
@@ -115,7 +119,9 @@ def create_checkout(cfg: dict, access_token: str) -> dict:
         raise RuntimeError("SumUp checkout response missing id")
     parsed_link = urlparse(payment_link)
     if parsed_link.scheme != "https" or not parsed_link.netloc:
-        raise RuntimeError("SumUp checkout response missing valid https hosted_checkout_url")
+        raise RuntimeError(
+            "SumUp checkout response missing valid https hosted_checkout_url"
+        )
 
     return {"id": checkout_id, "hosted_checkout_url": payment_link}
 
@@ -127,7 +133,12 @@ def main() -> int:
         token_override = os.environ.get("SUMUP_ACCESS_TOKEN", "").strip()
         access_token = token_override or load_access_token(cfg["token_file"])
         result = create_checkout(cfg, access_token)
-    except (ValueError, RuntimeError, requests.RequestException, json.JSONDecodeError) as exc:
+    except (
+        ValueError,
+        RuntimeError,
+        requests.RequestException,
+        json.JSONDecodeError,
+    ) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
