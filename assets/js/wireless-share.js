@@ -482,7 +482,11 @@ const photoboothWirelessShare = (function () {
         } else {
             renderModal();
         }
-        if (typeof rotaryController !== 'undefined' && rotaryController && typeof rotaryController.focusSet === 'function') {
+        if (
+            typeof rotaryController !== 'undefined' &&
+            rotaryController &&
+            typeof rotaryController.focusSet === 'function'
+        ) {
             rotaryController.focusSet('#ws-modal-backdrop');
         }
         const dialog = backdrop.querySelector('.ws-modal-inner');
@@ -503,7 +507,11 @@ const photoboothWirelessShare = (function () {
         if (backdrop) {
             backdrop.style.display = 'none';
         }
-        if (typeof rotaryController !== 'undefined' && rotaryController && typeof rotaryController.focusSet === 'function') {
+        if (
+            typeof rotaryController !== 'undefined' &&
+            rotaryController &&
+            typeof rotaryController.focusSet === 'function'
+        ) {
             const pswpEl = document.querySelector('.pswp.pswp--open');
             const galleryEl = document.getElementById('gallery');
             const targetSelector = pswpEl
@@ -1303,7 +1311,11 @@ const photoboothWirelessShare = (function () {
             );
             if (restored && typeof restored.focus === 'function') {
                 restored.focus();
-                if (typeof rotaryController !== 'undefined' && rotaryController && typeof rotaryController.focusSet === 'function') {
+                if (
+                    typeof rotaryController !== 'undefined' &&
+                    rotaryController &&
+                    typeof rotaryController.focusSet === 'function'
+                ) {
                     backdrop.querySelectorAll('.focused').forEach((el) => el.classList.remove('focused'));
                     restored.classList.add('focused');
                 }
@@ -1370,6 +1382,7 @@ const photoboothWirelessShare = (function () {
         open: openModal,
         close: closeModal,
         isOpen: () => uiState.open,
-        isTransferActive: () => Boolean(uiState.daemonState && uiState.daemonState.transfer && uiState.daemonState.transfer.active)
+        isTransferActive: () =>
+            Boolean(uiState.daemonState && uiState.daemonState.transfer && uiState.daemonState.transfer.active)
     };
 })();
