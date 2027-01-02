@@ -662,12 +662,18 @@ const photoboothTools = (function () {
 
     api.modal = {
         element: null,
+        _previousFocus: null,
+        _keydownHandler: null,
         open: (type = 'default') => {
             if (api.modal.element === null) {
+                const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
                 const element = document.createElement('div');
                 element.dataset.type = type;
                 element.classList.add('modal');
                 element.classList.add('rotarygroup');
+                element.setAttribute('role', 'dialog');
+                element.setAttribute('aria-modal', 'true');
+                element.tabIndex = -1;
 
                 const inner = document.createElement('div');
                 inner.classList.add('modal-inner');
@@ -684,14 +690,78 @@ const photoboothTools = (function () {
                 buttonbar.appendChild(closeButton);
                 inner.appendChild(buttonbar);
 
+                const focusableSelector =
+                    'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+                const getFocusable = () =>
+                    Array.from(element.querySelectorAll(focusableSelector)).filter(
+                        (el) => el instanceof HTMLElement && el.offsetParent !== null
+                    );
+
+                const keydownHandler = (event) => {
+                    if (api.modal.element !== element) {
+                        return;
+                    }
+                    if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        api.modal.close();
+                        return;
+                    }
+                    if (event.key !== 'Tab') {
+                        return;
+                    }
+                    const focusable = getFocusable();
+                    if (focusable.length === 0) {
+                        event.preventDefault();
+                        element.focus();
+                        return;
+                    }
+                    const first = focusable[0];
+                    const last = focusable[focusable.length - 1];
+                    const active = document.activeElement;
+                    if (event.shiftKey) {
+                        if (active === first || !element.contains(active)) {
+                            event.preventDefault();
+                            last.focus();
+                        }
+                    } else if (active === last || !element.contains(active)) {
+                        event.preventDefault();
+                        first.focus();
+                    }
+                };
+
                 document.body.append(element);
+                document.addEventListener('keydown', keydownHandler, true);
                 api.modal.element = element;
+                api.modal._previousFocus = previousFocus;
+                api.modal._keydownHandler = keydownHandler;
+
+                queueMicrotask(() => {
+                    if (api.modal.element !== element || element.contains(document.activeElement)) {
+                        return;
+                    }
+                    const focusable = getFocusable();
+                    if (focusable.length > 0) {
+                        focusable[0].focus();
+                    } else {
+                        element.focus();
+                    }
+                });
             }
         },
         close: () => {
             if (api.modal.element !== null) {
+                const previousFocus = api.modal._previousFocus;
+                if (api.modal._keydownHandler) {
+                    document.removeEventListener('keydown', api.modal._keydownHandler, true);
+                }
                 api.modal.element.remove();
                 api.modal.element = null;
+                api.modal._previousFocus = null;
+                api.modal._keydownHandler = null;
+                if (previousFocus && previousFocus.isConnected) {
+                    previousFocus.focus();
+                }
             }
         }
     };

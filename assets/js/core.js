@@ -1401,10 +1401,15 @@ const photoBooth = (function () {
         }
 
         const setActionButton = (button) => {
+            const activeInAction =
+                document.activeElement && document.activeElement.closest('[data-qr-action="true"]') !== null;
             buttonbar.querySelectorAll('[data-qr-action="true"]').forEach((el) => el.remove());
             if (button) {
                 button.setAttribute('data-qr-action', 'true');
                 buttonbar.insertBefore(button, buttonbar.firstChild);
+                if (activeInAction) {
+                    button.focus();
+                }
             }
         };
 
