@@ -165,4 +165,99 @@ final class ThemeServiceTest extends TestCase
             }
         }
     }
+
+    public function testLegacyV4FontColorsMigrateOnLoadAndImport(): void
+    {
+        $oldRoot = PathUtility::$rootPathCache;
+        $root = sys_get_temp_dir() . '/photobooth-theme-' . bin2hex(random_bytes(8));
+        $filesystem = new Filesystem();
+        $archive = null;
+
+        try {
+            $sourceRoot = $root . '/source';
+            $filesystem->mkdir($sourceRoot);
+            PathUtility::$rootPathCache = realpath($sourceRoot) . DIRECTORY_SEPARATOR;
+            $service = new ThemeService();
+
+            $service->save('legacy', [
+                'colors' => [
+                    'font' => ' #eeeeee ',
+                    'button_font' => '#ffffff',
+                    'start_font' => '#112233',
+                    'countdown' => '#445566',
+                ],
+            ]);
+            $legacy = $service->get('legacy');
+            $this->assertNotNull($legacy);
+            $this->assertSame('#eeeeee', $legacy['fonts']['default_color']);
+            $this->assertSame('#ffffff', $legacy['fonts']['button_font_color']);
+            $this->assertSame('#112233', $legacy['fonts']['start_screen_title_color']);
+            $this->assertSame('#112233', $legacy['fonts']['event_text_color']);
+            $this->assertSame('#445566', $legacy['fonts']['countdown_text_color']);
+
+            $service->save('mixed', [
+                'colors' => [
+                    'font' => '#000000',
+                    'start_font' => '#abcdef',
+                ],
+                'fonts' => [
+                    'default_color' => '#fedcba',
+                    'event_text_color' => '   ',
+                ],
+            ]);
+            $mixed = $service->get('mixed');
+            $this->assertNotNull($mixed);
+            $this->assertSame('#fedcba', $mixed['fonts']['default_color']);
+            $this->assertSame('#abcdef', $mixed['fonts']['start_screen_title_color']);
+            $this->assertSame('#abcdef', $mixed['fonts']['event_text_color']);
+
+            $service->save('malformed', [
+                'colors' => [
+                    'font' => ['bad'],
+                    'button_font' => 123,
+                    'start_font' => true,
+                    'countdown' => '   ',
+                ],
+                'fonts' => 'broken',
+            ]);
+            $malformed = $service->get('malformed');
+            $this->assertNotNull($malformed);
+            $this->assertSame('broken', $malformed['fonts']);
+
+            $archive = $root . '/legacy.zip';
+            $zip = new \ZipArchive();
+            $this->assertTrue($zip->open($archive, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+            $zip->addFromString('legacy.theme.config.json', (string)json_encode([
+                'colors' => [
+                    'font' => ' #eeeeee ',
+                    'button_font' => '#ffffff',
+                    'start_font' => '#112233',
+                    'countdown' => '#445566',
+                ],
+            ]));
+            $zip->close();
+
+            $targetRoot = $root . '/target';
+            $filesystem->mkdir($targetRoot);
+            PathUtility::$rootPathCache = realpath($targetRoot) . DIRECTORY_SEPARATOR;
+            $targetService = new ThemeService();
+            $import = $targetService->importTheme($archive);
+            $this->assertTrue($import['success']);
+
+            $stored = json_decode((string)file_get_contents(PathUtility::getAbsolutePath('private/themes/legacy.theme.config.json')), true);
+            $this->assertIsArray($stored);
+            $this->assertSame('#eeeeee', $stored['fonts']['default_color'] ?? null);
+            $this->assertSame('#ffffff', $stored['fonts']['button_font_color'] ?? null);
+            $this->assertSame('#112233', $stored['fonts']['start_screen_title_color'] ?? null);
+            $this->assertSame('#112233', $stored['fonts']['event_text_color'] ?? null);
+            $this->assertSame('#445566', $stored['fonts']['countdown_text_color'] ?? null);
+        } finally {
+            Collage::reset();
+            PathUtility::$rootPathCache = $oldRoot;
+            $filesystem->remove($root);
+            if ($archive !== null) {
+                $filesystem->remove($archive);
+            }
+        }
+    }
 }

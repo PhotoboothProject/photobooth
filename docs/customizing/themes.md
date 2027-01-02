@@ -43,8 +43,10 @@ Themes are stored as JSON files in `private/themes`.
   "colors": {
     "primary": "#4a7c1f",
     "secondary": "#6b8a55",
-    "background_countdown": "#eef4ea",
-    "countdown": "#5b7d4a"
+    "background_countdown": "#eef4ea"
+  },
+  "fonts": {
+    "countdown_text_color": "#5b7d4a"
   },
   "picture": {
     "frame": "private/images/frames/birthday.png",

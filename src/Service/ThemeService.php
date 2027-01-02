@@ -205,7 +205,9 @@ class ThemeService
             }
         }
 
-        return $theme;
+        // Copy legacy v4 font colors from colors.* into empty fonts.* slots
+        // so admin color inputs do not clear them to #000000 on load.
+        return ConfigurationService::migrateLegacyFontColors($theme);
     }
 
     /**
