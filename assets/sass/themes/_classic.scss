@@ -4,19 +4,13 @@
 [data-ui-theme='classic'],
 [data-ui-theme='classic_rounded'] {
   .stage--start {
-    .stage-start__text {
+    .stage-inner {
+      justify-content: center;
       width: auto;
-    }
-
-    .names {
-      width: auto;
+      height: auto;
+      margin-left: 2rem;
+      margin-right: 2rem;
       max-width: 40rem;
-      text-align: center;
-    }
-
-    .names-inner {
-      position: relative;
-      padding: 2rem;
 
       &:before {
         content: '';
@@ -32,6 +26,22 @@
       > * {
         position: relative;
       }
+    }
+
+    .stage-start__text {
+      position: relative;
+      top: auto;
+      left: auto;
+      right: auto;
+      translate: none;
+      width: auto;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .names {
+      width: auto;
+      text-align: center;
     }
 
     .names--decoration {
@@ -78,8 +88,8 @@
 
 [data-ui-theme='classic_rounded'] {
   .stage--start {
-    .names-inner,
-    .names-inner:before {
+    .stage-inner,
+    .stage-inner:before {
       border-radius: 1rem;
     }
     #collageDiv {
