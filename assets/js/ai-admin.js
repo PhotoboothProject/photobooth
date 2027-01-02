@@ -314,7 +314,7 @@
             if (submitter && submitter.getAttribute('value') === 'save_and_preview') {
                 sessionStorage.setItem(previewKey, slugInput.value.trim());
                 if (pageLoader) {
-                    const label = pageLoader.querySelector('label');
+                    const label = pageLoader.querySelector('[data-loader-label], label');
                     if (label) {
                         label.textContent = root.dataset.msgGenerating || 'Generating...';
                     }

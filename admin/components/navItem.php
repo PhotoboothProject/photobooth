@@ -14,14 +14,15 @@ function getNavItem($label, $hidden)
             hover:bg-content-1 hover:bg-content-1/10 hover:z-10 hover:text-brand-1
             [&.isActive]:bg-content-1 [&.isActive]:text-brand-1 [&.isActive]:font-bold
         ';
-    $href = 'href="#' . $label . '"';
+    $escapedLabel = htmlspecialchars((string) $label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $href = 'href="#' . $escapedLabel . '"';
+    $defaultHidden = $hidden === 'hidden' ? '1' : '0';
     if ($hidden === 'hidden') {
         $className .= 'hidden';
-        $href = '';
     }
 
     return '<li class="pb-4 -mt-4 relative">
-                <a id="nav-' . $label . '" class="' . $className . '" ' . $href . '" onclick="toggleAdminNavi()">
+                <a id="nav-' . $escapedLabel . '" data-section="' . $escapedLabel . '" data-default-hidden="' . $defaultHidden . '" class="' . $className . '" ' . $href . ' onclick="closeAdminNavi()">
                     <span class="corner w-4 h-4 bg-content-1 absolute -top-[16px] right-0 hidden">
                         <span class="flex w-4 h-4 rounded-br-full bg-brand-1"></span>
                     </span>

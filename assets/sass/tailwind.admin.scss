@@ -106,6 +106,14 @@ body {
     @apply mt-1 w-full rounded-md border border-rose-300 bg-rose-50 px-2 py-1 text-[10px] font-semibold text-rose-700 transition hover:bg-rose-100;
   }
 
+  .adminCustomFieldToggle {
+    @apply absolute top-1 right-1 lg:top-2 lg:right-2 z-10 w-11 h-11 lg:w-8 lg:h-8 rounded-full flex items-center justify-center text-gray-500 hover:text-amber-700 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-1 focus-visible:ring-offset-1;
+  }
+
+  .adminCustomFieldToggle.isSelected {
+    @apply text-amber-700;
+  }
+
   .ui-symbol-icon {
     display: inline-flex;
     align-items: center;
@@ -167,5 +175,75 @@ code {
   }
   100% {
     right: 10px;
+  }
+}
+
+.adminSettingCard:not(.adminSettingCard--hasCustomToggle):not(.isDirtyCard) .adminSettingCard-header {
+  padding-right: 0;
+}
+
+.adminSettingCard-header .peer,
+.adminSettingCard-header .peer > span {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.adminSettingCard:not(.adminSettingCard--hasCustomToggle) .adminSettingCard-revert {
+  width: 2.75rem;
+  height: 2.75rem;
+  top: 0.25rem;
+  right: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adminSettingCard:not(.adminSettingCard--hasCustomToggle).isDirtyCard .adminSettingCard-header {
+  padding-right: 3.5rem;
+}
+
+.adminSettingCard--hasCustomToggle .adminSettingCard-header {
+  padding-right: 3.5rem;
+}
+
+.adminSettingCard--hasCustomToggle .adminSettingCard-revert {
+  right: 3.5rem;
+  top: 0.25rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adminSettingCard--hasCustomToggle.isDirtyCard .adminSettingCard-header {
+  padding-right: 6.5rem;
+}
+
+@media (min-width: 1024px) {
+  .adminSettingCard:not(.adminSettingCard--hasCustomToggle) .adminSettingCard-revert {
+    width: 1.75rem;
+    height: 1.75rem;
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+
+  .adminSettingCard:not(.adminSettingCard--hasCustomToggle).isDirtyCard .adminSettingCard-header {
+    padding-right: 2.75rem;
+  }
+
+  .adminSettingCard--hasCustomToggle .adminSettingCard-header {
+    padding-right: 2.75rem;
+  }
+
+  .adminSettingCard--hasCustomToggle .adminSettingCard-revert {
+    right: 2.75rem;
+    top: 0.5rem;
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .adminSettingCard--hasCustomToggle.isDirtyCard .adminSettingCard-header {
+    padding-right: 4.75rem;
   }
 }

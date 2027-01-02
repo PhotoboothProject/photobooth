@@ -4,6 +4,7 @@ require_once '../lib/boot.php';
 
 use Photobooth\Service\ApplicationService;
 use Photobooth\Service\LanguageService;
+use Photobooth\Utility\AdminPanelViewHelper;
 use Photobooth\Utility\PathUtility;
 
 // Login / Authentication check
@@ -46,33 +47,12 @@ include PathUtility::getAbsolutePath('admin/components/sidebar.php');
                             <form>
 <?php
 $i = 0;
+$adminPanelConfig = is_array($config['adminpanel'] ?? null) ? $config['adminpanel'] : [];
 foreach ($configsetup as $panel => $fields) {
-    $panelHidden = 'visible';
-    if (empty($fields['view'])) {
-        $fields['view'] = 'basic';
-    }
-    switch ($fields['view']) {
-        case 'experimental':
-            if (!$config['adminpanel']['experimental_settings']) {
-                $panelHidden = 'hidden';
-            }
-            // no break
-        case 'expert':
-            if ($config['adminpanel']['view'] == 'advanced') {
-                $panelHidden = 'hidden';
-            }
-            if ($config['adminpanel']['view'] == 'basic') {
-                $panelHidden = 'hidden';
-            }
-            // no break
-        case 'advanced':
-            if ($config['adminpanel']['view'] == 'basic') {
-                $panelHidden = 'hidden';
-            }
-            // no break
-        case 'basic':
-            break;
-    }
+    $sectionView = (string) ($fields['view'] ?? 'basic');
+    $panelHidden = AdminPanelViewHelper::isSectionVisible((string) $panel, $fields, $adminPanelConfig, 'basic')
+        ? 'visible'
+        : 'hidden';
 
     // headline
     echo '<div id="' . $panel . '" class="adminSection ' . $panelHidden . '">';
@@ -85,23 +65,8 @@ foreach ($configsetup as $panel => $fields) {
             continue;
         }
 
-        if (!isset($field['view'])) {
-            $field['view'] = 'basic';
-        }
-
-        switch ($field['view']) {
-            case 'expert':
-                if ($config['adminpanel']['view'] == 'advanced') {
-                    $field['type'] = 'hidden';
-                }
-                // no break
-            case 'advanced':
-                if ($config['adminpanel']['view'] == 'basic') {
-                    $field['type'] = 'hidden';
-                }
-                // no break
-            case 'basic':
-                break;
+        if (!AdminPanelViewHelper::isSettingVisible((string) $panel, (string) $key, $field, $adminPanelConfig, 'basic', $sectionView)) {
+            $field['type'] = 'hidden';
         }
 
         switch ($field['type']) {

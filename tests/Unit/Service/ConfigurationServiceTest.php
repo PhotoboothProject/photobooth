@@ -79,4 +79,34 @@ final class ConfigurationServiceTest extends TestCase
             rmdir($root);
         }
     }
+
+    public function testAdminPanelCustomViewRoundtripAndClear(): void
+    {
+        $oldRoot = PathUtility::$rootPathCache;
+        $root = sys_get_temp_dir() . '/photobooth-config-' . bin2hex(random_bytes(6));
+        mkdir($root . '/config', 0700, true);
+        $file = $root . '/config/my.config.inc.php';
+        PathUtility::$rootPathCache = $root . DIRECTORY_SEPARATOR;
+
+        try {
+            file_put_contents($file, "<?php return ['adminpanel' => ['view' => 'custom', 'custom_fields' => [' print.qrSize ', 'logo.path', 'logo.path', 'invalid']]];");
+            $service = new ConfigurationService();
+            $config = $service->getProcessedConfiguration();
+            self::assertSame('custom', $config['adminpanel']['view']);
+            self::assertSame(['logo.path', 'print.qrSize'], $config['adminpanel']['custom_fields']);
+
+            $config['adminpanel']['custom_fields'] = [];
+            self::assertTrue($service->update($config, $service->getConfigurationRevision()));
+
+            $reloaded = new ConfigurationService();
+            self::assertSame('custom', $reloaded->getConfiguration()['adminpanel']['view']);
+            self::assertSame([], $reloaded->getConfiguration()['adminpanel']['custom_fields']);
+            self::assertStringNotContainsString('custom_fields', (string) file_get_contents($file));
+        } finally {
+            PathUtility::$rootPathCache = $oldRoot;
+            unlink($file);
+            rmdir($root . '/config');
+            rmdir($root);
+        }
+    }
 }

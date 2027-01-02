@@ -94,6 +94,7 @@ gulp.task('js-admin', function () {
     .src([
       './assets/js/tools.js',
       './assets/js/admin/index.js',
+      './assets/js/admin/customView.js',
       './assets/js/admin/buttons.js',
       './assets/js/admin/navi.js',
       './assets/js/admin/keypad.js',

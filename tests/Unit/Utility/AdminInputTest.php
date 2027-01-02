@@ -135,4 +135,82 @@ final class AdminInputTest extends TestCase
             }
         }
     }
+
+    public function testRepeatedLabelsWithDifferentNamesProduceUniqueIdsAndValidMarkup(): void
+    {
+        $previous = $GLOBALS[LanguageService::class] ?? null;
+        $language = $this->createStub(LanguageService::class);
+        $language->method('translate')->willReturnArgument(0);
+        $GLOBALS[LanguageService::class] = $language;
+        try {
+            $cb0 = AdminInput::renderCheckbox([
+                'type' => 'checkbox',
+                'name' => 'picture-show-frame-0',
+                'value' => 'true',
+            ], 'collage:generator:show_single_frame');
+            $cb1 = AdminInput::renderCheckbox([
+                'type' => 'checkbox',
+                'name' => 'picture-show-frame-1',
+                'value' => 'false',
+            ], 'collage:generator:show_single_frame');
+
+            self::assertStringContainsString('id="picture-show-frame-0-input"', $cb0);
+            self::assertStringContainsString('id="picture-show-frame-1-input"', $cb1);
+            self::assertStringContainsString('class="sr-only peer"', $cb0);
+            self::assertStringContainsString('aria-label="collage:generator:show_single_frame"', $cb0);
+            self::assertSame(1, substr_count($cb0, 'for="picture-show-frame-0-input"'));
+            self::assertSame(0, self::countNestedLabels($cb0));
+
+            $color = AdminInput::renderColor([
+                'type' => 'color',
+                'name' => 'fonts[gallery_title_color]',
+                'value' => '',
+                'placeholder' => '',
+            ], 'fonts:fonts_gallery_title_color');
+            self::assertStringContainsString('value="#000000"', $color);
+            self::assertStringContainsString('id="fonts_gallery_title_color-input"', $color);
+            self::assertSame(0, self::countNestedLabels($color));
+
+            $range = AdminInput::renderRange([
+                'type' => 'range',
+                'name' => 'dev[loglevel]',
+                'value' => 1,
+                'range_min' => 0,
+                'range_max' => 2,
+                'range_step' => 1,
+                'unit' => 'empty',
+                'placeholder' => '1',
+            ], 'general:dev_loglevel');
+            self::assertStringContainsString('id="dev[loglevel]-value" for="dev_loglevel-input"', $range);
+            self::assertStringContainsString('id="dev_loglevel-input"', $range);
+
+            $button = AdminInput::renderButton([
+                'type' => 'button',
+                'name' => 'RESETBUTTON',
+                'value' => 'reset-btn',
+                'placeholder' => 'reset',
+            ], 'reset:reset_button', 'reset_button');
+            self::assertStringNotContainsString('<label', $button);
+        } finally {
+            if ($previous === null) {
+                unset($GLOBALS[LanguageService::class]);
+            } else {
+                $GLOBALS[LanguageService::class] = $previous;
+            }
+        }
+    }
+
+    private static function countNestedLabels(string $html): int
+    {
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $dom->loadHTML('<div>' . $html . '</div>');
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $nodes = (new \DOMXPath($dom))->query('//label//label');
+        self::assertInstanceOf(\DOMNodeList::class, $nodes);
+
+        return $nodes->length;
+    }
 }

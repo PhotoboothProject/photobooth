@@ -380,7 +380,7 @@ function updateDirtyState($el) {
     }
 
     if (isDirty) {
-        $card.addClass('ring-2 ring-indigo-200 shadow-indigo-200');
+        $card.addClass('isDirtyCard ring-2 ring-indigo-200 shadow-indigo-200');
         $el.data('dirty', true);
         ensureRevertButton($card);
     } else {
@@ -390,7 +390,7 @@ function updateDirtyState($el) {
                 return $(this).data('dirty');
             }).length
         ) {
-            $card.removeClass('ring-2 ring-indigo-200 shadow-indigo-200');
+            $card.removeClass('isDirtyCard ring-2 ring-indigo-200 shadow-indigo-200');
             removeRevertButton($card);
         }
     }
@@ -401,8 +401,8 @@ function ensureRevertButton($card) {
         return;
     }
     const btn = $(
-        '<button type="button" class="adminSettingCard-revert h-7 w-7 absolute right-2 top-2 text-xs font-semibold text-amber-700 border border-amber-400 rounded-full bg-amber-50 hover:bg-amber-100" title="Revert">' +
-            '<i class="fa fa-undo"></i>' +
+        '<button type="button" class="adminSettingCard-revert h-7 w-7 absolute right-2 top-2 text-xs font-semibold text-amber-700 border border-amber-400 rounded-full bg-amber-50 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-1 focus-visible:ring-offset-1 cursor-pointer" title="Revert" aria-label="Revert">' +
+            '<i class="fa fa-undo" aria-hidden="true"></i>' +
             '</button>'
     );
     $card.append(btn);
@@ -419,7 +419,7 @@ function revertCard($card) {
         restoreFieldValue($el, initial);
         $el.data('dirty', false);
     });
-    $card.removeClass('ring-2 ring-indigo-400 shadow-indigo-200');
+    $card.removeClass('isDirtyCard ring-2 ring-indigo-400 shadow-indigo-200');
     removeRevertButton($card);
 }
 

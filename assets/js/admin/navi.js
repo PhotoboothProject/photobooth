@@ -41,33 +41,48 @@ $('.adminContent').on('scroll', function () {
 function getInitialNaviItem() {
     if ($('.navItem')[0]) {
         const urlHash = window.location.hash;
-        const hash = urlHash.replace('#', '');
-        if (hash) {
+        let hash = urlHash.replace('#', '');
+        try {
+            hash = decodeURIComponent(hash);
+        } catch {
+            hash = '';
+        }
+        const targetEl = hash ? document.getElementById(hash) : null;
+        if (targetEl && !targetEl.classList.contains('hidden')) {
             setNaviItem(hash);
-            $(urlHash)[0].scrollIntoView();
+            targetEl.scrollIntoView();
         } else {
             $('.navItem').removeClass('isActive');
-            $('.navItem').first().addClass('isActive');
-            const itemName = $('.navItem.isActive').find('.naviLabel').html();
+            const $firstVisible = $('.navItem').not('.hidden').first();
+            $firstVisible.addClass('isActive');
+            const itemName = $firstVisible.find('.naviLabel').html();
             $('#activeTabLabel').html(itemName);
         }
     }
 }
 
 function setNaviItem(item) {
-    $('.navItem').removeClass('isActive');
-    $('#nav-' + item).addClass('isActive');
+    const navEl = document.getElementById('nav-' + item);
+    if (!navEl) {
+        return;
+    }
+    const $navItem = $(navEl);
 
-    const itemName = $('.navItem.isActive').find('.naviLabel').html();
+    $('.navItem').removeClass('isActive');
+    $navItem.addClass('isActive');
+
+    const itemName = $navItem.find('.naviLabel').html();
     $('#activeTabLabel').html(itemName);
 
-    const top = $('#nav-' + item).offset().top;
+    const offset = $navItem.offset();
+    if (!offset) {
+        return;
+    }
+    const top = offset.top;
     const height = $(window).height();
 
     if (top <= height || top >= height) {
-        $('#nav-' + item)
-            .parents()[0]
-            .scrollIntoView({ block: 'end' });
+        $navItem.parents()[0].scrollIntoView({ block: 'end' });
     }
 }
 
@@ -79,4 +94,9 @@ function toggleAdminNavi() {
     }
 }
 
+function closeAdminNavi() {
+    $('.adminNavi').removeClass('isActive');
+}
+
 window.toggleAdminNavi = toggleAdminNavi;
+window.closeAdminNavi = closeAdminNavi;
