@@ -10,9 +10,9 @@ $(function () {
 
 // triggers
 $(window).on('resize', changeGeneralSetting);
-$('[data-trigger=\'general\']').change(changeGeneralSetting);
-$('[data-trigger=\'image\']').change(handleInputUpdate);
-$('#loadCurrentConfiguration').click(loadCurrentConfig);
+$('[data-trigger=\'general\']').on('change', changeGeneralSetting);
+$('[data-trigger=\'image\']').on('change', handleInputUpdate);
+$('#loadCurrentConfiguration').on('click', loadCurrentConfig);
 function toPublicUrl(path) {
     if (!path) {
         return '';
@@ -416,7 +416,7 @@ function calculateImgDimensions(width, height, angle, aspect_ratio, times, best_
     };
 }
 
-$('#addImage').click(function () {
+$('#addImage').on('click', function () {
     const layout_settings = $('#layout_containers').find('div[data-picture^=\'picture-\']:hidden:first');
     layout_settings.removeClass('hidden');
     const img_id = layout_settings.data('picture');
@@ -425,7 +425,7 @@ $('#addImage').click(function () {
 
 // eslint-disable-next-line no-unused-vars
 function hideImage(containerId) {
-    $('div[data-picture=\'' + containerId + '\'').addClass('hidden');
+    $('div[data-picture=\'' + containerId + '\']').addClass('hidden');
     $('div#' + containerId).addClass('hidden');
 }
 

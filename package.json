@@ -64,7 +64,7 @@
     "gulp-filter": "^10.0.0",
     "gulp-rename": "^2.1.0",
     "iconify-icon": "^3.0.5",
-    "jquery": "^3.7.1",
+    "jquery": "^4.1.0",
     "lucide": "^1.96.0",
     "marvinj": "^1.0.0",
     "material-icons": "^1.13.14",
