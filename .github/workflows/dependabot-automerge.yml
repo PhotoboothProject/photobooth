@@ -2,13 +2,14 @@
 name: Dependabot patch auto-merge
 
 on:
-  pull_request_target:
-    branches:
-      - dev
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows:
+      - Build and check git status
+    types:
+      - requested
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ci-${{ github.workflow }}-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: true
 
 permissions:
@@ -17,65 +18,121 @@ permissions:
 
 jobs:
   enable-auto-merge:
-    timeout-minutes: 5
+    name: Evaluate Dependabot patch auto-merge
     if: >-
       github.repository == 'PhotoboothProject/photobooth' &&
-      github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
-      - name: Read Dependabot metadata
-        id: metadata
-        if: github.actor == 'dependabot[bot]'
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Enable or disable auto-merge for Dependabot patch updates
+        uses: actions/github-script@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const run = context.payload.workflow_run;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const headSha = run.head_sha;
 
-      - name: Enable auto-merge for patch updates
-        if: >-
-          github.actor == 'dependabot[bot]' &&
-          steps.metadata.outputs.update-type == 'version-update:semver-patch' &&
-          contains(fromJSON('["npm_and_yarn", "composer"]'), steps.metadata.outputs.package-ecosystem)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NODE_ID: ${{ github.event.pull_request.node_id }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          MERGE_STATE="$(gh api graphql \
-            -f query='query($prId: ID!) { node(id: $prId) { ... on PullRequest { mergeStateStatus } } }' \
-            -f prId="$PR_NODE_ID" \
-            --jq '.data.node.mergeStateStatus')"
-          if [[ "$MERGE_STATE" != "BLOCKED" && "$MERGE_STATE" != "BEHIND" ]]; then
-            echo "::warning::Skipping auto-merge: PR mergeStateStatus is '${MERGE_STATE:-unknown}' (expected BLOCKED or BEHIND). Ensure branch protection is enabled on dev so auto-merge cannot merge immediately."
-            exit 0
-          fi
+            let prNumber = run.pull_requests?.[0]?.number;
+            if (!prNumber && run.head_branch && run.head_repository?.owner?.login) {
+              const { data: prs } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'open',
+                head: `${run.head_repository.owner.login}:${run.head_branch}`,
+                per_page: 5,
+              });
+              prNumber = prs.find((p) => p.head.sha === headSha)?.number ?? prs[0]?.number;
+            }
+            if (!prNumber) {
+              core.info(`No open PR found for ${headSha}`);
+              return;
+            }
 
-          if ! output="$(gh api graphql \
-            -f query='mutation($prId: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $prId, mergeMethod: SQUASH, expectedHeadOid: $oid }) { pullRequest { number autoMergeRequest { enabledAt mergeMethod } } } }' \
-            -f prId="$PR_NODE_ID" \
-            -f oid="$PR_HEAD" 2>&1)"; then
-            if grep -qiE "clean status|auto merge is not allowed|auto-merge is not allowed" <<< "$output"; then
-              echo "::warning::Skipping auto-merge: $output"
-              exit 0
-            fi
-            echo "$output" >&2
-            exit 1
-          fi
-          echo "$output"
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: prNumber,
+            });
+            if (pr.state !== 'open') {
+              core.info(`PR #${prNumber} is ${pr.state}, skipping.`);
+              return;
+            }
 
-      - name: Disable auto-merge when PR no longer qualifies
-        if: >-
-          !cancelled() &&
-          contains(fromJSON('["synchronize", "reopened", "ready_for_review"]'), github.event.action) &&
-          (
-            github.actor != 'dependabot[bot]' ||
-            steps.metadata.outcome != 'success' ||
-            steps.metadata.outputs.update-type != 'version-update:semver-patch' ||
-            !contains(fromJSON('["npm_and_yarn", "composer"]'), steps.metadata.outputs.package-ecosystem)
-          )
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-        run: |
-          gh pr merge --disable-auto "$PR_URL" || true
+            const disableAutoMergeIfSet = async () => {
+              if (!pr.auto_merge) {
+                return;
+              }
+              await github.graphql(
+                'mutation($prId: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $prId }) { pullRequest { number } } }',
+                { prId: pr.node_id }
+              );
+              core.info(`Disabled auto-merge on PR #${prNumber}.`);
+            };
+
+            const allowedBranch =
+              /^dependabot\/(npm_and_yarn|composer)\//.test(pr.head.ref || '');
+            const isDependabot =
+              pr.user?.login === 'dependabot[bot]' &&
+              pr.head.repo?.full_name === `${owner}/${repo}` &&
+              pr.base.ref === 'dev' &&
+              allowedBranch &&
+              !pr.draft;
+
+            if (!isDependabot) {
+              await disableAutoMergeIfSet();
+              core.info(`PR #${prNumber} does not qualify for Dependabot auto-merge.`);
+              return;
+            }
+
+            // Require a single Dependabot commit whose trailer explicitly marks a semver-patch update.
+            const { data: commits } = await github.rest.pulls.listCommits({
+              owner,
+              repo,
+              pull_number: prNumber,
+              per_page: 10,
+            });
+            const singleCommit = commits.length === 1 ? commits[0] : null;
+            const message = singleCommit?.commit?.message || '';
+            const trailerMatch = /\n---\nupdated-dependencies:\n([\s\S]*?)\n\.\.\./.exec(message);
+            const trailer = trailerMatch ? trailerMatch[1] : '';
+            const depEntries = (trailer.match(/^- dependency-name:/gm) || []).length;
+            const isPatch =
+              singleCommit?.author?.login === 'dependabot[bot]' &&
+              depEntries === 1 &&
+              /^\s+update-type:\s*version-update:semver-patch\s*$/m.test(trailer);
+
+            if (!isPatch) {
+              await disableAutoMergeIfSet();
+              core.info(`PR #${prNumber} is not a single semver-patch update.`);
+              return;
+            }
+
+            const { node } = await github.graphql(
+              'query($prId: ID!) { node(id: $prId) { ... on PullRequest { mergeStateStatus } } }',
+              { prId: pr.node_id }
+            );
+            const mergeState = node?.mergeStateStatus;
+            if (mergeState !== 'BLOCKED' && mergeState !== 'BEHIND') {
+              core.warning(
+                `Skipping auto-merge: PR mergeStateStatus is '${mergeState || 'unknown'}' (expected BLOCKED or BEHIND). Ensure branch protection is enabled on dev so auto-merge cannot merge immediately.`
+              );
+              return;
+            }
+
+            try {
+              await github.graphql(
+                'mutation($prId: ID!, $oid: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $prId, mergeMethod: SQUASH, expectedHeadOid: $oid }) { pullRequest { number autoMergeRequest { enabledAt mergeMethod } } } }',
+                { prId: pr.node_id, oid: pr.head.sha }
+              );
+              core.info(`Enabled squash auto-merge on PR #${prNumber}.`);
+            } catch (err) {
+              const msg = String(err?.message || err);
+              if (/clean status|auto merge is not allowed|auto-merge is not allowed/i.test(msg)) {
+                core.warning(`Skipping auto-merge: ${msg}`);
+                return;
+              }
+              throw err;
+            }

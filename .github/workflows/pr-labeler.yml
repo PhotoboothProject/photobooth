@@ -1,14 +1,16 @@
 name: PR Labeler
 
 on:
-  pull_request_target:
+  workflow_run:
+    workflows:
+      - Build and check git status
+      - Run pre-commit hooks
     types:
-      - opened
-      - reopened
-      - synchronize
-      - edited
-      - converted_to_draft
-      - ready_for_review
+      - requested
+
+concurrency:
+  group: pr-labeler-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -16,59 +18,69 @@ permissions:
   pull-requests: write
 
 jobs:
-  label-files:
-    name: Label by changed files
-    runs-on: ubuntu-latest
-    if: github.event.pull_request.user.login != 'dependabot[bot]'
-    steps:
-      - name: Apply file-based labels
-        uses: actions/labeler@v7
-        with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          configuration-path: .github/labeler.yml
-          sync-labels: false
-
-  label-status-and-type:
-    name: Label by draft status and title
+  label-pr:
+    name: Label PR by files, status, and title
+    if: github.event.workflow_run.event == 'pull_request'
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
-      - name: Sync wip and title prefix labels
-        uses: actions/github-script@v9
+      - name: Apply file, draft status, and title prefix labels
+        uses: actions/github-script@v7
         with:
           script: |
-            const pr = context.payload.pull_request;
+            const run = context.payload.workflow_run;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            const issue_number = pr.number;
+            const headSha = run.head_sha;
+
+            let prNumber = run.pull_requests?.[0]?.number;
+            if (!prNumber && run.head_branch && run.head_repository?.owner?.login) {
+              const { data: prs } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'open',
+                head: `${run.head_repository.owner.login}:${run.head_branch}`,
+                per_page: 5,
+              });
+              prNumber = prs.find((p) => p.head.sha === headSha)?.number ?? prs[0]?.number;
+            }
+            if (!prNumber) {
+              core.info(`No open PR found for ${headSha}`);
+              return;
+            }
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: prNumber,
+            });
+            if (pr.state !== 'open') {
+              core.info(`PR #${prNumber} is ${pr.state}, skipping.`);
+              return;
+            }
+
             const current = new Set((pr.labels || []).map((l) => l.name));
-            const toAdd = [];
+            const toAdd = new Set();
 
-            const lifecycleActions = new Set([
-              'opened',
-              'reopened',
-              'converted_to_draft',
-              'ready_for_review',
-            ]);
-
-            if (lifecycleActions.has(context.payload.action)) {
-              if (pr.draft && !current.has('wip')) {
-                toAdd.push('wip');
-              } else if (!pr.draft && current.has('wip')) {
-                try {
-                  await github.rest.issues.removeLabel({
-                    owner,
-                    repo,
-                    issue_number,
-                    name: 'wip',
-                  });
-                } catch (err) {
-                  if (err.status !== 404) {
-                    throw err;
-                  }
+            // Sync wip label with draft status.
+            if (pr.draft && !current.has('wip')) {
+              toAdd.add('wip');
+            } else if (!pr.draft && current.has('wip')) {
+              try {
+                await github.rest.issues.removeLabel({
+                  owner,
+                  repo,
+                  issue_number: prNumber,
+                  name: 'wip',
+                });
+              } catch (err) {
+                if (err.status !== 404) {
+                  throw err;
                 }
               }
             }
 
+            // Apply conventional-commit title prefix label.
             const title = (pr.title || '').trim();
             const prefixMap = [
               [/^feat(\([^)]+\))?!?:/i, 'enhancement'],
@@ -77,19 +89,103 @@ jobs:
               [/^ci(\([^)]+\))?!?:/i, 'actions'],
               [/^deps?(\([^)]+\))?!?:/i, 'dependencies'],
             ];
-
             for (const [pattern, label] of prefixMap) {
-              if (pattern.test(title) && !current.has(label) && !toAdd.includes(label)) {
-                toAdd.push(label);
+              if (pattern.test(title) && !current.has(label)) {
+                toAdd.add(label);
                 break;
               }
             }
 
-            if (toAdd.length > 0) {
+            // Apply file-based labels from .github/labeler.yml on the default branch.
+            if (pr.user?.login !== 'dependabot[bot]') {
+              const { data: labelerFile } = await github.rest.repos.getContent({
+                owner,
+                repo,
+                path: '.github/labeler.yml',
+              });
+              const yaml = Buffer.from(labelerFile.content, 'base64').toString('utf8');
+              const rules = [];
+              let currentRule = null;
+              for (const rawLine of yaml.split(/\r?\n/)) {
+                const line = rawLine.trim();
+                if (!line || line.startsWith('#')) {
+                  continue;
+                }
+                const labelMatch = /^([A-Za-z0-9._-]+):\s*$/.exec(rawLine);
+                if (labelMatch) {
+                  currentRule = { label: labelMatch[1], globs: [] };
+                  rules.push(currentRule);
+                  continue;
+                }
+                if (!currentRule) {
+                  continue;
+                }
+                const inlineGlob = /any-glob-to-any-file:\s*["']?([^"']+?)["']?\s*$/.exec(line);
+                if (inlineGlob) {
+                  currentRule.globs.push(inlineGlob[1]);
+                  continue;
+                }
+                const listGlob = /^-\s*["']?([^"']+?)["']?\s*$/.exec(line);
+                if (
+                  listGlob &&
+                  !listGlob[1].startsWith('changed-files:') &&
+                  !listGlob[1].startsWith('any-glob-to-any-file:')
+                ) {
+                  currentRule.globs.push(listGlob[1]);
+                }
+              }
+
+              const globToRegex = (glob) => {
+                let re = '';
+                for (let i = 0; i < glob.length; i++) {
+                  const ch = glob[i];
+                  if (ch === '*') {
+                    if (glob[i + 1] === '*') {
+                      if (glob[i + 2] === '/') {
+                        re += '(?:.*/)?';
+                        i += 2;
+                      } else {
+                        re += '.*';
+                        i += 1;
+                      }
+                    } else {
+                      re += '[^/]*';
+                    }
+                  } else if (ch === '?') {
+                    re += '[^/]';
+                  } else if ('\\^$.|+()[]{}'.includes(ch)) {
+                    re += '\\' + ch;
+                  } else {
+                    re += ch;
+                  }
+                }
+                return new RegExp('^' + re + '$');
+              };
+
+              const files = await github.paginate(github.rest.pulls.listFiles, {
+                owner,
+                repo,
+                pull_number: prNumber,
+                per_page: 100,
+              });
+              const filenames = files.map((f) => f.filename);
+
+              for (const rule of rules) {
+                if (current.has(rule.label) || rule.globs.length === 0) {
+                  continue;
+                }
+                const regexes = rule.globs.map(globToRegex);
+                if (filenames.some((name) => regexes.some((rx) => rx.test(name)))) {
+                  toAdd.add(rule.label);
+                }
+              }
+            }
+
+            if (toAdd.size > 0) {
               await github.rest.issues.addLabels({
                 owner,
                 repo,
-                issue_number,
-                labels: toAdd,
+                issue_number: prNumber,
+                labels: Array.from(toAdd),
               });
             }
