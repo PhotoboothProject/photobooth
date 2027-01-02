@@ -132,5 +132,8 @@ if ($config['ui']['selfie_mode']) {
     })();
 </script>
 <?php endif; ?>
+<?php if (!empty($config['payments']['enabled']) && ($config['payments']['provider'] ?? 'none') === 'sumup'): ?>
+<script src="<?=$assetService->getUrl('resources/js/payment_poll.js')?>"></script>
+<?php endif; ?>
 </body>
 </html>

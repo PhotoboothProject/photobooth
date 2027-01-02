@@ -1098,6 +1098,260 @@ const photoboothTools = (function () {
         }
     };
 
+    api.printPayment = function (imageSrc, copies, cb) {
+        if (!config.payments?.enabled || config.payments?.provider !== 'sumup') {
+            api.printImage(imageSrc, copies, cb);
+            return;
+        }
+        if (api.isVideoFile(imageSrc)) {
+            api.overlay.showError(api.getTranslation('no_printing'));
+            setTimeout(() => api.overlay.close(), notificationTimeout);
+            return;
+        }
+        if (api.isPrinting) {
+            api.console.log('Printing in progress: ' + api.isPrinting);
+            return;
+        }
+
+        const priceCents = Number(config.payments?.price_cents || 0);
+        let priceValue;
+        try {
+            priceValue = new Intl.NumberFormat(document.documentElement.lang || undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }).format(priceCents / 100);
+        } catch {
+            priceValue = (priceCents / 100).toFixed(2).replace('.', ',');
+        }
+        const messageTemplate = config.payments?.message || api.getTranslation('payments_message');
+        const paymentMessage = String(messageTemplate).replace('%price%', priceValue);
+        const paymentQrMsg = api.getTranslation('payments_qr_message');
+        const paymentTerminalMsg = api.getTranslation('payments_terminal_message');
+        const cancelLabel = api.getTranslation('cancel') || 'Cancel';
+        const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+        const showPlainMessage = (type, message) => {
+            if (type === 'error') {
+                api.overlay.showError('');
+            } else if (type === 'success') {
+                api.overlay.showSuccess('');
+            } else {
+                api.overlay.show('');
+            }
+            if (api.overlay.element) {
+                api.overlay.element.classList.remove('overlay-qr', 'overlay-both', 'overlay--interactive');
+                api.overlay.element.removeAttribute('aria-modal');
+                api.overlay.element.removeAttribute('aria-label');
+                delete api.overlay.element.dataset.paymentJobId;
+                delete api.overlay.element.dataset.paymentTimeout;
+                api.overlay.element.setAttribute('role', 'status');
+                api.overlay.element.setAttribute('aria-live', 'polite');
+                api.overlay.element.style.background = 'rgba(18, 18, 18, 0.92)';
+                api.overlay.element.style.color =
+                    type === 'error' ? '#ff8a95' : type === 'success' ? '#75e0a7' : '#ffffff';
+                api.overlay.element.textContent = message;
+            }
+        };
+
+        const cancelPaymentOnServer = (jobId) => {
+            if (!jobId) {
+                return;
+            }
+            $.ajax({
+                method: 'POST',
+                url: environment.publicFolders.api + '/cancelPayment.php',
+                dataType: 'json',
+                data: api.addCsrfToPayload({ job_id: String(jobId) })
+            });
+        };
+
+        showPlainMessage('progress', paymentMessage);
+        api.isPrinting = true;
+        if (typeof remoteBuzzerClient !== 'undefined') {
+            remoteBuzzerClient.inProgress('print');
+        }
+
+        $.ajax({
+            method: 'POST',
+            url: environment.publicFolders.api + '/startPaymentPrint.php',
+            dataType: 'json',
+            data: api.addCsrfToPayload({ filename: imageSrc, copies: copies }),
+            success: (data) => {
+                if (!data || typeof data !== 'object') {
+                    showPlainMessage('error', api.getTranslation('payments_error'));
+                    api.resetPrintErrorMessage(cb, notificationTimeout);
+                    return;
+                }
+                if (data.status === 'disabled') {
+                    api.overlay.close();
+                    api.isPrinting = false;
+                    api.printImage(imageSrc, copies, cb);
+                } else if (data.status === 'success') {
+                    showPlainMessage('success', api.getTranslation('payments_success'));
+                    setTimeout(() => {
+                        api.overlay.close();
+                        api.isPrinting = false;
+                        if (typeof cb === 'function') {
+                            cb();
+                        }
+                    }, 1200);
+                } else if (data.status === 'qr' || data.status === 'both') {
+                    const qrDataUri = typeof data.qr_data_uri === 'string' ? data.qr_data_uri : '';
+                    if (!data.job_id || !qrDataUri.startsWith('data:image/')) {
+                        showPlainMessage('error', api.getTranslation('payments_url_missing'));
+                        api.resetPrintErrorMessage(cb, notificationTimeout);
+                        return;
+                    }
+
+                    api.overlay.show('');
+                    const overlay = api.overlay.element;
+                    if (!overlay) {
+                        api.isPrinting = false;
+                        if (typeof cb === 'function') {
+                            cb();
+                        }
+                        return;
+                    }
+
+                    overlay.classList.remove('overlay-both', 'overlay-qr');
+                    overlay.classList.add(
+                        data.status === 'both' ? 'overlay-both' : 'overlay-qr',
+                        'overlay--interactive'
+                    );
+                    overlay.style.background = 'rgba(18, 18, 18, 0.92)';
+                    overlay.style.color = '#ffffff';
+                    overlay.setAttribute('role', 'dialog');
+                    overlay.setAttribute('aria-modal', 'true');
+                    overlay.setAttribute('aria-label', paymentMessage);
+                    overlay.dataset.paymentJobId = String(data.job_id);
+                    overlay.dataset.paymentTimeout = String(config.payments?.timeout || 60);
+                    overlay._paymentRestoreFocus = previousFocus;
+                    overlay._paymentOnDone = cb;
+                    overlay.textContent = '';
+
+                    const wrap = document.createElement('div');
+                    wrap.style.textAlign = 'center';
+
+                    const msgEl = document.createElement('div');
+                    msgEl.style.fontSize = '1.4em';
+                    msgEl.style.marginBottom = '12px';
+                    msgEl.setAttribute('role', 'status');
+                    msgEl.setAttribute('aria-live', 'polite');
+                    msgEl.textContent = paymentMessage;
+                    wrap.appendChild(msgEl);
+
+                    const qrMsgEl = document.createElement('div');
+                    qrMsgEl.style.marginBottom = '10px';
+                    qrMsgEl.textContent = paymentQrMsg;
+                    wrap.appendChild(qrMsgEl);
+
+                    const imgEl = document.createElement('img');
+                    imgEl.src = qrDataUri;
+                    imgEl.alt = paymentQrMsg;
+                    imgEl.width = 300;
+                    imgEl.height = 300;
+                    imgEl.style.maxWidth = '300px';
+                    imgEl.style.width = '80%';
+                    imgEl.style.height = 'auto';
+                    imgEl.style.background = '#fff';
+                    imgEl.style.padding = '10px';
+                    imgEl.style.borderRadius = '12px';
+                    wrap.appendChild(imgEl);
+
+                    if (data.status === 'both') {
+                        const termEl = document.createElement('div');
+                        termEl.style.marginTop = '12px';
+                        termEl.textContent = paymentTerminalMsg;
+                        wrap.appendChild(termEl);
+                    }
+
+                    const cancelBtn = document.createElement('button');
+                    cancelBtn.type = 'button';
+                    cancelBtn.className = 'button rotaryfocus';
+                    cancelBtn.style.marginTop = '16px';
+                    cancelBtn.style.width = 'auto';
+                    cancelBtn.style.height = 'auto';
+                    cancelBtn.style.minWidth = '120px';
+                    cancelBtn.style.minHeight = '44px';
+                    cancelBtn.style.padding = '0.75rem 1.5rem';
+                    cancelBtn.style.borderRadius = '0.75rem';
+                    cancelBtn.style.fontSize = '1rem';
+                    cancelBtn.style.cursor = 'pointer';
+                    cancelBtn.textContent = cancelLabel;
+
+                    const activeJobId = String(data.job_id);
+                    const onKeyDown = (ev) => {
+                        if (!overlay.isConnected) {
+                            document.removeEventListener('keydown', onKeyDown);
+                            return;
+                        }
+                        if (ev.key === 'Escape') {
+                            ev.preventDefault();
+                            closeQrOverlay();
+                        } else if (ev.key === 'Tab') {
+                            const focusable = Array.from(
+                                overlay.querySelectorAll(
+                                    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+                                )
+                            );
+                            if (focusable.length === 0) {
+                                ev.preventDefault();
+                                return;
+                            }
+                            const first = focusable[0];
+                            const last = focusable[focusable.length - 1];
+                            if (ev.shiftKey && document.activeElement === first) {
+                                ev.preventDefault();
+                                last.focus();
+                            } else if (!ev.shiftKey && document.activeElement === last) {
+                                ev.preventDefault();
+                                first.focus();
+                            } else if (!overlay.contains(document.activeElement)) {
+                                ev.preventDefault();
+                                first.focus();
+                            }
+                        }
+                    };
+                    const cleanupListeners = () => {
+                        document.removeEventListener('keydown', onKeyDown);
+                    };
+                    overlay._paymentCleanupListeners = cleanupListeners;
+
+                    const closeQrOverlay = () => {
+                        cleanupListeners();
+                        cancelPaymentOnServer(activeJobId);
+                        api.overlay.close();
+                        api.isPrinting = false;
+                        if (typeof cb === 'function') {
+                            cb();
+                        }
+                        if (previousFocus && previousFocus.isConnected) {
+                            previousFocus.focus();
+                        }
+                    };
+
+                    cancelBtn.addEventListener('click', closeQrOverlay);
+                    document.addEventListener('keydown', onKeyDown);
+                    wrap.appendChild(cancelBtn);
+
+                    overlay.appendChild(wrap);
+                    cancelBtn.focus();
+                } else if (data.status === 'expired') {
+                    showPlainMessage('error', api.getTranslation('payments_expired'));
+                    api.resetPrintErrorMessage(cb, notificationTimeout);
+                } else {
+                    showPlainMessage('error', data.error || api.getTranslation('payments_failed'));
+                    api.resetPrintErrorMessage(cb, notificationTimeout);
+                }
+            },
+            error: (jqXHR) => {
+                const msg = jqXHR?.responseJSON?.error || api.getTranslation('payments_error');
+                showPlainMessage('error', msg);
+                api.resetPrintErrorMessage(cb, notificationTimeout);
+            }
+        });
+    };
+
     // Enter and Escape can close a dialog before their keyup reaches the page shortcuts.
     const keysPressedInDialog = new Set();
     document.addEventListener(

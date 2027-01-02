@@ -26,6 +26,15 @@ $linecount = 0;
 $data = [];
 
 try {
+    if (PHP_SAPI !== 'cli' && !empty($config['payments']['enabled']) && ($config['payments']['provider'] ?? 'none') === 'sumup') {
+        http_response_code(403);
+        echo json_encode([
+            'status' => 'error',
+            'error' => 'Payment required before printing.',
+        ]);
+        exit();
+    }
+
     $incomingToken = $_GET[$csrfKey] ?? '';
     if (!hash_equals((string)$csrfToken, (string)$incomingToken)) {
         throw new \Exception('Invalid CSRF token');

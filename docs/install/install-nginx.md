@@ -59,3 +59,21 @@ then it is time to restart the server with:
 ```
 sudo systemctl reload nginx
 ```
+
+## Protect runtime and secret files
+
+When using Photobooth (especially with SumUp payments), block direct HTTP access to `var/`, `config/`, and `config/sumup_token.txt` in your NGINX `server` block:
+
+```nginx
+location ~ ^/(var|config)/ {
+    deny all;
+    return 403;
+}
+
+location = /config/sumup_token.txt {
+    deny all;
+    return 403;
+}
+```
+
+If Photobooth is installed in a subfolder (e.g. `/photobooth`), prefix those locations with the subfolder path.
