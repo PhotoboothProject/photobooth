@@ -157,11 +157,13 @@ class AdminInput
 
         $attributes = self::buildAttributes($setting);
 
-        return self::renderHeadline($label, $id)
+        $settingLabel = htmlspecialchars($languageService->translate($label), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        return self::renderHeadline($label)
             . ($note !== '' ? '<div class="mt-2 text-xs text-gray-600 mb-2">' . htmlspecialchars((string) $note, ENT_QUOTES) . '</div>' : '') . '
             <label class="adminCheckbox relative inline-flex items-center cursor-pointer mt-auto" for="' . $id . '">
                 <input type="hidden" name="' . $setting['name'] . '" value="false" />
-                <input id="' . $id . '" class="sr-only peer" type="checkbox" ' . ($setting['value'] == 'true' ? ' checked="checked"' : '') . ' name="' . $setting['name'] . '" value="true" ' . $attributes . ' />
+                <input id="' . $id . '" class="sr-only peer" type="checkbox" aria-label="' . $settingLabel . '" ' . ($setting['value'] == 'true' ? ' checked="checked"' : '') . ' name="' . $setting['name'] . '" value="true" ' . $attributes . ' />
                 <div class="' . $checkboxClasses . '"></div>
                 <span class="ml-3 text-sm font-medium text-gray-900 dark:text-gray-300">
                     <span class="adminCheckbox-true ' . ($init == 'true' ? '' : 'hidden') . '">' . $languageService->translate('adminpanel_toggletextON') . '</span>
