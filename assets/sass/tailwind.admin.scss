@@ -182,8 +182,8 @@ code {
   padding-right: 0;
 }
 
-.adminSettingCard-header label,
-.adminSettingCard-header label > span {
+.adminSettingCard-header .peer,
+.adminSettingCard-header .peer > span {
   overflow-wrap: break-word;
   hyphens: auto;
 }

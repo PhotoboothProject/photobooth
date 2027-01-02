@@ -172,6 +172,8 @@ class AdminInput
     {
         $id = self::makeInputId($label);
         $attributes = self::buildAttributes($setting);
+        $rawValue = trim((string) ($setting['value'] ?? ''));
+        $colorValue = preg_match('/^#[0-9a-f]{6}$/i', $rawValue) === 1 ? $rawValue : '#000000';
 
         return self::renderHeadline($label, $id) . '
             <input
@@ -179,7 +181,7 @@ class AdminInput
                 class="w-full h-10 border-2 border-gray-300 border-solid rounded-lg overflow-hidden p-1 mt-auto"
                 type="color"
                 name="' . $setting['name'] . '"
-                value="' . $setting['value'] . '"
+                value="' . $colorValue . '"
                 placeholder="' . $setting['placeholder'] . '"
 				' . $attributes . '
             />
@@ -548,7 +550,7 @@ class AdminInput
                 ' . self::renderHeadline($label, $id) . '
                 <div class="w-full flex items-start gap-3 mb-3">
                     <div class="w-24 flex shrink-0 cursor-pointer ' . $hiddenPreview . '" onclick="openAdminImageSelect(this)">
-                        <img class="adminImageSelection-preview w-full object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '" loading="lazy">
+                        <img class="adminImageSelection-preview w-full object-contain border border-brand-1 hover:shadow-lg" src="' . $selectedImagePublic . '" width="96" height="64" loading="lazy">
                     </div>
                     <div class="flex-1 min-w-0 flex flex-col">
                         ' . ($images !== '' ? '<div class="w-full h-10 bg-brand-1 text-white flex items-center justify-center rounded-full px-2 text-center cursor-pointer" onclick="openAdminImageSelect(this)">' . $languageService->translate('choose_image') . '</div>' : '') . '
@@ -894,12 +896,14 @@ class AdminInput
         ';
 
         $isThemeField = self::$themeField;
+        $headingTag = $inputId === '' ? 'span' : 'label';
+        $forAttr = $inputId === '' ? '' : ' for="' . $inputId . '"';
 
         return '
             <div class="tooltip adminSettingCard-header mb-3 relative flex items-center justify-between gap-2 pr-10 min-h-[32px]">
-                <label class="peer text-black text-md font-bold inline-flex items-center gap-2 cursor-help min-w-0 break-words"' . ($inputId === '' ? '' : ' for="' . $inputId . '"') . '>
+                <' . $headingTag . ' class="peer text-black text-md font-bold inline-flex items-center gap-2 cursor-help min-w-0 break-words"' . $forAttr . '>
                     <span class="min-w-0 break-words">' . $languageService->translate($label) . '</span>
-                </label>
+                </' . $headingTag . '>
                 ' . ($isThemeField ? '<span class="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-brand-1">Theme</span>' : '') . '
                 <span class="' . $tooltipClass . '">
                     <div class="absolute left-4 -top-[10px] h-0 w-0 border-x-8 border-x-transparent border-b-[10px] border-gray-900"></div>

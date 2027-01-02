@@ -360,7 +360,10 @@ $(function () {
             }
 
             const $loader = $('.pageLoader');
-            $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('theme_loading'));
+            $loader
+                .addClass('isActive')
+                .find('[data-loader-label], label')
+                .text(photoboothTools.getTranslation('theme_loading'));
             $loadButton.prop('disabled', true);
             try {
                 const data = await $.ajax({
@@ -444,7 +447,10 @@ $(function () {
             }
 
             const $loader = $('.pageLoader');
-            $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('theme_importing'));
+            $loader
+                .addClass('isActive')
+                .find('[data-loader-label], label')
+                .text(photoboothTools.getTranslation('theme_importing'));
 
             const formData = new FormData();
             formData.append('action', 'import');

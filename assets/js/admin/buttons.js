@@ -20,7 +20,7 @@ $(function () {
         if ($saveButton.prop('disabled') || $pageLoader.is('.isActive, [data-loading-config]')) {
             return;
         }
-        $pageLoader.addClass('isActive').find('label').text(this.form.dataset.loading);
+        $pageLoader.addClass('isActive').find('[data-loader-label], label').text(this.form.dataset.loading);
         window.location.reload();
     });
 
@@ -36,7 +36,7 @@ $(function () {
             elem.addClass('saving');
             // show loader
             $('.pageLoader').addClass('isActive');
-            $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
+            $('.pageLoader').find('[data-loader-label], label').text(photoboothTools.getTranslation('loading'));
 
             const data = new FormData(document.querySelector('form'));
             data.append('type', 'reset');
@@ -80,7 +80,7 @@ $(function () {
         }
 
         const form = this.form;
-        $pageLoader.addClass('isActive').find('label').text(form.dataset.saving);
+        $pageLoader.addClass('isActive').find('[data-loader-label], label').text(form.dataset.saving);
         this.disabled = true;
 
         const request = new AbortController();
@@ -666,7 +666,7 @@ $(function () {
 
         // show loader
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').html(photoboothTools.getTranslation('checking'));
+        $('.pageLoader').find('[data-loader-label], label').html(photoboothTools.getTranslation('checking'));
 
         $.ajax({
             url: '../api/testFtpConnection.php',
@@ -738,7 +738,7 @@ $(function () {
 
         // show loader
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
+        $('.pageLoader').find('[data-loader-label], label').text(photoboothTools.getTranslation('loading'));
 
         $.ajax({
             url: '../api/rebuildImageDB.php',
@@ -762,7 +762,7 @@ $(function () {
 
         // show loader
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').html(photoboothTools.getTranslation('checking'));
+        $('.pageLoader').find('[data-loader-label], label').html(photoboothTools.getTranslation('checking'));
 
         $.ajax({
             url: '../api/checkVersion.php',
@@ -805,7 +805,7 @@ $(function () {
 
         // show loader
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').text(photoboothTools.getTranslation('loading'));
+        $('.pageLoader').find('[data-loader-label], label').text(photoboothTools.getTranslation('loading'));
 
         $.ajax({
             method: 'POST',
@@ -896,7 +896,7 @@ $(function () {
         elem.data('busy', true).attr('aria-disabled', 'true');
 
         const $loader = $('.pageLoader');
-        $loader.addClass('isActive').find('label').text(photoboothTools.getTranslation('loading'));
+        $loader.addClass('isActive').find('[data-loader-label], label').text(photoboothTools.getTranslation('loading'));
 
         const url = environment.publicFolders.api + '/shellCommand.php';
 
@@ -947,7 +947,10 @@ $(function () {
             ev.preventDefault();
             const $btn = $(this);
             const url = environment.publicFolders.api + apiPath;
-            $('.pageLoader').addClass('isActive').find('label').text(photoboothTools.getTranslation('loading'));
+            $('.pageLoader')
+                .addClass('isActive')
+                .find('[data-loader-label], label')
+                .text(photoboothTools.getTranslation('loading'));
             photoboothTools
                 .ajaxWithCsrf({
                     method: 'POST',
@@ -1004,7 +1007,9 @@ $(function () {
 
         setBusy(true);
         $('.pageLoader').addClass('isActive');
-        $('.pageLoader').find('label').text(photoboothTools.getTranslation('remotestoragequeue:scanning'));
+        $('.pageLoader')
+            .find('[data-loader-label], label')
+            .text(photoboothTools.getTranslation('remotestoragequeue:scanning'));
 
         const postApi = async (endpoint, fields, timeoutMs) => {
             const payload = { ...fields };
@@ -1063,7 +1068,7 @@ $(function () {
                 .replace('%uploaded%', String(uploaded))
                 .replace('%total%', String(Math.max(total, uploaded)));
 
-        const loaderLabel = $('.pageLoader').find('label');
+        const loaderLabel = $('.pageLoader').find('[data-loader-label], label');
         loaderLabel.text(formatUploadProgress('remotestoragequeue:uploading', 0, totalToUpload));
         try {
             let result;
