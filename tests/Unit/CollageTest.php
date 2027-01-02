@@ -380,6 +380,30 @@ final class CollageTest extends TestCase
             // Preview asset resolver rejects traversal outside project root and non-http schemes.
             self::assertSame('', CollagePreviewUtility::resolveAsset('javascript:alert(1)', 'ph-on', false));
             self::assertSame('', CollagePreviewUtility::resolveAsset('../../../etc/passwd', 'ph-on', false));
+
+            // Explicit empty layout frame suppresses global fallback, and once-frame renders before photostrip cut line.
+            $framePath = $root . '/private/images/global-frame.png';
+            $filesystem->dumpFile($framePath, 'frame');
+            $noFrameSvg = CollagePreviewUtility::buildPreviewSvg('2x2-clean', [
+                'width' => 1800,
+                'height' => 1200,
+                'layout' => [[0, 0, 900, 600, 0], [900, 0, 900, 600, 0], [0, 600, 900, 600, 0], [900, 600, 900, 600, 0]],
+                'frame' => '',
+            ], 'landscape', ['frame' => 'private/images/global-frame.png', 'take_frame' => 'once'], true, true);
+            self::assertStringNotContainsString('data-role="frame"', $noFrameSvg);
+
+            $stripSvg = CollagePreviewUtility::buildPreviewSvg('2x2-framed', [
+                'width' => 1800,
+                'height' => 1200,
+                'layout' => [[0, 0, 900, 600, 0], [900, 0, 900, 600, 0], [0, 600, 900, 600, 0], [900, 600, 900, 600, 0]],
+                'frame' => 'private/images/global-frame.png',
+                'apply_frame' => 'once',
+            ], 'landscape', [], true, true);
+            $framePos = strpos($stripSvg, 'data-role="frame"');
+            $cutPos = strpos($stripSvg, 'class="collageCut"');
+            self::assertIsInt($framePos);
+            self::assertIsInt($cutPos);
+            self::assertLessThan($cutPos, $framePos);
         } finally {
             Collage::reset();
             PathUtility::$rootPathCache = $previousRoot;

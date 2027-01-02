@@ -173,8 +173,20 @@ class CollagePreviewUtility
         $rawBackground = !empty($layoutData['background']) ? (string) $layoutData['background'] : (string) ($collageConfig['background'] ?? '');
         $backgroundUrl = self::resolveAsset($rawBackground, $layoutId, true);
 
-        $rawFrame = !empty($layoutData['frame']) ? (string) $layoutData['frame'] : (string) ($collageConfig['frame'] ?? '');
+        $hasLayoutFrame = is_array($layoutData) && array_key_exists('frame', $layoutData);
+        $rawFrame = $hasLayoutFrame ? (string) $layoutData['frame'] : (string) ($collageConfig['frame'] ?? '');
         $frameUrl = self::resolveAsset($rawFrame, $layoutId, true);
+        if (!$hasLayoutFrame && $frameUrl !== '' && !PathUtility::isUrl($rawFrame)) {
+            $frameAbs = Helper::getPrefixedFile(PathUtility::getAbsolutePath(trim($rawFrame)), $layoutId);
+            $frameSize = is_file($frameAbs) ? @getimagesize($frameAbs) : false;
+            if (is_array($frameSize) && $frameSize[0] > 0 && $frameSize[1] > 0) {
+                $frameIsLandscape = $frameSize[0] > $frameSize[1];
+                $layoutIsLandscape = $width > $height;
+                if (($frameSize[0] !== $frameSize[1]) && ($width !== $height) && $frameIsLandscape !== $layoutIsLandscape) {
+                    $frameUrl = '';
+                }
+            }
+        }
         $applyFrame = (isset($layoutData['apply_frame']) && in_array($layoutData['apply_frame'], ['once', 'always'], true))
             ? (string) $layoutData['apply_frame']
             : (string) ($collageConfig['take_frame'] ?? 'off');
@@ -314,6 +326,15 @@ class CollagePreviewUtility
             }
         }
 
+        if ($frameUrl !== '' && $applyFrame === 'once') {
+            $svg .= sprintf(
+                '<image data-role="frame" href="%s" x="0" y="0" width="%s" height="%s" preserveAspectRatio="none"/>',
+                htmlspecialchars($frameUrl, ENT_QUOTES),
+                number_format($viewBoxWidth, 1, '.', ''),
+                number_format($viewBoxHeight, 1, '.', '')
+            );
+        }
+
         $cutAttrs = $animated
             ? sprintf(' class="collageCut" style="animation-delay:%ss"', number_format(count($positions) * 0.1, 2, '.', ''))
             : ' opacity="0.8"';
@@ -355,15 +376,6 @@ class CollagePreviewUtility
                     );
                 }
             }
-        }
-
-        if ($frameUrl !== '' && $applyFrame === 'once') {
-            $svg .= sprintf(
-                '<image data-role="frame" href="%s" x="0" y="0" width="%s" height="%s" preserveAspectRatio="none"/>',
-                htmlspecialchars($frameUrl, ENT_QUOTES),
-                number_format($viewBoxWidth, 1, '.', ''),
-                number_format($viewBoxHeight, 1, '.', '')
-            );
         }
 
         $svg .= sprintf(

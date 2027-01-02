@@ -770,16 +770,6 @@ const photoBooth = (function () {
             slotParent.appendChild(group);
         });
 
-        geometry.cuts.forEach((cut) => {
-            const line = document.createElementNS(SVG_NS, 'line');
-            line.setAttribute('x1', cut.x1);
-            line.setAttribute('y1', cut.y1);
-            line.setAttribute('x2', cut.x2);
-            line.setAttribute('y2', cut.y2);
-            line.setAttribute('class', 'collage-assembly__cut');
-            svg.appendChild(line);
-        });
-
         if (geometry.frame && geometry.applyFrame === 'once') {
             const fullFrame = document.createElementNS(SVG_NS, 'image');
             fullFrame.setAttribute('href', geometry.frame);
@@ -790,6 +780,16 @@ const photoBooth = (function () {
             fullFrame.setAttribute('preserveAspectRatio', 'none');
             svg.appendChild(fullFrame);
         }
+
+        geometry.cuts.forEach((cut) => {
+            const line = document.createElementNS(SVG_NS, 'line');
+            line.setAttribute('x1', cut.x1);
+            line.setAttribute('y1', cut.y1);
+            line.setAttribute('x2', cut.x2);
+            line.setAttribute('y2', cut.y2);
+            line.setAttribute('class', 'collage-assembly__cut');
+            svg.appendChild(line);
+        });
 
         if (collageAssemblyEl) {
             collageAssemblyEl.remove();
