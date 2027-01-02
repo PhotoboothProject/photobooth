@@ -1,16 +1,17 @@
 <?php
 
 /**
- * @var array{collage: array} $config
+ * @var array{collage: array, dev?: array} $config
  */
 
 use Photobooth\Collage;
 use Photobooth\Service\LanguageService;
 use Photobooth\Utility\CollagePreviewUtility;
 
-function renderCollageOptionsFromConfig(array $collageConfig): string
+function renderCollageOptionsFromConfig(array $collageConfig, int $logLevel = 0): string
 {
     $languageService = LanguageService::getInstance();
+    $showLabels = $logLevel >= 2;
 
     $html = '<div id="collageSelector">';
     $html .= '<div class="modal hidden" id="collageSelectorModal" aria-hidden="true" role="dialog" aria-labelledby="collageSelectorTitle">';
@@ -44,16 +45,19 @@ function renderCollageOptionsFromConfig(array $collageConfig): string
         if (is_array($layoutData) && isset($layoutData['name']) && is_string($layoutData['name']) && $layoutData['name'] !== '') {
             $label = $layoutData['name'];
         }
+        $escapedLabel = htmlspecialchars($label, ENT_QUOTES);
+        $labelHtml = $showLabels ? sprintf('<div class="collageSelector__label">%s</div>', $escapedLabel) : '';
 
         $html .= sprintf(
-            '<button type="button" class="collageSelector__option cursor-pointer" data-layout="%s" data-limit="%d">' .
+            '<button type="button" class="collageSelector__option cursor-pointer" data-layout="%s" data-limit="%d" aria-label="%s">' .
             '<div class="collageSelector__preview-container">%s</div>' .
-            '<div class="collageSelector__label">%s</div>' .
+            '%s' .
             '</button>',
             htmlspecialchars($layoutId, ENT_QUOTES),
             $limit,
+            $escapedLabel,
             CollagePreviewUtility::buildPreviewSvg($layoutId, $layoutData, $orientation, $collageConfig, true, $animate),
-            htmlspecialchars($label, ENT_QUOTES)
+            $labelHtml
         );
     }
 
@@ -72,4 +76,4 @@ function renderCollageOptionsFromConfig(array $collageConfig): string
     return $html;
 }
 
-echo renderCollageOptionsFromConfig($config['collage']);
+echo renderCollageOptionsFromConfig($config['collage'], (int) ($config['dev']['loglevel'] ?? 0));
