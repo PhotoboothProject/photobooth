@@ -219,6 +219,7 @@ const photoboothWirelessShare = (function () {
         videoFailed: {},
         pollSeq: 0,
         pollAbort: null,
+        pollPending: false,
         modalEpoch: 0,
         activeTriggerEl: null,
         lastUserSendFile: '',
@@ -591,6 +592,7 @@ const photoboothWirelessShare = (function () {
     }
 
     function stopPolling() {
+        uiState.pollPending = false;
         if (uiState.pollTimer !== null) {
             window.clearTimeout(uiState.pollTimer);
             uiState.pollTimer = null;
@@ -606,7 +608,8 @@ const photoboothWirelessShare = (function () {
             return;
         }
         if (uiState.pollAbort) {
-            uiState.pollAbort.abort();
+            uiState.pollPending = true;
+            return;
         }
         const seq = ++uiState.pollSeq;
         const epoch = uiState.modalEpoch;
@@ -678,7 +681,12 @@ const photoboothWirelessShare = (function () {
             if (uiState.pollAbort === controller) {
                 uiState.pollAbort = null;
             }
-            scheduleNextPoll(seq);
+            if (uiState.open && seq === uiState.pollSeq && uiState.pollPending) {
+                uiState.pollPending = false;
+                pollOnce();
+            } else {
+                scheduleNextPoll(seq);
+            }
         }
     }
 

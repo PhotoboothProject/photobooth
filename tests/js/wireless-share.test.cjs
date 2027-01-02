@@ -365,3 +365,61 @@ test('cancelled user send does not trigger ble_fallback, but error send triggers
 
     h.api.close();
 });
+
+test('overlapping poll during send coalesces instead of aborting active state request', async () => {
+    let releaseFirstState;
+    let stateCalls = 0;
+    let aborted = 0;
+    const h = createHarness({ quickshare_enabled: true, airdrop_enabled: false }, (url, init) => {
+        if (url.includes('action=state')) {
+            stateCalls += 1;
+            const callNo = stateCalls;
+            if (init && init.signal) {
+                init.signal.addEventListener('abort', () => {
+                    aborted += 1;
+                });
+            }
+            if (callNo === 1) {
+                return new Promise((resolve) => {
+                    releaseFirstState = () =>
+                        resolve({
+                            ok: true,
+                            status: 200,
+                            text: async () =>
+                                JSON.stringify({
+                                    ok: true,
+                                    discovering: true,
+                                    endpoints: [{ id: 'ep-1', name: 'Pixel 9' }],
+                                    transfer: null
+                                })
+                        });
+                });
+            }
+            return Promise.resolve({
+                ok: true,
+                status: 200,
+                text: async () =>
+                    JSON.stringify({
+                        ok: true,
+                        discovering: true,
+                        endpoints: [{ id: 'ep-1', name: 'Pixel 9' }],
+                        transfer: null
+                    })
+            });
+        }
+        return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ ok: true }) });
+    });
+
+    h.api.open('photo_1.jpg');
+    await flushMicrotasks();
+    assert.equal(stateCalls, 1);
+    assert.equal(aborted, 0);
+
+    // First state poll is still in flight; finishing discovery_start triggers pollOnce()
+    // which must coalesce (pollPending) instead of aborting call 1.
+    releaseFirstState();
+    await flushMicrotasks();
+    assert.equal(aborted, 0);
+    assert.equal(stateCalls >= 1, true);
+    h.api.close();
+});
