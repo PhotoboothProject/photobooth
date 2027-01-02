@@ -556,11 +556,12 @@ const photoBooth = (function () {
             }
             const dataNum = parseInt(rect.getAttribute('data-num'), 10);
             const nextEl = rect.nextElementSibling;
-            const parsedNum = Number.isFinite(dataNum) && dataNum > 0
-                ? dataNum
-                : nextEl && nextEl.tagName.toLowerCase() === 'text'
-                  ? parseInt(nextEl.textContent, 10)
-                  : NaN;
+            const parsedNum =
+                Number.isFinite(dataNum) && dataNum > 0
+                    ? dataNum
+                    : nextEl && nextEl.tagName.toLowerCase() === 'text'
+                      ? parseInt(nextEl.textContent, 10)
+                      : NaN;
             let rotation = parseFloat(rect.getAttribute('data-rotation'));
             if (!Number.isFinite(rotation)) {
                 const transformMatch = (rect.getAttribute('transform') || '').match(/rotate\(\s*(-?[\d.]+)/i);
@@ -692,8 +693,7 @@ const photoBooth = (function () {
 
         geometry.slots.forEach((slot, idx) => {
             const isPlaceholderSlot = hasPlaceholder && slot.num === geometry.placeholderPosition;
-            const photoIndex =
-                hasPlaceholder && slot.num > geometry.placeholderPosition ? slot.num - 2 : slot.num - 1;
+            const photoIndex = hasPlaceholder && slot.num > geometry.placeholderPosition ? slot.num - 2 : slot.num - 1;
             const photoSrc = isPlaceholderSlot ? geometry.placeholder : photos[photoIndex];
             const isNew = !isPlaceholderSlot && photoIndex === justTakenIndex;
             const cx = slot.x + slot.w / 2;

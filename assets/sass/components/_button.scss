@@ -265,7 +265,7 @@
   // when the selector modal opens (restarts because .hidden toggles display).
   // Fill follows the active theme's primary color (attribute is fallback).
   .collagePiece {
-    fill: var(--primary-color, #4A90E2);
+    fill: var(--primary-color, #4a90e2);
     transform-box: fill-box;
     transform-origin: center;
     opacity: 0;

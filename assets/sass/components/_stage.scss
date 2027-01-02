@@ -440,12 +440,12 @@ body,
   }
 
   &__placeholder {
-    fill: var(--primary-color, #4A90E2);
+    fill: var(--primary-color, #4a90e2);
     fill-opacity: 1;
   }
 
   &__label {
-    fill: #FFFFFF;
+    fill: #ffffff;
     font-size: 26px;
     font-weight: bold;
     font-family: Arial, sans-serif;
@@ -467,7 +467,7 @@ body,
   }
 
   &__cut {
-    stroke: #FF0000;
+    stroke: #ff0000;
     stroke-width: 1.5;
     stroke-dasharray: 5 5;
     opacity: 0.7;
